@@ -1,0 +1,65 @@
+pragma Singleton
+
+import QtQuick
+
+QtObject {
+    id: root
+
+    // "hyprland" (default in live session) or "mock" (tests & fixture previews).
+    property string backend: "mock"
+    property var impl: null
+
+    readonly property var monitors: impl ? impl.monitors : []
+    readonly property var workspaces: impl ? impl.workspaces : []
+    readonly property var toplevels: impl ? impl.toplevels : []
+    readonly property var focusedMonitor: impl ? impl.focusedMonitor : null
+    readonly property var activeWorkspace: impl ? impl.activeWorkspace : null
+    readonly property var activeToplevel: impl ? impl.activeToplevel : null
+
+    signal adapterReady(string backendName)
+
+    Component.onCompleted: {
+        selectBackend(backend);
+    }
+
+    function selectBackend(name) {
+        var target = (name === "hyprland") ? "hyprland" : "mock";
+        if (impl && backend === target) {
+            return impl;
+        }
+        if (impl) {
+            impl.destroy();
+            impl = null;
+        }
+        backend = target;
+        var file = (target === "hyprland") ? "HyprlandAdapter.qml" : "MockAdapter.qml";
+        var comp = Qt.createComponent(file);
+        if (comp.status === Component.Ready) {
+            impl = comp.createObject(root);
+            adapterReady(target);
+        } else if (target === "hyprland") {
+            // Fall back cleanly to MockAdapter if Quickshell.Hyprland is unavailable (e.g. offscreen tests).
+            const mockComp = Qt.createComponent("MockAdapter.qml");
+            if (mockComp.status === Component.Ready) {
+                backend = "mock";
+                impl = mockComp.createObject(root);
+                adapterReady("mock");
+            }
+        }
+        return impl;
+    }
+
+    function isPortrait(mon) { return impl ? impl.isPortrait(mon) : false; }
+    function focusWorkspace(id) { if (impl) impl.focusWorkspace(id); }
+    function moveToplevelToWorkspace(address, workspaceId) { if (impl) impl.moveToplevelToWorkspace(address, workspaceId); }
+    function focusToplevel(address) { if (impl) impl.focusToplevel(address); }
+    function closeToplevel(address) { if (impl) impl.closeToplevel(address); }
+    function toggleFloat(address) { if (impl) impl.toggleFloat(address); }
+    function toggleFullscreen(address) { if (impl) impl.toggleFullscreen(address); }
+    function snapToplevel(address, edge) { if (impl) impl.snapToplevel(address, edge); }
+    function layoutCommand(cmd) { if (impl) impl.layoutCommand(cmd); }
+    function setMonitorPower(monitorName, on) { if (impl) impl.setMonitorPower(monitorName, on); }
+    function setMonitorTransform(monitorName, transform) { if (impl) impl.setMonitorTransform(monitorName, transform); }
+    function oskCommand(action) { if (impl) impl.oskCommand(action); }
+    function execApp(command) { if (impl) impl.execApp(command); }
+}

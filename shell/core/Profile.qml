@@ -1,0 +1,66 @@
+pragma Singleton
+
+import QtQuick
+import "Geometry.js" as Geometry
+
+QtObject {
+    id: root
+
+    // Set by hardware input watcher (Wave 4) or tests when a physical keyboard/pointer
+    // is attached to a tablet.
+    property bool hardwareInputAttached: false
+
+    readonly property string configuredProfile: Config.profile
+    readonly property string convergenceOverride: String((Config.convergence && Config.convergence.override) || "auto")
+    readonly property bool autoSwitchEnabled: !Config.convergence || Config.convergence.autoSwitch !== false
+
+    readonly property string activeProfile: {
+        if (convergenceOverride === "tablet" || convergenceOverride === "desktop" || convergenceOverride === "laptop") {
+            return convergenceOverride;
+        }
+        if (configuredProfile === "tablet" && autoSwitchEnabled && hardwareInputAttached) {
+            return "laptop";
+        }
+        return configuredProfile;
+    }
+
+    readonly property bool isTablet: activeProfile === "tablet"
+    readonly property bool isDesktop: activeProfile === "desktop"
+    readonly property bool isLaptop: activeProfile === "laptop"
+
+    // True when the underlying device is a tablet (even if converged to laptop density).
+    readonly property bool isTabletDevice: configuredProfile === "tablet"
+
+    readonly property string density: isTablet ? "touch" : (isLaptop ? "comfortable" : "compact")
+    readonly property int minTouchTarget: isTablet ? 48 : 32
+    readonly property string interactionMode: isTablet ? "touch" : "pointer"
+
+    // Disable backdrop blur by default on tablet for Turnip GPU smoothness; enable on desktop/laptop.
+    readonly property bool blurEnabled: {
+        if (Config.theme && Config.theme.blur !== null && Config.theme.blur !== undefined) {
+            return !!Config.theme.blur;
+        }
+        return !isTablet && !isTabletDevice;
+    }
+
+    readonly property bool homeScreenEnabled: isTablet && (!Config.tablet || Config.tablet.homeScreenEnabled !== false)
+
+    readonly property string navBarMode: String((Config.tablet && Config.tablet.navBarMode) || "gestures")
+    readonly property int navBarHeight: Geometry.navBarHeightFor(isTablet, navBarMode)
+
+    readonly property string defaultWindowMode: isTablet
+        ? String((Config.tablet && Config.tablet.defaultWindowMode) || "maximized")
+        : "tiled"
+
+    function setConvergenceOverride(mode) {
+        if (mode === "tablet" || mode === "desktop" || mode === "laptop" || mode === "auto") {
+            Config.setStateValue("convergence.override", mode);
+        }
+    }
+
+    function setNavBarMode(mode) {
+        if (mode === "gestures" || mode === "buttons") {
+            Config.setStateValue("tablet.navBarMode", mode);
+        }
+    }
+}

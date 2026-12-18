@@ -1,0 +1,132 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+Scope {
+    id: root
+
+    signal panelToggleRequested(string name)
+    signal panelOpenRequested(string name, string tab)
+    signal launcherOpenRequested(string mode)
+    signal dockActionRequested(string action)
+    signal homeShowRequested()
+    signal sessionActionRequested(string action)
+    signal monitorsActionRequested(string action)
+    signal audioActionRequested(string action)
+    signal brightnessActionRequested(string action)
+    signal mediaActionRequested(string action)
+    signal recorderActionRequested(string action)
+    signal screenshotActionRequested(string mode)
+    signal switcherActionRequested(string action)
+    signal oskActionRequested(string action)
+    signal profileSetRequested(string mode)
+    signal themeActionRequested(string mode)
+
+    IpcHandler {
+        target: "panel"
+        function toggle(name: string): void { root.panelToggleRequested(name); }
+        function open(name: string, tab: string): void { root.panelOpenRequested(name, tab); }
+    }
+
+    IpcHandler {
+        target: "launcher"
+        function open(mode: string): void { root.launcherOpenRequested(mode || "apps"); }
+    }
+
+    IpcHandler {
+        target: "dock"
+        function peek(): void { root.dockActionRequested("peek"); }
+        function show(): void { root.dockActionRequested("show"); }
+        function hide(): void { root.dockActionRequested("hide"); }
+        function toggle(): void { root.dockActionRequested("toggle"); }
+    }
+
+    IpcHandler {
+        target: "home"
+        function show(): void { root.homeShowRequested(); }
+    }
+
+    IpcHandler {
+        target: "session"
+        function lock(): void { root.sessionActionRequested("lock"); }
+    }
+
+    IpcHandler {
+        target: "monitors"
+        function on(): void { root.monitorsActionRequested("on"); }
+        function off(): void { root.monitorsActionRequested("off"); }
+        function toggle(): void { root.monitorsActionRequested("toggle"); }
+    }
+
+    IpcHandler {
+        target: "audio"
+        function up(): void { root.audioActionRequested("up"); }
+        function down(): void { root.audioActionRequested("down"); }
+        function mute(): void { root.audioActionRequested("mute"); }
+        function micMute(): void { root.audioActionRequested("mic-mute"); }
+    }
+
+    IpcHandler {
+        target: "brightness"
+        function up(): void { root.brightnessActionRequested("up"); }
+        function down(): void { root.brightnessActionRequested("down"); }
+    }
+
+    IpcHandler {
+        target: "media"
+        function toggle(): void { root.mediaActionRequested("toggle"); }
+        function next(): void { root.mediaActionRequested("next"); }
+        function prev(): void { root.mediaActionRequested("prev"); }
+    }
+
+    IpcHandler {
+        target: "recorder"
+        function toggle(): void { root.recorderActionRequested("toggle"); }
+    }
+
+    IpcHandler {
+        target: "screenshot"
+        function region(): void { root.screenshotActionRequested("region"); }
+        function annotate(): void { root.screenshotActionRequested("annotate"); }
+        function fullscreen(): void { root.screenshotActionRequested("fullscreen"); }
+    }
+
+    IpcHandler {
+        target: "switcher"
+        function hold(): void { root.switcherActionRequested("hold"); }
+        function next(): void { root.switcherActionRequested("next"); }
+        function prev(): void { root.switcherActionRequested("prev"); }
+    }
+
+    IpcHandler {
+        target: "osk"
+        function toggle(): void { root.oskActionRequested("toggle"); }
+        function show(): void { root.oskActionRequested("show"); }
+        function hide(): void { root.oskActionRequested("hide"); }
+        function split(): void { root.oskActionRequested("split"); }
+    }
+
+    IpcHandler {
+        target: "profile"
+        function set(mode: string): void {
+            Profile.setConvergenceOverride(mode);
+            root.profileSetRequested(mode);
+        }
+    }
+
+    IpcHandler {
+        target: "theme"
+        function toggle(): void {
+            Theme.toggleMode();
+            root.themeActionRequested(Theme.mode);
+        }
+        function dark(): void {
+            Theme.setMode("dark");
+            root.themeActionRequested("dark");
+        }
+        function light(): void {
+            Theme.setMode("light");
+            root.themeActionRequested("light");
+        }
+    }
+}

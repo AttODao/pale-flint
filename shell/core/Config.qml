@@ -1,0 +1,185 @@
+pragma Singleton
+
+import QtQuick
+
+QtObject {
+    id: root
+
+    // Configurable paths (can be overridden by shell.qml from env vars or by tests).
+    property string configPath: ""
+    property string statePath: ""
+
+    // Raw merged data exposed as reactive QML properties.
+    property var configData: defaultConfig()
+    property var stateData: ({})
+    property var mergedData: defaultConfig()
+
+    // Convenience reactive top-level properties.
+    readonly property string profile: String(mergedData.profile || "desktop")
+    readonly property var convergence: mergedData.convergence || defaultConfig().convergence
+    readonly property var theme: mergedData.theme || defaultConfig().theme
+    readonly property var tablet: mergedData.tablet || defaultConfig().tablet
+    readonly property var bar: mergedData.bar || defaultConfig().bar
+    readonly property var dock: mergedData.dock || defaultConfig().dock
+    readonly property var idle: mergedData.idle || defaultConfig().idle
+    readonly property var nightlight: mergedData.nightlight || defaultConfig().nightlight
+
+    signal reloaded()
+    signal stateSaved(string path)
+
+    function defaultConfig() {
+        return {
+            profile: "desktop",
+            convergence: {
+                autoSwitch: true,
+                override: "auto"
+            },
+            theme: {
+                preset: "monochrome",
+                mode: "dark",
+                syncFutaba: true,
+                blur: null,
+                customPalettePath: "",
+                colorOverrides: {}
+            },
+            tablet: {
+                defaultWindowMode: "maximized",
+                navBarMode: "gestures",
+                homeScreenEnabled: true,
+                autoRotate: true
+            },
+            bar: {
+                position: "top",
+                clockFormat: "HH:mm"
+            },
+            dock: {
+                pinnedApps: [
+                    "footclient",
+                    "yazi",
+                    "dev.zed.Zed",
+                    "com.nousresearch.hermes",
+                    "md.obsidian.Obsidian",
+                    "floorp",
+                    "thunderbird"
+                ],
+                peekTimeoutMs: 4500
+            },
+            idle: {
+                lockSeconds: 300,
+                dpmsSeconds: 600,
+                suspendSeconds: 0
+            },
+            nightlight: {
+                enabled: false,
+                dayTemp: 6500,
+                nightTemp: 4500
+            }
+        };
+    }
+
+    function deepMerge(base, overlay) {
+        var out = {};
+        var k;
+        if (base && typeof base === "object") {
+            for (k in base) {
+                if (Object.prototype.hasOwnProperty.call(base, k)) {
+                    out[k] = (base[k] && typeof base[k] === "object" && !Array.isArray(base[k]))
+                        ? deepMerge(base[k], {})
+                        : base[k];
+                }
+            }
+        }
+        if (overlay && typeof overlay === "object") {
+            for (k in overlay) {
+                if (!Object.prototype.hasOwnProperty.call(overlay, k)) continue;
+                const val = overlay[k];
+                if (val && typeof val === "object" && !Array.isArray(val)
+                        && out[k] && typeof out[k] === "object" && !Array.isArray(out[k])) {
+                    out[k] = deepMerge(out[k], val);
+                } else if (val !== undefined) {
+                    out[k] = val;
+                }
+            }
+        }
+        return out;
+    }
+
+    function _readJsonFile(path) {
+        if (!path || path.length === 0) return null;
+        try {
+            const xhr = new XMLHttpRequest();
+            xhr.open("GET", path.indexOf("file://") === 0 ? path : ("file://" + path), false);
+            xhr.send();
+            if (xhr.status === 0 || xhr.status === 200) {
+                if (xhr.responseText && xhr.responseText.trim().length > 0) {
+                    return JSON.parse(xhr.responseText);
+                }
+            }
+        } catch (e) {
+            // Missing or unreadable optional config/state file falls back to defaults.
+        }
+        return null;
+    }
+
+    function _writeJsonFile(path, obj) {
+        if (!path || path.length === 0) return false;
+        try {
+            const xhr = new XMLHttpRequest();
+            xhr.open("PUT", path.indexOf("file://") === 0 ? path : ("file://" + path), false);
+            xhr.send(JSON.stringify(obj, null, 2) + "\n");
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function configurePaths(cfgPath, stPath) {
+        configPath = cfgPath || "";
+        statePath = stPath || "";
+        reload();
+    }
+
+    function reload() {
+        var loadedCfg = _readJsonFile(configPath);
+        var loadedState = _readJsonFile(statePath);
+        configData = deepMerge(defaultConfig(), loadedCfg || {});
+        stateData = loadedState || {};
+        mergedData = deepMerge(configData, stateData);
+        reloaded();
+    }
+
+    function resetToDefaults() {
+        configData = defaultConfig();
+        stateData = {};
+        mergedData = defaultConfig();
+        reloaded();
+    }
+
+    // Apply a runtime override ONLY to stateData (never mutating config.json).
+    function setStateValue(dottedKey, value) {
+        var parts = dottedKey.split(".");
+        var patch = {};
+        var cur = patch;
+        for (let i = 0; i < parts.length - 1; i++) {
+            cur[parts[i]] = {};
+            cur = cur[parts[i]];
+        }
+        cur[parts[parts.length - 1]] = value;
+
+        stateData = deepMerge(stateData, patch);
+        mergedData = deepMerge(configData, stateData);
+        if (statePath && statePath.length > 0) {
+            if (_writeJsonFile(statePath, stateData)) {
+                stateSaved(statePath);
+            }
+        }
+        reloaded();
+    }
+
+    // Apply an in-memory declarative config object (useful for tests & hot reload).
+    function loadConfigObject(obj) {
+        configData = deepMerge(defaultConfig(), obj || {});
+        mergedData = deepMerge(configData, stateData);
+        reloaded();
+    }
+}

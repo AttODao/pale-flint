@@ -1,0 +1,86 @@
+{
+  "monitors": [
+    {
+      "id": 0,
+      "name": "DP-1",
+      "width": 2560,
+      "height": 1440,
+      "scale": 1.0,
+      "transform": 0,
+      "focused": true,
+      "activeWorkspaceId": 1,
+      "dpmsStatus": true
+    },
+    {
+      "id": 1,
+      "name": "HDMI-A-2",
+      "width": 1920,
+      "height": 1080,
+      "scale": 1.0,
+      "transform": 0,
+      "focused": false,
+      "activeWorkspaceId": 2,
+      "dpmsStatus": true
+    },
+    {
+      "id": 2,
+      "name": "DSI-1",
+      "width": 3200,
+      "height": 2136,
+      "scale": 2.0,
+      "transform": 0,
+      "focused": false,
+      "activeWorkspaceId": 3,
+      "dpmsStatus": true
+    }
+  ],
+  "workspaces": [
+    { "id": 1, "name": "1", "monitor": "DP-1", "active": true },
+    { "id": 2, "name": "2", "monitor": "HDMI-A-2", "active": false },
+    { "id": 3, "name": "3", "monitor": "DSI-1", "active": false }
+  ],
+  "toplevels": [
+    {
+      "address": "0x1001",
+      "title": "pale-flint — Zed",
+      "class": "dev.zed.Zed",
+      "workspaceId": 1,
+      "focused": true,
+      "floating": false,
+      "fullscreen": false
+    },
+    {
+      "address": "0x1002",
+      "title": "footclient",
+      "class": "footclient",
+      "workspaceId": 1,
+      "focused": false,
+      "floating": false,
+      "fullscreen": false
+    },
+    {
+      "address": "0x1003",
+      "title": "Floorp",
+      "class": "floorp",
+      "workspaceId": 2,
+      "focused": false,
+      "floating": true,
+      "fullscreen": false
+    }
+  ],
+  "apps": [
+    { "id": "footclient", "name": "Foot", "categories": ["System", "TerminalEmulator"] },
+    { "id": "dev.zed.Zed", "name": "Zed", "categories": ["Development"] },
+    { "id": "floorp", "name": "Floorp", "categories": ["Network", "WebBrowser"] },
+    { "id": "md.obsidian.Obsidian", "name": "Obsidian", "categories": ["Office"] }
+  ],
+  "jobs": [
+    { "id": "nix-build-1", "title": "nix flake check", "state": "running", "holdShutdown": true }
+  ],
+  "notifications": [
+    { "id": 1, "appName": "Hermes", "summary": "Wave 1 check queued", "body": "Running qmltestrunner", "urgency": "normal" }
+  ],
+  "caldav": [
+    { "date": "2026-12-18", "title": "pale-flint Wave 1", "allDay": false }
+  ]
+}

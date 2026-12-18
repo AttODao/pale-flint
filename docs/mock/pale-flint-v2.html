@@ -1,0 +1,1833 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pale-flint UI Mock v2 (GNOME Adwaita × Material 3 × iPadOS)</title>
+<style>
+:root {
+  --ctrl-bg: #0c0c0e;
+  --ctrl-surface: #151518;
+  --ctrl-border: rgba(255,255,255,0.08);
+  --ctrl-text: #ececef;
+  --ctrl-muted: #8a8a94;
+  --ctrl-accent: #211E55;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--ctrl-bg);
+  color: var(--ctrl-text);
+  font-family: "Inter", "Noto Sans CJK JP", "Hiragino Sans", system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 16px 24px;
+  gap: 10px;
+}
+
+/* Outside mock harness controls */
+#controls {
+  width: 100%;
+  max-width: 1600px;
+  background: var(--ctrl-surface);
+  border: 1px solid var(--ctrl-border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ctrl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ctrl-grp {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding-right: 10px; margin-right: 4px;
+  border-right: 1px solid var(--ctrl-border);
+}
+.ctrl-grp:last-child { border-right: none; padding-right: 0; margin-right: 0; }
+.ctrl-lbl { font-size: 11px; color: var(--ctrl-muted); text-transform: uppercase; letter-spacing: .06em; margin-right: 4px; }
+.cbtn {
+  background: rgba(255,255,255,0.04);
+  color: #d4d4dc;
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.cbtn:hover { background: rgba(255,255,255,0.09); }
+.cbtn.on { background: var(--ctrl-accent); border-color: rgba(255,255,255,0.28); color: #f6f6fa; }
+.ctrl-note { font-size: 11px; color: var(--ctrl-muted); line-height: 1.45; }
+
+#wrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  overflow: hidden;
+}
+
+/* ==================== DESIGN SYSTEM TOKENS ====================
+   References:
+   - Surface tonal hierarchy & Quick Settings pills: Android 15 Material 3 / Pixel Tablet & GNOME 48 Adwaita
+   - Bar proportions, Dock, Home widgets & Squircle icons: iPadOS / macOS
+   - Calendar date cell & focus states: Apple Calendar / Material 3 Date Picker
+   - Palette: Pure Neutral Monochrome + Deep Indigo #211E55 (no lavender glow borders)
+================================================================= */
+#stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  box-shadow: 0 24px 72px rgba(0,0,0,0.65), 0 0 0 1px rgba(255,255,255,0.08);
+  user-select: none;
+  font-feature-settings: "tnum" 1;
+
+  --nav-h: 0px;
+
+  /* Dark Neutral Monochrome + #211E55 */
+  --bg: #0e0e10;
+  --surface: rgba(24, 24, 27, 0.86);
+  --surface-solid: #18181b;
+  --surface-tonal: #222226;
+  --surface-hi: #2b2b30;
+  --surface-press: #34343b;
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-top: rgba(255, 255, 255, 0.12);
+
+  /* Accent: genuine #211E55 + crisp pure monochrome white for high-contrast strokes/tracks */
+  --accent: #211E55;
+  --accent-hover: #2a266b;
+  --accent-fg: #f4f4f8;
+  --ink-hi: #f4f4f6;
+  --ink: #e4e4e8;
+  --ink-muted: #9898a2;
+  --ink-faint: #5c5c66;
+
+  /* Track/slider fill in dark mode: crisp monochrome silver-white on dark, #211E55 on light */
+  --track-bg: rgba(255, 255, 255, 0.10);
+  --track-fill: #e8e8ee;
+  --track-fill-fg: #141418;
+  --focus-ring: rgba(244, 244, 248, 0.72);
+  --cal-ev-dot: #a1a1ad;
+
+  --danger: #d46a72;
+  --danger-bg: rgba(212, 106, 114, 0.16);
+  --ok: #6ea88b;
+  --scrim: rgba(0, 0, 0, 0.48);
+  --blur: blur(24px) saturate(120%);
+  --elev-1: 0 2px 10px rgba(0,0,0,0.28);
+  --elev-2: 0 12px 36px rgba(0,0,0,0.44);
+  --elev-3: 0 22px 56px rgba(0,0,0,0.56);
+
+  /* Clean architectural dusk backdrop: monochrome charcoal -> subtle #211E55 horizon wash (no SaaS rings/grids) */
+  --wallpaper: linear-gradient(168deg, #121215 0%, #16161b 46%, #18172c 78%, #211E55 100%);
+
+  color: var(--ink);
+  background: var(--bg);
+}
+
+#stage.has-nav3 { --nav-h: 52px; }
+
+#stage.light {
+  --bg: #ececf0;
+  --surface: rgba(250, 250, 252, 0.86);
+  --surface-solid: #fafafc;
+  --surface-tonal: #ededf1;
+  --surface-hi: #e2e2e8;
+  --surface-press: #d5d5de;
+  --hairline: rgba(18, 18, 22, 0.08);
+  --hairline-top: rgba(255, 255, 255, 0.85);
+
+  --accent: #211E55;
+  --accent-hover: #2c2870;
+  --accent-fg: #f7f7fb;
+  --ink-hi: #121216;
+  --ink: #1e1e24;
+  --ink-muted: #64646f;
+  --ink-faint: #9e9ea9;
+
+  --track-bg: rgba(20, 20, 26, 0.09);
+  --track-fill: #211E55;
+  --track-fill-fg: #f7f7fb;
+  --focus-ring: rgba(33, 30, 85, 0.45);
+  --cal-ev-dot: #211E55;
+
+  --danger: #b8424c;
+  --danger-bg: rgba(184, 66, 76, 0.12);
+  --ok: #367856;
+  --scrim: rgba(14, 14, 20, 0.28);
+  --elev-1: 0 2px 8px rgba(18, 18, 28, 0.07);
+  --elev-2: 0 12px 32px rgba(18, 18, 28, 0.12);
+  --elev-3: 0 22px 54px rgba(18, 18, 28, 0.16);
+
+  --wallpaper: linear-gradient(168deg, #f1f1f4 0%, #e7e7ec 56%, #d9d9e6 88%, #c9c8dc 100%);
+}
+
+/* Tablet disables backdrop blur for Turnip GPU smoothness (clean opaque/semi-opaque tonal surface) */
+#stage.tab-land, #stage.tab-port {
+  --blur: none;
+  --surface: rgba(24, 24, 27, 0.95);
+}
+#stage.light.tab-land, #stage.light.tab-port {
+  --surface: rgba(250, 250, 252, 0.96);
+}
+
+#stage.tab-land { width: 1600px; height: 1068px; }
+#stage.tab-port { width: 1068px; height: 1600px; }
+#stage.desktop  { width: 1600px; height: 900px;  }
+#stage.laptop   { width: 1440px; height: 900px;  }
+
+/* Subtle organic studio light field (no geometric rings/grids) */
+.wallpaper {
+  position: absolute;
+  inset: 0;
+  background: var(--wallpaper);
+}
+.wallpaper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 90% 55% at 76% 96%, rgba(33, 30, 85, 0.55) 0%, transparent 65%);
+  pointer-events: none;
+}
+#stage.light .wallpaper::after {
+  background: radial-gradient(ellipse 85% 50% at 76% 98%, rgba(33, 30, 85, 0.14) 0%, transparent 62%);
+}
+
+/* Surface primitives */
+.panel {
+  background: var(--surface);
+  backdrop-filter: var(--blur);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--elev-2), inset 0 1px 0 var(--hairline-top);
+}
+.icon-svg { width: 18px; height: 18px; display: block; flex-shrink: 0; }
+.icon-svg.sm { width: 15px; height: 15px; }
+.icon-svg.lg { width: 22px; height: 22px; }
+.icon-svg.xl { width: 26px; height: 26px; }
+
+.ibtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background .14s;
+}
+.ibtn:hover { background: var(--surface-hi); }
+.ibtn.tonal { background: var(--surface-tonal); }
+.ibtn.tonal:hover { background: var(--surface-hi); }
+.ibtn.accent { background: var(--accent); color: var(--accent-fg); }
+.ibtn.accent:hover { background: var(--accent-hover); }
+
+/* ==================== TOP STATUS BAR (GNOME 48 / iPadOS) ==================== */
+.bar {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 36px;
+  padding: 0 14px;
+  background: rgba(14, 14, 16, 0.72);
+  backdrop-filter: var(--blur);
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 30;
+}
+#stage.light .bar { background: rgba(250, 250, 252, 0.76); }
+.tab-land .bar, .tab-port .bar {
+  height: 40px;
+  padding: 0 20px;
+  background: transparent;
+  border-bottom: none;
+}
+.tab-land .bar.solid, .tab-port .bar.solid {
+  background: var(--surface);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.bar-sec { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bar-center {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 6px;
+}
+
+.bar-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+}
+.bar-btn:hover { background: var(--surface-tonal); }
+.bar-btn.on { background: var(--accent); color: var(--accent-fg); }
+.bar-btn.alert { background: var(--danger-bg); color: var(--danger); }
+
+/* GNOME-style minimal workspace pills */
+.ws-strip { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; }
+.ws-dot {
+  height: 7px; width: 7px; border-radius: 999px;
+  background: var(--ink-faint);
+  cursor: pointer;
+  transition: width .16s, background .16s;
+}
+.ws-dot.occ { background: var(--ink-muted); }
+.ws-dot.active { width: 22px; background: var(--ink-hi); }
+#stage.light .ws-dot.active { background: var(--accent); }
+
+.tab-hit {
+  height: 32px; padding: 0 10px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 10px;
+  font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.tab-hit:hover { background: var(--surface-tonal); }
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+.status-dot.accent { background: var(--ink-hi); }
+#stage.light .status-dot.accent { background: var(--accent); }
+
+/* ==================== TABLET HOME SCREEN (iPadOS / Pixel Tablet) ==================== */
+.home-wrap {
+  position: absolute;
+  top: 56px;
+  bottom: calc(108px + var(--nav-h));
+  left: 44px; right: 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  z-index: 10;
+}
+.tab-port .home-wrap {
+  top: 56px;
+  bottom: calc(114px + var(--nav-h));
+  left: 28px; right: 28px;
+  gap: 22px;
+}
+
+.home-widgets {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr;
+  gap: 18px;
+}
+.tab-port .home-widgets { grid-template-columns: 1fr 1fr; }
+
+.wcard {
+  border-radius: 24px;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 156px;
+  cursor: pointer;
+}
+.wcard.hero {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: none;
+  box-shadow: var(--elev-2);
+}
+.wcard.hero .w-sub { color: rgba(244, 244, 248, 0.72); }
+.w-clock { font-size: 56px; font-weight: 300; letter-spacing: -0.04em; line-height: 1; }
+.w-sub {
+  font-size: 13.5px; color: var(--ink-muted); margin-top: 8px;
+  display: flex; align-items: center; gap: 10px;
+}
+.w-label {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12px; font-weight: 600; color: var(--ink-muted); letter-spacing: .03em;
+}
+.w-agenda { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.ag-row { display: flex; align-items: center; gap: 12px; font-size: 13.5px; }
+.ag-time { color: var(--ink-muted); font-size: 12.5px; width: 42px; flex-shrink: 0; }
+.ag-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-hi); flex-shrink: 0; }
+#stage.light .ag-dot { background: var(--accent); }
+
+.w-mpris { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+.album-art {
+  width: 54px; height: 54px; border-radius: 14px; flex-shrink: 0;
+  background: linear-gradient(145deg, #211E55, #12121a);
+  color: #f4f4f8;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: var(--elev-1);
+}
+.m-meta { flex: 1; min-width: 0; }
+.m-title { font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-artist { font-size: 12.5px; color: var(--ink-muted); margin-top: 2px; }
+.m-ctrls { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.m-ctrls .ibtn { width: 40px; height: 40px; }
+
+.tab-port .home-widgets .wcard:nth-child(3) {
+  grid-column: 1 / -1;
+  min-height: 92px;
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+}
+.tab-port .home-widgets .wcard:nth-child(3) .w-label { display: none; }
+.tab-port .home-widgets .wcard:nth-child(3) .w-mpris { margin-top: 0; flex: 1; }
+.tab-port .home-widgets .wcard:nth-child(3) .m-ctrls { margin-top: 0; }
+
+/* App Grid with distinct squircle icon identities (not uniform gray wireframes) */
+.app-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  grid-auto-rows: 112px;
+  gap: 14px 20px;
+  align-content: start;
+}
+.tab-port .app-grid { grid-template-columns: repeat(4, 1fr); grid-auto-rows: 118px; }
+.app-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; border-radius: 18px; cursor: pointer;
+}
+.app-tile:hover { background: rgba(255,255,255,0.04); }
+#stage.light .app-tile:hover { background: rgba(0,0,0,0.04); }
+
+.app-sq {
+  position: relative;
+  width: 60px; height: 60px;
+  border-radius: 16px;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: var(--elev-1);
+  color: #f4f4f8;
+}
+/* Restrained, realistic Papirus-inspired icon tones (low-saturation, harmonious with monochrome + #211E55) */
+.ic-indigo { background: #211E55; }
+.ic-slate  { background: #27272e; color: #f0f0f4; }
+.ic-light  { background: #e8e8ee; color: #16161b; }
+.ic-steel  { background: #2d3848; }
+.ic-sage   { background: #293c35; }
+.ic-plum   { background: #372a42; }
+.ic-amber  { background: #423626; }
+.ic-crimson{ background: #44272c; }
+
+.app-sq.folder {
+  background: var(--surface-tonal);
+  border: 1px solid var(--hairline);
+  display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;
+  align-items: stretch; justify-items: stretch;
+  gap: 5px; padding: 10px;
+}
+.f-dot { border-radius: 5px; }
+.android-tag {
+  position: absolute; right: -4px; bottom: -4px;
+  width: 20px; height: 20px; border-radius: 7px;
+  background: var(--surface-solid);
+  border: 1px solid var(--hairline);
+  color: var(--ink);
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: var(--elev-1);
+}
+.app-lbl {
+  font-size: 12.5px; font-weight: 500; color: var(--ink);
+  max-width: 108px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.page-dots { display: flex; justify-content: center; gap: 7px; margin-top: auto; }
+.pdot { width: 6px; height: 6px; border-radius: 999px; background: var(--ink-faint); }
+.pdot.on { width: 20px; background: var(--ink-hi); }
+#stage.light .pdot.on { background: var(--accent); }
+
+/* ==================== DOCK & 3-BUTTON NAV BAR (ZERO OVERLAP) ==================== */
+.dock {
+  position: absolute;
+  bottom: calc(16px + var(--nav-h));
+  left: 50%; transform: translateX(-50%);
+  border-radius: 22px;
+  padding: 8px 12px;
+  display: flex; align-items: center; gap: 10px;
+  z-index: 35;
+}
+.desktop .dock, .laptop .dock {
+  bottom: 10px;
+  border-radius: 16px;
+  padding: 6px 10px;
+  gap: 7px;
+}
+.dock-btn {
+  position: relative;
+  width: 52px; height: 52px;
+  border-radius: 14px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  color: #f4f4f8;
+  transition: transform .12s;
+}
+.dock-btn:hover { transform: translateY(-2px); }
+.desktop .dock-btn, .laptop .dock-btn { width: 40px; height: 40px; border-radius: 10px; }
+.dock-div { width: 1px; height: 28px; background: var(--hairline); margin: 0 2px; }
+.dock-ind {
+  position: absolute; bottom: -5px; left: 50%; transform: translateX(-50%);
+  width: 14px; height: 3px; border-radius: 999px; background: var(--ink-hi);
+}
+#stage.light .dock-ind { background: var(--accent); }
+.dock-ind.dim { width: 4px; background: var(--ink-muted); }
+
+/* Gesture pill vs Exclusive 3-button bottom bar */
+.gesture-pill {
+  position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%);
+  width: 132px; height: 4.5px; border-radius: 999px;
+  background: rgba(255,255,255,0.44);
+  z-index: 45; cursor: pointer;
+}
+#stage.light .gesture-pill { background: rgba(20,20,26,0.32); }
+
+.nav3 {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 52px;
+  background: var(--surface-solid);
+  border-top: 1px solid var(--hairline);
+  display: flex; align-items: center; justify-content: center; gap: 64px;
+  z-index: 45;
+}
+.nav3 .ibtn { width: 52px; height: 40px; border-radius: 12px; }
+.nav3-right { position: absolute; right: 18px; display: flex; gap: 8px; }
+
+/* ==================== WORKSPACE (SPLIT / FREEFORM / SCROLLING) ==================== */
+.ws-area {
+  position: absolute;
+  top: 46px; left: 10px; right: 10px;
+  bottom: calc(16px + var(--nav-h));
+  display: flex; gap: 10px;
+  z-index: 12;
+}
+.desktop .ws-area, .laptop .ws-area { top: 44px; bottom: 64px; left: 12px; right: 12px; }
+.tab-port .ws-area { flex-direction: column; }
+
+.win {
+  flex: 1;
+  border-radius: 14px;
+  background: var(--surface-solid);
+  border: 1px solid var(--hairline);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--elev-1);
+}
+.win.focused { box-shadow: var(--elev-2), 0 0 0 1.5px var(--accent); }
+#stage:not(.light) .win.focused { box-shadow: var(--elev-2), 0 0 0 1.5px rgba(255,255,255,0.22); }
+
+.win-hdr {
+  height: 46px; padding: 0 12px;
+  background: var(--surface-tonal);
+  border-bottom: 1px solid var(--hairline);
+  display: flex; align-items: center; justify-content: space-between;
+  flex-shrink: 0;
+}
+.desktop .win-hdr, .laptop .win-hdr { height: 34px; padding: 0 10px; }
+.win-t { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; }
+.win-acts { display: flex; gap: 4px; }
+.win-acts .ibtn { width: 36px; height: 36px; }
+.desktop .win-acts .ibtn, .laptop .win-acts .ibtn { width: 26px; height: 26px; }
+.win-body {
+  flex: 1; padding: 18px;
+  font-family: "Inconsolata", "JetBrains Mono", monospace;
+  font-size: 13.5px; color: var(--ink-muted);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.cl { display: flex; gap: 14px; }
+.cn { color: var(--ink-faint); width: 20px; text-align: right; }
+.ck { color: var(--ink-hi); font-weight: 600; }
+.split-bar { width: 5px; height: 48px; align-self: center; border-radius: 999px; background: var(--ink-faint); flex-shrink: 0; }
+.tab-port .split-bar { width: 48px; height: 5px; }
+
+.win.floating {
+  position: absolute;
+  width: 480px; height: 320px;
+  right: 36px; bottom: 26px;
+  z-index: 20;
+  box-shadow: var(--elev-3);
+}
+
+/* ==================== SHADES & CONTROL CENTER (Material 3 / GNOME 48) ==================== */
+.scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 50; }
+.shade {
+  position: absolute;
+  top: 48px;
+  width: 432px;
+  max-height: calc(100% - 64px - var(--nav-h));
+  border-radius: 26px;
+  padding: 20px;
+  display: flex; flex-direction: column; gap: 14px;
+  z-index: 60;
+}
+.shade.left { left: 16px; }
+.shade.right { right: 16px; }
+.desktop .shade, .laptop .shade { top: 44px; width: 396px; border-radius: 20px; padding: 18px; }
+
+.sh-head { display: flex; align-items: center; justify-content: space-between; }
+.sh-title { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.seg-tabs {
+  display: inline-flex; gap: 3px; padding: 3px;
+  background: var(--surface-tonal); border-radius: 999px;
+}
+.seg-tab {
+  height: 30px; padding: 0 12px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--ink-muted); cursor: pointer;
+}
+.seg-tab.on { background: var(--accent); color: var(--accent-fg); }
+
+/* Thick tactile Material 3 / iPadOS pill sliders (icon inside active fill) */
+.m3-slider {
+  position: relative;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--track-bg);
+  overflow: hidden;
+  display: flex; align-items: center;
+}
+.m3-slider-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--track-fill);
+  color: var(--track-fill-fg);
+  display: flex; align-items: center;
+  padding-left: 16px;
+}
+.m3-slider-val {
+  position: absolute; right: 16px;
+  font-size: 12.5px; font-weight: 600; color: var(--ink-muted);
+}
+
+/* Material 3 / GNOME 48 Pill Quick Settings tiles */
+.qs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.qs-pill {
+  height: 56px;
+  border-radius: 28px;
+  padding: 0 16px;
+  background: var(--surface-tonal);
+  display: flex; align-items: center; gap: 11px;
+  cursor: pointer; color: var(--ink);
+}
+.qs-pill:hover { background: var(--surface-hi); }
+.qs-pill.on { background: var(--accent); color: var(--accent-fg); }
+.qs-lbl { font-size: 13px; font-weight: 500; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qs-chev { opacity: 0.65; }
+
+.qs-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  padding-top: 6px; border-top: 1px solid var(--hairline);
+}
+.qs-foot .ibtn { width: 40px; height: 40px; }
+
+.notif-item {
+  background: var(--surface-tonal);
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: flex; gap: 12px; align-items: flex-start;
+}
+.notif-item.media { background: var(--accent); color: var(--accent-fg); }
+.notif-item.media .n-top { color: rgba(244,244,248,0.72); }
+.n-ico {
+  width: 36px; height: 36px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; position: relative; color: #f4f4f8;
+}
+.n-main { flex: 1; min-width: 0; }
+.n-top { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-muted); }
+.n-msg { font-size: 13.5px; font-weight: 500; margin-top: 3px; }
+
+/* ==================== CALENDAR (Apple Calendar / Material 3 Date Picker) ==================== */
+.cal-wrap { display: flex; flex-direction: column; gap: 14px; }
+.cal-hdr { display: flex; align-items: center; justify-content: space-between; }
+.cal-month { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.cal-nav { display: flex; align-items: center; gap: 4px; }
+.cal-nav .ibtn { width: 32px; height: 32px; }
+.cal-today-btn {
+  height: 28px; padding: 0 11px; border-radius: 999px;
+  background: var(--surface-tonal); color: var(--ink);
+  font-size: 12px; font-weight: 500; border: none; cursor: pointer;
+  margin-right: 4px;
+}
+.cal-today-btn:hover { background: var(--surface-hi); }
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  row-gap: 4px;
+  justify-items: center;
+  align-items: center;
+}
+.cal-wd {
+  height: 24px;
+  font-size: 11px; font-weight: 600; color: var(--ink-muted);
+  display: flex; align-items: center; justify-content: center;
+}
+.cal-wd.sun { color: var(--danger); opacity: 0.85; }
+.cal-cell {
+  position: relative;
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding-bottom: 2px;
+  font-size: 13px; font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background .12s;
+}
+.cal-cell.out { color: var(--ink-faint); opacity: 0.55; }
+.cal-cell:not(.sel):not(.out):hover { background: var(--surface-hi); }
+
+/* Today (unselected): crisp circular outline ring (M3 / Apple standard) */
+.cal-cell.today:not(.sel) {
+  box-shadow: inset 0 0 0 1.5px var(--ink-hi);
+  font-weight: 700;
+}
+#stage.light .cal-cell.today:not(.sel) {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  color: var(--accent);
+}
+
+/* Selected / Focused day: clean solid #211E55 circle + subtle 2px offset keyboard focus ring */
+.cal-cell.sel {
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+  box-shadow: 0 0 0 2px var(--surface-solid), 0 0 0 3.5px var(--focus-ring);
+}
+
+/* Event indicator: clean 4px circular dot beneath numeral (never a boxy underline) */
+.cal-dot {
+  position: absolute;
+  bottom: 5px;
+  width: 4px; height: 4px;
+  border-radius: 50%;
+  background: var(--cal-ev-dot);
+}
+.cal-cell.sel .cal-dot { background: rgba(244, 244, 248, 0.85); }
+
+.cal-sep { height: 1px; background: var(--hairline); }
+.cal-agenda { display: flex; flex-direction: column; gap: 10px; }
+.cal-ev-row { display: flex; align-items: center; gap: 12px; font-size: 13.5px; }
+.cal-ev-dot { width: 7px; height: 7px; border-radius: 50%; background: #3584e4; flex-shrink: 0; }
+.cal-ev-time { width: 44px; color: var(--ink-muted); font-size: 12.5px; }
+
+/* ==================== LAUNCHER (macOS Spotlight / GNOME) ==================== */
+.launcher {
+  position: absolute;
+  top: 46%; left: 50%; transform: translate(-50%, -50%);
+  width: 600px;
+  border-radius: 22px;
+  padding: 16px;
+  display: flex; flex-direction: column; gap: 12px;
+  z-index: 65;
+}
+.tab-land .launcher, .tab-port .launcher { width: 720px; border-radius: 26px; padding: 20px; }
+.search-in {
+  height: 48px; padding: 0 16px;
+  border-radius: 14px;
+  background: var(--surface-tonal);
+  display: flex; align-items: center; gap: 10px;
+  font-size: 16px;
+}
+.mode-row { display: flex; gap: 6px; }
+.mpill {
+  height: 30px; padding: 0 12px; border-radius: 999px;
+  background: var(--surface-tonal); color: var(--ink-muted);
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 500; cursor: pointer;
+}
+.mpill.on { background: var(--accent); color: var(--accent-fg); }
+
+.l-list { display: flex; flex-direction: column; gap: 4px; }
+.l-row {
+  height: 48px; padding: 0 12px; border-radius: 12px;
+  display: flex; align-items: center; gap: 12px; cursor: pointer;
+}
+.l-row.sel { background: var(--accent); color: var(--accent-fg); }
+.l-row:not(.sel):hover { background: var(--surface-tonal); }
+.l-ico { width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center; color: #f4f4f8; }
+.l-name { font-size: 14px; font-weight: 500; flex: 1; }
+.l-tag { font-size: 11.5px; opacity: 0.65; font-family: monospace; }
+
+/* ==================== RECENTS & ALT-TAB ==================== */
+.recents-wrap {
+  position: absolute;
+  top: 56px; left: 32px; right: 32px;
+  bottom: calc(76px + var(--nav-h));
+  display: flex; align-items: center; justify-content: center; gap: 22px;
+  z-index: 60;
+}
+.rcard {
+  width: 376px; height: 468px;
+  border-radius: 24px; padding: 14px;
+  display: flex; flex-direction: column; gap: 12px; cursor: pointer;
+}
+.tab-port .rcard { width: 308px; height: 420px; }
+.rcard.center { transform: scale(1.03); }
+.rcard-hdr { display: flex; align-items: center; justify-content: space-between; }
+.rcard-prev {
+  flex: 1; border-radius: 14px; background: var(--surface-solid);
+  border: 1px solid var(--hairline); padding: 16px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.rcard-acts { display: flex; justify-content: center; gap: 12px; }
+.rcard-acts .ibtn { width: 44px; height: 44px; }
+
+.sw-hud {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  border-radius: 22px; padding: 16px; display: flex; gap: 12px; z-index: 65;
+}
+.sw-card {
+  width: 210px; padding: 10px; border-radius: 14px;
+  background: var(--surface-tonal); display: flex; flex-direction: column; gap: 8px;
+}
+.sw-card.on { background: var(--accent); color: var(--accent-fg); }
+.sw-thumb { height: 108px; border-radius: 9px; background: var(--surface-solid); }
+
+/* ==================== LOCK & GREETER (GNOME GDM / iPadOS) ==================== */
+.auth-screen {
+  position: absolute; inset: 0;
+  padding-bottom: var(--nav-h);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 26px; z-index: 70;
+}
+.auth-clock { text-align: center; }
+.auth-time { font-size: 88px; font-weight: 200; letter-spacing: -0.05em; line-height: 1; }
+.auth-date { font-size: 15.5px; color: var(--ink-muted); margin-top: 8px; }
+
+.auth-card {
+  width: 368px; border-radius: 28px; padding: 26px 24px;
+  display: flex; flex-direction: column; align-items: center; gap: 18px;
+}
+.avatar {
+  width: 68px; height: 68px; border-radius: 50%;
+  background: var(--accent); color: var(--accent-fg);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 24px; font-weight: 500;
+}
+.auth-user { font-size: 16.5px; font-weight: 600; }
+
+.pin-dots { display: flex; gap: 12px; height: 16px; align-items: center; }
+.pindot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--ink-muted); }
+.pindot.filled { background: var(--ink-hi); border-color: var(--ink-hi); }
+#stage.light .pindot.filled { background: var(--accent); border-color: var(--accent); }
+
+.pin-pad { display: grid; grid-template-columns: repeat(3, 72px); gap: 12px; }
+.pin-k {
+  height: 58px; border-radius: 999px;
+  background: var(--surface-tonal);
+  font-size: 21px; font-weight: 400; color: var(--ink);
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.pin-k:hover { background: var(--surface-hi); }
+.pin-k.go { background: var(--accent); color: var(--accent-fg); }
+
+.auth-in {
+  width: 100%; height: 44px; border-radius: 999px;
+  background: var(--surface-tonal); padding: 0 6px 0 18px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.sess-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: 100%; }
+.sess-chip {
+  height: 30px; padding: 0 12px; border-radius: 999px;
+  background: var(--surface-tonal); color: var(--ink-muted);
+  font-size: 12px; font-weight: 500;
+  display: inline-flex; align-items: center; cursor: pointer;
+}
+.sess-chip.on { background: var(--accent); color: var(--accent-fg); }
+
+.g-top {
+  position: absolute; top: 18px; left: 24px; right: 24px;
+  display: flex; justify-content: space-between; align-items: center;
+  color: var(--ink-muted); font-size: 13px;
+}
+.g-power {
+  position: absolute; bottom: calc(22px + var(--nav-h)); right: 24px;
+  display: flex; gap: 8px;
+}
+.g-power .ibtn { width: 42px; height: 42px; }
+
+/* ==================== POPUPS & OVERLAYS ==================== */
+.pop-modal {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 440px; border-radius: 24px; padding: 20px;
+  display: flex; flex-direction: column; gap: 14px; z-index: 80;
+}
+.pop-modal.wide { width: 540px; }
+.job-row {
+  background: var(--surface-tonal); border-radius: 14px; padding: 11px 14px;
+  display: flex; align-items: center; gap: 12px;
+}
+.job-meta { flex: 1; min-width: 0; }
+.job-t { font-size: 13.5px; font-weight: 600; }
+.job-s { font-size: 12px; color: var(--ink-muted); margin-top: 2px; }
+.hold-bar {
+  background: var(--danger-bg); border-radius: 14px; padding: 10px 14px;
+  display: flex; align-items: center; justify-content: space-between;
+  color: var(--danger); font-size: 13px; font-weight: 600;
+}
+
+.dock-split-pop {
+  position: absolute;
+  bottom: calc(96px + var(--nav-h));
+  left: 50%; transform: translateX(-50%);
+  border-radius: 999px; padding: 6px;
+  display: flex; gap: 6px; z-index: 82;
+}
+.dock-split-pop .ibtn { width: 44px; height: 44px; }
+
+.osd-pill {
+  position: absolute; top: 56px; left: 50%; transform: translateX(-50%);
+  width: 248px; height: 46px; border-radius: 999px; padding: 4px;
+  z-index: 85;
+}
+
+/* futaba OSK split preview (color-synced, respects --nav-h!) */
+.futaba-wrap {
+  position: absolute;
+  bottom: calc(14px + var(--nav-h));
+  left: 20px; right: 20px;
+  display: flex; justify-content: space-between; align-items: flex-end;
+  pointer-events: none; z-index: 82;
+}
+.futaba-half {
+  width: 438px; border-radius: 20px; padding: 12px;
+  background: var(--surface); border: 1px solid var(--hairline);
+  box-shadow: var(--elev-3);
+  display: flex; flex-direction: column; gap: 7px; pointer-events: auto;
+}
+.tab-port .futaba-half { width: 492px; }
+.fk-row { display: flex; gap: 7px; }
+.fk {
+  flex: 1; height: 48px; border-radius: 10px;
+  background: var(--surface-tonal); color: var(--ink);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15.5px; font-weight: 500;
+}
+.fk.sp { background: var(--accent); color: var(--accent-fg); }
+.fk.w15 { flex: 1.5; }
+.fk.w2 { flex: 2.2; }
+
+.peer-row {
+  height: 44px; padding: 0 14px; border-radius: 12px;
+  background: var(--surface-tonal);
+  display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer;
+}
+.peer-row.on { background: var(--accent); color: var(--accent-fg); }
+.peer-ip { margin-left: auto; font-family: monospace; font-size: 12px; opacity: 0.72; }
+</style>
+</head>
+<body>
+
+<div id="controls">
+  <div class="ctrl-row" id="ctrl-bar"></div>
+  <div class="ctrl-note">
+    参照デザインシステム: <b>GNOME 48 (Adwaita)</b>（バー・トナル階層・クイック設定）・<b>Android 15 Material 3 / Pixel Tablet</b>（ピル型スライダー/タイル・日付選択）・<b>iPadOS</b>（スクワークルアイコン・ウィジェット・ドック）。<br>
+    実名（<code>dotfiles</code>）: <code>attopad</code> / <code>attodesk</code> / <code>attolap</code>・<code>attodao</code>・<code>Hyprland (pale-flint)</code> / <code>Hyprland (uwsm-managed)</code> / <code>Strata</code>・Radicale <code>AttODao</code>・<code>Toyoake</code>。時刻・予定・通知・Android アプリは例示値。カレンダー日付はクリックでフォーカス移動可能。
+  </div>
+</div>
+
+<div id="wrap"><div id="stage"></div></div>
+
+<script>
+const ICONS = {
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/>',
+  term: '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+  spark: '<path d="M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4z"/>',
+  book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/>',
+  chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/>',
+  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  game: '<rect x="2" y="7" width="20" height="10" rx="4"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="16" cy="11" r="1"/><circle cx="18" cy="13" r="1"/>',
+  play: '<polygon points="6 4 20 12 6 20 6 4"/>',
+  pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  prev: '<polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/>',
+  next: '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>',
+  wifi: '<path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/>',
+  bt: '<polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"/>',
+  vol: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
+  moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+  bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+  batt: '<rect x="2" y="7" width="17" height="10" rx="2"/><line x1="22" y1="11" x2="22" y2="13"/><rect x="4" y="9" width="11" height="6" rx="1" fill="currentColor" stroke="none"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  power: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>',
+  reboot: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
+  kbd: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h.01M12 13h.01M16 13h.01M7 16h10"/>',
+  rotate: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/>',
+  net: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><line x1="8" y1="7.5" x2="11" y2="15.8"/><line x1="16" y1="7.5" x2="13" y2="15.8"/><line x1="8.5" y1="6" x2="15.5" y2="6"/>',
+  server: '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><circle cx="7" cy="7" r="1"/><circle cx="7" cy="17" r="1"/>',
+  rec: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="3" y1="11" x2="21" y2="11"/>',
+  sliders: '<line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2"/>',
+  search: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+  close: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  split: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/>',
+  max: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
+  back: '<polyline points="15 18 9 12 15 6"/>',
+  home: '<circle cx="12" cy="12" r="7"/>',
+  recents: '<rect x="5" y="5" width="14" height="14" rx="2.5"/>',
+  chev: '<polyline points="9 18 15 12 9 6"/>',
+  chevl: '<polyline points="15 18 9 12 15 6"/>',
+  android: '<path d="M6 12h12v5a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-5z"/><path d="M7 12a5 5 0 0 1 10 0"/><line x1="9" y1="6" x2="7.5" y2="4"/><line x1="15" y1="6" x2="16.5" y2="4"/>',
+  shield: '<path d="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6l8-4z"/>',
+  nav: '<rect x="3" y="15" width="18" height="5" rx="2"/><circle cx="7.5" cy="17.5" r="0.8"/><circle cx="12" cy="17.5" r="0.8"/><circle cx="16.5" cy="17.5" r="0.8"/>',
+  laptop: '<rect x="4" y="5" width="16" height="11" rx="2"/><line x1="2" y1="19" x2="22" y2="19"/>',
+  del: '<path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/>',
+  check: '<polyline points="20 6 9 17 4 12"/>',
+  deck: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="1.5"/><circle cx="12" cy="10" r="1.5"/><circle cx="16" cy="10" r="1.5"/><circle cx="8" cy="14" r="1.5"/><circle cx="12" cy="14" r="1.5"/><circle cx="16" cy="14" r="1.5"/>'
+};
+
+function ico(name, cls = '') {
+  return `<svg class="icon-svg ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ICONS.grid}</svg>`;
+}
+
+const DEVS = {
+  'tab-land': { label: 'attopad 横', w: 1600, h: 1068, tablet: true, host: 'attopad' },
+  'tab-port': { label: 'attopad 縦', w: 1068, h: 1600, tablet: true, host: 'attopad' },
+  'desktop':  { label: 'attodesk',   w: 1600, h: 900,  tablet: false, host: 'attodesk' },
+  'laptop':   { label: 'attolap',    w: 1440, h: 900,  tablet: false, host: 'attolap' }
+};
+
+const S = {
+  dev: 'tab-land',
+  screen: 'home',
+  theme: 'dark',
+  nav: 'gesture',
+  pop: '',
+  hold: false,
+  lmode: 'apps',
+  ctab: 'main',
+  gsess: 0,
+  calDay: 20     // selected day (distinct from today=18 to demonstrate both Today ring & Selected circle!)
+};
+
+function loadHash() {
+  const h = location.hash.replace(/^#/, '');
+  if (!h) return;
+  for (const part of h.split('&')) {
+    const [k, v] = part.split('=');
+    if (!k) continue;
+    if (k === 'hold') S.hold = (v === '1' || v === 'true');
+    else if (k === 'gsess' || k === 'calDay') S[k] = parseInt(v, 10) || 0;
+    else if (k in S) S[k] = decodeURIComponent(v || '');
+  }
+}
+
+function saveHash() {
+  const p = new URLSearchParams();
+  p.set('dev', S.dev);
+  p.set('screen', S.screen);
+  if (S.theme !== 'dark') p.set('theme', S.theme);
+  if (S.nav !== 'gesture') p.set('nav', S.nav);
+  if (S.pop) p.set('pop', S.pop);
+  if (S.hold) p.set('hold', '1');
+  if (S.lmode !== 'apps') p.set('lmode', S.lmode);
+  if (S.ctab !== 'main') p.set('ctab', S.ctab);
+  if (S.gsess) p.set('gsess', String(S.gsess));
+  if (S.calDay !== 20) p.set('calDay', String(S.calDay));
+  history.replaceState(null, '', '#' + p.toString());
+}
+
+const APPS_TABLET = [
+  { name: 'Hermes', icon: 'spark', tone: 'ic-indigo' },
+  { name: 'Floorp', icon: 'globe', tone: 'ic-steel' },
+  { name: 'Zed', icon: 'code', tone: 'ic-slate' },
+  { name: 'foot', icon: 'term', tone: 'ic-slate' },
+  { name: 'Obsidian', icon: 'book', tone: 'ic-plum' },
+  { name: 'yazi', icon: 'folder', tone: 'ic-amber' },
+  { name: 'Play Store', icon: 'play', tone: 'ic-sage', android: true },
+  { name: 'Arcaea', icon: 'music', tone: 'ic-plum', android: true },
+  { name: 'YouTube', icon: 'play', tone: 'ic-crimson', android: true },
+  { name: 'X', icon: 'chat', tone: 'ic-slate', android: true },
+  { name: 'Thunderbird', icon: 'mail', tone: 'ic-steel' },
+  { name: 'Games', folder: true }
+];
+
+const DOCK_TABLET = [
+  { name: 'foot', icon: 'term', tone: 'ic-slate', run: 'active' },
+  { name: 'Zed', icon: 'code', tone: 'ic-slate', run: 'dim' },
+  { name: 'Hermes', icon: 'spark', tone: 'ic-indigo', run: 'dim' },
+  { name: 'Floorp', icon: 'globe', tone: 'ic-steel', run: 'dim' },
+  { name: 'Obsidian', icon: 'book', tone: 'ic-plum' },
+  { name: 'Arcaea', icon: 'music', tone: 'ic-plum', android: true }
+];
+
+const DOCK_PC = [
+  { name: 'foot', icon: 'term', tone: 'ic-slate', run: 'active' },
+  { name: 'yazi', icon: 'folder', tone: 'ic-amber' },
+  { name: 'Zed', icon: 'code', tone: 'ic-slate', run: 'dim' },
+  { name: 'Hermes', icon: 'spark', tone: 'ic-indigo', run: 'dim' },
+  { name: 'Obsidian', icon: 'book', tone: 'ic-plum' },
+  { name: 'Floorp', icon: 'globe', tone: 'ic-steel', run: 'dim' },
+  { name: 'Thunderbird', icon: 'mail', tone: 'ic-steel' },
+  { name: 'Session', icon: 'chat', tone: 'ic-sage' },
+  { name: 'Discord', icon: 'chat', tone: 'ic-indigo' },
+  { name: 'OpenDeck', icon: 'deck', tone: 'ic-slate' },
+  { name: 'Amazon Music', icon: 'music', tone: 'ic-steel' },
+  { name: 'Pandora', icon: 'game', tone: 'ic-sage' }
+];
+
+const SESSIONS = [
+  'Hyprland (pale-flint)',
+  'Hyprland (uwsm-managed)',
+  'Strata'
+];
+
+function renderBar() {
+  const isTab = DEVS[S.dev].tablet;
+  const isDesk = S.dev === 'desktop';
+  if (isTab) {
+    return `
+      <div class="bar ${S.screen==='workspace'?'solid':''}">
+        <div class="bar-sec">
+          <div class="tab-hit" data-go="shade-notif">
+            <span style="font-weight:600">17:12</span>
+            <span style="color:var(--ink-muted)">12/18</span>
+            <span class="status-dot accent"></span>
+            ${ico('bell','sm')}
+          </div>
+        </div>
+        <div class="bar-center">
+          <div class="ws-strip">
+            <div class="ws-dot ${S.screen==='home'?'active':'occ'}" data-go="home"></div>
+            <div class="ws-dot ${S.screen==='workspace'?'active':'occ'}" data-go="workspace"></div>
+            <div class="ws-dot occ" data-go="workspace"></div>
+            <div class="ws-dot" data-go="workspace"></div>
+          </div>
+        </div>
+        <div class="bar-sec">
+          <button class="ibtn" style="width:32px;height:32px" data-pop="futaba">${ico('kbd','sm')}</button>
+          <div class="tab-hit" data-go="shade-qs">
+            ${ico('net','sm')}
+            ${ico('wifi','sm')}
+            ${ico('bt','sm')}
+            ${ico('vol','sm')}
+            <span style="display:inline-flex;align-items:center;gap:4px">${ico('batt','sm')}<span>84%</span></span>
+          </div>
+        </div>
+      </div>`;
+  }
+  return `
+    <div class="bar">
+      <div class="bar-sec">
+        <button class="ibtn ${S.screen==='launcher'?'accent':''}" style="width:26px;height:26px" data-go="launcher">${ico('grid','sm')}</button>
+        <div class="ws-strip" style="margin-left:4px">
+          <div class="ws-dot active" data-go="workspace"></div>
+          <div class="ws-dot occ" data-go="workspace"></div>
+          <div class="ws-dot occ" data-go="workspace"></div>
+          <div class="ws-dot" data-go="home"></div>
+        </div>
+        <div class="bar-btn" style="color:var(--ink-muted)" data-go="workspace">Zed</div>
+      </div>
+      <div class="bar-center">
+        <div class="bar-btn" data-pop="calendar">12月18日 (金) 17:12</div>
+      </div>
+      <div class="bar-sec">
+        ${isDesk ? `<div class="bar-btn ${S.hold?'alert':''}" data-pop="jobs">${ico('server','sm')}<span>2</span></div>` : ''}
+        <div class="bar-btn" data-go="shade-notif">${ico('music','sm')}<span>Nightfall</span></div>
+        <div class="bar-btn" data-pop="tailscale"><span class="status-dot"></span>${ico('net','sm')}</div>
+        <div class="bar-btn" data-go="shade-notif">${ico('bell','sm')}<span>3</span></div>
+        <div class="bar-btn" data-go="shade-qs">
+          ${ico('wifi','sm')}
+          ${ico('vol','sm')}
+          ${!isDesk ? `${ico('batt','sm')}<span>78%</span>` : ''}
+        </div>
+        <button class="ibtn" style="width:26px;height:26px" data-pop="session">${ico('power','sm')}</button>
+      </div>
+    </div>`;
+}
+
+function renderDock(isPeek = false) {
+  const isTab = DEVS[S.dev].tablet;
+  const items = isTab ? DOCK_TABLET : DOCK_PC;
+  const peekStyle = isPeek ? 'bottom:calc(24px + var(--nav-h));z-index:81;' : '';
+  return `
+    <div class="dock panel" style="${peekStyle}">
+      <div class="dock-btn ic-indigo" data-go="launcher">${ico('grid', isTab ? 'lg' : '')}</div>
+      <div class="dock-div"></div>
+      ${items.map(it => `
+        <div class="dock-btn ${it.tone}" data-go="workspace">
+          ${ico(it.icon, isTab ? 'lg' : '')}
+          ${it.android ? `<span class="android-tag">${ico('android','sm')}</span>` : ''}
+          ${it.run ? `<span class="dock-ind ${it.run==='dim'?'dim':''}"></span>` : ''}
+        </div>`).join('')}
+    </div>`;
+}
+
+function renderTabletNav() {
+  if (!DEVS[S.dev].tablet) return '';
+  if (S.nav === 'buttons') {
+    return `
+      <div class="nav3">
+        <button class="ibtn" data-go="workspace">${ico('back','lg')}</button>
+        <button class="ibtn ${S.screen==='home'?'accent':''}" data-go="home">${ico('home','lg')}</button>
+        <button class="ibtn ${S.screen==='recents'?'accent':''}" data-go="recents">${ico('recents','lg')}</button>
+        <div class="nav3-right">
+          <button class="ibtn tonal" data-pop="dock-peek">${ico('grid','sm')}</button>
+          <button class="ibtn tonal" data-pop="futaba">${ico('kbd','sm')}</button>
+        </div>
+      </div>`;
+  }
+  return `<div class="gesture-pill" data-pop="dock-peek"></div>`;
+}
+
+function renderHome() {
+  if (!DEVS[S.dev].tablet) {
+    return renderDock(false);
+  }
+  return `
+    <div class="home-wrap">
+      <div class="home-widgets">
+        <div class="wcard hero" data-pop="calendar">
+          <div>
+            <div class="w-clock">17:12</div>
+            <div class="w-sub"><span>12月18日 (金)</span><span>·</span><span>Toyoake 9°C</span></div>
+          </div>
+          <div class="w-sub" style="margin-top:0">
+            <span class="status-dot"></span><span>Tailscale</span>
+            <span style="margin-left:auto;display:inline-flex;align-items:center;gap:5px">${ico('batt','sm')}<span>84%</span></span>
+          </div>
+        </div>
+
+        <div class="wcard panel" data-pop="calendar">
+          <div class="w-label"><span>AttODao</span>${ico('cal','sm')}</div>
+          <div class="w-agenda">
+            <div class="ag-row"><span class="ag-dot"></span><span class="ag-time">18:30</span><span>NixOS 更新確認</span></div>
+            <div class="ag-row"><span class="ag-dot" style="opacity:.4"></span><span class="ag-time">21:00</span><span>セッション整理</span></div>
+          </div>
+        </div>
+
+        <div class="wcard panel" data-go="shade-notif">
+          <div class="w-label"><span>Amazon Music</span>${ico('music','sm')}</div>
+          <div class="w-mpris">
+            <div class="album-art">${ico('music','lg')}</div>
+            <div class="m-meta">
+              <div class="m-title">Nightfall Suite</div>
+              <div class="m-artist">Indigo Chamber</div>
+            </div>
+          </div>
+          <div class="m-ctrls">
+            <button class="ibtn tonal">${ico('prev','sm')}</button>
+            <button class="ibtn accent">${ico('pause','sm')}</button>
+            <button class="ibtn tonal">${ico('next','sm')}</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="app-grid">
+        ${APPS_TABLET.map(a => a.folder ? `
+          <div class="app-tile" data-pop="folder">
+            <div class="app-sq folder">
+              <span class="f-dot ic-sage"></span><span class="f-dot ic-indigo"></span>
+              <span class="f-dot ic-steel"></span><span class="f-dot ic-plum"></span>
+            </div>
+            <div class="app-lbl">${a.name}</div>
+          </div>` : `
+          <div class="app-tile" data-go="workspace">
+            <div class="app-sq ${a.tone}">
+              ${ico(a.icon,'xl')}
+              ${a.android ? `<span class="android-tag">${ico('android','sm')}</span>` : ''}
+            </div>
+            <div class="app-lbl">${a.name}</div>
+          </div>`).join('')}
+      </div>
+
+      <div class="page-dots">
+        <span class="pdot on"></span><span class="pdot"></span><span class="pdot"></span>
+      </div>
+    </div>
+    ${renderDock(false)}
+    ${renderTabletNav()}`;
+}
+
+function renderWorkspace() {
+  const isTab = DEVS[S.dev].tablet;
+  return `
+    <div class="ws-area">
+      <div class="win focused">
+        <div class="win-hdr">
+          <div class="win-t">${ico('code','sm')}<span>Zed — shell/core/Theme.qml</span></div>
+          <div class="win-acts">
+            <button class="ibtn" data-go="recents">${ico('split','sm')}</button>
+            <button class="ibtn">${ico('max','sm')}</button>
+            <button class="ibtn">${ico('close','sm')}</button>
+          </div>
+        </div>
+        <div class="win-body">
+          <div class="cl"><span class="cn">1</span><span><span class="ck">pragma</span> Singleton</span></div>
+          <div class="cl"><span class="cn">2</span><span><span class="ck">import</span> QtQuick</span></div>
+          <div class="cl"><span class="cn">3</span><span>QtObject {</span></div>
+          <div class="cl"><span class="cn">4</span><span>&nbsp;&nbsp;<span class="ck">readonly property color</span> accent: "#211E55"</span></div>
+          <div class="cl"><span class="cn">5</span><span>&nbsp;&nbsp;<span class="ck">readonly property color</span> surface: "#18181B"</span></div>
+          <div class="cl"><span class="cn">6</span><span>}</span></div>
+        </div>
+      </div>
+      <div class="split-bar"></div>
+      <div class="win">
+        <div class="win-hdr">
+          <div class="win-t">${ico('term','sm')}<span>foot — attodao@${DEVS[S.dev].host}</span></div>
+          <div class="win-acts">
+            <button class="ibtn" data-go="recents">${ico('split','sm')}</button>
+            <button class="ibtn">${ico('max','sm')}</button>
+            <button class="ibtn">${ico('close','sm')}</button>
+          </div>
+        </div>
+        <div class="win-body">
+          <div class="cl"><span class="ck">$</span><span>pale-flint-ctl profile set auto</span></div>
+          <div class="cl"><span>ok</span></div>
+          <div class="cl"><span class="ck">$</span><span>nix flake check</span></div>
+          <div class="cl"><span style="color:var(--ok)">✓ qmllint · qmltestrunner · modules</span></div>
+        </div>
+      </div>
+      ${isTab ? `
+        <div class="win floating">
+          <div class="win-hdr">
+            <div class="win-t">${ico('spark','sm')}<span>Hermes</span></div>
+            <div class="win-acts">
+              <button class="ibtn" data-pop="futaba">${ico('kbd','sm')}</button>
+              <button class="ibtn">${ico('max','sm')}</button>
+              <button class="ibtn">${ico('close','sm')}</button>
+            </div>
+          </div>
+          <div class="win-body" style="font-family:inherit;font-size:14px;color:var(--ink)">
+            <div class="notif-item" style="padding:10px 12px">pale-flint Wave 1 ready</div>
+          </div>
+        </div>` : ''}
+    </div>
+    ${isTab ? renderTabletNav() : renderDock(false)}`;
+}
+
+function renderNotifShade() {
+  const isTab = DEVS[S.dev].tablet;
+  return `
+    ${renderWorkspace()}
+    <div class="scrim" data-go="${isTab?'home':'workspace'}"></div>
+    <div class="shade panel ${isTab?'left':'right'}">
+      <div class="sh-head">
+        <div class="sh-title">${ico('bell','sm')}<span>通知</span></div>
+        <div style="display:flex;gap:6px">
+          <button class="ibtn tonal" style="width:34px;height:34px">${ico('moon','sm')}</button>
+          <button class="ibtn tonal" style="width:34px;height:34px" data-go="${isTab?'home':'workspace'}">${ico('close','sm')}</button>
+        </div>
+      </div>
+      <div class="notif-item media">
+        <div class="album-art" style="width:44px;height:44px;background:rgba(255,255,255,0.12)">${ico('music')}</div>
+        <div class="n-main">
+          <div class="n-top"><span>Amazon Music</span><span>2:14 / 4:08</span></div>
+          <div class="n-msg">Nightfall Suite</div>
+        </div>
+        <div style="display:flex;gap:4px">
+          <button class="ibtn" style="width:34px;height:34px;color:inherit">${ico('prev','sm')}</button>
+          <button class="ibtn" style="width:34px;height:34px;background:rgba(255,255,255,0.18);color:inherit">${ico('pause','sm')}</button>
+          <button class="ibtn" style="width:34px;height:34px;color:inherit">${ico('next','sm')}</button>
+        </div>
+      </div>
+      <div class="notif-item">
+        <div class="n-ico ic-indigo">${ico('spark','sm')}</div>
+        <div class="n-main">
+          <div class="n-top"><span>Hermes</span><span>17:10</span></div>
+          <div class="n-msg">CI green · AttODao/dotfiles</div>
+        </div>
+      </div>
+      <div class="notif-item">
+        <div class="n-ico ic-slate">${ico('chat','sm')}<span class="android-tag" style="width:16px;height:16px">${ico('android','sm')}</span></div>
+        <div class="n-main">
+          <div class="n-top"><span>Discord</span><span>17:04</span></div>
+          <div class="n-msg">#dev: 新ビルド確認完了</div>
+        </div>
+      </div>
+      <div class="notif-item">
+        <div class="n-ico ic-steel">${ico('mail','sm')}</div>
+        <div class="n-main">
+          <div class="n-top"><span>Thunderbird</span><span>16:48</span></div>
+          <div class="n-msg">Forgejo: PR #42 merged</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderCalendarBody() {
+  const wds = ['日','月','火','水','木','金','土'];
+  const evDays = new Set([18, 20, 24, 28]);
+  let cells = wds.map((d, i) => `<div class="cal-wd ${i===0?'sun':''}">${d}</div>`).join('');
+  // Dec 2026 starts on Tuesday (2 leading Nov days: 29, 30)
+  cells += `<div class="cal-cell out">29</div><div class="cal-cell out">30</div>`;
+  for (let d = 1; d <= 31; d++) {
+    const cls = [
+      'cal-cell',
+      d === 18 ? 'today' : '',
+      d === S.calDay ? 'sel' : ''
+    ].filter(Boolean).join(' ');
+    cells += `<div class="${cls}" data-calday="${d}"><span>${d}</span>${evDays.has(d)?'<span class="cal-dot"></span>':''}</div>`;
+  }
+  cells += `<div class="cal-cell out">1</div><div class="cal-cell out">2</div>`;
+
+  const agenda = S.calDay === 20 ? [
+    ['10:00', 'attopad カーネル検証'],
+    ['15:00', 'dotfiles 週次更新']
+  ] : S.calDay === 24 ? [
+    ['19:00', 'バックアップ点検']
+  ] : [
+    ['18:30', 'NixOS 更新確認'],
+    ['21:00', 'セッション整理']
+  ];
+
+  return `
+    <div class="cal-wrap">
+      <div class="cal-hdr">
+        <div class="cal-month">2026年 12月</div>
+        <div class="cal-nav">
+          <button class="cal-today-btn" data-calday="18">今日</button>
+          <button class="ibtn tonal">${ico('chevl','sm')}</button>
+          <button class="ibtn tonal">${ico('chev','sm')}</button>
+        </div>
+      </div>
+      <div class="cal-grid">${cells}</div>
+      <div class="cal-sep"></div>
+      <div class="cal-agenda">
+        ${agenda.map(([t, title]) => `
+          <div class="cal-ev-row">
+            <span class="cal-ev-dot"></span>
+            <span class="cal-ev-time">${t}</span>
+            <span>${title}</span>
+          </div>`).join('')}
+      </div>
+    </div>`;
+}
+
+function renderQsShade() {
+  const isTab = DEVS[S.dev].tablet;
+  const isDesk = S.dev === 'desktop';
+  return `
+    ${renderWorkspace()}
+    <div class="scrim" data-go="${isTab?'home':'workspace'}"></div>
+    <div class="shade panel right">
+      <div class="sh-head">
+        ${isTab ? `<div class="sh-title">${ico('sliders','sm')}<span>クイック設定</span></div>` : `
+          <div class="seg-tabs">
+            <div class="seg-tab ${S.ctab==='main'?'on':''}" data-ctab="main">${ico('sliders','sm')}</div>
+            <div class="seg-tab ${S.ctab==='calendar'?'on':''}" data-ctab="calendar">${ico('cal','sm')}</div>
+            <div class="seg-tab ${S.ctab==='system'?'on':''}" data-ctab="system">${ico('server','sm')}</div>
+          </div>`}
+        <button class="ibtn tonal" style="width:34px;height:34px" data-go="${isTab?'home':'workspace'}">${ico('close','sm')}</button>
+      </div>
+
+      ${(!isTab && S.ctab==='calendar') ? renderCalendarBody() : (!isTab && S.ctab==='system') ? `
+        <div class="job-row">${ico('vol','sm')}<div class="job-meta"><div class="job-t">Scarlett Solo 4th Gen</div><div class="job-s">PipeWire · 48kHz</div></div></div>
+        <div class="job-row">${ico('sliders','sm')}<div class="job-meta"><div class="job-t">KURO Loopback</div><div class="job-s">Active</div></div></div>
+        <div class="job-row">${ico('server','sm')}<div class="job-meta"><div class="job-t">attos-jobs</div><div class="job-s">2 running</div></div><button class="ibtn tonal" style="width:34px;height:34px" data-pop="jobs">${ico('chev','sm')}</button></div>
+      ` : `
+        <div class="m3-slider"><div class="m3-slider-fill" style="width:72%">${ico('sun','sm')}</div><span class="m3-slider-val">72%</span></div>
+        <div class="m3-slider"><div class="m3-slider-fill" style="width:58%">${ico('vol','sm')}</div><span class="m3-slider-val">58%</span></div>
+        <div class="qs-grid">
+          <div class="qs-pill on">${ico('wifi','sm')}<span class="qs-lbl">AttO-5G</span><span class="qs-chev">${ico('chev','sm')}</span></div>
+          <div class="qs-pill on">${ico('bt','sm')}<span class="qs-lbl">WF-1000XM5</span><span class="qs-chev">${ico('chev','sm')}</span></div>
+          <div class="qs-pill on" data-pop="tailscale">${ico('net','sm')}<span class="qs-lbl">Tailscale</span><span class="qs-chev">${ico('chev','sm')}</span></div>
+          <div class="qs-pill on">${ico('moon','sm')}<span class="qs-lbl">Nightlight</span></div>
+          ${isTab ? `
+            <div class="qs-pill">${ico('rotate','sm')}<span class="qs-lbl">自動回転</span></div>
+            <div class="qs-pill ${S.nav==='buttons'?'on':''}" data-navtoggle="1">${ico('nav','sm')}<span class="qs-lbl">3ボタン</span></div>
+            <div class="qs-pill on" data-pop="futaba">${ico('kbd','sm')}<span class="qs-lbl">futaba</span></div>
+            <div class="qs-pill on">${ico('android','sm')}<span class="qs-lbl">Droidloom</span></div>
+            <div class="qs-pill on">${ico('laptop','sm')}<span class="qs-lbl">自動切替</span></div>
+            <div class="qs-pill" data-theme-toggle="1">${ico('sun','sm')}<span class="qs-lbl">${S.theme==='dark'?'Dark':'Light'}</span></div>
+          ` : `
+            <div class="qs-pill" data-pop="osd">${ico('rec','sm')}<span class="qs-lbl">HEVC 録画</span></div>
+            <div class="qs-pill" data-theme-toggle="1">${ico('sun','sm')}<span class="qs-lbl">${S.theme==='dark'?'Dark':'Light'}</span></div>
+          `}
+        </div>
+        <div class="qs-foot">
+          <div style="display:flex;gap:6px">
+            <button class="ibtn tonal" data-go="lock">${ico('lock','sm')}</button>
+            <button class="ibtn tonal" data-pop="session">${ico('power','sm')}</button>
+          </div>
+          ${isDesk ? `<button class="ibtn tonal" data-pop="jobs">${ico('server','sm')}</button>` : `<span style="font-size:12.5px;color:var(--ink-muted)">${DEVS[S.dev].host}</span>`}
+        </div>
+      `}
+    </div>`;
+}
+
+function renderLauncher() {
+  const isTab = DEVS[S.dev].tablet;
+  const rows = S.lmode === 'svc' ? [
+    { name: 'attos-jobs-agent.service', tag: 'active', icon: 'server', tone: 'ic-slate', sel: true },
+    { name: 'tailscaled.service', tag: 'active', icon: 'net', tone: 'ic-steel' },
+    { name: 'strata-headless-iq3-s.service', tag: 'inactive', icon: 'spark', tone: 'ic-indigo' },
+    { name: 'fcitx5-daemon.service', tag: 'active', icon: 'kbd', tone: 'ic-slate' }
+  ] : S.lmode === 'emoji' ? [
+    { name: '✨  sparkles', tag: ':sparkles:', icon: 'spark', tone: 'ic-indigo', sel: true },
+    { name: '🌙  crescent_moon', tag: ':moon:', icon: 'moon', tone: 'ic-slate' },
+    { name: '🎧  headphones', tag: ':headphones:', icon: 'music', tone: 'ic-plum' }
+  ] : S.lmode === 'calc' ? [
+    { name: '3200 / 2  =  1600', tag: 'copy', icon: 'sliders', tone: 'ic-slate', sel: true },
+    { name: '2136 / 2  =  1068', tag: 'copy', icon: 'sliders', tone: 'ic-slate' }
+  ] : [
+    { name: 'Zed', tag: 'dev.zed.Zed', icon: 'code', tone: 'ic-slate', sel: true },
+    { name: 'Hermes', tag: 'com.nousresearch.hermes', icon: 'spark', tone: 'ic-indigo' },
+    { name: 'Floorp', tag: 'floorp', icon: 'globe', tone: 'ic-steel' },
+    { name: 'Obsidian', tag: 'md.obsidian.Obsidian', icon: 'book', tone: 'ic-plum' },
+    { name: 'foot', tag: 'footclient', icon: 'term', tone: 'ic-slate' }
+  ];
+
+  return `
+    ${renderWorkspace()}
+    <div class="scrim" data-go="${isTab?'home':'workspace'}"></div>
+    <div class="launcher panel">
+      <div class="search-in">
+        ${ico('search')}
+        <span>${S.lmode==='svc'?'/svc ':S.lmode==='emoji'?'/emo ':S.lmode==='calc'?'= 3200/2':'z'}</span>
+        <span style="width:2px;height:18px;background:var(--ink-hi)"></span>
+      </div>
+      <div class="mode-row">
+        <div class="mpill ${S.lmode==='apps'?'on':''}" data-lmode="apps">${ico('grid','sm')}<span>Apps</span></div>
+        <div class="mpill ${S.lmode==='emoji'?'on':''}" data-lmode="emoji">${ico('spark','sm')}<span>/emo</span></div>
+        <div class="mpill ${S.lmode==='svc'?'on':''}" data-lmode="svc">${ico('server','sm')}<span>/svc</span></div>
+        <div class="mpill ${S.lmode==='calc'?'on':''}" data-lmode="calc">${ico('sliders','sm')}<span>Calc</span></div>
+      </div>
+      <div class="l-list">
+        ${rows.map(r => `
+          <div class="l-row ${r.sel?'sel':''}" data-go="workspace">
+            <div class="l-ico ${r.tone}">${ico(r.icon,'sm')}</div>
+            <div class="l-name">${r.name}</div>
+            <div class="l-tag">${r.tag}</div>
+          </div>`).join('')}
+      </div>
+    </div>`;
+}
+
+function renderRecents() {
+  const isTab = DEVS[S.dev].tablet;
+  if (!isTab) {
+    return `
+      ${renderWorkspace()}
+      <div class="scrim" data-go="workspace"></div>
+      <div class="sw-hud panel">
+        ${[
+          { t: 'Zed', i: 'code', on: true },
+          { t: 'foot', i: 'term' },
+          { t: 'Hermes', i: 'spark' },
+          { t: 'Floorp', i: 'globe' }
+        ].map(w => `
+          <div class="sw-card ${w.on?'on':''}" data-go="workspace">
+            <div class="sw-thumb"></div>
+            <div style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500">${ico(w.i,'sm')}<span>${w.t}</span></div>
+          </div>`).join('')}
+      </div>`;
+  }
+  return `
+    <div class="scrim" data-go="home"></div>
+    <div class="recents-wrap">
+      ${[
+        { t: 'Floorp', i: 'globe', c: false },
+        { t: 'Zed', i: 'code', c: true },
+        { t: 'Arcaea', i: 'music', c: false }
+      ].map(r => `
+        <div class="rcard panel ${r.c?'center':''}" data-go="workspace">
+          <div class="rcard-hdr">
+            <div class="win-t">${ico(r.i,'sm')}<span>${r.t}</span></div>
+            <button class="ibtn" style="width:36px;height:36px">${ico('close','sm')}</button>
+          </div>
+          <div class="rcard-prev">
+            <div style="height:10px;width:54%;border-radius:999px;background:var(--surface-hi)"></div>
+            <div style="height:8px;width:82%;border-radius:999px;background:var(--surface-tonal)"></div>
+            <div style="height:8px;width:68%;border-radius:999px;background:var(--surface-tonal)"></div>
+          </div>
+          <div class="rcard-acts">
+            <button class="ibtn tonal" data-go="workspace">${ico('split','sm')}</button>
+            <button class="ibtn accent" data-go="workspace">${ico('max','sm')}</button>
+          </div>
+        </div>`).join('')}
+    </div>
+    ${renderTabletNav()}`;
+}
+
+function renderAuth(isGreeter) {
+  const isTab = DEVS[S.dev].tablet;
+  const keys = ['1','2','3','4','5','6','7','8','9','del','0','go'];
+  return `
+    <div class="auth-screen">
+      ${isGreeter ? `
+        <div class="g-top">
+          <span style="display:inline-flex;align-items:center;gap:8px"><span class="status-dot"></span><span>${DEVS[S.dev].host}</span></span>
+          <span style="display:inline-flex;align-items:center;gap:10px">${ico('wifi','sm')}${isTab || S.dev==='laptop' ? `${ico('batt','sm')} 84%` : 'DP-1'}</span>
+        </div>` : ''}
+      <div class="auth-clock">
+        <div class="auth-time">17:12</div>
+        <div class="auth-date">12月18日 (金)</div>
+      </div>
+      <div class="auth-card panel">
+        <div class="avatar">A</div>
+        <div class="auth-user">attodao</div>
+        ${isTab ? `
+          <div class="pin-dots">
+            <span class="pindot filled"></span><span class="pindot filled"></span>
+            <span class="pindot filled"></span><span class="pindot filled"></span>
+            <span class="pindot"></span><span class="pindot"></span>
+          </div>
+          <div class="pin-pad">
+            ${keys.map(k => k==='del'
+              ? `<div class="pin-k">${ico('del')}</div>`
+              : k==='go'
+              ? `<div class="pin-k go" data-go="home">${ico('check')}</div>`
+              : `<div class="pin-k">${k}</div>`).join('')}
+          </div>` : `
+          <div class="auth-in">
+            <div class="pin-dots">
+              <span class="pindot filled"></span><span class="pindot filled"></span>
+              <span class="pindot filled"></span><span class="pindot filled"></span>
+            </div>
+            <button class="ibtn accent" style="width:32px;height:32px" data-go="workspace">${ico('chev','sm')}</button>
+          </div>`}
+        ${isGreeter ? `
+          <div class="sess-row">
+            ${SESSIONS.map((sn, idx) => `<div class="sess-chip ${S.gsess===idx?'on':''}" data-gsess="${idx}">${sn}</div>`).join('')}
+          </div>` : ''}
+      </div>
+      ${isGreeter ? `
+        <div class="g-power">
+          <button class="ibtn panel">${ico('moon','sm')}</button>
+          <button class="ibtn panel">${ico('reboot','sm')}</button>
+          <button class="ibtn panel">${ico('power','sm')}</button>
+        </div>` : ''}
+    </div>
+    ${isTab && S.nav==='buttons' ? renderTabletNav() : ''}`;
+}
+
+function renderPopup() {
+  if (!S.pop) return '';
+  if (S.pop === 'dock-peek') {
+    return `
+      <div class="scrim" data-close="1"></div>
+      <div class="dock-split-pop panel">
+        <button class="ibtn accent" data-go="workspace">${ico('split')}</button>
+        <button class="ibtn tonal" data-go="workspace">${ico('max')}</button>
+      </div>
+      ${renderDock(true)}`;
+  }
+  if (S.pop === 'osd') {
+    return `
+      <div class="osd-pill panel">
+        <div class="m3-slider" style="height:36px">
+          <div class="m3-slider-fill" style="width:64%">${ico('vol','sm')}</div>
+          <span class="m3-slider-val">64%</span>
+        </div>
+      </div>`;
+  }
+  if (S.pop === 'futaba') {
+    const L = [['q','w','e','r','t'],['a','s','d','f','g'],['Shift','z','x','c','v'],['?123','Space']];
+    const R = [['y','u','i','o','p'],['h','j','k','l','BS'],['b','n','m',',','.'],['SKK','Enter']];
+    const mk = rows => rows.map(r => `<div class="fk-row">${r.map(k => {
+      const sp = ['Shift','?123','BS','SKK','Enter'].includes(k);
+      const w = k==='Space' || k==='Enter' ? 'w2' : k==='Shift' || k==='?123' ? 'w15' : '';
+      return `<div class="fk ${sp?'sp':''} ${w}">${k}</div>`;
+    }).join('')}</div>`).join('');
+    return `
+      <div class="futaba-wrap">
+        <div class="futaba-half">${mk(L)}</div>
+        <div class="futaba-half">${mk(R)}</div>
+      </div>`;
+  }
+  if (S.pop === 'jobs') {
+    return `
+      <div class="scrim" data-close="1"></div>
+      <div class="pop-modal wide panel">
+        <div class="sh-head">
+          <div class="sh-title">${ico('server','sm')}<span>attos-jobs (attodesk)</span></div>
+          <div style="display:flex;gap:6px">
+            <button class="ibtn tonal" style="width:34px;height:34px">${ico('pause','sm')}</button>
+            <button class="ibtn tonal" style="width:34px;height:34px" data-close="1">${ico('close','sm')}</button>
+          </div>
+        </div>
+        ${S.hold ? `<div class="hold-bar"><span>電源オフ待機中 · 1:42</span><button class="ibtn accent" style="height:30px;padding:0 14px;font-size:12px">全停止</button></div>` : ''}
+        <div class="job-row">
+          ${ico('code','sm')}
+          <div class="job-meta"><div class="job-t">nix build .#pale-flint</div><div class="job-s">heavy · hermes@attofort · 2分 · 3.4GiB</div></div>
+          <button class="ibtn tonal" style="width:34px;height:34px">${ico('close','sm')}</button>
+        </div>
+        <div class="job-row">
+          ${ico('term','sm')}
+          <div class="job-meta"><div class="job-t">hermes SSH session</div><div class="job-s">session · hermes@attofort · 14分</div></div>
+          <button class="ibtn tonal" style="width:34px;height:34px">${ico('close','sm')}</button>
+        </div>
+      </div>`;
+  }
+  if (S.pop === 'tailscale') {
+    return `
+      <div class="scrim" data-close="1"></div>
+      <div class="pop-modal panel">
+        <div class="sh-head">
+          <div class="sh-title">${ico('net','sm')}<span>Tailscale</span></div>
+          <button class="ibtn tonal" style="width:34px;height:34px" data-close="1">${ico('close','sm')}</button>
+        </div>
+        <div class="peer-row on"><span class="status-dot"></span><span>attofort (Exit Node)</span><span class="peer-ip">100.64.0.1</span></div>
+        <div class="peer-row"><span class="status-dot"></span><span>attodesk</span><span class="peer-ip">100.64.0.2</span></div>
+        <div class="peer-row"><span class="status-dot"></span><span>attolap</span><span class="peer-ip">100.64.0.5</span></div>
+        <div class="peer-row"><span class="status-dot"></span><span>attobox</span><span class="peer-ip">10.250.0.2</span></div>
+      </div>`;
+  }
+  if (S.pop === 'calendar') {
+    return `
+      <div class="scrim" data-close="1"></div>
+      <div class="pop-modal panel" style="width:380px">
+        <div class="sh-head">
+          <div class="sh-title">${ico('cal','sm')}<span>AttODao</span></div>
+          <button class="ibtn tonal" style="width:32px;height:32px" data-close="1">${ico('close','sm')}</button>
+        </div>
+        ${renderCalendarBody()}
+      </div>`;
+  }
+  if (S.pop === 'folder') {
+    return `
+      <div class="scrim" data-close="1"></div>
+      <div class="pop-modal panel" style="width:420px">
+        <div class="sh-head">
+          <div class="sh-title">${ico('game','sm')}<span>Games</span></div>
+          <button class="ibtn tonal" style="width:34px;height:34px" data-close="1">${ico('close','sm')}</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
+          ${[
+            ['Pandora','game','ic-sage',false],
+            ['AAGL','game','ic-indigo',false],
+            ['HSR','game','ic-steel',false],
+            ['Arcaea','music','ic-plum',true]
+          ].map(([n,ic,t,an]) => `
+            <div class="app-tile" data-go="workspace">
+              <div class="app-sq ${t}" style="width:54px;height:54px">${ico(ic,'lg')}${an?`<span class="android-tag">${ico('android','sm')}</span>`:''}</div>
+              <div class="app-lbl">${n}</div>
+            </div>`).join('')}
+        </div>
+      </div>`;
+  }
+  if (S.pop === 'polkit') {
+    return `
+      <div class="scrim" data-close="1"></div>
+      <div class="pop-modal panel" style="width:400px">
+        <div class="sh-head">
+          <div class="sh-title">${ico('shield','sm')}<span>Polkit</span></div>
+          <button class="ibtn tonal" style="width:32px;height:32px" data-close="1">${ico('close','sm')}</button>
+        </div>
+        <div style="font-size:13px;color:var(--ink-muted)">org.freedesktop.systemd1.manage-units</div>
+        <div class="auth-in">
+          <div class="pin-dots"><span class="pindot filled"></span><span class="pindot filled"></span><span class="pindot filled"></span><span class="pindot filled"></span></div>
+          <button class="ibtn accent" style="width:32px;height:32px" data-close="1">${ico('check','sm')}</button>
+        </div>
+      </div>`;
+  }
+  if (S.pop === 'session') {
+    return `
+      <div class="scrim" data-close="1"></div>
+      <div class="pop-modal panel" style="width:336px">
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
+          <button class="ibtn tonal" style="height:62px;border-radius:18px" data-go="lock">${ico('lock','lg')}</button>
+          <button class="ibtn tonal" style="height:62px;border-radius:18px" data-close="1">${ico('moon','lg')}</button>
+          <button class="ibtn tonal" style="height:62px;border-radius:18px" data-close="1">${ico('reboot','lg')}</button>
+          <button class="ibtn accent" style="height:62px;border-radius:18px" data-close="1">${ico('power','lg')}</button>
+        </div>
+      </div>`;
+  }
+  return '';
+}
+
+function renderControls() {
+  const bar = document.getElementById('ctrl-bar');
+  const screens = [
+    ['home','Home'], ['workspace','Apps'], ['shade-notif','通知'],
+    ['shade-qs','クイック設定'], ['launcher','Launcher'],
+    ['recents','Recents'], ['lock','Lock'], ['greeter','Greeter']
+  ];
+  const pops = [
+    ['calendar','Calendar'], ['dock-peek','Dock Peek'], ['jobs','attos-jobs'],
+    ['tailscale','Tailscale'], ['futaba','futaba'], ['polkit','Polkit'], ['osd','OSD']
+  ];
+  bar.innerHTML = `
+    <div class="ctrl-grp">
+      <span class="ctrl-lbl">Device</span>
+      ${Object.entries(DEVS).map(([k,d]) => `<button class="cbtn ${S.dev===k?'on':''}" data-cdev="${k}">${d.label}</button>`).join('')}
+    </div>
+    <div class="ctrl-grp">
+      <span class="ctrl-lbl">Screen</span>
+      ${screens.map(([k,l]) => `<button class="cbtn ${S.screen===k?'on':''}" data-cscr="${k}">${l}</button>`).join('')}
+    </div>
+    <div class="ctrl-grp">
+      <span class="ctrl-lbl">Popup</span>
+      ${pops.map(([k,l]) => `<button class="cbtn ${S.pop===k?'on':''}" data-cpop="${k}">${l}</button>`).join('')}
+    </div>
+    <div class="ctrl-grp">
+      <button class="cbtn ${S.theme==='light'?'on':''}" data-ctheme="1">${S.theme==='dark'?'Dark':'Light'}</button>
+      <button class="cbtn ${S.nav==='buttons'?'on':''}" data-cnav="1">Nav: ${S.nav==='buttons'?'3-Btn':'Gesture'}</button>
+      <button class="cbtn ${S.hold?'on':''}" data-chold="1">Shutdown-Hold</button>
+    </div>`;
+}
+
+function render() {
+  saveHash();
+  renderControls();
+  const st = document.getElementById('stage');
+  const hasNav3 = DEVS[S.dev].tablet && S.nav === 'buttons';
+  st.className = `${S.dev} ${S.theme} ${hasNav3 ? 'has-nav3' : ''}`;
+  const fullAuth = S.screen === 'lock' || S.screen === 'greeter';
+
+  let body = '';
+  if (S.screen === 'home') body = renderHome();
+  else if (S.screen === 'workspace') body = renderWorkspace();
+  else if (S.screen === 'shade-notif') body = renderNotifShade();
+  else if (S.screen === 'shade-qs') body = renderQsShade();
+  else if (S.screen === 'launcher') body = renderLauncher();
+  else if (S.screen === 'recents') body = renderRecents();
+  else if (S.screen === 'lock') body = renderAuth(false);
+  else if (S.screen === 'greeter') body = renderAuth(true);
+
+  st.innerHTML = `
+    <div class="wallpaper"></div>
+    ${fullAuth ? '' : renderBar()}
+    ${body}
+    ${renderPopup()}`;
+
+  fitStage();
+}
+
+function fitStage() {
+  const wrap = document.getElementById('wrap');
+  const st = document.getElementById('stage');
+  const w = DEVS[S.dev].w;
+  const avail = wrap.clientWidth || window.innerWidth - 32;
+  st.style.zoom = String(Math.min(1, avail / w));
+}
+
+document.getElementById('controls').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.cdev) { S.dev = b.dataset.cdev; S.pop = ''; }
+  else if (b.dataset.cscr) { S.screen = b.dataset.cscr; S.pop = ''; }
+  else if (b.dataset.cpop) { S.pop = S.pop === b.dataset.cpop ? '' : b.dataset.cpop; }
+  else if (b.dataset.ctheme) { S.theme = S.theme === 'dark' ? 'light' : 'dark'; }
+  else if (b.dataset.cnav) { S.nav = S.nav === 'gesture' ? 'buttons' : 'gesture'; }
+  else if (b.dataset.chold) { S.hold = !S.hold; if (S.hold) S.pop = 'jobs'; }
+  render();
+});
+
+document.getElementById('stage').addEventListener('click', e => {
+  const t = e.target.closest('[data-go],[data-pop],[data-close],[data-lmode],[data-ctab],[data-gsess],[data-calday],[data-navtoggle],[data-theme-toggle]');
+  if (!t) return;
+  if (t.dataset.close) { S.pop = ''; }
+  else if (t.dataset.go) { S.screen = t.dataset.go; S.pop = ''; }
+  else if (t.dataset.pop) { S.pop = S.pop === t.dataset.pop ? '' : t.dataset.pop; }
+  else if (t.dataset.lmode) { S.lmode = t.dataset.lmode; }
+  else if (t.dataset.ctab) { S.ctab = t.dataset.ctab; }
+  else if (t.dataset.gsess) { S.gsess = parseInt(t.dataset.gsess, 10); }
+  else if (t.dataset.calday) { S.calDay = parseInt(t.dataset.calday, 10); }
+  else if (t.dataset.navtoggle) { S.nav = S.nav === 'gesture' ? 'buttons' : 'gesture'; }
+  else if (t.dataset.themeToggle) { S.theme = S.theme === 'dark' ? 'light' : 'dark'; }
+  render();
+});
+
+window.addEventListener('resize', fitStage);
+window.addEventListener('hashchange', () => { loadHash(); render(); });
+loadHash();
+render();
+</script>
+</body>
+</html>

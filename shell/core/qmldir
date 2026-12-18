@@ -1,0 +1,7 @@
+singleton Config 1.0 Config.qml
+singleton Profile 1.0 Profile.qml
+singleton Theme 1.0 Theme.qml
+FutabaSync 1.0 FutabaSync.qml
+IpcRouter 1.0 IpcRouter.qml
+Geometry 1.0 Geometry.js
+ThemePalettes 1.0 ThemePalettes.js

@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CONFIG_NAME="${PALE_FLINT_QS_CONFIG:-pale-flint}"
+
+usage() {
+  cat <<'EOF'
+pale-flint-ctl — IPC control CLI for pale-flint (GPL-3.0-or-later)
+
+Usage:
+  pale-flint-ctl panel toggle <name>
+  pale-flint-ctl panel open <name> [tab]
+  pale-flint-ctl launcher open [apps|emoji|svc|calc]
+  pale-flint-ctl dock <peek|show|hide|toggle>
+  pale-flint-ctl home show
+  pale-flint-ctl session lock
+  pale-flint-ctl monitors <on|off|toggle>
+  pale-flint-ctl audio <up|down|mute|mic-mute>
+  pale-flint-ctl brightness <up|down>
+  pale-flint-ctl media <toggle|next|prev>
+  pale-flint-ctl recorder toggle
+  pale-flint-ctl screenshot <region|annotate|fullscreen>
+  pale-flint-ctl switcher <hold|next|prev>
+  pale-flint-ctl osk <toggle|show|hide|split>
+  pale-flint-ctl profile set <tablet|desktop|laptop|auto>
+  pale-flint-ctl theme <toggle|dark|light>
+
+Environment:
+  PALE_FLINT_QS_CONFIG   Quickshell config name (default: pale-flint)
+EOF
+}
+
+if [[ $# -eq 0 ]] || [[ "${1:-}" == "-h" ]] || [[ "${1:-}" == "--help" ]]; then
+  usage
+  exit 0
+fi
+
+target="$1"
+shift
+
+if [[ $# -eq 0 ]]; then
+  echo "pale-flint-ctl: missing action for target '$target'" >&2
+  usage >&2
+  exit 2
+fi
+
+action="$1"
+shift
+
+# Normalize hyphenated CLI actions to QML function names.
+case "${target}:${action}" in
+  audio:mic-mute)
+    action="micMute"
+    ;;
+  panel:open)
+    if [[ $# -eq 1 ]]; then
+      exec qs -c "$CONFIG_NAME" ipc call panel open "$1" ""
+    fi
+    ;;
+  launcher:open)
+    if [[ $# -eq 0 ]]; then
+      exec qs -c "$CONFIG_NAME" ipc call launcher open "apps"
+    fi
+    ;;
+esac
+
+exec qs -c "$CONFIG_NAME" ipc call "$target" "$action" "$@"
