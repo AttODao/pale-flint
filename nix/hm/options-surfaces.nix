@@ -510,7 +510,13 @@ in
         autoOnFullscreen = lib.mkOption {
           type = lib.types.bool;
           default = false;
-          description = "Automatically activate Game Mode whenever any true fullscreen window is focused.";
+          description = "Automatically enable Game Mode when any app enters fullscreen on tablet.";
+        };
+
+        desktopAutoEnable = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Allow Game Mode auto-activation on desktop/laptop profiles (default false: tablet-only).";
         };
 
         requireDoubleSwipe = lib.mkOption {

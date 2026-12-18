@@ -12,7 +12,8 @@ TestCase {
             { address: "0x2", appId: "zed", minimized: false, workspaceId: 1 },
             { address: "0x3", appId: "foot", minimized: true, workspaceId: 1 },
             { address: "0x4", appId: "obsidian", minimized: false, workspaceId: 1 },
-            { address: "0x5", appId: "notes", minimized: false, workspaceId: -99, workspaceName: "special:pf-stash" }
+            { address: "0x5", appId: "notes", minimized: false, workspaceId: -99, workspaceName: "special:pf-stash" },
+            { address: "0x6", appId: "chat", minimized: false, workspaceId: 0, workspaceName: "special:pf-slideover" }
         ];
         const mru = ["0x2", "0x1", "0x4"];
 

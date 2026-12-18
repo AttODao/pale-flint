@@ -23,6 +23,8 @@ PanelWindow {
     property var extraDimOverlay: null
     property var customTileService: null
     property var calendarEvents: []
+    property bool tailscaleConnected: false
+    property bool recordingActive: false
 
     property bool active: false
     property string activeTab: "main" // "main" | "calendar" | "system"
@@ -52,11 +54,7 @@ PanelWindow {
     color: "transparent"
 
     readonly property bool nightlightEnabled: !!(Config.nightlight && Config.nightlight.enabled)
-    readonly property var defaultDesktopTiles: [
-        "wifi", "bluetooth", "tailscale", "nightlight",
-        "recorder", "quickNote", "refreshRate", "chargeLimit",
-        "extraDim", "themeMode"
-    ]
+    readonly property var defaultDesktopTiles: QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES
     readonly property var resolvedTiles: {
         const cfgTiles = (Config.quickSettings && Array.isArray(Config.quickSettings.tiles) && Config.quickSettings.tiles.length > 0)
             ? Config.quickSettings.tiles
@@ -365,175 +363,30 @@ PanelWindow {
                             }
                         }
 
-                        // 2-column ToggleTile grid (data-driven order + customTiles)
-                        Grid {
+                        // 2-column ToggleTile grid (unified QuickSettingsTileGrid)
+                        QuickSettingsTileGrid {
                             id: ccTileGrid
                             width: parent.width
-                            columns: 2
-                            columnSpacing: 10
-                            rowSpacing: 10
-
-                            readonly property int tileWidth: Math.floor((width - 10) / 2)
-
-                            Repeater {
-                                model: root.resolvedTiles
-
-                                delegate: ToggleTile {
-                                    id: ccTile
-                                    required property var modelData
-                                    readonly property string tileId: String(modelData.id || "")
-                                    readonly property bool isCustom: !!modelData.isCustom
-                                    readonly property string customName: String(modelData.customName || "")
-                                    readonly property var customSpec: isCustom && root.customTileService
-                                        ? root.customTileService.tileSpec(customName)
-                                        : null
-                                    readonly property var customState: isCustom && root.customTileService
-                                        ? root.customTileService.tileState(customName)
-                                        : null
-
-                                    width: ccTileGrid.tileWidth
-                                    visible: {
-                                        if (tileId === "refreshRate") {
-                                            return !!(root.displayModeService && root.displayModeService.available && root.displayModeService.availableRates.length > 1);
-                                        }
-                                        if (tileId === "chargeLimit") {
-                                            return !!(root.chargeLimitService && root.chargeLimitService.supported);
-                                        }
-                                        if (tileId === "quickNote") {
-                                            return !Config.integrations || !Config.integrations.quickNote || Config.integrations.quickNote.enable !== false;
-                                        }
-                                        return true;
-                                    }
-                                    iconText: {
-                                        if (isCustom) return (customSpec && customSpec.icon) ? String(customSpec.icon) : "󰒓";
-                                        switch (tileId) {
-                                        case "wifi": return root.networkService ? root.networkService.iconText : "󰤨";
-                                        case "bluetooth": return root.bluetoothService ? root.bluetoothService.iconText : "󰂯";
-                                        case "tailscale": return "󰖂";
-                                        case "nightlight": return "󰖔";
-                                        case "recorder": return "󰑋";
-                                        case "quickNote": return "󰎚";
-                                        case "refreshRate": return "󰍹";
-                                        case "chargeLimit": return "󰂄";
-                                        case "extraDim": return "󰃞";
-                                        case "dnd": return (root.notificationService && root.notificationService.dnd) ? "󰂛" : "󰂚";
-                                        case "clipboard": return "󰅌";
-                                        case "themeMode": return Theme.isDark ? "󰖔" : "󰖙";
-                                        default: return "󰒓";
-                                        }
-                                    }
-                                    title: {
-                                        if (isCustom) return (customSpec && customSpec.label) ? String(customSpec.label) : customName;
-                                        switch (tileId) {
-                                        case "wifi": return "Wi-Fi";
-                                        case "bluetooth": return "Bluetooth";
-                                        case "tailscale": return "Tailscale";
-                                        case "nightlight": return "Nightlight";
-                                        case "recorder": return "Recorder";
-                                        case "quickNote": return "Quick Note";
-                                        case "refreshRate": return (root.displayModeService && root.displayModeService.currentHz > 0)
-                                            ? (root.displayModeService.currentHz + " Hz")
-                                            : "Refresh";
-                                        case "chargeLimit": return "充電保護";
-                                        case "extraDim": return "Extra Dim";
-                                        case "dnd": return "Do Not Disturb";
-                                        case "clipboard": return "Clipboard";
-                                        case "themeMode": return Theme.isDark ? "Dark" : "Light";
-                                        default: return QuickSettingsLayoutModel.tileLabel(tileId);
-                                        }
-                                    }
-                                    subtitle: {
-                                        if (isCustom) return customState ? String(customState.subtitle || "Off") : "Off";
-                                        switch (tileId) {
-                                        case "wifi": return root.networkService ? root.networkService.subtitle : "Off";
-                                        case "bluetooth": return root.bluetoothService ? root.bluetoothService.subtitle : "Off";
-                                        case "tailscale": return "Mesh VPN";
-                                        case "nightlight": return root.nightlightEnabled ? "Warm" : "Off";
-                                        case "recorder": return "Screen";
-                                        case "quickNote": return "Scratchpad";
-                                        case "refreshRate": return "Refresh Rate";
-                                        case "chargeLimit": return root.chargeLimitService ? root.chargeLimitService.tileSubtitle : "未対応";
-                                        case "extraDim": return (root.extraDimOverlay && root.extraDimOverlay.dimEnabled)
-                                            ? (Math.round(root.extraDimOverlay.dimIntensity * 100) + "%")
-                                            : "Off";
-                                        case "dnd": return (root.notificationService && root.notificationService.dnd) ? "On" : "Off";
-                                        case "clipboard": return "History";
-                                        case "themeMode": return Theme.preset;
-                                        default: return "";
-                                        }
-                                    }
-                                    checked: {
-                                        if (isCustom) return !!(customState && customState.active);
-                                        switch (tileId) {
-                                        case "wifi": return root.networkService ? root.networkService.wifiEnabled : false;
-                                        case "bluetooth": return root.bluetoothService ? root.bluetoothService.enabled : false;
-                                        case "nightlight": return root.nightlightEnabled;
-                                        case "refreshRate": return !!(root.displayModeService && root.displayModeService.currentHz >= 90);
-                                        case "chargeLimit": return !!(root.chargeLimitService && root.chargeLimitService.enabled);
-                                        case "extraDim": return !!(root.extraDimOverlay && root.extraDimOverlay.dimEnabled);
-                                        case "dnd": return !!(root.notificationService && root.notificationService.dnd);
-                                        case "themeMode": return Theme.isLight;
-                                        default: return false;
-                                        }
-                                    }
-                                    hasExpand: tileId === "wifi" || tileId === "bluetooth" || tileId === "tailscale"
-                                    onToggled: function(next) {
-                                        if (isCustom) {
-                                            if (root.customTileService) root.customTileService.toggleTile(customName);
-                                            return;
-                                        }
-                                        switch (tileId) {
-                                        case "wifi":
-                                            if (root.networkService) root.networkService.setWifiEnabled(next);
-                                            break;
-                                        case "bluetooth":
-                                            if (root.bluetoothService) root.bluetoothService.setEnabled(next);
-                                            break;
-                                        case "tailscale":
-                                            root.tailscaleRequested();
-                                            break;
-                                        case "nightlight":
-                                            Config.setStateValue("nightlight.enabled", next);
-                                            break;
-                                        case "recorder":
-                                            root.recorderToggleRequested();
-                                            break;
-                                        case "quickNote":
-                                            root.close();
-                                            root.quickNoteRequested();
-                                            break;
-                                        case "refreshRate":
-                                            if (root.displayModeService) root.displayModeService.cycleRefreshRate();
-                                            break;
-                                        case "chargeLimit":
-                                            if (root.chargeLimitService) root.chargeLimitService.toggle();
-                                            break;
-                                        case "extraDim":
-                                            if (root.extraDimOverlay) root.extraDimOverlay.toggle();
-                                            break;
-                                        case "dnd":
-                                            if (root.notificationService) root.notificationService.setDnd(next);
-                                            else Config.setStateValue("notifications.dnd", next);
-                                            break;
-                                        case "clipboard":
-                                            root.close();
-                                            root.clipboardRequested();
-                                            break;
-                                        case "themeMode":
-                                            Theme.toggleMode();
-                                            break;
-                                        }
-                                    }
-                                    onExpandClicked: {
-                                        if (tileId === "wifi") {
-                                            root.expandedDrawer = (root.expandedDrawer === "wifi") ? "" : "wifi";
-                                            if (root.expandedDrawer === "wifi" && root.networkService) root.networkService.scan();
-                                        } else if (tileId === "bluetooth") {
-                                            root.expandedDrawer = (root.expandedDrawer === "bluetooth") ? "" : "bluetooth";
-                                        } else if (tileId === "tailscale") {
-                                            root.tailscaleRequested();
-                                        }
-                                    }
+                            tiles: root.resolvedTiles
+                            networkService: root.networkService
+                            bluetoothService: root.bluetoothService
+                            notificationService: root.notificationService
+                            customTileService: root.customTileService
+                            displayModeService: root.displayModeService
+                            chargeLimitService: root.chargeLimitService
+                            extraDimOverlay: root.extraDimOverlay
+                            tailscaleConnected: root.tailscaleConnected
+                            recordingActive: root.recordingActive
+                            showWifiBluetoothExpand: true
+                            onCloseRequested: root.close()
+                            onTailscaleRequested: root.tailscaleRequested()
+                            onClipboardRequested: root.clipboardRequested()
+                            onQuickNoteRequested: root.quickNoteRequested()
+                            onRecorderToggleRequested: root.recorderToggleRequested()
+                            onExpandDrawerRequested: function(drawer) {
+                                root.expandedDrawer = (root.expandedDrawer === drawer) ? "" : drawer;
+                                if (root.expandedDrawer === "wifi" && root.networkService) {
+                                    root.networkService.scan();
                                 }
                             }
                         }

@@ -36,12 +36,14 @@ PanelWindow {
     signal appLaunched(string appId)
 
     readonly property bool isPortrait: Profile.isPortrait || (height > width && width > 0)
+    readonly property bool showAndroidBadge: !Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false
 
     readonly property var metrics: HomeLayoutModel.layoutMetrics(
         width > 0 ? width : (isPortrait ? 1068 : 1600),
         height > 0 ? height : (isPortrait ? 1600 : 1068),
         isPortrait,
-        Profile.navBarHeight
+        Profile.navBarHeight,
+        (Config.tablet && Config.tablet.homeGrid) ? Config.tablet.homeGrid : null
     )
 
     readonly property var configuredWidgets: (Config.tablet && Array.isArray(Config.tablet.homeWidgets) && Config.tablet.homeWidgets.length > 0)
@@ -743,7 +745,7 @@ PanelWindow {
                                 label: String(tile.modelData.name || "")
                                 iconSource: String(tile.modelData.iconSource || "")
                                 iconSize: 60
-                                isAndroid: !!tile.modelData.isAndroid
+                                isAndroid: root.showAndroidBadge && !!tile.modelData.isAndroid
                                 badgeCount: root.notificationService
                                     ? root.notificationService.badgeCountFor(String(tile.modelData.id || ""))
                                     : 0
@@ -880,7 +882,7 @@ PanelWindow {
                                 label: String(fTile.modelData.name || "")
                                 iconSource: String(fTile.modelData.iconSource || "")
                                 iconSize: 54
-                                isAndroid: !!fTile.modelData.isAndroid
+                                isAndroid: root.showAndroidBadge && !!fTile.modelData.isAndroid
                             }
 
                             Text {

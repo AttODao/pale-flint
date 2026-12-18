@@ -58,13 +58,17 @@ PanelWindow {
         ? customMatch.arg
         : (isSnipPrefix ? _trimmedQuery.slice(5).trim() : parsedQuery.term)
 
+    readonly property bool systemdUnitsEnabled: !Config.integrations || !Config.integrations.systemdUnits || Config.integrations.systemdUnits.enabled !== false
+
     readonly property var modePills: {
         const pills = [
             { id: "apps", label: "Apps", icon: "󰀻" },
-            { id: "emoji", label: "/emo", icon: "󰞅" },
-            { id: "svc", label: "/svc", icon: "󰒓" },
-            { id: "calc", label: "Calc", icon: "󰪚" }
+            { id: "emoji", label: "/emo", icon: "󰞅" }
         ];
+        if (systemdUnitsEnabled) {
+            pills.push({ id: "svc", label: "/svc", icon: "󰒓" });
+        }
+        pills.push({ id: "calc", label: "Calc", icon: "󰪚" });
         if (configuredSnippets.length > 0) {
             pills.push({ id: "snippets", label: "/snip", icon: "󰆏" });
         }
@@ -107,7 +111,7 @@ PanelWindow {
             return AppSearch.searchEmojis(emojis, effectiveTerm, 48);
         }
         if (effectiveMode === "svc") {
-            return systemdService ? systemdService.search(effectiveTerm, 32) : [];
+            return (systemdUnitsEnabled && systemdService) ? systemdService.search(effectiveTerm, 32) : [];
         }
         if (effectiveMode === "calc") {
             if (effectiveTerm.length === 0) return [];

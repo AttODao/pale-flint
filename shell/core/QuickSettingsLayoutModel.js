@@ -1,6 +1,6 @@
 .pragma library
 
-var DEFAULT_TILES = [
+var DEFAULT_TABLET_TILES = [
     "wifi",
     "bluetooth",
     "nightlight",
@@ -17,6 +17,21 @@ var DEFAULT_TILES = [
     "dnd",
     "clipboard"
 ];
+
+var DEFAULT_DESKTOP_TILES = [
+    "wifi",
+    "bluetooth",
+    "tailscale",
+    "nightlight",
+    "recorder",
+    "quickNote",
+    "refreshRate",
+    "chargeLimit",
+    "extraDim",
+    "themeMode"
+];
+
+var DEFAULT_TILES = DEFAULT_TABLET_TILES;
 
 var KNOWN_BUILTINS = [
     "wifi",

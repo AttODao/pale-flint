@@ -244,7 +244,9 @@ Item {
                                 width: 4
                                 height: 4
                                 radius: 2
-                                color: cellSlot.isSel ? "#D9F4F4F8" : Theme.calEventDot
+                                color: cellSlot.isSel
+                                    ? "#D9F4F4F8"
+                                    : (cellSlot.modelData.eventColor ? cellSlot.modelData.eventColor : Theme.calEventDot)
                             }
 
                             MouseArea {

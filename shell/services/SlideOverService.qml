@@ -58,26 +58,32 @@ QtObject {
 
     function _viewportSize() {
         const mon = CompositorAdapter.focusedMonitor;
-        if (!mon) return { width: 1600, height: 1068 };
-        const transform = Number(mon.transform || 0);
-        const rotated = (transform === 1 || transform === 3 || transform === 5 || transform === 7);
+        if (!mon) return { width: 1600, height: 1068, x: 0, y: 0 };
+        const rotated = CompositorAdapter.isPortrait(mon);
         const rawW = Number(mon.width || 1600);
         const rawH = Number(mon.height || 1068);
         return {
             width: rotated ? rawH : rawW,
-            height: rotated ? rawW : rawH
+            height: rotated ? rawW : rawH,
+            x: Number(mon.x || 0),
+            y: Number(mon.y || 0)
         };
     }
 
     function computeCurrentRect() {
         const vp = _viewportSize();
-        return Model.computeDrawerRect(edge, vp.width, vp.height, Profile.barHeight, Profile.navBarHeight, {
+        const rect = Model.computeDrawerRect(edge, vp.width, vp.height, Profile.barHeight, Profile.navBarHeight, {
             widthRatio: widthRatio,
             minWidth: minWidth,
             maxWidth: maxWidth,
             margin: drawerMargin,
             barReserve: Model.DEFAULT_BAR_RESERVE
         });
+        if (rect) {
+            rect.x += vp.x;
+            rect.y += vp.y;
+        }
+        return rect;
     }
 
     function _resolveAddress(address) {

@@ -23,7 +23,7 @@ PanelWindow {
     readonly property string entryTitle: topEntry ? String(topEntry.title || entryAppId || "Window") : ""
     readonly property var appInfo: (appRegistry && entryAppId) ? appRegistry.byId(entryAppId) : null
 
-    visible: Profile.isTablet && stashedCount > 0
+    visible: stashedCount > 0
 
     anchors {
         left: onLeftEdge

@@ -23,7 +23,7 @@ function _isEligible(win, stashedAddresses) {
     if (win.minimized === true || win.hidden === true) return false;
     if (typeof win.workspaceId === "number" && win.workspaceId < 0) return false;
     var wsName = String(win.workspaceName || "");
-    if (wsName.indexOf("special:pf-stash") === 0) return false;
+    if (wsName.indexOf("special:") === 0) return false;
     if (_isStashed(addr, stashedAddresses)) return false;
     return true;
 }

@@ -90,6 +90,7 @@ Scope {
             const isAndroidEntry = entryId.toLowerCase().indexOf("droidloom-") === 0
                 || droidloomCat
                 || execStr.indexOf("droidloomctl") >= 0;
+            const showAndroidBadge = !Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false;
             result.push({
                 id: entryId,
                 name: String(entry.name || entryId),
@@ -101,7 +102,7 @@ Scope {
                 startupWMClass: wmClass,
                 noDisplay: false,
                 pinned: !!pinnedSet[entryId],
-                isAndroid: isAndroidEntry,
+                isAndroid: showAndroidBadge && isAndroidEntry,
                 entry: entry
             });
         }

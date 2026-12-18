@@ -199,7 +199,8 @@ Scope {
     // Fullscreen touch-safe outside-tap scrim for Tablet Overlay Peek (and long-press pill).
     PanelWindow {
         id: scrimWindow
-        visible: ctrl.isOverlayPeek || ctrl.longPressVisible
+        screen: root.targetScreen ? root.targetScreen : null
+        visible: root.monitorLayout.showDock && (ctrl.isOverlayPeek || ctrl.longPressVisible)
         anchors {
             top: true
             bottom: true
@@ -221,7 +222,8 @@ Scope {
     // Desktop/Laptop pointer hover-reveal trigger strip (NEVER active on tablet / touch).
     PanelWindow {
         id: pointerRevealTrigger
-        visible: !Profile.isTablet && Profile.interactionMode === "pointer" && ctrl.autoHide && !ctrl.isVisible
+        screen: root.targetScreen ? root.targetScreen : null
+        visible: root.monitorLayout.showDock && !Profile.isTablet && Profile.interactionMode === "pointer" && ctrl.autoHide && !ctrl.isVisible
         anchors {
             bottom: true
             left: true
@@ -243,7 +245,8 @@ Scope {
     // Floating 3-icon Split / Freeform / Maximize pill opened by long-pressing a dock app icon.
     PanelWindow {
         id: longPressWindow
-        visible: ctrl.longPressVisible
+        screen: root.targetScreen ? root.targetScreen : null
+        visible: root.monitorLayout.showDock && ctrl.longPressVisible
         anchors {
             bottom: true
         }

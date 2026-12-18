@@ -285,6 +285,22 @@ Scope {
 
     function setMonitorTransform(monitorName, transform) {
         if (!monitorName) return;
+        var mon = null;
+        for (var i = 0; i < monitors.length; i++) {
+            if (monitors[i] && String(monitors[i].name || "") === String(monitorName)) {
+                mon = monitors[i];
+                break;
+            }
+        }
+        if (mon && Number(mon.width || 0) > 0 && Number(mon.height || 0) > 0) {
+            var hz = Math.round(Number(mon.refreshRate || 60));
+            var sc = (Number(mon.scale) > 0) ? Number(mon.scale) : 1;
+            var spec = monitorName + "," + Math.round(mon.width) + "x" + Math.round(mon.height)
+                + "@" + (hz > 0 ? hz : 60) + "," + Math.round(mon.x || 0) + "x" + Math.round(mon.y || 0)
+                + "," + sc + ",transform," + transform;
+            _runCmd(["hyprctl", "keyword", "monitor", spec]);
+            return;
+        }
         _runCmd(["hyprctl", "keyword", "monitor", monitorName + ",preferred,auto,auto,transform," + transform]);
     }
 

@@ -16,6 +16,8 @@ import "../core/GestureBindingsModel.js" as GestureBindings
 Scope {
     id: root
 
+    property var gameModeService: null
+
     signal backRequested()
     signal homeRequested()
     signal recentsRequested()
@@ -25,7 +27,7 @@ Scope {
     signal gestureBindingTriggered(string bindingStr)
 
     readonly property bool isButtonsMode: Profile.isTablet && Profile.navBarMode === "buttons"
-    readonly property bool isGestureMode: Profile.isTablet && Profile.navBarMode !== "buttons"
+    readonly property bool isGestureMode: (Profile.isTablet || Profile.keepTabletGestures) && Profile.navBarMode !== "buttons"
     readonly property var resolvedGestures: GestureBindings.resolveTabletGestures(Config.tablet ? Config.tablet.gestures : null)
     readonly property bool bottomLeftCornerEnabled: GestureBindings.resolveAction(resolvedGestures.bottomLeftCorner).kind !== "none"
     readonly property bool bottomRightCornerEnabled: GestureBindings.resolveAction(resolvedGestures.bottomRightCorner).kind !== "none"
@@ -98,6 +100,9 @@ Scope {
                     const dy = pressY - mouse.y;
                     if (root.quickSwitchEnabled) {
                         const action = QuickSwitch.classifyPillSwipe(dx, dy, root.quickSwitchThresholdPx);
+                        if (root.gameModeService && !root.gameModeService.checkEdgeGesture("nav-" + action)) {
+                            return;
+                        }
                         if (action === "mru-next") {
                             root.quickSwitchNextRequested();
                             return;
@@ -111,6 +116,10 @@ Scope {
                             return;
                         }
                         root.dockPeekRequested();
+                        return;
+                    }
+                    const fallbackAct = dy > 14 ? "home" : "dock";
+                    if (root.gameModeService && !root.gameModeService.checkEdgeGesture("nav-" + fallbackAct)) {
                         return;
                     }
                     if (dy > 14) {
@@ -132,7 +141,10 @@ Scope {
                 width: 48
                 height: 20
                 hoverEnabled: false
-                onClicked: root.gestureBindingTriggered(root.resolvedGestures.bottomLeftCorner)
+                onClicked: {
+                    if (root.gameModeService && !root.gameModeService.checkEdgeGesture("corner-bl")) return;
+                    root.gestureBindingTriggered(root.resolvedGestures.bottomLeftCorner);
+                }
             }
 
             // Bottom-right touch corner binding zone (C6).
@@ -143,7 +155,10 @@ Scope {
                 width: 48
                 height: 20
                 hoverEnabled: false
-                onClicked: root.gestureBindingTriggered(root.resolvedGestures.bottomRightCorner)
+                onClicked: {
+                    if (root.gameModeService && !root.gameModeService.checkEdgeGesture("corner-br")) return;
+                    root.gestureBindingTriggered(root.resolvedGestures.bottomRightCorner);
+                }
             }
         }
     }

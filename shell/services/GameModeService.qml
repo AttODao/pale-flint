@@ -25,7 +25,10 @@ QtObject {
         : Policy.DEFAULT_DOUBLE_SWIPE_WINDOW_MS
     readonly property bool suppressToastsConfig: !Config.tablet || !Config.tablet.gameMode || Config.tablet.gameMode.suppressToasts !== false
 
-    readonly property bool autoActive: enabled && Policy.shouldAutoActivate(CompositorAdapter.activeToplevel, {
+    readonly property bool desktopAutoEnable: !!(Config.tablet && Config.tablet.gameMode && Config.tablet.gameMode.desktopAutoEnable === true)
+    readonly property bool autoEligible: Profile.isTablet || desktopAutoEnable
+
+    readonly property bool autoActive: enabled && autoEligible && Policy.shouldAutoActivate(CompositorAdapter.activeToplevel, {
         enabled: enabled,
         autoAppPatterns: autoAppPatterns,
         autoOnFullscreen: autoOnFullscreen

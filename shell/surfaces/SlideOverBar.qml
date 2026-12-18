@@ -14,6 +14,7 @@ Scope {
 
     property var slideOverService: null
     property var tabletWindowService: null
+    property var gameModeService: null
 
     readonly property bool isVisible: !!(slideOverService && slideOverService.visible && slideOverService.activeAddress)
     readonly property int stackCount: slideOverService ? slideOverService.stackCount : 0
@@ -36,7 +37,8 @@ Scope {
             left: root.onLeftEdge
             right: !root.onLeftEdge
         }
-        margins.top: root.rect ? root.rect.barY : (Profile.barHeight + root.drawerMargin)
+        // PanelWindow already respects StatusBar exclusiveZone; use drawerMargin directly.
+        margins.top: root.drawerMargin
         margins.left: root.onLeftEdge ? root.drawerMargin : 0
         margins.right: !root.onLeftEdge ? root.drawerMargin : 0
         exclusiveZone: 0
@@ -158,7 +160,7 @@ Scope {
             right: !root.onLeftEdge
             bottom: root.stashOnSameEdge
         }
-        margins.bottom: root.stashOnSameEdge ? (Profile.navBarHeight + 80) : 0
+        margins.bottom: root.stashOnSameEdge ? 80 : 0
         exclusiveZone: 0
         WlrLayershell.layer: WlrLayer.Top
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -213,11 +215,17 @@ Scope {
                     const dx = mouse.x - pullTabWindow._pressX;
                     const swipedInward = root.onLeftEdge ? (dx > 12) : (dx < -12);
                     if (swipedInward && root.slideOverService) {
+                        if (root.gameModeService && !root.gameModeService.checkEdgeGesture("slideover-" + root.edge)) {
+                            return;
+                        }
                         root.slideOverService.show();
                     }
                 }
                 onClicked: {
                     if (root.slideOverService) {
+                        if (root.gameModeService && !root.gameModeService.checkEdgeGesture("slideover-" + root.edge)) {
+                            return;
+                        }
                         root.slideOverService.show();
                     }
                 }

@@ -10,13 +10,17 @@ Item {
     property real to: 1.0
     property string iconText: ""
     property bool interactive: true
+    property bool dragging: false
+    property real dragValue: value
 
     signal moved(real nextValue)
+
+    readonly property real displayValue: dragging ? dragValue : value
 
     readonly property real normalizedValue: {
         var span = to - from;
         if (span <= 0) return 0;
-        return Math.max(0, Math.min(1, (value - from) / span));
+        return Math.max(0, Math.min(1, (displayValue - from) / span));
     }
 
     implicitWidth: 260
@@ -60,13 +64,18 @@ Item {
             if (width <= 0) return;
             var ratio = Math.max(0, Math.min(1, px / width));
             var next = root.from + ratio * (root.to - root.from);
-            root.value = next;
+            root.dragValue = next;
             root.moved(next);
         }
 
-        onPressed: function(mouse) { _updateFromX(mouse.x); }
+        onPressed: function(mouse) {
+            root.dragging = true;
+            _updateFromX(mouse.x);
+        }
         onPositionChanged: function(mouse) {
             if (pressed) _updateFromX(mouse.x);
         }
+        onReleased: root.dragging = false
+        onCanceled: root.dragging = false
     }
 }

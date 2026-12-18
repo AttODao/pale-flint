@@ -184,6 +184,7 @@ let
           enable
           autoAppPatterns
           autoOnFullscreen
+          desktopAutoEnable
           requireDoubleSwipe
           doubleSwipeWindowMs
           suppressToasts

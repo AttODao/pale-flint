@@ -6,11 +6,19 @@
 
 var DEFAULT_WIDGETS = ["clock", "calendar", "mpris"];
 
-function layoutMetrics(viewportWidth, viewportHeight, isPortrait, navBarHeight) {
+function layoutMetrics(viewportWidth, viewportHeight, isPortrait, navBarHeight, gridOptions) {
     var w = Math.max(320, Number(viewportWidth) || (isPortrait ? 1068 : 1600));
     var h = Math.max(320, Number(viewportHeight) || (isPortrait ? 1600 : 1068));
     var portrait = !!isPortrait;
     var navH = Math.max(0, Number(navBarHeight) || 0);
+    var grid = (gridOptions && typeof gridOptions === "object") ? gridOptions : {};
+    var colsLand = (typeof grid.columnsLandscape === "number" && grid.columnsLandscape >= 2)
+        ? Math.min(12, Math.round(grid.columnsLandscape))
+        : 6;
+    var colsPort = (typeof grid.columnsPortrait === "number" && grid.columnsPortrait >= 2)
+        ? Math.min(10, Math.round(grid.columnsPortrait))
+        : 4;
+    var appCols = portrait ? colsPort : colsLand;
 
     var topMargin = 56;
     var bottomMargin = (portrait ? 114 : 108) + navH;
@@ -33,11 +41,11 @@ function layoutMetrics(viewportWidth, viewportHeight, isPortrait, navBarHeight) 
         contentHeight: contentHeight,
         widgetColumns: portrait ? 2 : 3,
         widgetGap: 18,
-        appColumns: portrait ? 4 : 6,
+        appColumns: appCols,
         appRowHeight: portrait ? 118 : 112,
         appColGap: 20,
         appRowGap: 14,
-        appsPerPage: portrait ? 16 : 18
+        appsPerPage: appCols * (portrait ? 4 : 3)
     };
 }
 

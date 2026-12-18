@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Wayland
 import "../core"
 import "../core/SnapPreviewModel.js" as SnapModel
+import "../compositor"
 
 // Windows 11 / macOS Sequoia-style click-through snap/split/slideover landing preview overlay (Feature Q).
 PanelWindow {
@@ -40,17 +41,23 @@ PanelWindow {
 
     function showZone(zone, ratio) {
         if (!enabledByConfig) return false;
-        const vpW = root.width > 0 ? root.width : 1600;
-        const vpH = root.height > 0 ? root.height : 1068;
+        const mon = CompositorAdapter.focusedMonitor;
+        const monPortrait = mon ? CompositorAdapter.isPortrait(mon) : false;
+        const fallbackW = mon ? Number(monPortrait ? (mon.height || 1068) : (mon.width || 1600)) : 1600;
+        const fallbackH = mon ? Number(monPortrait ? (mon.width || 1600) : (mon.height || 1068)) : 1068;
+        const vpW = root.width > 0 ? root.width : fallbackW;
+        const vpH = root.height > 0 ? root.height : fallbackH;
         const usedRatio = (ratio !== undefined && ratio !== null && !isNaN(Number(ratio)))
             ? Number(ratio)
             : splitRatio;
+        // PanelWindow anchored to all edges with default ExclusionMode already excludes
+        // StatusBar / NavBar exclusive zones, so pass 0, 0 to avoid double-counting.
         const rect = SnapModel.computeZoneRect(
             zone,
             vpW,
             vpH,
-            Profile.barHeight,
-            Profile.navBarHeight,
+            0,
+            0,
             {
                 splitRatio: usedRatio,
                 margin: 12,

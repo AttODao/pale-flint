@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Wayland
 import "../core"
 import "../compositor"
+import "../compositor/ToplevelModel.js" as ToplevelModel
 import "../components"
 
 // Tablet Recents Overview: full-screen scrim + horizontal carousel of live window cards
@@ -33,9 +34,16 @@ PanelWindow {
     WlrLayershell.namespace: "pale-flint-recents"
     color: "transparent"
 
-    readonly property var windows: Array.isArray(CompositorAdapter.toplevels)
-        ? CompositorAdapter.toplevels
-        : []
+    readonly property var windows: {
+        const list = Array.isArray(CompositorAdapter.toplevels) ? CompositorAdapter.toplevels : [];
+        const out = [];
+        for (let i = 0; i < list.length; i++) {
+            const w = list[i];
+            if (!w || ToplevelModel.isSpecialWorkspace(w)) continue;
+            out.push(w);
+        }
+        return out;
+    }
 
     readonly property bool isPortrait: CompositorAdapter.isPortrait(null)
 

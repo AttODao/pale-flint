@@ -155,6 +155,9 @@ function buildMonthGrid(year, month1Based, options) {
             && selectedObj.month === cellMonth
             && selectedObj.day === dayNum);
         var hasEvents = dayEvents.length > 0 || (inMonth && !!extraDaySet[dayNum]);
+        var eventColor = (dayEvents.length > 0 && dayEvents[0] && dayEvents[0].color)
+            ? String(dayEvents[0].color)
+            : "";
 
         cells.push({
             year: cellYear,
@@ -169,6 +172,7 @@ function buildMonthGrid(year, month1Based, options) {
             isSunday: dow === 0,
             isSaturday: dow === 6,
             hasEvents: hasEvents,
+            eventColor: eventColor,
             events: dayEvents
         });
     }

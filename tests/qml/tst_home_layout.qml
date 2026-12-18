@@ -92,4 +92,14 @@ TestCase {
         compare(pages[0].length, 2);
         compare(pages[1].length, 2);
     }
+
+    function test_custom_home_grid_columns() {
+        const land = HomeLayoutModel.layoutMetrics(1600, 1068, false, 0, { columnsLandscape: 8, columnsPortrait: 5 });
+        compare(land.appColumns, 8);
+        compare(land.appsPerPage, 24);
+
+        const port = HomeLayoutModel.layoutMetrics(1068, 1600, true, 52, { columnsLandscape: 8, columnsPortrait: 5 });
+        compare(port.appColumns, 5);
+        compare(port.appsPerPage, 20);
+    }
 }

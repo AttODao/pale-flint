@@ -107,4 +107,33 @@ TestCase {
         svc.setManual("off");
         verify(!svc.active);
     }
+
+    function test_desktop_auto_enable_gate() {
+        Config.loadConfigObject({
+            profile: "desktop",
+            tablet: {
+                gameMode: {
+                    enable: true,
+                    autoAppPatterns: ["arcaea"],
+                    desktopAutoEnable: false
+                }
+            }
+        });
+        CompositorAdapter.focusToplevel("0x2");
+        verify(!svc.autoActive);
+        verify(!svc.active);
+
+        Config.loadConfigObject({
+            profile: "desktop",
+            tablet: {
+                gameMode: {
+                    enable: true,
+                    autoAppPatterns: ["arcaea"],
+                    desktopAutoEnable: true
+                }
+            }
+        });
+        verify(svc.autoActive);
+        verify(svc.active);
+    }
 }

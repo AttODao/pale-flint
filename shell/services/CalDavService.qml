@@ -72,6 +72,7 @@ QtObject {
         const username = String(src.username || "");
         const passwordFile = String(src.passwordFile);
         _currentSourceName = name;
+        _currentSourceColor = String(src.color || "");
         fetchProc.command = [
             "sh", "-c",
             "if command -v pale-flint-caldav-fetch >/dev/null 2>&1; then exec pale-flint-caldav-fetch \"$1\" \"$2\" \"$3\" \"$4\"; else exit 127; fi",
@@ -81,6 +82,7 @@ QtObject {
     }
 
     property string _currentSourceName: ""
+    property string _currentSourceColor: ""
     property string _lastStdout: ""
 
     property Timer _pollTimer: Timer {
@@ -104,7 +106,12 @@ QtObject {
                     const parsed = JSON.parse(root._lastStdout || "[]");
                     if (Array.isArray(parsed)) {
                         for (let i = 0; i < parsed.length; i++) {
-                            root._pendingEvents.push(parsed[i]);
+                            const ev = parsed[i];
+                            if (ev && typeof ev === "object" && !ev.color && root._currentSourceColor) {
+                                root._pendingEvents.push(Object.assign({}, ev, { color: root._currentSourceColor }));
+                            } else {
+                                root._pendingEvents.push(ev);
+                            }
                         }
                         root._recordSourceTransition(name, true, parsed.length + " events");
                     } else {

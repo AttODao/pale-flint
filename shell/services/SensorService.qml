@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../core"
+import "../core/DisplayModeModel.js" as DisplayModeModel
 import "../compositor"
 
 // Auto-rotation service backed by `pale-flint-sensor-watch` (iio-sensor-proxy).
@@ -16,6 +17,12 @@ Scope {
     property string lastError: ""
     property bool _loggedRunning: false
     property bool _loggedFailure: false
+    property int _retryCount: 0
+    readonly property int maxRetries: 8
+    readonly property var _backoffDelaysMs: [2000, 4000, 8000, 16000, 30000]
+    property string _pendingMonName: ""
+    property int _pendingTransform: 0
+    property string _monQueryBuf: ""
 
     readonly property bool rotationLocked: Profile.rotationLocked
     readonly property bool enabled: Profile.isTabletDevice && !rotationLocked
@@ -64,7 +71,18 @@ Scope {
         const mon = CompositorAdapter.focusedMonitor;
         const monName = mon ? String(mon.name || "") : "";
         if (monName.length > 0) {
-            CompositorAdapter.setMonitorTransform(monName, transform);
+            const sig = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "";
+            if (sig) {
+                _pendingMonName = monName;
+                _pendingTransform = transform;
+                if (!monQueryProc.running) {
+                    _monQueryBuf = "";
+                    monQueryProc.command = ["hyprctl", "monitors", "-j"];
+                    monQueryProc.running = true;
+                }
+            } else {
+                CompositorAdapter.setMonitorTransform(monName, transform);
+            }
         }
         const portrait = isPortraitOrientation(normalized);
         Profile.isPortrait = portrait;
@@ -79,6 +97,8 @@ Scope {
             if (obj && obj.orientation) {
                 available = true;
                 lastError = "";
+                _retryCount = 0;
+                retryTimer.stop();
                 if (!_loggedRunning) {
                     _loggedRunning = true;
                     _loggedFailure = false;
@@ -89,6 +109,56 @@ Scope {
         } catch (e) {
             // Ignore malformed lines.
         }
+    }
+
+    onEnabledChanged: {
+        if (!enabled) {
+            retryTimer.stop();
+            _retryCount = 0;
+        }
+    }
+
+    Timer {
+        id: retryTimer
+        repeat: false
+        onTriggered: {
+            if (root.enabled && !watchProc.running) {
+                watchProc.running = true;
+            }
+        }
+    }
+
+    Process {
+        id: monQueryProc
+        stdout: StdioCollector {
+            onStreamFinished: root._monQueryBuf = text
+        }
+        onExited: function(code) {
+            const targetMon = root._pendingMonName;
+            const targetTransform = root._pendingTransform;
+            root._pendingMonName = "";
+            if (code === 0 && root._monQueryBuf && targetMon) {
+                const parsed = DisplayModeModel.parseMonitorModes(root._monQueryBuf, targetMon, []);
+                root._monQueryBuf = "";
+                if (parsed.available && parsed.monitor) {
+                    const updated = Object.assign({}, parsed.monitor, { transform: targetTransform });
+                    const spec = DisplayModeModel.buildHyprlandMonitorSpec(updated, updated.refreshRate);
+                    if (spec) {
+                        monApplyProc.command = ["hyprctl", "keyword", "monitor", spec];
+                        monApplyProc.running = true;
+                        return;
+                    }
+                }
+            }
+            root._monQueryBuf = "";
+            if (targetMon) {
+                CompositorAdapter.setMonitorTransform(targetMon, targetTransform);
+            }
+        }
+    }
+
+    Process {
+        id: monApplyProc
     }
 
     Process {
@@ -113,6 +183,12 @@ Scope {
                     root._loggedFailure = true;
                     root._loggedRunning = false;
                     console.warn("pale-flint: SensorService unavailable (" + root.lastError + ")");
+                }
+                if (code !== 127 && root._retryCount < root.maxRetries) {
+                    const idx = Math.min(root._retryCount, root._backoffDelaysMs.length - 1);
+                    retryTimer.interval = root._backoffDelaysMs[idx];
+                    root._retryCount += 1;
+                    retryTimer.restart();
                 }
             }
         }

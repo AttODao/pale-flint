@@ -42,6 +42,34 @@ QtObject {
         }
     }
 
+    property Connections _profileConn: Connections {
+        target: Profile
+        function onActiveProfileChanged() {
+            if (!Profile.isTablet) {
+                root._cleanupTransientState();
+            }
+        }
+        function onTabletDisplayModeChanged() {
+            if (!Profile.isTabletFullscreen && root.isSplitActive) {
+                root.policyState = Policy.createState();
+                root.splitChanged(null);
+            }
+        }
+    }
+
+    function _cleanupTransientState() {
+        const hadSplit = isSplitActive;
+        if (hadSplit) {
+            policyState = Policy.createState();
+            splitChanged(null);
+        }
+        while (stashedWindows.length > 0) {
+            const top = stashedWindows[stashedWindows.length - 1];
+            if (!top || !top.address) break;
+            if (!unstashWindow(top.address)) break;
+        }
+    }
+
     function reset() {
         policyState = Policy.createState();
         stashState = Stash.createStashState();

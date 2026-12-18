@@ -1,6 +1,7 @@
 pragma Singleton
 
 import QtQuick
+import "GestureBindingsModel.js" as GestureBindings
 
 QtObject {
     id: root
@@ -78,6 +79,10 @@ QtObject {
                     "calendar",
                     "mpris"
                 ],
+                homeGrid: {
+                    columnsLandscape: 6,
+                    columnsPortrait: 4
+                },
                 floatingClassPatterns: [
                     "polkit",
                     "xdg-desktop-portal",
@@ -90,6 +95,7 @@ QtObject {
                 ],
                 droidloom: {
                     enabled: true,
+                    showAndroidBadge: true,
                     desktopDir: "",
                     unitName: "droidloom.service",
                     notificationAppPatterns: [
@@ -112,6 +118,7 @@ QtObject {
                         "gamescope"
                     ],
                     autoOnFullscreen: false,
+                    desktopAutoEnable: false,
                     requireDoubleSwipe: true,
                     doubleSwipeWindowMs: 2500,
                     suppressToasts: true
@@ -150,19 +157,7 @@ QtObject {
                     enable: true,
                     durationMs: 420
                 },
-                gestures: {
-                    swipe3Up: "panel toggle recents",
-                    swipe3Down: "home show",
-                    swipe3Left: "workspace next",
-                    swipe3Right: "workspace prev",
-                    swipe4Up: "panel toggle launcher",
-                    swipe4Down: "dock peek",
-                    edgeLeft: "panel toggle notifications",
-                    edgeRight: "panel toggle quick-settings",
-                    edgeBottom: "dock peek",
-                    bottomLeftCorner: "none",
-                    bottomRightCorner: "note toggle"
-                }
+                gestures: GestureBindings.resolveTabletGestures(null)
             },
             display: {
                 extraDim: {
@@ -176,13 +171,7 @@ QtObject {
                 clockFormat: "HH:mm",
                 privacyIndicator: true,
                 hideClockOnHome: true,
-                hotCorners: {
-                    topLeft: "launcher",
-                    topRight: "none",
-                    bottomLeft: "none",
-                    bottomRight: "none",
-                    delayMs: 150
-                },
+                hotCorners: Object.assign(GestureBindings.resolveHotCorners(null), { delayMs: 150 }),
                 modules: {
                     left: ["launcher", "workspaces", "windowTitle"],
                     center: ["clock"],
@@ -267,9 +256,13 @@ QtObject {
                     pollIntervalSec: 10
                 },
                 recorder: {
+                    enabled: true,
                     source: "focused",
                     codec: "hevc",
                     directory: ""
+                },
+                systemdUnits: {
+                    enabled: true
                 },
                 screenshot: {
                     directory: "",
@@ -374,6 +367,27 @@ QtObject {
         reloaded();
     }
 
+    property Timer _saveStateTimer: Timer {
+        interval: 150
+        repeat: false
+        onTriggered: root.saveStateNow()
+    }
+
+    function saveStateNow() {
+        _saveStateTimer.stop();
+        if (statePath && statePath.length > 0) {
+            if (_writeJsonFile(statePath, stateData)) {
+                stateSaved(statePath);
+            }
+        }
+    }
+
+    function saveState() {
+        if (statePath && statePath.length > 0) {
+            _saveStateTimer.restart();
+        }
+    }
+
     // Apply a runtime override ONLY to stateData (never mutating config.json).
     function setStateValue(dottedKey, value) {
         var parts = dottedKey.split(".");
@@ -387,11 +401,7 @@ QtObject {
 
         stateData = deepMerge(stateData, patch);
         mergedData = deepMerge(configData, stateData);
-        if (statePath && statePath.length > 0) {
-            if (_writeJsonFile(statePath, stateData)) {
-                stateSaved(statePath);
-            }
-        }
+        saveState();
         reloaded();
     }
 

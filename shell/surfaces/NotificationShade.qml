@@ -297,7 +297,7 @@ PanelWindow {
                                         appId: String(notifCard.modelData.appId || notifCard.modelData.appName || "")
                                         label: String(notifCard.modelData.appName || "")
                                         iconSize: 36
-                                        isAndroid: notifCard.isAndroidNotif
+                                        isAndroid: (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false) && notifCard.isAndroidNotif
                                     }
 
                                     Column {

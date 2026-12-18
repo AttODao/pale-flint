@@ -41,15 +41,23 @@ PanelWindow {
         return "auto";
     }
 
+    readonly property var defaultQsTiles: Profile.isTablet
+        ? QuickSettingsLayoutModel.DEFAULT_TABLET_TILES
+        : QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES
+
     readonly property var activeQsTiles: {
         const cfg = (Config.quickSettings && Array.isArray(Config.quickSettings.tiles) && Config.quickSettings.tiles.length > 0)
             ? Config.quickSettings.tiles
-            : QuickSettingsLayoutModel.DEFAULT_TILES;
+            : defaultQsTiles;
         return cfg;
     }
 
     readonly property var allQsTileIds: {
-        const out = QuickSettingsLayoutModel.DEFAULT_TILES.slice();
+        const out = defaultQsTiles.slice();
+        const allKnown = QuickSettingsLayoutModel.KNOWN_BUILTINS;
+        for (let k = 0; k < allKnown.length; k++) {
+            if (out.indexOf(allKnown[k]) === -1) out.push(allKnown[k]);
+        }
         const customMap = (Config.quickSettings && Config.quickSettings.customTiles && typeof Config.quickSettings.customTiles === "object")
             ? Config.quickSettings.customTiles
             : ({});

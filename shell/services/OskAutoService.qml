@@ -16,6 +16,9 @@ Scope {
     property string lastError: ""
     property bool _loggedRunning: false
     property bool _loggedFailure: false
+    property int _retryCount: 0
+    readonly property int maxRetries: 8
+    readonly property var _backoffDelaysMs: [2000, 4000, 8000, 16000, 30000]
 
     readonly property bool autoShowEnabled: !Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false
     readonly property bool hideOnPhysicalKeyboard: !Config.tablet || !Config.tablet.osk || Config.tablet.osk.hideOnPhysicalKeyboard !== false
@@ -71,6 +74,8 @@ Scope {
             if (obj && typeof obj.focused === "boolean") {
                 available = true;
                 lastError = "";
+                _retryCount = 0;
+                retryTimer.stop();
                 if (!_loggedRunning) {
                     _loggedRunning = true;
                     _loggedFailure = false;
@@ -92,6 +97,23 @@ Scope {
             root.policyState = res.state;
             if (res.action === "hide") {
                 CompositorAdapter.oskCommand("hide");
+            }
+        }
+    }
+
+    onWatcherActiveChanged: {
+        if (!watcherActive) {
+            retryTimer.stop();
+            _retryCount = 0;
+        }
+    }
+
+    Timer {
+        id: retryTimer
+        repeat: false
+        onTriggered: {
+            if (root.watcherActive && !watchProc.running) {
+                watchProc.running = true;
             }
         }
     }
@@ -118,6 +140,12 @@ Scope {
                     root._loggedFailure = true;
                     root._loggedRunning = false;
                     console.warn("pale-flint: OskAutoService unavailable (" + root.lastError + ")");
+                }
+                if (code !== 127 && root._retryCount < root.maxRetries) {
+                    const idx = Math.min(root._retryCount, root._backoffDelaysMs.length - 1);
+                    retryTimer.interval = root._backoffDelaysMs[idx];
+                    root._retryCount += 1;
+                    retryTimer.restart();
                 }
             }
         }

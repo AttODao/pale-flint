@@ -4,6 +4,7 @@ import Quickshell.Io
 import "core"
 import "core/QuickSwitchModel.js" as QuickSwitch
 import "core/GestureBindingsModel.js" as GestureBindings
+import "core/ExtraDimModel.js" as DimModel
 import "compositor"
 import "components"
 import "services"
@@ -805,10 +806,12 @@ ShellRoot {
         id: slideOverBar
         slideOverService: slideOverService
         tabletWindowService: tabletWindowService
+        gameModeService: gameModeService
     }
 
     NavBar {
         id: navBar
+        gameModeService: gameModeService
         onBackRequested: {
             if (root.hasAnyOverlayOpen()) {
                 root.closeAllOverlays("");
@@ -840,12 +843,112 @@ ShellRoot {
         id: osdOverlay
     }
 
-    SnapPreviewOverlay {
-        id: snapPreviewOverlay
+    // Per-monitor SnapPreviewOverlay (shows on focused monitor).
+    Variants {
+        id: snapPreviewVariants
+        model: Quickshell.screens
+
+        SnapPreviewOverlay {
+            required property var modelData
+            screen: modelData
+        }
     }
 
-    ExtraDimOverlay {
+    QtObject {
+        id: snapPreviewOverlay
+
+        function _targetOverlay() {
+            const list = snapPreviewVariants.instances;
+            if (!list || list.length === 0) return null;
+            const mon = CompositorAdapter.focusedMonitor;
+            const monName = (mon && mon.name) ? String(mon.name) : "";
+            if (monName.length > 0) {
+                for (let i = 0; i < list.length; i++) {
+                    if (list[i] && list[i].screen && String(list[i].screen.name || "") === monName) {
+                        return list[i];
+                    }
+                }
+            }
+            return list[0];
+        }
+
+        function showZone(zone, ratio) {
+            const ov = _targetOverlay();
+            return ov ? ov.showZone(zone, ratio) : false;
+        }
+
+        function hide() {
+            const list = snapPreviewVariants.instances;
+            if (!list) return;
+            for (let i = 0; i < list.length; i++) {
+                if (list[i]) list[i].hide();
+            }
+        }
+    }
+
+    // Per-monitor ExtraDimOverlay (dims all monitors evenly).
+    Variants {
+        id: extraDimVariants
+        model: Quickshell.screens
+
+        ExtraDimOverlay {
+            required property var modelData
+            screen: modelData
+        }
+    }
+
+    QtObject {
         id: extraDimOverlay
+
+        readonly property bool dimEnabled: {
+            if (Config.display && Config.display.extraDim !== undefined) {
+                if (typeof Config.display.extraDim === "boolean") return Config.display.extraDim;
+                if (typeof Config.display.extraDim === "object" && Config.display.extraDim !== null) {
+                    return !!Config.display.extraDim.enable;
+                }
+            }
+            return false;
+        }
+
+        readonly property real dimIntensity: {
+            if (Config.display && typeof Config.display.extraDimIntensity === "number") {
+                return DimModel.clampIntensity(Config.display.extraDimIntensity);
+            }
+            if (Config.display && Config.display.extraDim && typeof Config.display.extraDim === "object"
+                    && typeof Config.display.extraDim.intensity === "number") {
+                return DimModel.clampIntensity(Config.display.extraDim.intensity);
+            }
+            return DimModel.DEFAULT_INTENSITY;
+        }
+
+        function setEnabled(on) {
+            Config.setStateValue("display.extraDim.enable", !!on);
+        }
+
+        function toggle() {
+            setEnabled(!dimEnabled);
+        }
+
+        function setIntensity(val) {
+            Config.setStateValue("display.extraDim.intensity", DimModel.clampIntensity(val));
+        }
+
+        function handleIpc(action, arg) {
+            const act = String(action || "toggle").trim().toLowerCase();
+            if (act === "on" || act === "enable" || act === "true") {
+                setEnabled(true);
+            } else if (act === "off" || act === "disable" || act === "false") {
+                setEnabled(false);
+            } else if (act === "set") {
+                const parsed = Number(arg);
+                if (!isNaN(parsed)) {
+                    setIntensity(parsed);
+                    setEnabled(true);
+                }
+            } else {
+                toggle();
+            }
+        }
     }
 
     PolkitDialog {
@@ -879,6 +982,8 @@ ShellRoot {
         extraDimOverlay: extraDimOverlay
         customTileService: customTileService
         calendarEvents: calDavService.events
+        tailscaleConnected: tailscaleSvc.connected
+        recordingActive: recorderService.recording
         onSessionLockRequested: ipcRouter.sessionLock()
         onSessionMenuRequested: ipcRouter.panelOpen("session", "")
         onSettingsRequested: ipcRouter.panelOpen("settings", "")
@@ -922,11 +1027,14 @@ ShellRoot {
         displayModeService: displayModeService
         chargeLimitService: chargeLimitService
         extraDimOverlay: extraDimOverlay
+        tailscaleConnected: tailscaleSvc.connected
+        recordingActive: recorderService.recording
         onSwitchToNotifications: ipcRouter.panelOpen("notifications", "")
         onTailscaleRequested: ipcRouter.panelToggle("tailscale")
         onDroidloomRequested: ipcRouter.panelToggle("droidloom")
         onClipboardRequested: ipcRouter.panelOpen("clipboard", "")
         onQuickNoteRequested: ipcRouter.panelToggle("quick-note")
+        onRecorderToggleRequested: ipcRouter.recorderActionRequested("toggle")
         onSettingsRequested: ipcRouter.panelOpen("settings", "")
         onSessionLockRequested: ipcRouter.sessionLock()
         onSessionMenuRequested: ipcRouter.panelOpen("session", "")
