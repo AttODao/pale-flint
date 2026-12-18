@@ -5,3 +5,12 @@ NotificationToasts 1.0 NotificationToasts.qml
 OsdOverlay 1.0 OsdOverlay.qml
 PolkitDialog 1.0 PolkitDialog.qml
 SessionMenu 1.0 SessionMenu.qml
+Launcher 1.0 Launcher.qml
+CalendarPopover 1.0 CalendarPopover.qml
+ControlCenter 1.0 ControlCenter.qml
+ClipboardPanel 1.0 ClipboardPanel.qml
+NotificationShade 1.0 NotificationShade.qml
+QuickSettingsShade 1.0 QuickSettingsShade.qml
+RecentsOverview 1.0 RecentsOverview.qml
+WindowSwitcher 1.0 WindowSwitcher.qml
+SettingsPanel 1.0 SettingsPanel.qml

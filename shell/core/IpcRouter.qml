@@ -28,6 +28,7 @@ Scope {
     function dockAction(action) { root.dockActionRequested(action); }
     function panelToggle(name) { root.panelToggleRequested(name); }
     function panelOpen(name, tab) { root.panelOpenRequested(name, tab || ""); }
+    function launcherOpen(mode) { root.launcherOpenRequested(mode || "apps"); }
 
     IpcHandler {
         target: "panel"
@@ -103,6 +104,7 @@ Scope {
         function hold(): void { root.switcherActionRequested("hold"); }
         function next(): void { root.switcherActionRequested("next"); }
         function prev(): void { root.switcherActionRequested("prev"); }
+        function confirm(): void { root.switcherActionRequested("confirm"); }
     }
 
     IpcHandler {

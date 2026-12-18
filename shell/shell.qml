@@ -106,20 +106,125 @@ ShellRoot {
         id: polkitService
     }
 
+    AppRegistry {
+        id: appRegistry
+    }
+
+    SystemdService {
+        id: systemdService
+    }
+
+    NetworkService {
+        id: networkService
+    }
+
+    BluetoothService {
+        id: bluetoothService
+    }
+
+    ClipboardService {
+        id: clipboardService
+    }
+
+    function closeAllOverlays(exceptName) {
+        if (exceptName !== "launcher") launcher.close();
+        if (exceptName !== "control-center") controlCenter.close();
+        if (exceptName !== "notifications") notificationShade.close();
+        if (exceptName !== "quick-settings") quickSettingsShade.close();
+        if (exceptName !== "clipboard") clipboardPanel.close();
+        if (exceptName !== "recents") recentsOverview.close();
+        if (exceptName !== "switcher") windowSwitcher.close();
+        if (exceptName !== "settings") settingsPanel.close();
+        if (exceptName !== "session") sessionMenu.close();
+    }
+
     // ==================== IPC ROUTER ====================
     IpcRouter {
         id: ipcRouter
 
         onPanelToggleRequested: function(name) {
-            if (name === "session") {
-                sessionMenu.toggle();
+            if (name === "launcher") {
+                const wasOpen = launcher.active;
+                root.closeAllOverlays("launcher");
+                if (wasOpen) launcher.close();
+                else launcher.open("apps");
+            } else if (name === "control-center") {
+                const wasOpen = controlCenter.active;
+                root.closeAllOverlays("control-center");
+                if (wasOpen) controlCenter.close();
+                else controlCenter.open("main");
+            } else if (name === "calendar") {
+                const wasOpen = controlCenter.active && controlCenter.activeTab === "calendar";
+                root.closeAllOverlays("control-center");
+                if (wasOpen) controlCenter.close();
+                else controlCenter.open("calendar");
+            } else if (name === "notifications") {
+                const wasOpen = notificationShade.active;
+                root.closeAllOverlays("notifications");
+                if (wasOpen) notificationShade.close();
+                else notificationShade.open();
+            } else if (name === "quick-settings") {
+                const wasOpen = quickSettingsShade.active;
+                root.closeAllOverlays("quick-settings");
+                if (wasOpen) quickSettingsShade.close();
+                else quickSettingsShade.open();
+            } else if (name === "clipboard") {
+                const wasOpen = clipboardPanel.active;
+                root.closeAllOverlays("clipboard");
+                if (wasOpen) clipboardPanel.close();
+                else clipboardPanel.open();
+            } else if (name === "recents") {
+                const wasOpen = recentsOverview.active;
+                root.closeAllOverlays("recents");
+                if (wasOpen) recentsOverview.close();
+                else recentsOverview.open();
+            } else if (name === "settings") {
+                const wasOpen = settingsPanel.active;
+                root.closeAllOverlays("settings");
+                if (wasOpen) settingsPanel.close();
+                else settingsPanel.open();
+            } else if (name === "session") {
+                const wasOpen = sessionMenu.active;
+                root.closeAllOverlays("session");
+                if (wasOpen) sessionMenu.close();
+                else sessionMenu.open();
             }
         }
 
         onPanelOpenRequested: function(name, tab) {
-            if (name === "session") {
+            if (name === "launcher") {
+                root.closeAllOverlays("launcher");
+                launcher.open(tab || "apps");
+            } else if (name === "control-center") {
+                root.closeAllOverlays("control-center");
+                controlCenter.open(tab || "main");
+            } else if (name === "calendar") {
+                root.closeAllOverlays("control-center");
+                controlCenter.open("calendar");
+            } else if (name === "notifications") {
+                root.closeAllOverlays("notifications");
+                notificationShade.open();
+            } else if (name === "quick-settings") {
+                root.closeAllOverlays("quick-settings");
+                quickSettingsShade.open();
+            } else if (name === "clipboard") {
+                root.closeAllOverlays("clipboard");
+                clipboardPanel.open();
+            } else if (name === "recents") {
+                root.closeAllOverlays("recents");
+                recentsOverview.open();
+            } else if (name === "settings") {
+                root.closeAllOverlays("settings");
+                settingsPanel.open();
+            } else if (name === "session") {
+                root.closeAllOverlays("session");
                 sessionMenu.open();
             }
+        }
+
+        onLauncherOpenRequested: function(mode) {
+            root.closeAllOverlays("launcher");
+            launcher.open(mode || "apps");
         }
 
         onDockActionRequested: function(action) {
@@ -128,12 +233,13 @@ ShellRoot {
 
         onHomeShowRequested: {
             dock.handleAction("hide");
-            sessionMenu.close();
+            root.closeAllOverlays("");
             CompositorAdapter.focusWorkspace(1);
         }
 
         onSessionActionRequested: function(action) {
             if (action === "menu") {
+                root.closeAllOverlays("session");
                 sessionMenu.open();
             }
         }
@@ -154,6 +260,17 @@ ShellRoot {
 
         onMediaActionRequested: function(action) {
             mprisService.handleAction(action);
+        }
+
+        onSwitcherActionRequested: function(action) {
+            if (Profile.isTablet) {
+                root.closeAllOverlays("recents");
+                if (action === "confirm") recentsOverview.close();
+                else recentsOverview.toggle();
+            } else {
+                root.closeAllOverlays("switcher");
+                windowSwitcher.handleAction(action);
+            }
         }
 
         onOskActionRequested: function(action) {
@@ -217,5 +334,72 @@ ShellRoot {
     SessionMenu {
         id: sessionMenu
         onSessionLockRequested: ipcRouter.sessionLock()
+    }
+
+    // ==================== WAVE 3 PANELS & SWITCHERS ====================
+    Launcher {
+        id: launcher
+        appRegistry: appRegistry
+        systemdService: systemdService
+        clipboardService: clipboardService
+    }
+
+    ControlCenter {
+        id: controlCenter
+        audioService: audioService
+        brightnessService: brightnessService
+        powerService: powerService
+        networkService: networkService
+        bluetoothService: bluetoothService
+        notificationService: notificationService
+        onSessionLockRequested: ipcRouter.sessionLock()
+        onSessionMenuRequested: ipcRouter.panelOpen("session", "")
+        onSettingsRequested: ipcRouter.panelOpen("settings", "")
+        onClipboardRequested: ipcRouter.panelOpen("clipboard", "")
+        onRecorderToggleRequested: ipcRouter.recorderActionRequested("toggle")
+        onTailscaleRequested: ipcRouter.panelToggle("tailscale")
+    }
+
+    ClipboardPanel {
+        id: clipboardPanel
+        clipboardService: clipboardService
+    }
+
+    NotificationShade {
+        id: notificationShade
+        notificationService: notificationService
+        mprisService: mprisService
+        onSwitchToQuickSettings: ipcRouter.panelOpen("quick-settings", "")
+    }
+
+    QuickSettingsShade {
+        id: quickSettingsShade
+        audioService: audioService
+        brightnessService: brightnessService
+        networkService: networkService
+        bluetoothService: bluetoothService
+        powerService: powerService
+        onSwitchToNotifications: ipcRouter.panelOpen("notifications", "")
+        onTailscaleRequested: ipcRouter.panelToggle("tailscale")
+        onDroidloomRequested: ipcRouter.panelToggle("droidloom")
+        onClipboardRequested: ipcRouter.panelOpen("clipboard", "")
+        onSettingsRequested: ipcRouter.panelOpen("settings", "")
+        onSessionLockRequested: ipcRouter.sessionLock()
+        onSessionMenuRequested: ipcRouter.panelOpen("session", "")
+    }
+
+    RecentsOverview {
+        id: recentsOverview
+        appRegistry: appRegistry
+    }
+
+    WindowSwitcher {
+        id: windowSwitcher
+        appRegistry: appRegistry
+    }
+
+    SettingsPanel {
+        id: settingsPanel
+        notificationService: notificationService
     }
 }

@@ -5,3 +5,5 @@ FutabaSync 1.0 FutabaSync.qml
 IpcRouter 1.0 IpcRouter.qml
 Geometry 1.0 Geometry.js
 ThemePalettes 1.0 ThemePalettes.js
+AppSearch 1.0 AppSearch.js
+CalendarModel 1.0 CalendarModel.js

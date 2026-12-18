@@ -4,7 +4,9 @@
   makeWrapper,
   quickshell,
   coreutils,
+  gnugrep,
   jq,
+  wl-clipboard,
   bash,
 }:
 
@@ -19,7 +21,11 @@ stdenvNoCC.mkDerivation {
       let
         rel = lib.removePrefix (toString ../. + "/") (toString path);
       in
-      lib.hasPrefix "shell" rel || lib.hasPrefix "bin" rel || rel == "LICENSE" || rel == "README.md";
+      lib.hasPrefix "shell" rel
+      || lib.hasPrefix "bin" rel
+      || lib.hasPrefix "helpers" rel
+      || rel == "LICENSE"
+      || rel == "README.md";
   };
 
   nativeBuildInputs = [ makeWrapper ];
@@ -44,12 +50,26 @@ stdenvNoCC.mkDerivation {
         ]
       }"
 
+    install -m 0755 helpers/clipboard-daemon "$out/bin/pale-flint-clipboard-daemon"
+    substituteInPlace "$out/bin/pale-flint-clipboard-daemon" \
+      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
+    wrapProgram "$out/bin/pale-flint-clipboard-daemon" \
+      --prefix PATH : "${
+        lib.makeBinPath [
+          wl-clipboard
+          coreutils
+          gnugrep
+          jq
+        ]
+      }"
+
     makeWrapper "${quickshell}/bin/quickshell" "$out/bin/pale-flint" \
       --add-flags "-p" \
       --add-flags "$out/share/pale-flint/shell/shell.qml" \
-      --prefix PATH : "${
+      --prefix PATH : "$out/bin:${
         lib.makeBinPath [
           quickshell
+          wl-clipboard
           coreutils
           jq
         ]

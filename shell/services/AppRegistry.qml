@@ -1,0 +1,197 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "../core"
+import "../compositor"
+import "../core/AppSearch.js" as AppSearch
+
+// Desktop application registry powered by Quickshell DesktopEntries + optional
+// extra .desktop directories (reserved hook for Wave 4 Droidloom Android apps).
+// Usage frequency is stored in runtime state.json (never config.json).
+Scope {
+    id: root
+
+    // Reserved hook for Wave 4 Droidloom or user extra .desktop directories.
+    property var extraDesktopDirs: []
+    property var extraApps: []
+
+    readonly property var pinnedIds: (Config.dock && Array.isArray(Config.dock.pinnedApps))
+        ? Config.dock.pinnedApps
+        : []
+
+    readonly property var usageCounts: (Config.stateData
+        && Config.stateData.launcher
+        && Config.stateData.launcher.usage)
+        ? Config.stateData.launcher.usage
+        : ({})
+
+    readonly property var apps: {
+        const result = [];
+        const seen = {};
+        const pinnedSet = {};
+        for (let p = 0; p < pinnedIds.length; p++) {
+            pinnedSet[String(pinnedIds[p])] = true;
+        }
+
+        const rawEntries = (DesktopEntries.applications && DesktopEntries.applications.values)
+            ? DesktopEntries.applications.values
+            : [];
+        for (let i = 0; i < rawEntries.length; i++) {
+            const entry = rawEntries[i];
+            if (!entry || entry.noDisplay) continue;
+            const entryId = String(entry.id || "");
+            if (!entryId || seen[entryId]) continue;
+            seen[entryId] = true;
+            result.push({
+                id: entryId,
+                name: String(entry.name || entryId),
+                genericName: String(entry.genericName || ""),
+                comment: String(entry.comment || ""),
+                icon: String(entry.icon || ""),
+                iconSource: entry.icon ? Quickshell.iconPath(entry.icon, true) : "",
+                execString: String(entry.execString || ""),
+                noDisplay: false,
+                pinned: !!pinnedSet[entryId],
+                isAndroid: false,
+                entry: entry
+            });
+        }
+
+        if (Array.isArray(extraApps)) {
+            for (let j = 0; j < extraApps.length; j++) {
+                const ex = extraApps[j];
+                if (!ex || !ex.id || seen[ex.id] || ex.noDisplay) continue;
+                seen[ex.id] = true;
+                result.push({
+                    id: String(ex.id),
+                    name: String(ex.name || ex.id),
+                    genericName: String(ex.genericName || ""),
+                    comment: String(ex.comment || ""),
+                    icon: String(ex.icon || ""),
+                    iconSource: ex.iconSource || (ex.icon ? Quickshell.iconPath(ex.icon, true) : ""),
+                    execString: String(ex.execString || ""),
+                    noDisplay: false,
+                    pinned: !!pinnedSet[String(ex.id)],
+                    isAndroid: !!ex.isAndroid,
+                    entry: null
+                });
+            }
+        }
+        return result;
+    }
+
+    signal appLaunched(string appId)
+
+    onExtraDesktopDirsChanged: refreshExtraApps()
+
+    function byId(appId) {
+        const key = String(appId || "");
+        if (!key) return null;
+        for (let i = 0; i < apps.length; i++) {
+            if (apps[i].id === key) return apps[i];
+        }
+        const direct = DesktopEntries.byId(key) || DesktopEntries.heuristicLookup(key);
+        if (direct) {
+            return {
+                id: String(direct.id || key),
+                name: String(direct.name || key),
+                genericName: String(direct.genericName || ""),
+                comment: String(direct.comment || ""),
+                icon: String(direct.icon || ""),
+                iconSource: direct.icon ? Quickshell.iconPath(direct.icon, true) : "",
+                execString: String(direct.execString || ""),
+                noDisplay: !!direct.noDisplay,
+                pinned: pinnedIds.indexOf(key) >= 0,
+                isAndroid: false,
+                entry: direct
+            };
+        }
+        return null;
+    }
+
+    function search(query) {
+        return AppSearch.rankApps(apps, query, usageCounts);
+    }
+
+    function recordUsage(appId) {
+        const key = String(appId || "");
+        if (!key) return;
+        const next = {};
+        for (let k in usageCounts) {
+            if (Object.prototype.hasOwnProperty.call(usageCounts, k)) {
+                next[k] = usageCounts[k];
+            }
+        }
+        next[key] = (Number(next[key]) || 0) + 1;
+        Config.setStateValue("launcher.usage", next);
+    }
+
+    function launchApp(appOrId) {
+        const app = (typeof appOrId === "string") ? byId(appOrId) : appOrId;
+        const appId = app ? app.id : String(appOrId || "");
+        if (!appId) return false;
+
+        recordUsage(appId);
+        if (app && app.entry && typeof app.entry.execute === "function") {
+            app.entry.execute();
+        } else if (app && app.execString) {
+            const cleaned = app.execString.replace(/%[fFuUdDnNickvm]/g, "").trim();
+            CompositorAdapter.execApp(cleaned || appId);
+        } else {
+            CompositorAdapter.execApp(appId);
+        }
+        appLaunched(appId);
+        return true;
+    }
+
+    function refreshExtraApps() {
+        if (!Array.isArray(extraDesktopDirs) || extraDesktopDirs.length === 0) {
+            extraApps = [];
+            return;
+        }
+        if (scanProc.running) return;
+        const dirs = extraDesktopDirs.filter(function(d) { return typeof d === "string" && d.length > 0; });
+        if (dirs.length === 0) {
+            extraApps = [];
+            return;
+        }
+        scanProc.command = [
+            "sh", "-c",
+            "for d in \"$@\"; do [ -d \"$d\" ] || continue; " +
+            "for f in \"$d\"/*.desktop; do [ -r \"$f\" ] || continue; " +
+            "id=$(basename \"$f\" .desktop); " +
+            "name=$(grep -m1 '^Name=' \"$f\" | cut -d= -f2-); " +
+            "exec_s=$(grep -m1 '^Exec=' \"$f\" | cut -d= -f2-); " +
+            "icon=$(grep -m1 '^Icon=' \"$f\" | cut -d= -f2-); " +
+            "nodisp=$(grep -m1 '^NoDisplay=' \"$f\" | cut -d= -f2-); " +
+            "printf '%s\\t%s\\t%s\\t%s\\t%s\\n' \"$id\" \"$name\" \"$exec_s\" \"$icon\" \"$nodisp\"; " +
+            "done; done",
+            "sh"
+        ].concat(dirs);
+        _pendingExtra = [];
+        scanProc.running = true;
+    }
+
+    property var _pendingExtra: []
+
+    Process {
+        id: scanProc
+        stdout: SplitParser {
+            onRead: function(line) {
+                const parts = String(line || "").split("\t");
+                if (parts.length < 3 || !parts[0]) return;
+                if (String(parts[4] || "").toLowerCase() === "true") return;
+                root._pendingExtra.push({
+                    id: parts[0],
+                    name: parts[1] || parts[0],
+                    execString: parts[2] || "",
+                    icon: parts[3] || "",
+                    isAndroid: parts[0].indexOf("droidloom") >= 0
+                });
+            }
+        }
+        onExited: function() {
+            root.extraApps = root._pendingExtra.slice();
+        }
+    }
+}

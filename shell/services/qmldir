@@ -6,3 +6,8 @@ MprisService 1.0 MprisService.qml
 PowerService 1.0 PowerService.qml
 NotificationService 1.0 NotificationService.qml
 PolkitService 1.0 PolkitService.qml
+AppRegistry 1.0 AppRegistry.qml
+SystemdService 1.0 SystemdService.qml
+NetworkService 1.0 NetworkService.qml
+BluetoothService 1.0 BluetoothService.qml
+ClipboardService 1.0 ClipboardService.qml

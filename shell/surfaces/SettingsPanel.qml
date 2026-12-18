@@ -1,0 +1,372 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import "../core"
+import "../components"
+
+// Lightweight runtime settings editor persisting changes ONLY to state.json
+// (never mutates declarative Nix-managed config.json).
+PanelWindow {
+    id: root
+
+    property var notificationService: null
+    property bool active: false
+
+    visible: active
+
+    anchors {
+        top: true
+        bottom: true
+        left: true
+        right: true
+    }
+    exclusiveZone: 0
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.namespace: "pale-flint-settings"
+    color: "transparent"
+
+    readonly property bool autoRotateEnabled: !Config.tablet || Config.tablet.autoRotate !== false
+    readonly property string blurSetting: {
+        const b = Config.theme ? Config.theme.blur : null;
+        if (b === true) return "on";
+        if (b === false) return "off";
+        return "auto";
+    }
+
+    function open() { active = true; }
+    function close() { active = false; }
+    function toggle() { active = !active; }
+
+    PopupScrim {
+        anchors.fill: parent
+        active: root.active
+        onDismissed: root.close()
+    }
+
+    Item {
+        anchors.fill: parent
+        focus: root.active
+        Keys.onEscapePressed: root.close()
+
+        Surface {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: -Math.round(Profile.navBarHeight / 2)
+            width: Math.min(parent.width - 32, 480)
+            height: Math.min(parent.height - 96 - Profile.navBarHeight, settingsCol.implicitHeight + 40)
+            radius: 22
+            elevation: "panel"
+
+            Flickable {
+                anchors.fill: parent
+                anchors.margins: 20
+                contentHeight: settingsCol.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+
+                Column {
+                    id: settingsCol
+                    width: parent.width
+                    spacing: 14
+
+                    // Header
+                    Item {
+                        width: parent.width
+                        height: 36
+
+                        Text {
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Settings"
+                            color: Theme.inkHi
+                            font.family: Theme.fontSans
+                            font.pixelSize: 16
+                            font.weight: Font.DemiBold
+                        }
+
+                        IconButton {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconText: "✕"
+                            variant: "ghost"
+                            buttonSize: 34
+                            accessibleLabel: "Close settings"
+                            onClicked: root.close()
+                        }
+                    }
+
+                    // Theme Mode
+                    Column {
+                        width: parent.width
+                        spacing: 6
+
+                        Text {
+                            text: "Appearance"
+                            color: Theme.inkMuted
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+
+                        Row {
+                            spacing: 8
+                            Repeater {
+                                model: [
+                                    { id: "dark", label: "Dark" },
+                                    { id: "light", label: "Light" }
+                                ]
+                                delegate: Rectangle {
+                                    id: modeOpt
+                                    required property var modelData
+                                    readonly property bool isOn: Theme.mode === modeOpt.modelData.id
+                                    height: 36
+                                    width: 96
+                                    radius: 18
+                                    color: isOn ? Theme.accent : Theme.surfaceTonal
+                                    border.width: 1
+                                    border.color: Theme.hairline
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modeOpt.modelData.label
+                                        color: modeOpt.isOn ? Theme.accentFg : Theme.ink
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 13
+                                        font.weight: Font.Medium
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: Theme.setMode(modeOpt.modelData.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Palette Preset
+                    Column {
+                        width: parent.width
+                        spacing: 6
+
+                        Text {
+                            text: "Palette Preset"
+                            color: Theme.inkMuted
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+
+                        Row {
+                            spacing: 8
+                            Repeater {
+                                model: [
+                                    { id: "monochrome", label: "Monochrome" },
+                                    { id: "everforest", label: "Everforest" }
+                                ]
+                                delegate: Rectangle {
+                                    id: presetOpt
+                                    required property var modelData
+                                    readonly property bool isOn: Theme.preset === presetOpt.modelData.id
+                                    height: 36
+                                    width: 120
+                                    radius: 18
+                                    color: isOn ? Theme.accent : Theme.surfaceTonal
+                                    border.width: 1
+                                    border.color: Theme.hairline
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: presetOpt.modelData.label
+                                        color: presetOpt.isOn ? Theme.accentFg : Theme.ink
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 13
+                                        font.weight: Font.Medium
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: Config.setStateValue("theme.preset", presetOpt.modelData.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Backdrop Blur
+                    Column {
+                        width: parent.width
+                        spacing: 6
+
+                        Text {
+                            text: "Backdrop Blur"
+                            color: Theme.inkMuted
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+
+                        Row {
+                            spacing: 8
+                            Repeater {
+                                model: [
+                                    { id: "auto", label: "Auto" },
+                                    { id: "on", label: "On" },
+                                    { id: "off", label: "Off" }
+                                ]
+                                delegate: Rectangle {
+                                    id: blurOpt
+                                    required property var modelData
+                                    readonly property bool isOn: root.blurSetting === blurOpt.modelData.id
+                                    height: 36
+                                    width: 84
+                                    radius: 18
+                                    color: isOn ? Theme.accent : Theme.surfaceTonal
+                                    border.width: 1
+                                    border.color: Theme.hairline
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: blurOpt.modelData.label
+                                        color: blurOpt.isOn ? Theme.accentFg : Theme.ink
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 13
+                                        font.weight: Font.Medium
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: {
+                                            const v = blurOpt.modelData.id === "on" ? true
+                                                : (blurOpt.modelData.id === "off" ? false : null);
+                                            Config.setStateValue("theme.blur", v);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Tablet Nav Mode
+                    Column {
+                        width: parent.width
+                        spacing: 6
+
+                        Text {
+                            text: "Tablet Navigation"
+                            color: Theme.inkMuted
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+
+                        Row {
+                            spacing: 8
+                            Repeater {
+                                model: [
+                                    { id: "gestures", label: "Gestures" },
+                                    { id: "buttons", label: "3-Button Bar" }
+                                ]
+                                delegate: Rectangle {
+                                    id: navOpt
+                                    required property var modelData
+                                    readonly property bool isOn: Profile.navBarMode === navOpt.modelData.id
+                                    height: 36
+                                    width: 124
+                                    radius: 18
+                                    color: isOn ? Theme.accent : Theme.surfaceTonal
+                                    border.width: 1
+                                    border.color: Theme.hairline
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: navOpt.modelData.label
+                                        color: navOpt.isOn ? Theme.accentFg : Theme.ink
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 13
+                                        font.weight: Font.Medium
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: Profile.setNavBarMode(navOpt.modelData.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Convergence Override
+                    Column {
+                        width: parent.width
+                        spacing: 6
+
+                        Text {
+                            text: "Profile / Convergence"
+                            color: Theme.inkMuted
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+
+                        Row {
+                            spacing: 8
+                            Repeater {
+                                model: ["auto", "tablet", "laptop", "desktop"]
+                                delegate: Rectangle {
+                                    id: convOpt
+                                    required property string modelData
+                                    readonly property bool isOn: Profile.convergenceOverride === convOpt.modelData
+                                    height: 34
+                                    width: 92
+                                    radius: 17
+                                    color: isOn ? Theme.accent : Theme.surfaceTonal
+                                    border.width: 1
+                                    border.color: Theme.hairline
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: convOpt.modelData
+                                        color: convOpt.isOn ? Theme.accentFg : Theme.ink
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 12.5
+                                        font.weight: Font.Medium
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: Profile.setConvergenceOverride(convOpt.modelData)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Auto-Rotate & DND toggles
+                    Grid {
+                        width: parent.width
+                        columns: 2
+                        columnSpacing: 10
+                        rowSpacing: 10
+
+                        ToggleTile {
+                            width: Math.floor((parent.width - 10) / 2)
+                            iconText: "󰑓"
+                            title: "Auto-Rotate"
+                            subtitle: root.autoRotateEnabled ? "On" : "Locked"
+                            checked: root.autoRotateEnabled
+                            onToggled: function(next) {
+                                Config.setStateValue("tablet.autoRotate", next);
+                            }
+                        }
+
+                        ToggleTile {
+                            width: Math.floor((parent.width - 10) / 2)
+                            iconText: (root.notificationService && root.notificationService.dnd) ? "󰂛" : "󰂚"
+                            title: "Do Not Disturb"
+                            subtitle: (root.notificationService && root.notificationService.dnd) ? "On" : "Off"
+                            checked: root.notificationService ? root.notificationService.dnd : false
+                            onToggled: function(next) {
+                                if (root.notificationService) root.notificationService.setDnd(next);
+                                else Config.setStateValue("notifications.dnd", next);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

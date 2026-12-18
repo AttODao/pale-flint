@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# pale-flint clipboard-daemon — wl-paste --watch history store (text + image previews)
+# License: GPL-3.0-or-later
+set -euo pipefail
+
+STATE_DIR="${PALE_FLINT_CLIPBOARD_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/pale-flint/clipboard}"
+IMG_DIR="$STATE_DIR/images"
+DB_FILE="$STATE_DIR/history.json"
+MAX_ITEMS="${PALE_FLINT_CLIPBOARD_MAX:-100}"
+
+mkdir -p "$STATE_DIR" "$IMG_DIR"
+if [[ ! -f "$DB_FILE" ]]; then
+  printf '[]\n' > "$DB_FILE"
+fi
+
+write_db_atomic() {
+  local tmp
+  tmp="$(mktemp "$STATE_DIR/.history.XXXXXX")"
+  cat > "$tmp"
+  mv -f "$tmp" "$DB_FILE"
+}
+
+cmd_store() {
+  local types mime=""
+  types="$(wl-paste --list-types 2>/dev/null || true)"
+  if printf '%s\n' "$types" | grep -qx 'image/png'; then
+    mime="image/png"
+  elif printf '%s\n' "$types" | grep -qx 'image/jpeg'; then
+    mime="image/jpeg"
+  elif printf '%s\n' "$types" | grep -qx 'image/webp'; then
+    mime="image/webp"
+  fi
+
+  local ts id
+  ts="$(date +%s%3N)"
+  id="clip-$ts-$$"
+
+  if [[ -n "$mime" ]]; then
+    local ext="png"
+    [[ "$mime" == "image/jpeg" ]] && ext="jpg"
+    [[ "$mime" == "image/webp" ]] && ext="webp"
+    local img_path="$IMG_DIR/$id.$ext"
+    wl-paste --type "$mime" > "$img_path" 2>/dev/null || { rm -f "$img_path"; exit 0; }
+    [[ -s "$img_path" ]] || { rm -f "$img_path"; exit 0; }
+
+    local size_bytes
+    size_bytes="$(wc -c < "$img_path" | tr -d ' ')"
+    jq --arg id "$id" \
+       --arg mime "$mime" \
+       --arg img "$img_path" \
+       --arg preview "Image ($mime, ${size_bytes} B)" \
+       --argjson ts "$ts" \
+       --argjson max "$MAX_ITEMS" \
+       '[{id: $id, type: "image", mime: $mime, text: "", preview: $preview, imagePath: $img, timestamp: $ts}] + . | .[:$max]' \
+       "$DB_FILE" | write_db_atomic
+    exit 0
+  fi
+
+  local text
+  text="$(cat)"
+  # Ignore empty / whitespace-only clipboard entries
+  if [[ -z "${text//[[:space:]]/}" ]]; then
+    exit 0
+  fi
+
+  local preview
+  preview="$(printf '%s' "$text" | tr '\r\n\t' '   ' | cut -c1-160)"
+
+  jq --arg id "$id" \
+     --arg text "$text" \
+     --arg preview "$preview" \
+     --argjson ts "$ts" \
+     --argjson max "$MAX_ITEMS" \
+     '[{id: $id, type: "text", mime: "text/plain", text: $text, preview: $preview, imagePath: "", timestamp: $ts}] + map(select(.type != "text" or .text != $text)) | .[:$max]' \
+     "$DB_FILE" | write_db_atomic
+}
+
+cmd_watch() {
+  exec wl-paste --watch "$0" store
+}
+
+cmd_list() {
+  cat "$DB_FILE"
+}
+
+cmd_copy() {
+  local target_id="${1:-}"
+  [[ -n "$target_id" ]] || { echo "missing id" >&2; exit 2; }
+  local entry_type mime img_path text
+  entry_type="$(jq -r --arg id "$target_id" '.[] | select(.id == $id) | .type' "$DB_FILE" | head -n1)"
+  [[ -n "$entry_type" ]] || exit 1
+  if [[ "$entry_type" == "image" ]]; then
+    mime="$(jq -r --arg id "$target_id" '.[] | select(.id == $id) | .mime' "$DB_FILE" | head -n1)"
+    img_path="$(jq -r --arg id "$target_id" '.[] | select(.id == $id) | .imagePath' "$DB_FILE" | head -n1)"
+    [[ -r "$img_path" ]] && wl-copy --type "$mime" < "$img_path"
+  else
+    text="$(jq -r --arg id "$target_id" '.[] | select(.id == $id) | .text' "$DB_FILE" | head -n1)"
+    printf '%s' "$text" | wl-copy
+  fi
+}
+
+cmd_delete() {
+  local target_id="${1:-}"
+  [[ -n "$target_id" ]] || { echo "missing id" >&2; exit 2; }
+  local img_path
+  img_path="$(jq -r --arg id "$target_id" '.[] | select(.id == $id) | .imagePath // ""' "$DB_FILE" | head -n1)"
+  if [[ -n "$img_path" && -f "$img_path" ]]; then
+    rm -f "$img_path"
+  fi
+  jq --arg id "$target_id" 'map(select(.id != $id))' "$DB_FILE" | write_db_atomic
+}
+
+cmd_clear() {
+  rm -f "$IMG_DIR"/* 2>/dev/null || true
+  printf '[]\n' | write_db_atomic
+}
+
+subcmd="${1:-list}"
+shift || true
+case "$subcmd" in
+  watch)  cmd_watch "$@" ;;
+  store)  cmd_store "$@" ;;
+  list)   cmd_list "$@" ;;
+  copy)   cmd_copy "$@" ;;
+  delete) cmd_delete "$@" ;;
+  clear)  cmd_clear "$@" ;;
+  *)
+    echo "Usage: clipboard-daemon <watch|store|list|copy <id>|delete <id>|clear>" >&2
+    exit 2
+    ;;
+esac

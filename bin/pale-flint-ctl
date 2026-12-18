@@ -20,7 +20,7 @@ Usage:
   pale-flint-ctl media <toggle|next|prev>
   pale-flint-ctl recorder toggle
   pale-flint-ctl screenshot <region|annotate|fullscreen>
-  pale-flint-ctl switcher <hold|next|prev>
+  pale-flint-ctl switcher <hold|next|prev|confirm>
   pale-flint-ctl osk <toggle|show|hide|split>
   pale-flint-ctl profile set <tablet|desktop|laptop|auto>
   pale-flint-ctl theme <toggle|dark|light>
