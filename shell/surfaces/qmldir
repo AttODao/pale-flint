@@ -1,0 +1,7 @@
+StatusBar 1.0 StatusBar.qml
+Dock 1.0 Dock.qml
+NavBar 1.0 NavBar.qml
+NotificationToasts 1.0 NotificationToasts.qml
+OsdOverlay 1.0 OsdOverlay.qml
+PolkitDialog 1.0 PolkitDialog.qml
+SessionMenu 1.0 SessionMenu.qml

@@ -1,0 +1,8 @@
+DockController 1.0 DockController.qml
+NotificationStore 1.0 NotificationStore.qml
+AudioService 1.0 AudioService.qml
+BrightnessService 1.0 BrightnessService.qml
+MprisService 1.0 MprisService.qml
+PowerService 1.0 PowerService.qml
+NotificationService 1.0 NotificationService.qml
+PolkitService 1.0 PolkitService.qml

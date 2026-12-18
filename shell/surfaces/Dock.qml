@@ -1,0 +1,254 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import "../core"
+import "../compositor"
+import "../components"
+import "../services"
+
+// Adaptive Touch-Safe Dock:
+// - Desktop/Laptop: floating bottom dock (40px squircle icons, running indicator dots,
+//   pinned + unpinned running windows, optional pointer hover-reveal when autoHide is true).
+// - Tablet: home-docked above Profile.navBarHeight on HomeScreen, hidden (exclusiveZone: 0)
+//   over apps, revealed on WlrLayer.Overlay via `dock peek|toggle`.
+// - ZERO hover-leave auto-hide on tablet! Dismisses ONLY on outside PopupScrim tap,
+//   launching an app, explicit `dock hide`, or generation-tokenized peekTimeoutSec timer.
+// - Long-press on a dock icon opens floating 2-icon Split/Maximize pill at bottom: 96 + navBarHeight.
+Scope {
+    id: root
+
+    property var notificationService: null
+    property bool isHomeVisible: false
+
+    readonly property alias controller: ctrl
+    readonly property var dockItems: ctrl.computeItems(CompositorAdapter.toplevels)
+
+    DockController {
+        id: ctrl
+        isHomeVisible: root.isHomeVisible
+
+        onPeekTimerRestartRequested: function(generation, timeoutMs) {
+            peekTimer.expectedGeneration = generation;
+            peekTimer.interval = timeoutMs;
+            peekTimer.restart();
+        }
+        onPeekTimerStopRequested: {
+            peekTimer.stop();
+        }
+    }
+
+    Timer {
+        id: peekTimer
+        property int expectedGeneration: 0
+        repeat: false
+        onTriggered: ctrl.onPeekTimeout(expectedGeneration)
+    }
+
+    function handleAction(action) {
+        ctrl.handleAction(action);
+    }
+
+    function _launchOrFocus(item) {
+        if (!item) return;
+        if (item.running && item.address && item.address.length > 0) {
+            CompositorAdapter.focusToplevel(item.address);
+        } else if (item.appId && item.appId.length > 0) {
+            CompositorAdapter.execApp(item.appId);
+        }
+        ctrl.onAppLaunched();
+    }
+
+    function _splitApp(appId, address) {
+        if (address && address.length > 0) {
+            CompositorAdapter.focusToplevel(address);
+            CompositorAdapter.snapToplevel(address, "left");
+        } else if (appId && appId.length > 0) {
+            CompositorAdapter.execApp(appId);
+            CompositorAdapter.layoutCommand("split-left");
+        }
+        ctrl.onAppLaunched();
+    }
+
+    function _maximizeApp(appId, address) {
+        if (address && address.length > 0) {
+            CompositorAdapter.focusToplevel(address);
+            CompositorAdapter.toggleFullscreen(address);
+        } else if (appId && appId.length > 0) {
+            CompositorAdapter.execApp(appId);
+            CompositorAdapter.layoutCommand("maximize");
+        }
+        ctrl.onAppLaunched();
+    }
+
+    // Fullscreen touch-safe outside-tap scrim for Tablet Overlay Peek (and long-press pill).
+    PanelWindow {
+        id: scrimWindow
+        visible: ctrl.isOverlayPeek || ctrl.longPressVisible
+        anchors {
+            top: true
+            bottom: true
+            left: true
+            right: true
+        }
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.namespace: "pale-flint-dock-scrim"
+        exclusiveZone: 0
+        color: "transparent"
+
+        PopupScrim {
+            anchors.fill: parent
+            active: scrimWindow.visible
+            onDismissed: ctrl.dismissOutside()
+        }
+    }
+
+    // Desktop/Laptop pointer hover-reveal trigger strip (NEVER active on tablet / touch).
+    PanelWindow {
+        id: pointerRevealTrigger
+        visible: !Profile.isTablet && Profile.interactionMode === "pointer" && ctrl.autoHide && !ctrl.isVisible
+        anchors {
+            bottom: true
+            left: true
+            right: true
+        }
+        implicitHeight: 4
+        exclusiveZone: 0
+        WlrLayershell.layer: WlrLayer.Top
+        WlrLayershell.namespace: "pale-flint-dock-trigger"
+        color: "transparent"
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onEntered: ctrl.onPointerEnter()
+        }
+    }
+
+    // Floating 2-icon Split / Maximize pill opened by long-pressing a dock app icon.
+    PanelWindow {
+        id: longPressWindow
+        visible: ctrl.longPressVisible
+        anchors {
+            bottom: true
+        }
+        margins.bottom: ctrl.longPressBottomMargin
+        implicitWidth: pillRow.implicitWidth + 20
+        implicitHeight: 56
+        exclusiveZone: 0
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.namespace: "pale-flint-dock-actions"
+        color: "transparent"
+
+        Surface {
+            anchors.fill: parent
+            radius: Theme.radiusPill
+            elevation: "high"
+
+            Row {
+                id: pillRow
+                anchors.centerIn: parent
+                spacing: 10
+
+                IconButton {
+                    iconText: "󰯌"
+                    variant: "tonal"
+                    buttonSize: 44
+                    accessibleLabel: "Split"
+                    onClicked: root._splitApp(ctrl.longPressAppId, ctrl.longPressAddress)
+                }
+
+                IconButton {
+                    iconText: "󰊓"
+                    variant: "accent"
+                    buttonSize: 44
+                    accessibleLabel: "Maximize"
+                    onClicked: root._maximizeApp(ctrl.longPressAppId, ctrl.longPressAddress)
+                }
+            }
+        }
+    }
+
+    // Main floating Dock surface.
+    PanelWindow {
+        id: dockWindow
+        visible: ctrl.isVisible && root.dockItems.length > 0
+        anchors {
+            bottom: true
+        }
+        margins.bottom: ctrl.bottomMargin
+        exclusiveZone: ctrl.exclusiveZone
+        WlrLayershell.layer: (ctrl.isOverlayPeek || ctrl.longPressVisible) ? WlrLayer.Overlay : WlrLayer.Top
+        WlrLayershell.namespace: "pale-flint-dock"
+        color: "transparent"
+
+        readonly property int itemSize: Profile.isTablet ? 52 : 40
+        implicitWidth: dockRow.implicitWidth + (Profile.isTablet ? 28 : 20)
+        implicitHeight: Profile.isTablet ? 74 : 58
+
+        Surface {
+            anchors.fill: parent
+            radius: Profile.isTablet ? 22 : 18
+            elevation: "panel"
+
+            // Desktop/laptop pointer hover watcher ONLY. Disabled on tablet/touch.
+            MouseArea {
+                anchors.fill: parent
+                enabled: !Profile.isTablet && Profile.interactionMode === "pointer" && ctrl.autoHide
+                hoverEnabled: !Profile.isTablet && Profile.interactionMode === "pointer" && ctrl.autoHide
+                acceptedButtons: Qt.NoButton
+                onEntered: ctrl.onPointerEnter()
+                onExited: ctrl.onPointerLeave()
+            }
+
+            Row {
+                id: dockRow
+                anchors.centerIn: parent
+                spacing: Profile.isTablet ? 12 : 8
+
+                Repeater {
+                    model: root.dockItems
+                    delegate: Item {
+                        id: dockItem
+                        required property var modelData
+
+                        width: dockWindow.itemSize
+                        height: dockWindow.itemSize + 8
+
+                        AppIcon {
+                            anchors.top: parent.top
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            appId: dockItem.modelData.appId
+                            label: dockItem.modelData.label
+                            iconSize: dockWindow.itemSize
+                            isAndroid: !!dockItem.modelData.isAndroid
+                            badgeCount: root.notificationService
+                                ? root.notificationService.badgeCountFor(dockItem.modelData.appId)
+                                : 0
+                        }
+
+                        // Running indicator dot below squircle.
+                        Rectangle {
+                            visible: !!dockItem.modelData.running
+                            anchors.bottom: parent.bottom
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: dockItem.modelData.windowCount > 1 ? 10 : 5
+                            height: 4
+                            radius: 2
+                            color: Theme.inkHi
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: false
+                            pressAndHoldInterval: 420
+                            onClicked: root._launchOrFocus(dockItem.modelData)
+                            onPressAndHold: ctrl.openLongPressMenu(dockItem.modelData.appId, dockItem.modelData.address)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

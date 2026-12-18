@@ -22,6 +22,13 @@ Scope {
     signal profileSetRequested(string mode)
     signal themeActionRequested(string mode)
 
+    // Convenience methods so internal surfaces can invoke the same IPC contract.
+    function homeShow() { root.homeShowRequested(); }
+    function sessionLock() { root.sessionActionRequested("lock"); }
+    function dockAction(action) { root.dockActionRequested(action); }
+    function panelToggle(name) { root.panelToggleRequested(name); }
+    function panelOpen(name, tab) { root.panelOpenRequested(name, tab || ""); }
+
     IpcHandler {
         target: "panel"
         function toggle(name: string): void { root.panelToggleRequested(name); }

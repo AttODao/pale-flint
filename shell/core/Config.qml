@@ -50,7 +50,11 @@ QtObject {
             },
             bar: {
                 position: "top",
-                clockFormat: "HH:mm"
+                height: 36,
+                clockFormat: "HH:mm",
+                hotCorners: {
+                    topLeft: "launcher"
+                }
             },
             dock: {
                 pinnedApps: [
@@ -62,7 +66,11 @@ QtObject {
                     "floorp",
                     "thunderbird"
                 ],
+                autoHide: false,
                 peekTimeoutMs: 4500
+            },
+            notifications: {
+                dnd: false
             },
             idle: {
                 lockSeconds: 300,

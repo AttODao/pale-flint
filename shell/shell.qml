@@ -4,9 +4,29 @@ import Quickshell.Io
 import "core"
 import "compositor"
 import "components"
+import "services"
+import "surfaces"
 
 ShellRoot {
     id: root
+
+    // Home is visible on tablet when HomeScreen is enabled and the active workspace has no windows.
+    readonly property bool isHomeVisible: {
+        if (!Profile.homeScreenEnabled) return false;
+        const ws = CompositorAdapter.activeWorkspace;
+        const wins = CompositorAdapter.toplevels;
+        if (!ws || !Array.isArray(wins)) return true;
+        for (let i = 0; i < wins.length; i++) {
+            if (wins[i] && wins[i].workspaceId === ws.id) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Active fullscreen window suppresses non-critical notification toasts.
+    readonly property bool activeWindowFullscreen: !!(CompositorAdapter.activeToplevel
+        && CompositorAdapter.activeToplevel.fullscreen)
 
     Component.onCompleted: {
         const homeDir = Quickshell.env("HOME") || "";
@@ -51,64 +71,151 @@ ShellRoot {
         }
     }
 
-    IpcRouter {
-        id: ipcRouter
-        onOskActionRequested: function(action) {
-            CompositorAdapter.oskCommand(action);
-        }
-        onMonitorsActionRequested: function(action) {
-            if (action === "on") CompositorAdapter.setMonitorPower("", true);
-            else if (action === "off") CompositorAdapter.setMonitorPower("", false);
+    // ==================== CORE SERVICES ====================
+    AudioService {
+        id: audioService
+        onOsdRequested: function(icon, label, value, muted, showBar) {
+            osdOverlay.show(icon, label, value, muted, showBar);
         }
     }
 
-    // Minimal Wave 1 foundation bar so headless compositor capture verifies a rendered surface.
-    PanelWindow {
-        id: foundationBar
-        anchors {
-            top: true
-            left: true
-            right: true
+    BrightnessService {
+        id: brightnessService
+        onOsdRequested: function(icon, label, value, muted, showBar) {
+            osdOverlay.show(icon, label, value, muted, showBar);
         }
-        implicitHeight: Profile.isTablet ? 36 : 32
-        exclusiveZone: implicitHeight
-        color: "transparent"
+    }
 
-        Surface {
-            anchors.fill: parent
-            radius: 0
-            elevation: "panel"
+    MprisService {
+        id: mprisService
+        onOsdRequested: function(icon, label, value, muted, showBar) {
+            osdOverlay.show(icon, label, value, muted, showBar);
+        }
+    }
 
-            Row {
-                anchors.left: parent.left
-                anchors.leftMargin: 14
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 8
+    PowerService {
+        id: powerService
+    }
 
-                Rectangle {
-                    width: 8
-                    height: 8
-                    radius: 4
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: Theme.accent
-                }
+    NotificationService {
+        id: notificationService
+        fullscreenSuppress: root.activeWindowFullscreen
+    }
 
-                Text {
-                    text: "pale-flint"
-                    color: Theme.inkHi
-                    font.family: Theme.fontSans
-                    font.pixelSize: 13
-                    font.weight: Font.Medium
-                }
-            }
+    PolkitService {
+        id: polkitService
+    }
 
-            Text {
-                anchors.centerIn: parent
-                text: Profile.activeProfile + " · " + Theme.mode
-                color: Theme.inkMuted
-                font.family: Theme.fontMono
-                font.pixelSize: 12
+    // ==================== IPC ROUTER ====================
+    IpcRouter {
+        id: ipcRouter
+
+        onPanelToggleRequested: function(name) {
+            if (name === "session") {
+                sessionMenu.toggle();
             }
         }
+
+        onPanelOpenRequested: function(name, tab) {
+            if (name === "session") {
+                sessionMenu.open();
+            }
+        }
+
+        onDockActionRequested: function(action) {
+            dock.handleAction(action);
+        }
+
+        onHomeShowRequested: {
+            dock.handleAction("hide");
+            sessionMenu.close();
+            CompositorAdapter.focusWorkspace(1);
+        }
+
+        onSessionActionRequested: function(action) {
+            if (action === "menu") {
+                sessionMenu.open();
+            }
+        }
+
+        onMonitorsActionRequested: function(action) {
+            if (action === "on") CompositorAdapter.setMonitorPower("", true);
+            else if (action === "off") CompositorAdapter.setMonitorPower("", false);
+            else if (action === "toggle") CompositorAdapter.layoutCommand("dpms-toggle");
+        }
+
+        onAudioActionRequested: function(action) {
+            audioService.handleAction(action);
+        }
+
+        onBrightnessActionRequested: function(action) {
+            brightnessService.handleAction(action);
+        }
+
+        onMediaActionRequested: function(action) {
+            mprisService.handleAction(action);
+        }
+
+        onOskActionRequested: function(action) {
+            CompositorAdapter.oskCommand(action);
+        }
+    }
+
+    // ==================== CORE SURFACES ====================
+    StatusBar {
+        id: statusBar
+        audioService: audioService
+        mprisService: mprisService
+        powerService: powerService
+        notificationService: notificationService
+        isHomeVisible: root.isHomeVisible
+
+        onLauncherRequested: ipcRouter.launcherOpenRequested("apps")
+        onCalendarRequested: ipcRouter.panelOpen("control-center", "calendar")
+        onNotificationsRequested: ipcRouter.panelToggle("notifications")
+        onQuickSettingsRequested: ipcRouter.panelToggle("quick-settings")
+        onControlCenterRequested: ipcRouter.panelToggle("control-center")
+        onSessionMenuRequested: sessionMenu.toggle()
+        onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
+        onHomeRequested: ipcRouter.homeShow()
+        onHotCornerTriggered: function(action) {
+            if (action === "launcher") {
+                ipcRouter.launcherOpenRequested("apps");
+            } else {
+                ipcRouter.panelToggle(action);
+            }
+        }
+    }
+
+    Dock {
+        id: dock
+        notificationService: notificationService
+        isHomeVisible: root.isHomeVisible
+    }
+
+    NavBar {
+        id: navBar
+        onHomeRequested: ipcRouter.homeShow()
+        onRecentsRequested: ipcRouter.panelToggle("recents")
+        onDockPeekRequested: ipcRouter.dockAction("toggle")
+    }
+
+    NotificationToasts {
+        id: notificationToasts
+        notificationService: notificationService
+    }
+
+    OsdOverlay {
+        id: osdOverlay
+    }
+
+    PolkitDialog {
+        id: polkitDialog
+        polkitService: polkitService
+    }
+
+    SessionMenu {
+        id: sessionMenu
+        onSessionLockRequested: ipcRouter.sessionLock()
     }
 }
