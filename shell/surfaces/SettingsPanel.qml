@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
 import "../components"
 
 // Lightweight runtime settings editor persisting changes ONLY to state.json
@@ -38,6 +39,37 @@ PanelWindow {
         if (b === true) return "on";
         if (b === false) return "off";
         return "auto";
+    }
+
+    readonly property var activeQsTiles: {
+        const cfg = (Config.quickSettings && Array.isArray(Config.quickSettings.tiles) && Config.quickSettings.tiles.length > 0)
+            ? Config.quickSettings.tiles
+            : QuickSettingsLayoutModel.DEFAULT_TILES;
+        return cfg;
+    }
+
+    readonly property var allQsTileIds: {
+        const out = QuickSettingsLayoutModel.DEFAULT_TILES.slice();
+        const customMap = (Config.quickSettings && Config.quickSettings.customTiles && typeof Config.quickSettings.customTiles === "object")
+            ? Config.quickSettings.customTiles
+            : ({});
+        const keys = Object.keys(customMap);
+        for (let i = 0; i < keys.length; i++) {
+            out.push("custom:" + keys[i]);
+        }
+        return out;
+    }
+
+    function toggleQsTile(tileId) {
+        const cur = activeQsTiles.slice();
+        const idx = cur.indexOf(tileId);
+        if (idx >= 0) {
+            if (cur.length <= 1) return;
+            cur.splice(idx, 1);
+        } else {
+            cur.push(tileId);
+        }
+        Config.setStateValue("quickSettings.tiles", cur);
     }
 
     function open() { active = true; }
@@ -534,6 +566,249 @@ PanelWindow {
                             checked: Theme.reducedMotion
                             onToggled: function(next) {
                                 Theme.setReducedMotion(next);
+                            }
+                        }
+                    }
+
+                    // C3: Font Scale
+                    Column {
+                        width: parent.width
+                        spacing: 6
+
+                        Text {
+                            text: "Font Scale"
+                            color: Theme.inkMuted
+                            font.family: Theme.fontSans
+                            font.pixelSize: Theme.px(12)
+                            font.weight: Font.DemiBold
+                        }
+
+                        Row {
+                            spacing: 8
+                            Repeater {
+                                model: [
+                                    { scale: 0.90, label: "90%" },
+                                    { scale: 1.00, label: "100%" },
+                                    { scale: 1.10, label: "110%" },
+                                    { scale: 1.20, label: "120%" }
+                                ]
+                                delegate: Rectangle {
+                                    id: fontScaleOpt
+                                    required property var modelData
+                                    readonly property bool selected: Math.abs(Theme.fontScale - modelData.scale) < 0.02
+                                    height: 36
+                                    width: fontScaleTxt.implicitWidth + 24
+                                    radius: Theme.radiusPill
+                                    color: selected ? Theme.accent : Theme.surfaceTonal
+                                    border.width: 1
+                                    border.color: selected ? Theme.accent : Theme.hairline
+
+                                    Text {
+                                        id: fontScaleTxt
+                                        anchors.centerIn: parent
+                                        text: fontScaleOpt.modelData.label
+                                        color: fontScaleOpt.selected ? Theme.accentFg : Theme.inkHi
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: Theme.px(12)
+                                        font.weight: Font.Medium
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: Theme.setFontScale(fontScaleOpt.modelData.scale)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // C3: Corner Style
+                    Column {
+                        width: parent.width
+                        spacing: 6
+
+                        Text {
+                            text: "Corner Style"
+                            color: Theme.inkMuted
+                            font.family: Theme.fontSans
+                            font.pixelSize: Theme.px(12)
+                            font.weight: Font.DemiBold
+                        }
+
+                        Row {
+                            spacing: 8
+                            Repeater {
+                                model: [
+                                    { id: "sharp", label: "Sharp" },
+                                    { id: "rounded", label: "Rounded" },
+                                    { id: "pill", label: "Pill" }
+                                ]
+                                delegate: Rectangle {
+                                    id: radiusOpt
+                                    required property var modelData
+                                    readonly property bool selected: Theme.radiusStyle === modelData.id
+                                    height: 36
+                                    width: radiusTxt.implicitWidth + 24
+                                    radius: Theme.radiusPill
+                                    color: selected ? Theme.accent : Theme.surfaceTonal
+                                    border.width: 1
+                                    border.color: selected ? Theme.accent : Theme.hairline
+
+                                    Text {
+                                        id: radiusTxt
+                                        anchors.centerIn: parent
+                                        text: radiusOpt.modelData.label
+                                        color: radiusOpt.selected ? Theme.accentFg : Theme.inkHi
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: Theme.px(12)
+                                        font.weight: Font.Medium
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: Theme.setRadiusStyle(radiusOpt.modelData.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // C3: Density
+                    Column {
+                        width: parent.width
+                        spacing: 6
+
+                        Text {
+                            text: "Density"
+                            color: Theme.inkMuted
+                            font.family: Theme.fontSans
+                            font.pixelSize: Theme.px(12)
+                            font.weight: Font.DemiBold
+                        }
+
+                        Row {
+                            spacing: 8
+                            Repeater {
+                                model: [
+                                    { id: "compact", label: "Compact" },
+                                    { id: "comfortable", label: "Comfortable" },
+                                    { id: "spacious", label: "Spacious" }
+                                ]
+                                delegate: Rectangle {
+                                    id: densityOpt
+                                    required property var modelData
+                                    readonly property bool selected: Theme.density === modelData.id
+                                    height: 36
+                                    width: densityTxt.implicitWidth + 24
+                                    radius: Theme.radiusPill
+                                    color: selected ? Theme.accent : Theme.surfaceTonal
+                                    border.width: 1
+                                    border.color: selected ? Theme.accent : Theme.hairline
+
+                                    Text {
+                                        id: densityTxt
+                                        anchors.centerIn: parent
+                                        text: densityOpt.modelData.label
+                                        color: densityOpt.selected ? Theme.accentFg : Theme.inkHi
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: Theme.px(12)
+                                        font.weight: Font.Medium
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: Theme.setDensity(densityOpt.modelData.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // C3: Surface Opacity slider
+                    Column {
+                        width: parent.width
+                        spacing: 6
+
+                        Item {
+                            width: parent.width
+                            height: 20
+
+                            Text {
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Surface Opacity"
+                                color: Theme.inkMuted
+                                font.family: Theme.fontSans
+                                font.pixelSize: Theme.px(12)
+                                font.weight: Font.DemiBold
+                            }
+
+                            Text {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: Math.round(Theme.surfaceOpacity * 100) + "%"
+                                color: Theme.inkHi
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.px(12)
+                            }
+                        }
+
+                        PillSlider {
+                            width: parent.width
+                            iconText: "󰗘"
+                            value: Math.max(0.0, Math.min(1.0, (Theme.surfaceOpacity - 0.65) / 0.35))
+                            onMoved: function(v) {
+                                const op = 0.65 + Math.max(0.0, Math.min(1.0, v)) * 0.35;
+                                Theme.setSurfaceOpacity(op);
+                            }
+                        }
+                    }
+
+                    // C2: Quick Settings Tiles visibility/order toggle section
+                    Column {
+                        width: parent.width
+                        spacing: 6
+
+                        Text {
+                            text: "Quick Settings Tiles"
+                            color: Theme.inkMuted
+                            font.family: Theme.fontSans
+                            font.pixelSize: Theme.px(12)
+                            font.weight: Font.DemiBold
+                        }
+
+                        Flow {
+                            width: parent.width
+                            spacing: 6
+
+                            Repeater {
+                                model: root.allQsTileIds
+                                delegate: Rectangle {
+                                    id: qsTileChip
+                                    required property string modelData
+                                    readonly property bool enabledTile: root.activeQsTiles.indexOf(modelData) !== -1
+                                    height: 30
+                                    width: qsChipTxt.implicitWidth + 20
+                                    radius: Theme.radiusPill
+                                    color: enabledTile ? Theme.accent : Theme.surfaceTonal
+                                    border.width: 1
+                                    border.color: enabledTile ? Theme.accent : Theme.hairline
+
+                                    Text {
+                                        id: qsChipTxt
+                                        anchors.centerIn: parent
+                                        text: QuickSettingsLayoutModel.tileLabel(qsTileChip.modelData)
+                                        color: qsTileChip.enabledTile ? Theme.accentFg : Theme.inkMuted
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: Theme.px(11)
+                                        font.weight: Font.Medium
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: root.toggleQsTile(qsTileChip.modelData)
+                                    }
+                                }
                             }
                         }
                     }

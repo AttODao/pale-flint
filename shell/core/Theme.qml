@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import "ThemePalettes.js" as ThemePalettes
 import "MotionTokens.js" as MotionTokens
+import "ThemeTokens.js" as ThemeTokens
 
 QtObject {
     id: root
@@ -18,6 +19,20 @@ QtObject {
     readonly property int motionStandard: _motion.standardMs
     readonly property int motionEmphasized: _motion.emphasizeMs
 
+    readonly property real fontScale: ThemeTokens.clampFontScale(
+        (Config.theme && Config.theme.fontScale !== undefined) ? Config.theme.fontScale : 1.0
+    )
+    readonly property string radiusStyle: String((Config.theme && Config.theme.radiusStyle) || "rounded")
+    readonly property var _radii: ThemeTokens.resolveRadii(radiusStyle)
+    readonly property string density: String((Config.theme && Config.theme.density) || "comfortable")
+    readonly property var _density: ThemeTokens.resolveDensity(density)
+    readonly property real densityScale: _density.scale
+    readonly property int densityPad: _density.pad
+    readonly property int densityGap: _density.gap
+    readonly property real surfaceOpacity: ThemeTokens.clampSurfaceOpacity(
+        (Config.theme && Config.theme.surfaceOpacity !== undefined) ? Config.theme.surfaceOpacity : 0.92
+    )
+
     readonly property var palette: ThemePalettes.resolvePalette(
         preset,
         mode,
@@ -26,9 +41,15 @@ QtObject {
 
     // Color tokens matching pale-flint-v2.html & docs/design.md
     readonly property color canvas: palette.canvas
-    readonly property color surface: Profile.blurEnabled ? palette.surface : palette.surfaceOpaque
+    readonly property color surface: ThemeTokens.applyOpacityToColor(
+        Profile.blurEnabled ? palette.surface : palette.surfaceOpaque,
+        surfaceOpacity
+    )
     readonly property color surfaceSolid: palette.surfaceSolid
-    readonly property color surfaceTonal: palette.surfaceTonal
+    readonly property color surfaceTonal: ThemeTokens.applyOpacityToColor(
+        palette.surfaceTonal,
+        surfaceOpacity
+    )
     readonly property color surfaceHigh: palette.surfaceHigh
     readonly property color surfacePress: palette.surfacePress
     readonly property color hairline: palette.hairline
@@ -55,12 +76,20 @@ QtObject {
     readonly property color scrim: palette.scrim
 
     // Shared geometry/typography tokens
-    readonly property int radiusSm: 8
-    readonly property int radiusMd: 14
-    readonly property int radiusLg: 20
-    readonly property int radiusPill: 9999
-    readonly property string fontSans: "Noto Sans CJK JP"
-    readonly property string fontMono: "Inconsolata Nerd Font Mono"
+    readonly property int radiusSm: _radii.sm
+    readonly property int radiusMd: _radii.md
+    readonly property int radiusLg: _radii.lg
+    readonly property int radiusPill: _radii.pill
+    readonly property string fontSans: (Config.theme && Config.theme.fonts && Config.theme.fonts.sans)
+        ? String(Config.theme.fonts.sans)
+        : "Noto Sans CJK JP"
+    readonly property string fontMono: (Config.theme && Config.theme.fonts && Config.theme.fonts.mono)
+        ? String(Config.theme.fonts.mono)
+        : "Inconsolata Nerd Font Mono"
+
+    function px(basePx) {
+        return ThemeTokens.scaledFontPx(basePx, fontScale);
+    }
 
     function setMode(nextMode) {
         if (nextMode === "dark" || nextMode === "light") {
@@ -74,6 +103,26 @@ QtObject {
 
     function setReducedMotion(enabled) {
         Config.setStateValue("theme.reducedMotion", !!enabled);
+    }
+
+    function setFontScale(scale) {
+        Config.setStateValue("theme.fontScale", ThemeTokens.clampFontScale(scale));
+    }
+
+    function setRadiusStyle(style) {
+        if (style === "sharp" || style === "rounded" || style === "pill") {
+            Config.setStateValue("theme.radiusStyle", style);
+        }
+    }
+
+    function setDensity(nextDensity) {
+        if (nextDensity === "compact" || nextDensity === "comfortable" || nextDensity === "spacious") {
+            Config.setStateValue("theme.density", nextDensity);
+        }
+    }
+
+    function setSurfaceOpacity(opacity) {
+        Config.setStateValue("theme.surfaceOpacity", ThemeTokens.clampSurfaceOpacity(opacity));
     }
 
     function futabaColorsConf() {

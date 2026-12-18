@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
 import "../compositor"
 import "../components"
 
@@ -17,6 +18,8 @@ PanelWindow {
     property var networkService: null
     property var bluetoothService: null
     property var powerService: null
+    property var notificationService: null
+    property var customTileService: null
     property var sensorService: null
     property var convergenceService: null
     property var droidloomService: null
@@ -58,6 +61,11 @@ PanelWindow {
     readonly property bool threeButtonNav: Profile.navBarMode === "buttons"
     readonly property bool convergenceAuto: convergenceService ? convergenceService.autoSwitchEnabled : Profile.autoSwitchEnabled
     readonly property bool droidloomRunning: !!(droidloomService && droidloomService.running)
+    readonly property var resolvedTiles: QuickSettingsLayoutModel.resolveTileOrder(
+        (Config.quickSettings && Array.isArray(Config.quickSettings.tiles)) ? Config.quickSettings.tiles : [],
+        (Config.quickSettings && Config.quickSettings.customTiles) ? Config.quickSettings.customTiles : ({}),
+        []
+    )
 
     function open() { active = true; }
     function close() {
@@ -298,8 +306,9 @@ PanelWindow {
                         }
                     }
 
-                    // 2-column full-pill ToggleTiles
+                    // 2-column full-pill ToggleTiles (data-driven order + customTiles)
                     Grid {
+                        id: qsTileGrid
                         width: parent.width
                         columns: 2
                         columnSpacing: 10
@@ -307,231 +316,227 @@ PanelWindow {
 
                         readonly property int tileWidth: Math.floor((width - 10) / 2)
 
-                        ToggleTile {
-                            width: parent.tileWidth
-                            iconText: root.networkService ? root.networkService.iconText : "󰤨"
-                            title: "Wi-Fi"
-                            subtitle: root.networkService ? root.networkService.subtitle : "Off"
-                            checked: root.networkService ? root.networkService.wifiEnabled : false
-                            onToggled: function(next) {
-                                if (root.networkService) root.networkService.setWifiEnabled(next);
-                            }
-                        }
+                        Repeater {
+                            model: root.resolvedTiles
 
-                        ToggleTile {
-                            width: parent.tileWidth
-                            iconText: root.bluetoothService ? root.bluetoothService.iconText : "󰂯"
-                            title: "Bluetooth"
-                            subtitle: root.bluetoothService ? root.bluetoothService.subtitle : "Off"
-                            checked: root.bluetoothService ? root.bluetoothService.enabled : false
-                            onToggled: function(next) {
-                                if (root.bluetoothService) root.bluetoothService.setEnabled(next);
-                            }
-                        }
+                            delegate: ToggleTile {
+                                id: qsTile
+                                required property var modelData
+                                readonly property string tileId: String(modelData.id || "")
+                                readonly property bool isCustom: !!modelData.isCustom
+                                readonly property string customName: String(modelData.customName || "")
+                                readonly property var customSpec: isCustom && root.customTileService
+                                    ? root.customTileService.tileSpec(customName)
+                                    : null
+                                readonly property var customState: isCustom && root.customTileService
+                                    ? root.customTileService.tileState(customName)
+                                    : null
 
-                        ToggleTile {
-                            width: parent.tileWidth
-                            iconText: "󰖂"
-                            title: "Tailscale"
-                            subtitle: "Mesh VPN"
-                            checked: false
-                            hasExpand: true
-                            onToggled: root.tailscaleRequested()
-                            onExpandClicked: root.tailscaleRequested()
-                        }
-
-                        ToggleTile {
-                            width: parent.tileWidth
-                            iconText: "󰖔"
-                            title: "Nightlight"
-                            subtitle: root.nightlightEnabled ? "Warm" : "Off"
-                            checked: root.nightlightEnabled
-                            onToggled: function(next) {
-                                Config.setStateValue("nightlight.enabled", next);
-                            }
-                        }
-
-                        ToggleTile {
-                            width: parent.tileWidth
-                            iconText: root.rotationLocked ? "󰌾" : "󰑓"
-                            title: "Rotation"
-                            subtitle: root.rotationLocked ? "Locked" : "Auto"
-                            checked: root.rotationLocked
-                            onToggled: function(next) {
-                                if (root.sensorService) {
-                                    root.sensorService.setRotationLocked(next);
-                                } else {
-                                    Config.setStateValue("tablet.rotationLocked", next);
-                                    Config.setStateValue("tablet.autoRotate", !next);
+                                width: qsTileGrid.tileWidth
+                                visible: {
+                                    if (tileId === "refreshRate") {
+                                        return !!(root.displayModeService && root.displayModeService.available && root.displayModeService.availableRates.length > 1);
+                                    }
+                                    if (tileId === "chargeLimit") {
+                                        return !!(root.chargeLimitService && root.chargeLimitService.supported);
+                                    }
+                                    if (tileId === "quickNote") {
+                                        return !Config.integrations || !Config.integrations.quickNote || Config.integrations.quickNote.enable !== false;
+                                    }
+                                    return true;
+                                }
+                                iconText: {
+                                    if (isCustom) return (customSpec && customSpec.icon) ? String(customSpec.icon) : "󰒓";
+                                    switch (tileId) {
+                                    case "wifi": return root.networkService ? root.networkService.iconText : "󰤨";
+                                    case "bluetooth": return root.bluetoothService ? root.bluetoothService.iconText : "󰂯";
+                                    case "tailscale": return "󰖂";
+                                    case "nightlight": return "󰖔";
+                                    case "rotationLock": return root.rotationLocked ? "󰌾" : "󰑓";
+                                    case "navBarMode": return "󰍜";
+                                    case "osk": return "󰌌";
+                                    case "droidloom": return "󰀲";
+                                    case "convergence": return "󰍹";
+                                    case "windowed": return "󰖲";
+                                    case "gameMode": return "󰊗";
+                                    case "autoOsk": return "󰌌";
+                                    case "refreshRate": return "󰍹";
+                                    case "chargeLimit": return "󰂄";
+                                    case "quickNote": return "󰎚";
+                                    case "extraDim": return "󰃞";
+                                    case "dnd": return (root.notificationService && root.notificationService.dnd) ? "󰂛" : "󰂚";
+                                    case "clipboard": return "󰅌";
+                                    case "themeMode": return Theme.isDark ? "󰖔" : "󰖙";
+                                    default: return "󰒓";
+                                    }
+                                }
+                                title: {
+                                    if (isCustom) return (customSpec && customSpec.label) ? String(customSpec.label) : customName;
+                                    switch (tileId) {
+                                    case "wifi": return "Wi-Fi";
+                                    case "bluetooth": return "Bluetooth";
+                                    case "tailscale": return "Tailscale";
+                                    case "nightlight": return "Nightlight";
+                                    case "rotationLock": return "Rotation";
+                                    case "navBarMode": return "3-Button Nav";
+                                    case "osk": return "futaba OSK";
+                                    case "droidloom": return "Droidloom";
+                                    case "convergence": return "Convergence";
+                                    case "windowed": return "ウィンドウモード";
+                                    case "gameMode": return "ゲームモード";
+                                    case "autoOsk": return "自動キーボード";
+                                    case "refreshRate": return (root.displayModeService && root.displayModeService.currentHz > 0)
+                                        ? (root.displayModeService.currentHz + " Hz")
+                                        : "Refresh";
+                                    case "chargeLimit": return "充電保護";
+                                    case "quickNote": return "Quick Note";
+                                    case "extraDim": return "Extra Dim";
+                                    case "dnd": return "Do Not Disturb";
+                                    case "clipboard": return "Clipboard";
+                                    case "themeMode": return Theme.isDark ? "Dark" : "Light";
+                                    default: return QuickSettingsLayoutModel.tileLabel(tileId);
+                                    }
+                                }
+                                subtitle: {
+                                    if (isCustom) return customState ? String(customState.subtitle || "Off") : "Off";
+                                    switch (tileId) {
+                                    case "wifi": return root.networkService ? root.networkService.subtitle : "Off";
+                                    case "bluetooth": return root.bluetoothService ? root.bluetoothService.subtitle : "Off";
+                                    case "tailscale": return "Mesh VPN";
+                                    case "nightlight": return root.nightlightEnabled ? "Warm" : "Off";
+                                    case "rotationLock": return root.rotationLocked ? "Locked" : "Auto";
+                                    case "navBarMode": return root.threeButtonNav ? "Buttons" : "Gestures";
+                                    case "osk": return "Keyboard";
+                                    case "droidloom": return root.droidloomService ? root.droidloomService.statusText : "Android";
+                                    case "convergence": return root.convergenceAuto
+                                        ? (Profile.hardwareInputAttached ? "Auto · Laptop" : "Auto · Tablet")
+                                        : Profile.convergenceOverride;
+                                    case "windowed": return Profile.isTabletWindowed ? "Windowed" : "Fullscreen";
+                                    case "gameMode": return (root.gameModeService && root.gameModeService.active)
+                                        ? (root.gameModeService.manualActive ? "Manual" : "Auto")
+                                        : "Off";
+                                    case "autoOsk": return (root.oskAutoService ? root.oskAutoService.autoShowEnabled : (!Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false))
+                                        ? "Auto"
+                                        : "Manual";
+                                    case "refreshRate": return "リフレッシュレート";
+                                    case "chargeLimit": return root.chargeLimitService ? root.chargeLimitService.tileSubtitle : "未対応";
+                                    case "quickNote": return "Scratchpad";
+                                    case "extraDim": return (root.extraDimOverlay && root.extraDimOverlay.dimEnabled)
+                                        ? (Math.round(root.extraDimOverlay.dimIntensity * 100) + "%")
+                                        : "Off";
+                                    case "dnd": return (root.notificationService && root.notificationService.dnd) ? "On" : "Off";
+                                    case "clipboard": return "History";
+                                    case "themeMode": return Theme.preset;
+                                    default: return "";
+                                    }
+                                }
+                                checked: {
+                                    if (isCustom) return !!(customState && customState.active);
+                                    switch (tileId) {
+                                    case "wifi": return root.networkService ? root.networkService.wifiEnabled : false;
+                                    case "bluetooth": return root.bluetoothService ? root.bluetoothService.enabled : false;
+                                    case "nightlight": return root.nightlightEnabled;
+                                    case "rotationLock": return root.rotationLocked;
+                                    case "navBarMode": return root.threeButtonNav;
+                                    case "droidloom": return root.droidloomRunning;
+                                    case "convergence": return root.convergenceAuto;
+                                    case "windowed": return Profile.isTabletWindowed;
+                                    case "gameMode": return !!(root.gameModeService && root.gameModeService.active);
+                                    case "autoOsk": return root.oskAutoService
+                                        ? root.oskAutoService.autoShowEnabled
+                                        : (!Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false);
+                                    case "refreshRate": return !!(root.displayModeService && root.displayModeService.currentHz >= 90);
+                                    case "chargeLimit": return !!(root.chargeLimitService && root.chargeLimitService.enabled);
+                                    case "extraDim": return !!(root.extraDimOverlay && root.extraDimOverlay.dimEnabled);
+                                    case "dnd": return !!(root.notificationService && root.notificationService.dnd);
+                                    case "themeMode": return Theme.isLight;
+                                    default: return false;
+                                    }
+                                }
+                                hasExpand: tileId === "tailscale" || tileId === "droidloom"
+                                onToggled: function(next) {
+                                    if (isCustom) {
+                                        if (root.customTileService) root.customTileService.toggleTile(customName);
+                                        return;
+                                    }
+                                    switch (tileId) {
+                                    case "wifi":
+                                        if (root.networkService) root.networkService.setWifiEnabled(next);
+                                        break;
+                                    case "bluetooth":
+                                        if (root.bluetoothService) root.bluetoothService.setEnabled(next);
+                                        break;
+                                    case "tailscale":
+                                        root.tailscaleRequested();
+                                        break;
+                                    case "nightlight":
+                                        Config.setStateValue("nightlight.enabled", next);
+                                        break;
+                                    case "rotationLock":
+                                        if (root.sensorService) {
+                                            root.sensorService.setRotationLocked(next);
+                                        } else {
+                                            Config.setStateValue("tablet.rotationLocked", next);
+                                            Config.setStateValue("tablet.autoRotate", !next);
+                                        }
+                                        break;
+                                    case "navBarMode":
+                                        Profile.setNavBarMode(next ? "buttons" : "gestures");
+                                        break;
+                                    case "osk":
+                                        root.close();
+                                        CompositorAdapter.oskCommand("toggle");
+                                        break;
+                                    case "droidloom":
+                                        if (root.droidloomService) root.droidloomService.toggle();
+                                        else root.droidloomRequested();
+                                        break;
+                                    case "convergence":
+                                        if (root.convergenceService) root.convergenceService.setAutoSwitch(next);
+                                        else Config.setStateValue("convergence.autoSwitch", next);
+                                        break;
+                                    case "windowed":
+                                        Profile.setTabletDisplayMode(Profile.isTabletWindowed ? "fullscreen" : "windowed");
+                                        break;
+                                    case "gameMode":
+                                        if (root.gameModeService) root.gameModeService.toggle();
+                                        else Config.setStateValue("tablet.gameModeManual", !(Config.tablet && Config.tablet.gameModeManual));
+                                        break;
+                                    case "autoOsk":
+                                        if (root.oskAutoService) root.oskAutoService.setAutoShow(next);
+                                        else Config.setStateValue("tablet.osk.autoShow", next);
+                                        break;
+                                    case "refreshRate":
+                                        if (root.displayModeService) root.displayModeService.cycleRefreshRate();
+                                        break;
+                                    case "chargeLimit":
+                                        if (root.chargeLimitService) root.chargeLimitService.toggle();
+                                        break;
+                                    case "quickNote":
+                                        root.close();
+                                        root.quickNoteRequested();
+                                        break;
+                                    case "extraDim":
+                                        if (root.extraDimOverlay) root.extraDimOverlay.toggle();
+                                        break;
+                                    case "dnd":
+                                        if (root.notificationService) root.notificationService.setDnd(next);
+                                        else Config.setStateValue("notifications.dnd", next);
+                                        break;
+                                    case "clipboard":
+                                        root.close();
+                                        root.clipboardRequested();
+                                        break;
+                                    case "themeMode":
+                                        Theme.toggleMode();
+                                        break;
+                                    }
+                                }
+                                onExpandClicked: {
+                                    if (tileId === "tailscale") root.tailscaleRequested();
+                                    else if (tileId === "droidloom") root.droidloomRequested();
                                 }
                             }
-                        }
-
-                        ToggleTile {
-                            width: parent.tileWidth
-                            iconText: "󰍜"
-                            title: "3-Button Nav"
-                            subtitle: root.threeButtonNav ? "Buttons" : "Gestures"
-                            checked: root.threeButtonNav
-                            onToggled: function(next) {
-                                Profile.setNavBarMode(next ? "buttons" : "gestures");
-                            }
-                        }
-
-                        ToggleTile {
-                            width: parent.tileWidth
-                            iconText: "󰌌"
-                            title: "futaba OSK"
-                            subtitle: "Keyboard"
-                            checked: false
-                            onToggled: {
-                                root.close();
-                                CompositorAdapter.oskCommand("toggle");
-                            }
-                        }
-
-                        ToggleTile {
-                            width: parent.tileWidth
-                            iconText: "󰀲"
-                            title: "Droidloom"
-                            subtitle: root.droidloomService ? root.droidloomService.statusText : "Android"
-                            checked: root.droidloomRunning
-                            hasExpand: true
-                            onToggled: {
-                                if (root.droidloomService) {
-                                    root.droidloomService.toggle();
-                                } else {
-                                    root.droidloomRequested();
-                                }
-                            }
-                            onExpandClicked: root.droidloomRequested()
-                        }
-
-                        ToggleTile {
-                            width: parent.tileWidth
-                            iconText: "󰍹"
-                            title: "Convergence"
-                            subtitle: root.convergenceAuto
-                                ? (Profile.hardwareInputAttached ? "Auto · Laptop" : "Auto · Tablet")
-                                : Profile.convergenceOverride
-                            checked: root.convergenceAuto
-                            onToggled: function(next) {
-                                if (root.convergenceService) {
-                                    root.convergenceService.setAutoSwitch(next);
-                                } else {
-                                    Config.setStateValue("convergence.autoSwitch", next);
-                                }
-                            }
-                        }
-
-                        ToggleTile {
-                            width: parent.tileWidth
-                            iconText: "󰖲"
-                            title: "ウィンドウモード"
-                            subtitle: Profile.isTabletWindowed ? "Windowed" : "Fullscreen"
-                            checked: Profile.isTabletWindowed
-                            onToggled: Profile.setTabletDisplayMode(Profile.isTabletWindowed ? "fullscreen" : "windowed")
-                        }
-
-                        ToggleTile {
-                            width: parent.tileWidth
-                            iconText: "󰊗"
-                            title: "ゲームモード"
-                            subtitle: (root.gameModeService && root.gameModeService.active)
-                                ? (root.gameModeService.manualActive ? "Manual" : "Auto")
-                                : "Off"
-                            checked: !!(root.gameModeService && root.gameModeService.active)
-                            onToggled: {
-                                if (root.gameModeService) {
-                                    root.gameModeService.toggle();
-                                } else {
-                                    Config.setStateValue("tablet.gameModeManual", !(Config.tablet && Config.tablet.gameModeManual));
-                                }
-                            }
-                        }
-
-                        ToggleTile {
-                            width: parent.tileWidth
-                            iconText: "󰌌"
-                            title: "自動キーボード"
-                            subtitle: (root.oskAutoService ? root.oskAutoService.autoShowEnabled : (!Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false))
-                                ? "Auto"
-                                : "Manual"
-                            checked: root.oskAutoService
-                                ? root.oskAutoService.autoShowEnabled
-                                : (!Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false)
-                            onToggled: function(next) {
-                                if (root.oskAutoService) {
-                                    root.oskAutoService.setAutoShow(next);
-                                } else {
-                                    Config.setStateValue("tablet.osk.autoShow", next);
-                                }
-                            }
-                        }
-
-                        ToggleTile {
-                            visible: !!(root.displayModeService && root.displayModeService.available && root.displayModeService.availableRates.length > 1)
-                            width: parent.tileWidth
-                            iconText: "󰍹"
-                            title: (root.displayModeService && root.displayModeService.currentHz > 0)
-                                ? (root.displayModeService.currentHz + " Hz")
-                                : "Refresh"
-                            subtitle: "リフレッシュレート"
-                            checked: !!(root.displayModeService && root.displayModeService.currentHz >= 90)
-                            onToggled: {
-                                if (root.displayModeService) {
-                                    root.displayModeService.cycleRefreshRate();
-                                }
-                            }
-                        }
-
-                        ToggleTile {
-                            visible: !!(root.chargeLimitService && root.chargeLimitService.supported)
-                            width: parent.tileWidth
-                            iconText: "󰂄"
-                            title: "充電保護"
-                            subtitle: root.chargeLimitService ? root.chargeLimitService.tileSubtitle : "未対応"
-                            checked: !!(root.chargeLimitService && root.chargeLimitService.enabled)
-                            onToggled: {
-                                if (root.chargeLimitService) {
-                                    root.chargeLimitService.toggle();
-                                }
-                            }
-                        }
-
-                        ToggleTile {
-                            visible: !Config.integrations || !Config.integrations.quickNote || Config.integrations.quickNote.enable !== false
-                            width: parent.tileWidth
-                            iconText: "󰎚"
-                            title: "Quick Note"
-                            subtitle: "Scratchpad"
-                            checked: false
-                            onToggled: {
-                                root.close();
-                                root.quickNoteRequested();
-                            }
-                        }
-
-                        ToggleTile {
-                            width: parent.tileWidth
-                            iconText: "󰃞"
-                            title: "Extra Dim"
-                            subtitle: (root.extraDimOverlay && root.extraDimOverlay.dimEnabled)
-                                ? (Math.round(root.extraDimOverlay.dimIntensity * 100) + "%")
-                                : "Off"
-                            checked: !!(root.extraDimOverlay && root.extraDimOverlay.dimEnabled)
-                            onToggled: {
-                                if (root.extraDimOverlay) root.extraDimOverlay.toggle();
-                            }
-                        }
-
-                        ToggleTile {
-                            width: parent.tileWidth
-                            iconText: Theme.isDark ? "󰖔" : "󰖙"
-                            title: Theme.isDark ? "Dark" : "Light"
-                            subtitle: Theme.preset
-                            checked: Theme.isLight
-                            onToggled: Theme.toggleMode()
                         }
                     }
 

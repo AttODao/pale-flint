@@ -49,6 +49,74 @@ let
     }
   );
 
+  customBarModuleSubmodule = lib.types.submodule {
+    options = {
+      exec = lib.mkOption {
+        type = lib.types.str;
+        description = "Shell command executed periodically to produce the pill text.";
+      };
+
+      intervalSec = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 10;
+        description = "Polling interval in seconds (minimum 2s at runtime).";
+      };
+
+      format = lib.mkOption {
+        type = lib.types.str;
+        default = "{text}";
+        description = "Format string where {text} is replaced with trimmed command stdout.";
+      };
+
+      icon = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Optional Nerd Font glyph rendered before the formatted text.";
+      };
+
+      onClick = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Optional shell command executed when the pill is clicked.";
+      };
+    };
+  };
+
+  customTileSubmodule = lib.types.submodule (
+    { name, ... }:
+    {
+      options = {
+        label = lib.mkOption {
+          type = lib.types.str;
+          default = name;
+          description = "Primary title displayed on the custom Quick Settings tile.";
+        };
+
+        icon = lib.mkOption {
+          type = lib.types.str;
+          default = "󰒓";
+          description = "Nerd Font glyph displayed on the custom Quick Settings tile.";
+        };
+
+        execStatus = lib.mkOption {
+          type = lib.types.str;
+          description = "Shell command polled for tile state (exit 0 = active; first stdout line = subtitle).";
+        };
+
+        execToggle = lib.mkOption {
+          type = lib.types.str;
+          description = "Shell command executed when the custom tile is tapped.";
+        };
+
+        intervalSec = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 15;
+          description = "Polling interval in seconds for execStatus (minimum 2s at runtime).";
+        };
+      };
+    }
+  );
+
   normalizeNavBarMode = mode: if mode == "gesture" then "gestures" else mode;
 
   normalizePalettePreset = palette: if palette == "monochrome-indigo" then "monochrome" else palette;
@@ -122,8 +190,15 @@ let
         blur
         syncFutaba
         reducedMotion
+        fontScale
+        radiusStyle
+        density
+        surfaceOpacity
         colorOverrides
         ;
+      fonts = {
+        inherit (cfg.theme.fonts) sans mono;
+      };
       customPalettePath =
         if cfg.theme.customPalettes ? ${cfg.theme.palette} then
           "${paletteFiles.${cfg.theme.palette}}"
@@ -142,6 +217,7 @@ let
         clockFormat
         privacyIndicator
         hideClockOnHome
+        customModules
         ;
       height = if cfg.bar.height == null then 36 else cfg.bar.height;
       hotCorners = {
@@ -150,6 +226,10 @@ let
       modules = {
         inherit (cfg.bar.modules) left center right;
       };
+    };
+
+    quickSettings = {
+      inherit (cfg.quickSettings) tiles customTiles;
     };
 
     dock = {
@@ -546,6 +626,52 @@ in
         description = "Disable or minimize shell surface transitions and animations for reduced motion preference.";
       };
 
+      fonts = {
+        sans = lib.mkOption {
+          type = lib.types.str;
+          default = "Noto Sans CJK JP";
+          description = "Primary sans-serif UI font family.";
+        };
+
+        mono = lib.mkOption {
+          type = lib.types.str;
+          default = "Inconsolata Nerd Font Mono";
+          description = "Primary monospace and icon glyph font family.";
+        };
+      };
+
+      fontScale = lib.mkOption {
+        type = lib.types.float;
+        default = 1.0;
+        description = "Global UI typography scale factor clamped to [0.85, 1.30] and rounded to integer pixel sizes.";
+      };
+
+      radiusStyle = lib.mkOption {
+        type = lib.types.enum [
+          "sharp"
+          "rounded"
+          "pill"
+        ];
+        default = "rounded";
+        description = "Corner radius preset applied to shell cards, popovers, and controls.";
+      };
+
+      density = lib.mkOption {
+        type = lib.types.enum [
+          "compact"
+          "comfortable"
+          "spacious"
+        ];
+        default = "comfortable";
+        description = "Layout spacing and padding density preset.";
+      };
+
+      surfaceOpacity = lib.mkOption {
+        type = lib.types.float;
+        default = 0.92;
+        description = "Surface opacity multiplier clamped to [0.65, 1.0].";
+      };
+
       customPalettes = lib.mkOption {
         type = lib.types.attrsOf (lib.types.either lib.types.path (lib.types.attrsOf lib.types.anything));
         default = { };
@@ -658,6 +784,26 @@ in
           ];
           description = "Ordered list of modules shown in the right section of the status bar.";
         };
+      };
+
+      customModules = lib.mkOption {
+        type = lib.types.attrsOf customBarModuleSubmodule;
+        default = { };
+        description = "Custom shell-command status bar pills referenced in bar.modules as custom:<name>.";
+      };
+    };
+
+    quickSettings = {
+      tiles = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Ordered list of Quick Settings tile IDs (built-ins and custom:<name>). Empty uses built-in default order.";
+      };
+
+      customTiles = lib.mkOption {
+        type = lib.types.attrsOf customTileSubmodule;
+        default = { };
+        description = "Custom toggle tiles referenced in quickSettings.tiles as custom:<name>.";
       };
     };
 

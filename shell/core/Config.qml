@@ -20,6 +20,7 @@ QtObject {
     readonly property var theme: mergedData.theme || defaultConfig().theme
     readonly property var tablet: mergedData.tablet || defaultConfig().tablet
     readonly property var bar: mergedData.bar || defaultConfig().bar
+    readonly property var quickSettings: mergedData.quickSettings || defaultConfig().quickSettings
     readonly property var display: mergedData.display || defaultConfig().display
     readonly property var dock: mergedData.dock || defaultConfig().dock
     readonly property var idle: mergedData.idle || defaultConfig().idle
@@ -46,6 +47,14 @@ QtObject {
                 syncFutaba: true,
                 reducedMotion: false,
                 blur: null,
+                fonts: {
+                    sans: "Noto Sans CJK JP",
+                    mono: "Inconsolata Nerd Font Mono"
+                },
+                fontScale: 1.0,
+                radiusStyle: "rounded",
+                density: "comfortable",
+                surfaceOpacity: 0.92,
                 customPalettePath: "",
                 colorOverrides: {}
             },
@@ -149,7 +158,17 @@ QtObject {
                 hideClockOnHome: true,
                 hotCorners: {
                     topLeft: "launcher"
-                }
+                },
+                modules: {
+                    left: ["launcher", "workspaces", "windowTitle"],
+                    center: ["clock"],
+                    right: ["attosJobs", "mpris", "recording", "tailscale", "tray", "privacy", "notifications", "systemCluster", "power"]
+                },
+                customModules: {}
+            },
+            quickSettings: {
+                tiles: [],
+                customTiles: {}
             },
             dock: {
                 pinnedApps: [

@@ -1,0 +1,138 @@
+.pragma library
+
+var KNOWN_BAR_MODULES = [
+    "launcher",
+    "workspaces",
+    "windowTitle",
+    "clock",
+    "attosJobs",
+    "recording",
+    "privacy",
+    "mpris",
+    "tailscale",
+    "tray",
+    "notifications",
+    "systemCluster",
+    "osk",
+    "windowedBadge",
+    "power"
+];
+
+var DEFAULT_LEFT = ["launcher", "workspaces", "windowTitle"];
+var DEFAULT_CENTER = ["clock"];
+var DEFAULT_RIGHT = [
+    "attosJobs",
+    "mpris",
+    "recording",
+    "tailscale",
+    "tray",
+    "privacy",
+    "notifications",
+    "systemCluster",
+    "power"
+];
+
+var _ALIASES = {
+    "active-window": "windowTitle",
+    "window-title": "windowTitle",
+    "attos-jobs": "attosJobs",
+    "system-cluster": "systemCluster",
+    "control-center": "systemCluster",
+    "network": "systemCluster",
+    "audio": "systemCluster",
+    "battery": "systemCluster",
+    "windowed-badge": "windowedBadge"
+};
+
+function normalizeModuleId(raw) {
+    var s = String(raw || "").trim();
+    if (s.length === 0) return "";
+    if (s.indexOf("custom:") === 0) return s;
+    if (Object.prototype.hasOwnProperty.call(_ALIASES, s)) {
+        return _ALIASES[s];
+    }
+    return s;
+}
+
+function _toNameSet(names) {
+    var set = {};
+    if (Array.isArray(names)) {
+        for (var i = 0; i < names.length; i++) {
+            var n = String(names[i] || "").trim();
+            if (n.length > 0) set[n] = true;
+        }
+    } else if (names && typeof names === "object") {
+        for (var k in names) {
+            if (Object.prototype.hasOwnProperty.call(names, k)) {
+                var key = String(k || "").trim();
+                if (key.length > 0) set[key] = true;
+            }
+        }
+    }
+    return set;
+}
+
+function resolveSlotModules(configuredList, fallbackList, customModuleNames, options) {
+    var source = (Array.isArray(configuredList) && configuredList.length > 0)
+        ? configuredList
+        : (Array.isArray(fallbackList) ? fallbackList : []);
+    var customSet = _toNameSet(customModuleNames);
+    var isTabletFullscreen = !!(options && options.isTabletFullscreen === true);
+
+    var knownSet = {};
+    for (var i = 0; i < KNOWN_BAR_MODULES.length; i++) {
+        knownSet[KNOWN_BAR_MODULES[i]] = true;
+    }
+
+    var out = [];
+    var seen = {};
+    for (var j = 0; j < source.length; j++) {
+        var norm = normalizeModuleId(source[j]);
+        if (norm.length === 0) continue;
+
+        if (isTabletFullscreen && norm === "workspaces") {
+            continue;
+        }
+
+        if (norm.indexOf("custom:") === 0) {
+            var customName = norm.slice(7).trim();
+            if (customName.length === 0 || !customSet[customName]) continue;
+            var canonicalCustom = "custom:" + customName;
+            if (!seen[canonicalCustom]) {
+                seen[canonicalCustom] = true;
+                out.push(canonicalCustom);
+            }
+            continue;
+        }
+
+        if (!knownSet[norm]) continue;
+        if (!seen[norm]) {
+            seen[norm] = true;
+            out.push(norm);
+        }
+    }
+    return out;
+}
+
+function formatCustomOutput(rawText, formatStr, maxLen) {
+    var cleaned = String(rawText || "").replace(/\r?\n/g, " ").replace(/\s+/g, " ").trim();
+    var fmt = (typeof formatStr === "string" && formatStr.length > 0) ? formatStr : "{text}";
+    var result = "";
+    if (cleaned.length === 0) {
+        if (fmt === "{text}") return "";
+        result = fmt.replace(/\{text\}/g, "").trim();
+    } else if (fmt.indexOf("{text}") !== -1) {
+        result = fmt.replace(/\{text\}/g, cleaned).trim();
+    } else {
+        result = (fmt + " " + cleaned).trim();
+    }
+
+    var limit = (typeof maxLen === "number" && !isNaN(maxLen) && maxLen > 0)
+        ? Math.floor(maxLen)
+        : 40;
+    if (result.length > limit) {
+        if (limit <= 1) return result.slice(0, limit);
+        return result.slice(0, limit - 1).trim() + "…";
+    }
+    return result;
+}

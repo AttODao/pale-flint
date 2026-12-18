@@ -7,6 +7,7 @@ import Quickshell.Services.SystemTray
 import "../core"
 import "../core/PrivacyModel.js" as PrivacyModel
 import "../core/DateFormat.js" as DateFormat
+import "../core/BarLayoutModel.js" as BarLayoutModel
 import "../compositor"
 import "../components"
 
@@ -24,6 +25,7 @@ PanelWindow {
     property var mprisService: null
     property var powerService: null
     property var notificationService: null
+    property var customBarModuleService: null
 
     // Wave 5 integration indicators (attos-jobs, recording, Tailscale).
     property int attosJobsCount: 0
@@ -32,6 +34,69 @@ PanelWindow {
     property string recordingElapsedText: ""
     property bool tailscaleConnected: false
     property bool isHomeVisible: false
+
+    readonly property var customModuleNames: (Config.bar && Config.bar.customModules && typeof Config.bar.customModules === "object")
+        ? Object.keys(Config.bar.customModules)
+        : []
+
+    readonly property var pcLeftModules: BarLayoutModel.resolveSlotModules(
+        (Config.bar && Config.bar.modules) ? Config.bar.modules.left : null,
+        BarLayoutModel.DEFAULT_LEFT,
+        customModuleNames,
+        { isTabletFullscreen: false }
+    )
+
+    readonly property var pcCenterModules: BarLayoutModel.resolveSlotModules(
+        (Config.bar && Config.bar.modules) ? Config.bar.modules.center : null,
+        BarLayoutModel.DEFAULT_CENTER,
+        customModuleNames,
+        { isTabletFullscreen: false }
+    )
+
+    readonly property var pcRightModules: BarLayoutModel.resolveSlotModules(
+        (Config.bar && Config.bar.modules) ? Config.bar.modules.right : null,
+        BarLayoutModel.DEFAULT_RIGHT,
+        customModuleNames,
+        { isTabletFullscreen: false }
+    )
+
+    readonly property var tabletCustomModules: {
+        const all = [];
+        const slots = [
+            (Config.bar && Config.bar.modules) ? Config.bar.modules.left : null,
+            (Config.bar && Config.bar.modules) ? Config.bar.modules.center : null,
+            (Config.bar && Config.bar.modules) ? Config.bar.modules.right : null
+        ];
+        for (let s = 0; s < slots.length; s++) {
+            const resolved = BarLayoutModel.resolveSlotModules(
+                slots[s], [], customModuleNames, { isTabletFullscreen: true }
+            );
+            for (let i = 0; i < resolved.length; i++) {
+                if (resolved[i].indexOf("custom:") === 0 && all.indexOf(resolved[i]) === -1) {
+                    all.push(resolved[i]);
+                }
+            }
+        }
+        return all;
+    }
+
+    function _componentForModule(modId) {
+        if (modId === "launcher") return modLauncherComp;
+        if (modId === "workspaces") return modWorkspacesComp;
+        if (modId === "windowTitle") return modWindowTitleComp;
+        if (modId === "clock") return modClockComp;
+        if (modId === "attosJobs") return modAttosJobsComp;
+        if (modId === "mpris") return modMprisComp;
+        if (modId === "recording") return modRecordingComp;
+        if (modId === "tailscale") return modTailscaleComp;
+        if (modId === "tray") return modTrayComp;
+        if (modId === "privacy") return modPrivacyComp;
+        if (modId === "notifications") return modNotificationsComp;
+        if (modId === "systemCluster") return modSystemClusterComp;
+        if (modId === "osk") return modOskComp;
+        if (modId === "power") return modPowerComp;
+        return null;
+    }
 
     signal launcherRequested()
     signal calendarRequested()
@@ -151,69 +216,200 @@ PanelWindow {
             }
         }
 
-        // Left: Launcher button + GNOME workspace pill dots + active window title.
+        // Left: Dynamic modules from Config.bar.modules.left (default: launcher, workspaces, windowTitle).
         Row {
             anchors.left: parent.left
             anchors.leftMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
 
-            IconButton {
-                iconText: "󰀻"
-                variant: "ghost"
-                buttonSize: 28
-                accessibleLabel: "Launcher"
+            Repeater {
+                model: root.pcLeftModules
+                delegate: barModuleSlotDelegate
+            }
+        }
+
+        // Center: Dynamic modules from Config.bar.modules.center (default: clock).
+        Row {
+            anchors.centerIn: parent
+            spacing: 8
+
+            Repeater {
+                model: root.pcCenterModules
+                delegate: barModuleSlotDelegate
+            }
+        }
+
+        // Right: Dynamic modules from Config.bar.modules.right.
+        Row {
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 6
+
+            Repeater {
+                model: root.pcRightModules
+                delegate: barModuleSlotDelegate
+            }
+        }
+    }
+
+    // ==================== MODULAR BAR SLOT DELEGATE & COMPONENTS ====================
+    Component {
+        id: barModuleSlotDelegate
+
+        Item {
+            id: modSlot
+            required property string modelData
+            readonly property bool isCustom: modelData.indexOf("custom:") === 0
+            readonly property string customName: isCustom ? modelData.slice(7) : ""
+            readonly property var customData: (isCustom && root.customBarModuleService)
+                ? root.customBarModuleService.moduleOutput(customName)
+                : null
+            readonly property bool customVisible: isCustom && customData !== null
+                && (String(customData.text || "").length > 0 || String(customData.icon || "").length > 0)
+            readonly property real loadedW: modLoader.item
+                ? (modLoader.item.implicitWidth > 0 ? modLoader.item.implicitWidth : modLoader.item.width)
+                : 0
+            readonly property real loadedH: modLoader.item
+                ? (modLoader.item.implicitHeight > 0 ? modLoader.item.implicitHeight : modLoader.item.height)
+                : 0
+
+            anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+            visible: isCustom ? customVisible : (modLoader.item ? modLoader.item.visible : false)
+            implicitWidth: isCustom ? (customVisible ? customPill.implicitWidth : 0) : loadedW
+            implicitHeight: isCustom ? (customVisible ? customPill.implicitHeight : 0) : loadedH
+            width: visible ? implicitWidth : 0
+            height: visible ? implicitHeight : 0
+
+            Loader {
+                id: modLoader
+                active: !modSlot.isCustom
                 anchors.verticalCenter: parent.verticalCenter
-                onClicked: root.launcherRequested()
+                sourceComponent: modSlot.isCustom ? null : root._componentForModule(modSlot.modelData)
             }
 
-            // Minimal GNOME workspace pill dots.
-            Row {
+            Rectangle {
+                id: customPill
+                visible: modSlot.customVisible
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 5
+                height: 24
+                implicitWidth: customPillRow.implicitWidth + 16
+                implicitHeight: 24
+                width: implicitWidth
+                radius: 12
+                color: customPillArea.pressed
+                    ? Theme.surfacePress
+                    : (customPillArea.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal)
+                border.width: 1
+                border.color: customPillArea.containsMouse ? Theme.hairlineStrong : Theme.hairline
 
-                Repeater {
-                    model: CompositorAdapter.workspaces
-                    delegate: Rectangle {
-                        id: pcWsDot
-                        required property var modelData
-                        readonly property bool isActive: !!(CompositorAdapter.activeWorkspace
-                            && CompositorAdapter.activeWorkspace.id === pcWsDot.modelData.id)
+                Row {
+                    id: customPillRow
+                    anchors.centerIn: parent
+                    spacing: 5
 
-                        width: isActive ? 20 : 7
-                        height: 7
-                        radius: 4
+                    Text {
+                        visible: !!(modSlot.customData && String(modSlot.customData.icon || "").length > 0)
+                        text: modSlot.customData ? String(modSlot.customData.icon || "") : ""
+                        color: Theme.inkHi
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.px(12)
                         anchors.verticalCenter: parent.verticalCenter
-                        color: isActive ? Theme.inkHi : Theme.inkFaint
+                    }
 
-                        Behavior on width { NumberAnimation { duration: 140 } }
+                    Text {
+                        visible: !!(modSlot.customData && String(modSlot.customData.text || "").length > 0)
+                        text: modSlot.customData ? String(modSlot.customData.text || "") : ""
+                        color: Theme.ink
+                        font.family: Theme.fontSans
+                        font.pixelSize: Theme.px(11)
+                        font.weight: Font.Medium
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            anchors.margins: -4
-                            onClicked: CompositorAdapter.focusWorkspace(pcWsDot.modelData.id)
+                MouseArea {
+                    id: customPillArea
+                    anchors.fill: parent
+                    hoverEnabled: !Profile.isTablet
+                    enabled: !!(modSlot.customData && modSlot.customData.clickable)
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: {
+                        if (root.customBarModuleService) {
+                            root.customBarModuleService.triggerClick(modSlot.customName);
                         }
                     }
                 }
             }
+        }
+    }
 
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: CompositorAdapter.activeToplevel ? String(CompositorAdapter.activeToplevel.title || "") : ""
-                color: Theme.inkMuted
-                font.family: Theme.fontSans
-                font.pixelSize: 12
-                elide: Text.ElideRight
-                width: Math.min(implicitWidth, 260)
-                visible: text.length > 0
+    Component {
+        id: modLauncherComp
+        IconButton {
+            iconText: "󰀻"
+            variant: "ghost"
+            buttonSize: 28
+            implicitWidth: 28
+            implicitHeight: 28
+            accessibleLabel: "Launcher"
+            onClicked: root.launcherRequested()
+        }
+    }
+
+    Component {
+        id: modWorkspacesComp
+        Row {
+            spacing: 5
+            height: 20
+
+            Repeater {
+                model: CompositorAdapter.workspaces
+                delegate: Rectangle {
+                    id: pcWsDot
+                    required property var modelData
+                    readonly property bool isActive: !!(CompositorAdapter.activeWorkspace
+                        && CompositorAdapter.activeWorkspace.id === pcWsDot.modelData.id)
+
+                    width: isActive ? 20 : 7
+                    height: 7
+                    radius: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: isActive ? Theme.inkHi : Theme.inkFaint
+
+                    Behavior on width { NumberAnimation { duration: Theme.motionFast } }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        onClicked: CompositorAdapter.focusWorkspace(pcWsDot.modelData.id)
+                    }
+                }
             }
         }
+    }
 
-        // Center: Clickable date/clock pill (opens Calendar popover).
+    Component {
+        id: modWindowTitleComp
+        Text {
+            text: CompositorAdapter.activeToplevel ? String(CompositorAdapter.activeToplevel.title || "") : ""
+            color: Theme.inkMuted
+            font.family: Theme.fontSans
+            font.pixelSize: Theme.px(12)
+            elide: Text.ElideRight
+            width: Math.min(implicitWidth, 260)
+            visible: text.length > 0
+        }
+    }
+
+    Component {
+        id: modClockComp
         Rectangle {
-            anchors.centerIn: parent
             height: 26
-            width: pcClockLabel.implicitWidth + 20
+            implicitHeight: 26
+            implicitWidth: pcClockLabel.implicitWidth + 20
+            width: implicitWidth
             radius: Theme.radiusPill
             color: pcClockArea.pressed ? Theme.surfacePress : (pcClockArea.containsMouse ? Theme.surfaceTonal : "transparent")
 
@@ -223,7 +419,7 @@ PanelWindow {
                 text: root.dateClockText
                 color: Theme.inkHi
                 font.family: Theme.fontSans
-                font.pixelSize: 12
+                font.pixelSize: Theme.px(12)
                 font.weight: Font.Medium
             }
 
@@ -234,336 +430,366 @@ PanelWindow {
                 onClicked: root.calendarRequested()
             }
         }
+    }
 
-        // Right: attos-jobs slot, MPRIS pill, recording slot, Tailscale slot, SystemTray,
-        // Notification bell, Quick Settings cluster, Power button.
-        Row {
-            anchors.right: parent.right
-            anchors.rightMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 6
+    Component {
+        id: modAttosJobsComp
+        Rectangle {
+            visible: root.attosJobsCount > 0 || root.attosJobsPreparingForShutdown
+            height: 22
+            implicitHeight: 22
+            implicitWidth: jobsRow.implicitWidth + 14
+            width: implicitWidth
+            radius: Theme.radiusPill
+            color: root.attosJobsPreparingForShutdown ? Theme.danger : Theme.accent
 
-            // Reserved attos-jobs badge slot (wired in Wave 5).
-            Rectangle {
-                visible: root.attosJobsCount > 0 || root.attosJobsPreparingForShutdown
-                height: 22
-                width: jobsRow.implicitWidth + 14
-                radius: Theme.radiusPill
-                color: root.attosJobsPreparingForShutdown ? Theme.danger : Theme.accent
-                anchors.verticalCenter: parent.verticalCenter
-
-                Row {
-                    id: jobsRow
-                    anchors.centerIn: parent
-                    spacing: 4
-                    Text {
-                        text: "󰑓"
-                        color: Theme.accentFg
-                        font.family: Theme.fontMono
-                        font.pixelSize: 11
-                    }
-                    Text {
-                        text: String(root.attosJobsCount)
-                        color: Theme.accentFg
-                        font.family: Theme.fontSans
-                        font.pixelSize: 11
-                        font.weight: Font.DemiBold
-                    }
+            Row {
+                id: jobsRow
+                anchors.centerIn: parent
+                spacing: 4
+                Text {
+                    text: "󰑓"
+                    color: Theme.accentFg
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.px(11)
                 }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: root.attosJobsRequested()
+                Text {
+                    text: String(root.attosJobsCount)
+                    color: Theme.accentFg
+                    font.family: Theme.fontSans
+                    font.pixelSize: Theme.px(11)
+                    font.weight: Font.DemiBold
                 }
             }
 
-            // Compact MPRIS track pill.
-            Rectangle {
-                visible: !!(root.mprisService && root.mprisService.hasPlayer && root.mprisService.trackTitle.length > 0)
-                height: 24
-                width: Math.min(180, mprisRow.implicitWidth + 16)
-                radius: Theme.radiusPill
-                color: Theme.surfaceTonal
-                border.width: 1
-                border.color: Theme.hairline
-                anchors.verticalCenter: parent.verticalCenter
+            MouseArea {
+                anchors.fill: parent
+                onClicked: root.attosJobsRequested()
+            }
+        }
+    }
 
-                Row {
-                    id: mprisRow
-                    anchors.centerIn: parent
-                    spacing: 5
-                    Text {
-                        text: (root.mprisService && root.mprisService.isPlaying) ? "󰏤" : "󰐊"
-                        color: Theme.inkHi
-                        font.family: Theme.fontMono
-                        font.pixelSize: 11
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    Text {
-                        text: root.mprisService ? root.mprisService.trackTitle : ""
-                        color: Theme.ink
-                        font.family: Theme.fontSans
-                        font.pixelSize: 11
-                        elide: Text.ElideRight
-                        width: Math.min(implicitWidth, 136)
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
+    Component {
+        id: modMprisComp
+        Rectangle {
+            visible: !!(root.mprisService && root.mprisService.hasPlayer && root.mprisService.trackTitle.length > 0)
+            height: 24
+            implicitHeight: 24
+            implicitWidth: Math.min(180, mprisRow.implicitWidth + 16)
+            width: implicitWidth
+            radius: Theme.radiusPill
+            color: Theme.surfaceTonal
+            border.width: 1
+            border.color: Theme.hairline
+
+            Row {
+                id: mprisRow
+                anchors.centerIn: parent
+                spacing: 5
+                Text {
+                    text: (root.mprisService && root.mprisService.isPlaying) ? "󰏤" : "󰐊"
+                    color: Theme.inkHi
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.px(11)
+                    anchors.verticalCenter: parent.verticalCenter
                 }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        if (root.mprisService) root.mprisService.togglePlaying();
-                    }
+                Text {
+                    text: root.mprisService ? root.mprisService.trackTitle : ""
+                    color: Theme.ink
+                    font.family: Theme.fontSans
+                    font.pixelSize: Theme.px(11)
+                    elide: Text.ElideRight
+                    width: Math.min(implicitWidth, 136)
+                    anchors.verticalCenter: parent.verticalCenter
                 }
             }
 
-            // Active recording indicator pill (dot + elapsed timer).
-            Rectangle {
-                visible: root.recordingActive
-                height: 22
-                width: recRow.implicitWidth + 14
-                radius: Theme.radiusPill
-                color: Theme.dangerBg
-                anchors.verticalCenter: parent.verticalCenter
-
-                Row {
-                    id: recRow
-                    anchors.centerIn: parent
-                    spacing: 5
-
-                    Rectangle {
-                        width: 8
-                        height: 8
-                        radius: 4
-                        color: Theme.danger
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Text {
-                        visible: root.recordingElapsedText.length > 0
-                        text: root.recordingElapsedText
-                        color: Theme.danger
-                        font.family: Theme.fontMono
-                        font.pixelSize: 11
-                        font.weight: Font.DemiBold
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: root.recorderToggleRequested()
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {
+                    if (root.mprisService) root.mprisService.togglePlaying();
                 }
             }
+        }
+    }
 
-            // Tailscale dot/icon button.
-            Item {
-                visible: root.tailscaleConnected
-                width: 24
-                height: 24
-                anchors.verticalCenter: parent.verticalCenter
+    Component {
+        id: modRecordingComp
+        Rectangle {
+            visible: root.recordingActive
+            height: 22
+            implicitHeight: 22
+            implicitWidth: recRow.implicitWidth + 14
+            width: implicitWidth
+            radius: Theme.radiusPill
+            color: Theme.dangerBg
+
+            Row {
+                id: recRow
+                anchors.centerIn: parent
+                spacing: 5
+
+                Rectangle {
+                    width: 8
+                    height: 8
+                    radius: 4
+                    color: Theme.danger
+                    anchors.verticalCenter: parent.verticalCenter
+                }
 
                 Text {
-                    anchors.centerIn: parent
-                    text: "󰖂"
-                    color: Theme.ok
+                    visible: root.recordingElapsedText.length > 0
+                    text: root.recordingElapsedText
+                    color: Theme.danger
                     font.family: Theme.fontMono
-                    font.pixelSize: 13
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: root.tailscaleRequested()
+                    font.pixelSize: Theme.px(11)
+                    font.weight: Font.DemiBold
+                    anchors.verticalCenter: parent.verticalCenter
                 }
             }
 
-            // SystemTray (Quickshell.Services.SystemTray).
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 4
+            MouseArea {
+                anchors.fill: parent
+                onClicked: root.recorderToggleRequested()
+            }
+        }
+    }
 
-                Repeater {
-                    model: SystemTray.items
-                    delegate: Item {
-                        id: trayDelegate
-                        required property SystemTrayItem modelData
-                        width: 22
-                        height: 22
-                        anchors.verticalCenter: parent.verticalCenter
+    Component {
+        id: modTailscaleComp
+        Item {
+            visible: root.tailscaleConnected
+            width: 24
+            height: 24
+            implicitWidth: 24
+            implicitHeight: 24
 
-                        Image {
-                            anchors.centerIn: parent
-                            width: 16
-                            height: 16
-                            source: trayDelegate.modelData.icon || ""
-                            fillMode: Image.PreserveAspectFit
-                            smooth: true
-                            visible: status === Image.Ready
-                        }
+            Text {
+                anchors.centerIn: parent
+                text: "󰖂"
+                color: Theme.ok
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.px(13)
+            }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                            onClicked: function(mouse) {
-                                if (mouse.button === Qt.RightButton) {
-                                    if (trayDelegate.modelData.hasMenu) {
-                                        trayDelegate.modelData.display(root, mapToItem(null, mouse.x, mouse.y).x, root.implicitHeight);
-                                    } else {
-                                        trayDelegate.modelData.secondaryActivate();
-                                    }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: root.tailscaleRequested()
+            }
+        }
+    }
+
+    Component {
+        id: modTrayComp
+        Row {
+            spacing: 4
+            height: 22
+
+            Repeater {
+                model: SystemTray.items
+                delegate: Item {
+                    id: trayDelegate
+                    required property SystemTrayItem modelData
+                    width: 22
+                    height: 22
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Image {
+                        anchors.centerIn: parent
+                        width: 16
+                        height: 16
+                        source: trayDelegate.modelData.icon || ""
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                        visible: status === Image.Ready
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                        onClicked: function(mouse) {
+                            if (mouse.button === Qt.RightButton) {
+                                if (trayDelegate.modelData.hasMenu) {
+                                    trayDelegate.modelData.display(root, mapToItem(null, mouse.x, mouse.y).x, root.implicitHeight);
                                 } else {
-                                    trayDelegate.modelData.activate();
+                                    trayDelegate.modelData.secondaryActivate();
                                 }
+                            } else {
+                                trayDelegate.modelData.activate();
                             }
                         }
                     }
                 }
             }
+        }
+    }
 
-            // Privacy indicator dot (Mic / Screen Recording active).
-            Item {
-                visible: root.showPrivacyDot
-                width: 28
-                height: 28
-                anchors.verticalCenter: parent.verticalCenter
+    Component {
+        id: modPrivacyComp
+        Item {
+            visible: root.showPrivacyDot
+            width: 28
+            height: 28
+            implicitWidth: 28
+            implicitHeight: 28
 
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: 8
-                    height: 8
-                    radius: 4
-                    color: root.privacyState.dotColor || "#D97706"
+            Rectangle {
+                anchors.centerIn: parent
+                width: 8
+                height: 8
+                radius: 4
+                color: root.privacyState.dotColor || "#D97706"
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: root.privacyPopoverOpen = !root.privacyPopoverOpen
+            }
+        }
+    }
+
+    Component {
+        id: modNotificationsComp
+        Rectangle {
+            height: 26
+            implicitHeight: 26
+            implicitWidth: bellRow.implicitWidth + 14
+            width: implicitWidth
+            radius: Theme.radiusPill
+            color: bellArea.pressed ? Theme.surfacePress : (bellArea.containsMouse ? Theme.surfaceTonal : "transparent")
+
+            Row {
+                id: bellRow
+                anchors.centerIn: parent
+                spacing: 4
+                Text {
+                    text: (root.notificationService && root.notificationService.dnd) ? "󰂛" : "󰂚"
+                    color: (root.notificationService && root.notificationService.unreadCount > 0) ? Theme.inkHi : Theme.inkMuted
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.px(13)
+                    anchors.verticalCenter: parent.verticalCenter
                 }
-
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: root.privacyPopoverOpen = !root.privacyPopoverOpen
+                Text {
+                    visible: !!(root.notificationService && root.notificationService.unreadCount > 0)
+                    text: root.notificationService ? String(root.notificationService.unreadCount) : ""
+                    color: Theme.inkHi
+                    font.family: Theme.fontSans
+                    font.pixelSize: Theme.px(11)
+                    font.weight: Font.DemiBold
+                    anchors.verticalCenter: parent.verticalCenter
                 }
             }
 
-            // Notification bell + unread count.
-            Rectangle {
-                height: 26
-                width: bellRow.implicitWidth + 14
-                radius: Theme.radiusPill
-                color: bellArea.pressed ? Theme.surfacePress : (bellArea.containsMouse ? Theme.surfaceTonal : "transparent")
-                anchors.verticalCenter: parent.verticalCenter
+            MouseArea {
+                id: bellArea
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: root.notificationsRequested()
+            }
+        }
+    }
 
-                Row {
-                    id: bellRow
-                    anchors.centerIn: parent
-                    spacing: 4
-                    Text {
-                        text: (root.notificationService && root.notificationService.dnd) ? "󰂛" : "󰂚"
-                        color: (root.notificationService && root.notificationService.unreadCount > 0) ? Theme.inkHi : Theme.inkMuted
-                        font.family: Theme.fontMono
-                        font.pixelSize: 13
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    Text {
-                        visible: !!(root.notificationService && root.notificationService.unreadCount > 0)
-                        text: root.notificationService ? String(root.notificationService.unreadCount) : ""
-                        color: Theme.inkHi
-                        font.family: Theme.fontSans
-                        font.pixelSize: 11
-                        font.weight: Font.DemiBold
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                }
+    Component {
+        id: modSystemClusterComp
+        Rectangle {
+            height: 26
+            implicitHeight: 26
+            implicitWidth: qsClusterRow.implicitWidth + 20
+            width: implicitWidth
+            radius: 13
+            color: qsClusterArea.pressed
+                ? Theme.surfacePress
+                : (qsClusterArea.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal)
+            border.width: 1
+            border.color: qsClusterArea.containsMouse ? Theme.hairlineStrong : Theme.hairline
 
-                MouseArea {
-                    id: bellArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: root.notificationsRequested()
-                }
+            Behavior on color {
+                ColorAnimation { duration: Theme.motionFast }
             }
 
-            // GNOME 48 hoverable system status cluster pill (Network / Bluetooth / Audio / Battery -> Control Center).
-            Rectangle {
-                height: 26
-                width: qsClusterRow.implicitWidth + 20
-                radius: 13
-                color: qsClusterArea.pressed
-                    ? Theme.surfacePress
-                    : (qsClusterArea.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal)
-                border.width: 1
-                border.color: qsClusterArea.containsMouse ? Theme.hairlineStrong : Theme.hairline
-                anchors.verticalCenter: parent.verticalCenter
+            Row {
+                id: qsClusterRow
+                anchors.centerIn: parent
+                spacing: 8
 
-                Behavior on color {
-                    ColorAnimation { duration: Theme.motionFast }
+                Text {
+                    text: "󰤨"
+                    color: Theme.ink
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.px(13)
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    text: "󰂯"
+                    color: Theme.inkMuted
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.px(13)
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    text: (root.audioService && root.audioService.muted) ? "󰝟" : "󰕾"
+                    color: Theme.ink
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.px(13)
+                    anchors.verticalCenter: parent.verticalCenter
                 }
 
                 Row {
-                    id: qsClusterRow
-                    anchors.centerIn: parent
-                    spacing: 8
-
+                    visible: !!(root.powerService && root.powerService.hasBattery)
+                    spacing: 3
+                    anchors.verticalCenter: parent.verticalCenter
                     Text {
-                        text: "󰤨"
+                        text: root.powerService ? root.powerService.batteryIcon : "󰁹"
                         color: Theme.ink
                         font.family: Theme.fontMono
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.px(13)
                         anchors.verticalCenter: parent.verticalCenter
                     }
-
                     Text {
-                        text: "󰂯"
+                        text: root.powerService ? (root.powerService.percentage + "%") : ""
                         color: Theme.inkMuted
-                        font.family: Theme.fontMono
-                        font.pixelSize: 13
+                        font.family: Theme.fontSans
+                        font.pixelSize: Theme.px(11)
                         anchors.verticalCenter: parent.verticalCenter
                     }
-
-                    Text {
-                        text: (root.audioService && root.audioService.muted) ? "󰝟" : "󰕾"
-                        color: Theme.ink
-                        font.family: Theme.fontMono
-                        font.pixelSize: 13
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Row {
-                        visible: !!(root.powerService && root.powerService.hasBattery)
-                        spacing: 3
-                        anchors.verticalCenter: parent.verticalCenter
-                        Text {
-                            text: root.powerService ? root.powerService.batteryIcon : "󰁹"
-                            color: Theme.ink
-                            font.family: Theme.fontMono
-                            font.pixelSize: 13
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        Text {
-                            text: root.powerService ? (root.powerService.percentage + "%") : ""
-                            color: Theme.inkMuted
-                            font.family: Theme.fontSans
-                            font.pixelSize: 11
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-                }
-
-                MouseArea {
-                    id: qsClusterArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: root.controlCenterRequested()
                 }
             }
 
-            // Power button (opens SessionMenu).
-            IconButton {
-                iconText: "󰐥"
-                variant: "ghost"
-                buttonSize: 28
-                accessibleLabel: "Session"
-                anchors.verticalCenter: parent.verticalCenter
-                onClicked: root.sessionMenuRequested()
+            MouseArea {
+                id: qsClusterArea
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: root.controlCenterRequested()
             }
+        }
+    }
+
+    Component {
+        id: modOskComp
+        IconButton {
+            iconText: "󰌌"
+            variant: "ghost"
+            buttonSize: 28
+            implicitWidth: 28
+            implicitHeight: 28
+            accessibleLabel: "On-Screen Keyboard"
+            onClicked: CompositorAdapter.oskCommand("toggle")
+        }
+    }
+
+    Component {
+        id: modPowerComp
+        IconButton {
+            iconText: "󰐥"
+            variant: "ghost"
+            buttonSize: 28
+            implicitWidth: 28
+            implicitHeight: 28
+            accessibleLabel: "Session"
+            onClicked: root.sessionMenuRequested()
         }
     }
 
@@ -638,12 +864,17 @@ PanelWindow {
             horizontalAlignment: Text.AlignHCenter
         }
 
-        // Right: futaba OSK toggle + status cluster (Tailscale, Wi-Fi, BT, Volume, Battery %).
+        // Right: custom bar pills + futaba OSK toggle + status cluster (Tailscale, Wi-Fi, BT, Volume, Battery %).
         Row {
             anchors.right: parent.right
             anchors.rightMargin: 10
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
+
+            Repeater {
+                model: root.tabletCustomModules
+                delegate: barModuleSlotDelegate
+            }
 
             // futaba OSK toggle icon button.
             Rectangle {
@@ -884,12 +1115,17 @@ PanelWindow {
             }
         }
 
-        // Right: compact mode toggle pill (returns to Fullscreen) + futaba OSK + status cluster.
+        // Right: custom bar pills + compact mode toggle pill (returns to Fullscreen) + futaba OSK + status cluster.
         Row {
             anchors.right: parent.right
             anchors.rightMargin: 10
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
+
+            Repeater {
+                model: root.tabletCustomModules
+                delegate: barModuleSlotDelegate
+            }
 
             // Compact mode toggle pill -> returns to Tablet Fullscreen mode in one tap.
             Rectangle {

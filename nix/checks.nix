@@ -91,6 +91,14 @@ let
         blur = false;
         syncFutaba = true;
         reducedMotion = true;
+        fonts = {
+          sans = "Noto Sans CJK JP";
+          mono = "JetBrainsMono Nerd Font";
+        };
+        fontScale = 1.1;
+        radiusStyle = "pill";
+        density = "spacious";
+        surfaceOpacity = 0.88;
         colorOverrides = {
           accent = "#211E55";
         };
@@ -180,6 +188,27 @@ let
       bar = {
         privacyIndicator = true;
         hideClockOnHome = true;
+        customModules.batteryTemp = {
+          exec = "echo 34C";
+          intervalSec = 15;
+          format = "{text}";
+          icon = "󰔏";
+        };
+      };
+      quickSettings = {
+        tiles = [
+          "wifi"
+          "bluetooth"
+          "nightlight"
+          "custom:vpn"
+        ];
+        customTiles.vpn = {
+          label = "WireGuard";
+          icon = "󰖂";
+          execStatus = "true";
+          execToggle = "true";
+          intervalSec = 20;
+        };
       };
       dock = {
         hideMissingPinned = false;
@@ -231,7 +260,52 @@ let
       theme = {
         palette = "monochrome-indigo";
         mode = "dark";
+        fonts = {
+          sans = "Inter";
+          mono = "Inconsolata Nerd Font Mono";
+        };
+        fontScale = 1.0;
+        radiusStyle = "sharp";
+        density = "compact";
+        surfaceOpacity = 0.95;
         colorOverrides.accent = "#211E55";
+      };
+      bar = {
+        modules = {
+          left = [
+            "launcher"
+            "workspaces"
+            "windowTitle"
+          ];
+          center = [ "clock" ];
+          right = [
+            "custom:cpu"
+            "notifications"
+            "systemCluster"
+            "power"
+          ];
+        };
+        customModules.cpu = {
+          exec = "echo 12%";
+          intervalSec = 5;
+          format = "CPU {text}";
+          icon = "󰻠";
+          onClick = "pale-flint-ctl panel toggle control-center";
+        };
+      };
+      quickSettings = {
+        tiles = [
+          "wifi"
+          "bluetooth"
+          "custom:caffeine"
+        ];
+        customTiles.caffeine = {
+          label = "Caffeine";
+          icon = "󰅶";
+          execStatus = "false";
+          execToggle = "true";
+          intervalSec = 15;
+        };
       };
       wallpaper.mode = "external";
       nightlight = {
@@ -385,6 +459,15 @@ in
           .display.extraDim.intensity == 0.4 and
           .bar.privacyIndicator == true and
           .bar.hideClockOnHome == true and
+          .bar.customModules.batteryTemp.exec == "echo 34C" and
+          .bar.customModules.batteryTemp.intervalSec == 15 and
+          (.quickSettings.tiles | length == 4) and
+          .quickSettings.customTiles.vpn.label == "WireGuard" and
+          .theme.fonts.mono == "JetBrainsMono Nerd Font" and
+          .theme.fontScale == 1.1 and
+          .theme.radiusStyle == "pill" and
+          .theme.density == "spacious" and
+          .theme.surfaceOpacity == 0.88 and
           .dock.hideMissingPinned == false and
           .theme.reducedMotion == true and
           .integrations.screenshot.previewToast == true and
@@ -439,6 +522,15 @@ in
           .nightlight.enabled == true and
           .nightlight.disableOnHdr == true and
           .theme.colorOverrides.accent == "#211E55" and
+          .theme.fonts.sans == "Inter" and
+          .theme.fontScale == 1.0 and
+          .theme.radiusStyle == "sharp" and
+          .theme.density == "compact" and
+          .theme.surfaceOpacity == 0.95 and
+          .bar.customModules.cpu.format == "CPU {text}" and
+          (.bar.modules.right | index("custom:cpu") != null) and
+          (.quickSettings.tiles | index("custom:caffeine") != null) and
+          .quickSettings.customTiles.caffeine.label == "Caffeine" and
           .integrations.caldav.enabled == true and
           .integrations.caldav.sources[0].passwordFile == "/run/secrets/radicale-password" and
           (.integrations.caldav.sources[0].passwordFile | startswith("/nix/store/") | not) and

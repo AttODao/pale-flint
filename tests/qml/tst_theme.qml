@@ -31,7 +31,7 @@ TestCase {
         verify(Theme.isDark);
         compare(Theme.canvas.toString(), "#0e0e10");
         compare(Theme.surfaceSolid.toString(), "#18181b");
-        compare(Theme.surfaceTonal.toString(), "#222226");
+        compare(Theme.surfaceTonal.toString(), "#eb222226");
         compare(Theme.surfaceHigh.toString(), "#2b2b30");
         compare(Theme.accent.toString(), "#211e55");
         compare(Theme.accentHover.toString(), "#2a266b");
@@ -48,7 +48,7 @@ TestCase {
         verify(Theme.isLight);
         compare(Theme.canvas.toString(), "#ececf0");
         compare(Theme.surfaceSolid.toString(), "#fafafc");
-        compare(Theme.surfaceTonal.toString(), "#ededf1");
+        compare(Theme.surfaceTonal.toString(), "#ebededf1");
         compare(Theme.accent.toString(), "#211e55");
         compare(Theme.accentFg.toString(), "#f7f7fb");
         compare(Theme.trackFill.toString(), "#211e55");

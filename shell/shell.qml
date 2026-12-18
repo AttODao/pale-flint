@@ -132,6 +132,14 @@ ShellRoot {
         id: bluetoothService
     }
 
+    CustomBarModuleService {
+        id: customBarModuleService
+    }
+
+    CustomTileService {
+        id: customTileService
+    }
+
     ClipboardService {
         id: clipboardService
     }
@@ -569,6 +577,7 @@ ShellRoot {
         mprisService: mprisService
         powerService: powerService
         notificationService: notificationService
+        customBarModuleService: customBarModuleService
         attosJobsCount: attosJobsSvc.count
         attosJobsPreparingForShutdown: attosJobsSvc.preparingForShutdown
         recordingActive: recorderService.recording
@@ -698,6 +707,7 @@ ShellRoot {
         displayModeService: displayModeService
         chargeLimitService: chargeLimitService
         extraDimOverlay: extraDimOverlay
+        customTileService: customTileService
         calendarEvents: calDavService.events
         onSessionLockRequested: ipcRouter.sessionLock()
         onSessionMenuRequested: ipcRouter.panelOpen("session", "")
@@ -732,6 +742,8 @@ ShellRoot {
         networkService: networkService
         bluetoothService: bluetoothService
         powerService: powerService
+        notificationService: notificationService
+        customTileService: customTileService
         sensorService: sensorService
         convergenceService: convergenceService
         droidloomService: droidloomService
