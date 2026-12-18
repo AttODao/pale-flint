@@ -16,11 +16,37 @@ var DEFAULT_FLOATING_PATTERNS = [
     "pip"
 ];
 
+var SPLIT_RATIOS = [0.5, 0.65, 0.35];
+
+function normalizeSplitRatio(ratio) {
+    var r = Number(ratio);
+    if (!isFinite(r) || r <= 0) return 0.5;
+    if (r < 0.2) return 0.2;
+    if (r > 0.8) return 0.8;
+    return Math.round(r * 100) / 100;
+}
+
+function formatSplitRatioLabel(ratio) {
+    var r = normalizeSplitRatio(ratio);
+    var p = Math.round(r * 100);
+    return String(p) + ":" + String(100 - p);
+}
+
+function _cloneSplitPair(sp) {
+    if (!sp) return null;
+    return {
+        primary: String(sp.primary || ""),
+        secondary: String(sp.secondary || ""),
+        orientation: String(sp.orientation || "horizontal"),
+        splitRatio: normalizeSplitRatio(sp.splitRatio !== undefined ? sp.splitRatio : 0.5)
+    };
+}
+
 function createState() {
     return {
         // address -> "maximized" | "freeform" | "split-primary" | "split-secondary"
         modes: {},
-        // Active split pair: { primary: string, secondary: string, orientation: "horizontal" | "vertical" } | null
+        // Active split pair: { primary: string, secondary: string, orientation: "horizontal" | "vertical", splitRatio: number } | null
         splitPair: null
     };
 }
@@ -180,10 +206,12 @@ function transitionEnterSplit(state, addrA, addrB, isPortrait) {
     if (!primary) return { commands: [], state: next };
 
     var edges = splitEdges(!!isPortrait);
+    var defaultRatio = normalizeSplitRatio((st.splitPair && st.splitPair.splitRatio !== undefined) ? st.splitPair.splitRatio : 0.5);
     next.splitPair = {
         primary: primary,
         secondary: secondary,
-        orientation: edges.orientation
+        orientation: edges.orientation,
+        splitRatio: defaultRatio
     };
     next.modes[primary] = "split-primary";
     if (secondary) {
@@ -250,11 +278,7 @@ function onWindowClosed(state, address) {
     var st = state || createState();
     var next = {
         modes: _cloneModes(st.modes),
-        splitPair: st.splitPair ? {
-            primary: st.splitPair.primary,
-            secondary: st.splitPair.secondary,
-            orientation: st.splitPair.orientation
-        } : null
+        splitPair: _cloneSplitPair(st.splitPair)
     };
     var addr = String(address || "");
     if (addr && next.modes[addr] !== undefined) {
@@ -264,4 +288,77 @@ function onWindowClosed(state, address) {
         next.splitPair = null;
     }
     return next;
+}
+
+function transitionSetSplitRatio(state, ratio) {
+    var st = state || createState();
+    var next = {
+        modes: _cloneModes(st.modes),
+        splitPair: _cloneSplitPair(st.splitPair)
+    };
+    var r = normalizeSplitRatio(ratio);
+    if (!next.splitPair || !next.splitPair.primary) {
+        return { commands: [], state: next, ratio: r };
+    }
+    next.splitPair.splitRatio = r;
+    return {
+        commands: [
+            { type: "splitRatio", address: next.splitPair.primary, ratio: r }
+        ],
+        state: next,
+        ratio: r
+    };
+}
+
+function transitionCycleSplitRatio(state, presets) {
+    var st = state || createState();
+    var list = (Array.isArray(presets) && presets.length > 0) ? presets : SPLIT_RATIOS;
+    var cur = (st.splitPair && st.splitPair.splitRatio !== undefined)
+        ? normalizeSplitRatio(st.splitPair.splitRatio)
+        : 0.5;
+    var idx = -1;
+    for (var i = 0; i < list.length; i++) {
+        if (Math.abs(normalizeSplitRatio(list[i]) - cur) < 0.02) {
+            idx = i;
+            break;
+        }
+    }
+    var nextRatio = normalizeSplitRatio(list[(idx + 1) % list.length]);
+    return transitionSetSplitRatio(st, nextRatio);
+}
+
+function transitionSwapSplit(state) {
+    var st = state || createState();
+    var next = {
+        modes: _cloneModes(st.modes),
+        splitPair: _cloneSplitPair(st.splitPair)
+    };
+    if (!next.splitPair || !next.splitPair.primary) {
+        return { commands: [], state: next };
+    }
+    var oldPrimary = next.splitPair.primary;
+    var oldSecondary = next.splitPair.secondary;
+    var orientation = next.splitPair.orientation;
+
+    next.splitPair.primary = oldSecondary || oldPrimary;
+    next.splitPair.secondary = oldSecondary ? oldPrimary : "";
+
+    if (next.splitPair.primary) {
+        next.modes[next.splitPair.primary] = "split-primary";
+    }
+    if (next.splitPair.secondary) {
+        next.modes[next.splitPair.secondary] = "split-secondary";
+    }
+
+    return {
+        commands: [
+            {
+                type: "swapSplit",
+                primary: oldPrimary,
+                secondary: oldSecondary,
+                orientation: orientation
+            }
+        ],
+        state: next
+    };
 }

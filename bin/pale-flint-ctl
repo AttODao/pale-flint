@@ -20,12 +20,13 @@ Usage:
   pale-flint-ctl media <toggle|next|prev>
   pale-flint-ctl recorder toggle
   pale-flint-ctl screenshot <region|annotate|fullscreen>
-  pale-flint-ctl switcher <hold|next|prev|confirm>
+  pale-flint-ctl switcher <hold|next|prev|confirm|mru-next|mru-prev>
   pale-flint-ctl osk <toggle|show|hide|split>
   pale-flint-ctl profile set <tablet|desktop|laptop|auto>
   pale-flint-ctl theme <toggle|dark|light>
-  pale-flint-ctl window <float|maximize|split>
+  pale-flint-ctl window <float|maximize|split|split-ratio <0.5|0.65|0.35|cycle>|split-swap|snap-corner <tl|tr|bl|br|next>|stash|unstash>
   pale-flint-ctl tablet mode <fullscreen|windowed|toggle>
+  pale-flint-ctl tablet game-mode <on|off|toggle>
   pale-flint-ctl workspace <focus <id>|next|prev>
 
 Environment:
@@ -55,6 +56,27 @@ case "${target}:${action}" in
   audio:mic-mute)
     action="micMute"
     ;;
+  switcher:mru-next)
+    action="mruNext"
+    ;;
+  switcher:mru-prev)
+    action="mruPrev"
+    ;;
+  window:split-ratio)
+    action="splitRatio"
+    if [[ $# -eq 0 ]]; then
+      exec qs -c "$CONFIG_NAME" ipc call window splitRatio "cycle"
+    fi
+    ;;
+  window:split-swap)
+    action="splitSwap"
+    ;;
+  window:snap-corner)
+    action="snapCorner"
+    if [[ $# -eq 0 ]]; then
+      exec qs -c "$CONFIG_NAME" ipc call window snapCorner "next"
+    fi
+    ;;
   panel:open)
     if [[ $# -eq 1 ]]; then
       exec qs -c "$CONFIG_NAME" ipc call panel open "$1" ""
@@ -68,6 +90,12 @@ case "${target}:${action}" in
   tablet:mode)
     if [[ $# -eq 0 ]]; then
       exec qs -c "$CONFIG_NAME" ipc call tablet mode "toggle"
+    fi
+    ;;
+  tablet:game-mode)
+    action="gameMode"
+    if [[ $# -eq 0 ]]; then
+      exec qs -c "$CONFIG_NAME" ipc call tablet gameMode "toggle"
     fi
     ;;
 esac

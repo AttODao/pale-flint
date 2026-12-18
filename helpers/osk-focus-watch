@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# pale-flint osk-focus-watch helper
+# Aligned with futaba/src/plugin/Fcitx.cpp D-Bus protocol:
+#   Bus:       org.fcitx.Fcitx5
+#   Path:      /controller
+#   Interface: org.fcitx.Fcitx.Controller1 (State() -> int32: 0=unfocused, 1/2=focused)
+# Also monitors org.fcitx.Fcitx.InputContext1 FocusIn/FocusOut and StatusNotifierItem
+# transitions on the user D-Bus session, emitting clean JSON lines:
+#   {"focused":true} / {"focused":false}
+set -euo pipefail
+
+if [[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then
+  printf '{"error":"no session dbus"}\n' >&2
+  exit 127
+fi
+
+if ! command -v dbus-monitor >/dev/null 2>&1 || ! command -v dbus-send >/dev/null 2>&1; then
+  printf '{"error":"dbus tools not found"}\n' >&2
+  exit 127
+fi
+
+query_fcitx_state() {
+  local out
+  if ! out="$(dbus-send --session --print-reply=literal \
+      --dest=org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1.State 2>/dev/null)"; then
+    return 1
+  fi
+  # Output format: "   int32 0" | "   int32 1" | "   int32 2"
+  case "$out" in
+    *"int32 1"*|*"int32 2"*)
+      printf 'true\n'
+      ;;
+    *)
+      printf 'false\n'
+      ;;
+  esac
+}
+
+last_state=""
+emit_state() {
+  local next="$1"
+  if [[ "$next" != "$last_state" ]]; then
+    last_state="$next"
+    printf '{"focused":%s}\n' "$next"
+  fi
+}
+
+# Verify org.fcitx.Fcitx5 is reachable on the session bus; exit cleanly if absent.
+if ! init_state="$(query_fcitx_state)"; then
+  printf '{"error":"org.fcitx.Fcitx5 unavailable"}\n' >&2
+  exit 127
+fi
+emit_state "$init_state"
+
+exec dbus-monitor --session \
+  "interface='org.fcitx.Fcitx.InputContext1',member='FocusIn'" \
+  "interface='org.fcitx.Fcitx.InputContext1',member='FocusOut'" \
+  "sender='org.fcitx.Fcitx5',interface='org.kde.StatusNotifierItem'" \
+  "sender='org.fcitx.Fcitx5',interface='org.fcitx.Fcitx.Controller1'" \
+  2>/dev/null | while IFS= read -r line; do
+  case "$line" in
+    *"member=FocusIn"*)
+      emit_state "true"
+      ;;
+    *"member=FocusOut"*)
+      emit_state "false"
+      ;;
+    *"member=NewIcon"*|*"member=NewToolTip"*|*"member=NewStatus"*|*"org.fcitx.Fcitx.Controller1"*)
+      if cur_state="$(query_fcitx_state)"; then
+        emit_state "$cur_state"
+      fi
+      ;;
+  esac
+done

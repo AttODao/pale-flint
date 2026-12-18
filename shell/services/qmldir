@@ -24,3 +24,5 @@ CalDavService 1.0 CalDavService.qml
 TailscaleService 1.0 TailscaleService.qml
 RecorderService 1.0 RecorderService.qml
 ScreenshotService 1.0 ScreenshotService.qml
+GameModeService 1.0 GameModeService.qml
+OskAutoService 1.0 OskAutoService.qml

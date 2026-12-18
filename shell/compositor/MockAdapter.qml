@@ -219,6 +219,69 @@ QtObject {
         stateUpdated();
     }
 
+    function setSplitRatio(address, ratio) {
+        _record("setSplitRatio", { address: address, ratio: Number(ratio || 0.5) });
+        stateUpdated();
+    }
+
+    function swapSplit(primary, secondary, orientation) {
+        _record("swapSplit", { primary: primary, secondary: secondary, orientation: orientation || "horizontal" });
+        stateUpdated();
+    }
+
+    function moveResizeFloating(address, x, y, w, h) {
+        _record("moveResizeFloating", {
+            address: address,
+            x: Math.round(Number(x || 0)),
+            y: Math.round(Number(y || 0)),
+            width: Math.round(Number(w || 0)),
+            height: Math.round(Number(h || 0))
+        });
+        for (let i = 0; i < toplevels.length; i++) {
+            if (toplevels[i].address === address) {
+                toplevels[i].x = Math.round(Number(x || 0));
+                toplevels[i].y = Math.round(Number(y || 0));
+                toplevels[i].width = Math.round(Number(w || 0));
+                toplevels[i].height = Math.round(Number(h || 0));
+                break;
+            }
+        }
+        stateUpdated();
+    }
+
+    function stashFloating(address, stash, workspaceId, rect) {
+        const targetWs = stash
+            ? -99
+            : ((typeof workspaceId === "number" && workspaceId > 0)
+                ? workspaceId
+                : (activeWorkspace && typeof activeWorkspace.id === "number" ? activeWorkspace.id : 1));
+        _record("stashFloating", {
+            address: address,
+            stash: !!stash,
+            workspaceId: targetWs,
+            rect: rect || null
+        });
+        for (let i = 0; i < toplevels.length; i++) {
+            if (toplevels[i].address === address) {
+                toplevels[i].workspaceId = targetWs;
+                toplevels[i].workspaceName = stash ? "special:pf-stash" : "";
+                if (!stash && rect) {
+                    toplevels[i].x = rect.x;
+                    toplevels[i].y = rect.y;
+                    toplevels[i].width = rect.width;
+                    toplevels[i].height = rect.height;
+                }
+                break;
+            }
+        }
+        if (!stash && address) {
+            focusToplevel(address);
+        } else {
+            _recomputeFocused();
+            stateUpdated();
+        }
+    }
+
     function layoutCommand(cmd) {
         _record("layoutCommand", { cmd: cmd });
     }

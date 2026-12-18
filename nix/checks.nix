@@ -115,6 +115,34 @@ let
           unitName = "droidloom.service";
           showAndroidBadge = true;
         };
+        quickSwitch = {
+          enable = true;
+          swipeThresholdPx = 48;
+        };
+        gameMode = {
+          enable = true;
+          autoOnFullscreen = false;
+          requireDoubleSwipe = true;
+          doubleSwipeWindowMs = 2500;
+          suppressToasts = true;
+        };
+        split = {
+          defaultRatio = 0.5;
+          presets = [
+            0.5
+            0.65
+            0.35
+          ];
+        };
+        freeform = {
+          snapMargin = 16;
+          stashEdge = "right";
+        };
+        osk = {
+          autoShow = true;
+          hideOnPhysicalKeyboard = true;
+          hideDelayMs = 250;
+        };
       };
       lockScreen = {
         pamService = "login";
@@ -275,6 +303,20 @@ in
           .tablet.homeGrid.columnsLandscape == 6 and
           .tablet.homeGrid.columnsPortrait == 4 and
           .tablet.droidloom.showAndroidBadge == true and
+          .tablet.quickSwitch.enable == true and
+          .tablet.quickSwitch.swipeThresholdPx == 48 and
+          .tablet.gameMode.enable == true and
+          (.tablet.gameMode.autoAppPatterns | index("arcaea") != null) and
+          .tablet.gameMode.requireDoubleSwipe == true and
+          .tablet.gameMode.doubleSwipeWindowMs == 2500 and
+          .tablet.gameMode.suppressToasts == true and
+          .tablet.split.defaultRatio == 0.5 and
+          (.tablet.split.presets | length == 3) and
+          .tablet.freeform.snapMargin == 16 and
+          .tablet.freeform.stashEdge == "right" and
+          .tablet.osk.autoShow == true and
+          .tablet.osk.hideOnPhysicalKeyboard == true and
+          .tablet.osk.hideDelayMs == 250 and
           .theme.colorOverrides.accent == "#211E55" and
           .theme.blur == false and
           .lockScreen.pamService == "login" and

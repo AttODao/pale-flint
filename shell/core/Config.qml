@@ -78,6 +78,38 @@ QtObject {
                         "droidloom",
                         "android"
                     ]
+                },
+                quickSwitch: {
+                    enable: true,
+                    swipeThresholdPx: 48
+                },
+                gameMode: {
+                    enable: true,
+                    autoAppPatterns: [
+                        "arcaea",
+                        "genshin",
+                        "starrail",
+                        "honkers",
+                        "steam_app_",
+                        "gamescope"
+                    ],
+                    autoOnFullscreen: false,
+                    requireDoubleSwipe: true,
+                    doubleSwipeWindowMs: 2500,
+                    suppressToasts: true
+                },
+                split: {
+                    defaultRatio: 0.5,
+                    presets: [0.5, 0.65, 0.35]
+                },
+                freeform: {
+                    snapMargin: 16,
+                    stashEdge: "right"
+                },
+                osk: {
+                    autoShow: true,
+                    hideOnPhysicalKeyboard: true,
+                    hideDelayMs: 250
                 }
             },
             bar: {

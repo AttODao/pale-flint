@@ -159,6 +159,54 @@ Scope {
         }
     }
 
+    function setSplitRatio(address, ratio) {
+        var r = Number(ratio);
+        if (!isFinite(r) || r <= 0) r = 0.5;
+        r = Math.max(0.2, Math.min(0.8, Math.round(r * 100) / 100));
+        if (address) {
+            Hyprland.dispatch("focuswindow address:" + address);
+        }
+        Hyprland.dispatch("splitratio exact " + r);
+        Hyprland.dispatch("layoutmsg colresize " + r);
+    }
+
+    function swapSplit(primary, secondary, orientation) {
+        if (primary) {
+            Hyprland.dispatch("focuswindow address:" + primary);
+        }
+        var dir = (String(orientation || "horizontal") === "vertical") ? "d" : "r";
+        Hyprland.dispatch("swapwindow " + dir);
+        if (dir === "r") {
+            Hyprland.dispatch("layoutmsg swapcol r");
+        }
+    }
+
+    function moveResizeFloating(address, x, y, w, h) {
+        var rx = Math.round(Number(x || 0));
+        var ry = Math.round(Number(y || 0));
+        var rw = Math.max(100, Math.round(Number(w || 400)));
+        var rh = Math.max(100, Math.round(Number(h || 300)));
+        var suffix = address ? (",address:" + address) : "";
+        Hyprland.dispatch("resizewindowpixel exact " + rw + " " + rh + suffix);
+        Hyprland.dispatch("movewindowpixel exact " + rx + " " + ry + suffix);
+    }
+
+    function stashFloating(address, stash, workspaceId, rect) {
+        if (!address) return;
+        if (stash) {
+            Hyprland.dispatch("movetoworkspacesilent special:pf-stash,address:" + address);
+            return;
+        }
+        var targetWs = (typeof workspaceId === "number" && workspaceId > 0)
+            ? workspaceId
+            : (activeWorkspace && typeof activeWorkspace.id === "number" ? activeWorkspace.id : 1);
+        Hyprland.dispatch("movetoworkspacesilent " + targetWs + ",address:" + address);
+        Hyprland.dispatch("focuswindow address:" + address);
+        if (rect && typeof rect.width === "number" && typeof rect.height === "number") {
+            moveResizeFloating(address, rect.x, rect.y, rect.width, rect.height);
+        }
+    }
+
     function layoutCommand(cmd) {
         if (cmd) {
             Hyprland.dispatch(cmd);

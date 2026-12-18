@@ -21,3 +21,4 @@ GreeterView 1.0 GreeterView.qml
 WallpaperLayer 1.0 WallpaperLayer.qml
 AttosJobsPanel 1.0 AttosJobsPanel.qml
 TailscalePopup 1.0 TailscalePopup.qml
+FreeformStashTab 1.0 FreeformStashTab.qml

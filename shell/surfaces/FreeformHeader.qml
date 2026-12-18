@@ -40,7 +40,7 @@ PanelWindow {
     WlrLayershell.namespace: "pale-flint-freeform-header"
     color: "transparent"
 
-    implicitWidth: Math.min(600, headerRow.implicitWidth + 24)
+    implicitWidth: Math.min(720, headerRow.implicitWidth + 24)
     implicitHeight: 54
 
     Surface {
@@ -115,6 +115,78 @@ PanelWindow {
                 accessibleLabel: root.isPortrait ? "Snap bottom" : "Snap right"
                 onClicked: {
                     CompositorAdapter.snapToplevel(root.winAddress, root.isPortrait ? "down" : "right");
+                }
+            }
+
+            // 2-Split Ratio Preset Chip (50:50 / 65:35 / 35:65) while inSplit
+            Rectangle {
+                visible: root.inSplit
+                width: 64
+                height: 44
+                radius: 22
+                color: Theme.surfaceTonal
+                border.width: 1
+                border.color: Theme.hairline
+
+                Text {
+                    anchors.centerIn: parent
+                    text: root.tabletWindowService ? root.tabletWindowService.splitRatioLabel : "50:50"
+                    color: Theme.inkHi
+                    font.family: Theme.fontMono
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: false
+                    onClicked: {
+                        if (root.tabletWindowService) {
+                            root.tabletWindowService.cycleSplitRatio();
+                        }
+                    }
+                }
+            }
+
+            // 2-Split Swap Left/Right (Top/Bottom) while inSplit
+            IconButton {
+                visible: root.inSplit
+                iconText: "󰓡"
+                variant: "tonal"
+                buttonSize: 44
+                accessibleLabel: "Swap split panes"
+                onClicked: {
+                    if (root.tabletWindowService) {
+                        root.tabletWindowService.swapSplit();
+                    }
+                }
+            }
+
+            // 4-Corner Snap (cycles corners) while floating
+            IconButton {
+                visible: root.winFloating
+                iconText: "󰹑"
+                variant: "tonal"
+                buttonSize: 44
+                accessibleLabel: "Snap to corner"
+                onClicked: {
+                    if (root.tabletWindowService) {
+                        root.tabletWindowService.snapCorner(root.winAddress, "next");
+                    }
+                }
+            }
+
+            // Side-Edge Stash while floating
+            IconButton {
+                visible: root.winFloating
+                iconText: "󰁍"
+                variant: "tonal"
+                buttonSize: 44
+                accessibleLabel: "Stash to edge"
+                onClicked: {
+                    if (root.tabletWindowService) {
+                        root.tabletWindowService.stashWindow(root.winAddress);
+                    }
                 }
             }
 

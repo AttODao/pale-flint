@@ -1,0 +1,85 @@
+import QtQuick
+import "../core"
+import "../compositor"
+import "../core/GameModePolicy.js" as Policy
+
+// Game / Accidental-Touch Guard Service.
+// Pure QtObject (zero Quickshell imports) so qmltestrunner tests it directly.
+// Tracks manual toggle (state.json tablet.gameModeManual) + auto-detection on
+// CompositorAdapter.activeToplevel, suppresses non-critical toasts when active,
+// and gates edge gestures behind double-swipe confirmation.
+QtObject {
+    id: root
+
+    property var _guardState: Policy.createState()
+
+    readonly property bool enabled: !Config.tablet || !Config.tablet.gameMode || Config.tablet.gameMode.enable !== false
+    readonly property bool manualActive: !!(Config.tablet && Config.tablet.gameModeManual === true)
+    readonly property var autoAppPatterns: (Config.tablet && Config.tablet.gameMode && Array.isArray(Config.tablet.gameMode.autoAppPatterns))
+        ? Config.tablet.gameMode.autoAppPatterns
+        : Policy.DEFAULT_AUTO_APP_PATTERNS
+    readonly property bool autoOnFullscreen: !!(Config.tablet && Config.tablet.gameMode && Config.tablet.gameMode.autoOnFullscreen === true)
+    readonly property bool requireDoubleSwipe: !Config.tablet || !Config.tablet.gameMode || Config.tablet.gameMode.requireDoubleSwipe !== false
+    readonly property int doubleSwipeWindowMs: (Config.tablet && Config.tablet.gameMode && typeof Config.tablet.gameMode.doubleSwipeWindowMs === "number" && Config.tablet.gameMode.doubleSwipeWindowMs > 0)
+        ? Config.tablet.gameMode.doubleSwipeWindowMs
+        : Policy.DEFAULT_DOUBLE_SWIPE_WINDOW_MS
+    readonly property bool suppressToastsConfig: !Config.tablet || !Config.tablet.gameMode || Config.tablet.gameMode.suppressToasts !== false
+
+    readonly property bool autoActive: enabled && Policy.shouldAutoActivate(CompositorAdapter.activeToplevel, {
+        enabled: enabled,
+        autoAppPatterns: autoAppPatterns,
+        autoOnFullscreen: autoOnFullscreen
+    })
+
+    readonly property bool active: enabled && (manualActive || autoActive)
+    readonly property bool suppressToasts: active && suppressToastsConfig
+
+    signal doubleSwipeArmed(string action, string hintText)
+    signal gameModeChanged(bool active, bool manual)
+
+    onActiveChanged: {
+        if (!active) {
+            _guardState = Policy.createState();
+        }
+        gameModeChanged(active, manualActive);
+    }
+
+    function resetGuard() {
+        _guardState = Policy.createState();
+    }
+
+    function setManual(mode) {
+        let next = manualActive;
+        if (mode === true || mode === "on" || mode === "true") {
+            next = true;
+        } else if (mode === false || mode === "off" || mode === "false") {
+            next = false;
+        } else {
+            next = !manualActive;
+        }
+        Config.setStateValue("tablet.gameModeManual", next);
+        if (!next) {
+            _guardState = Policy.createState();
+        }
+        return next;
+    }
+
+    function toggle() {
+        return setManual("toggle");
+    }
+
+    // Returns true if the edge-triggered action may execute now, or false if
+    // it was intercepted on the first swipe (and emits doubleSwipeArmed).
+    function checkEdgeGesture(action, nowMs) {
+        const ts = (typeof nowMs === "number") ? nowMs : Date.now();
+        const res = Policy.evaluateEdgeGesture(_guardState, action, ts, doubleSwipeWindowMs, {
+            active: active,
+            requireDoubleSwipe: requireDoubleSwipe
+        });
+        _guardState = res.state;
+        if (!res.allow && res.armed) {
+            doubleSwipeArmed(String(action || ""), "もう一度スワイプで操作");
+        }
+        return res.allow;
+    }
+}

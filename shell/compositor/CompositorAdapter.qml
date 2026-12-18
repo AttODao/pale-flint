@@ -91,6 +91,10 @@ QtObject {
     function toggleFullscreen(address) { if (impl) impl.toggleFullscreen(address); }
     function setMaximized(address, maximized) { if (impl && impl.setMaximized) impl.setMaximized(address, maximized); }
     function snapToplevel(address, edge) { if (impl) impl.snapToplevel(address, edge); }
+    function setSplitRatio(address, ratio) { if (impl && impl.setSplitRatio) impl.setSplitRatio(address, ratio); }
+    function swapSplit(primary, secondary, orientation) { if (impl && impl.swapSplit) impl.swapSplit(primary, secondary, orientation); }
+    function moveResizeFloating(address, x, y, w, h) { if (impl && impl.moveResizeFloating) impl.moveResizeFloating(address, x, y, w, h); }
+    function stashFloating(address, stash, workspaceId, rect) { if (impl && impl.stashFloating) impl.stashFloating(address, stash, workspaceId, rect); }
     function layoutCommand(cmd) { if (impl) impl.layoutCommand(cmd); }
     function setMonitorPower(monitorName, on) { if (impl) impl.setMonitorPower(monitorName, on); }
     function setMonitorTransform(monitorName, transform) { if (impl) impl.setMonitorTransform(monitorName, transform); }

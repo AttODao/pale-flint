@@ -1,0 +1,97 @@
+.pragma library
+
+// Pure policy model for Game / Accidental-Touch Guard Mode.
+// Supports automatic game app detection, fullscreen auto-activation,
+// toast suppression, and double-swipe edge gesture confirmation.
+
+var DEFAULT_AUTO_APP_PATTERNS = [
+    "arcaea",
+    "genshin",
+    "starrail",
+    "honkers",
+    "steam_app_",
+    "gamescope"
+];
+
+var DEFAULT_DOUBLE_SWIPE_WINDOW_MS = 2500;
+
+function createState() {
+    return {
+        armedAction: "",
+        armedAtMs: 0
+    };
+}
+
+function matchesGameApp(toplevel, patterns) {
+    if (!toplevel) return false;
+    var list = (Array.isArray(patterns) && patterns.length > 0)
+        ? patterns
+        : DEFAULT_AUTO_APP_PATTERNS;
+    var haystack = (
+        String(toplevel.appId || "") + " " +
+        String(toplevel.className || "") + " " +
+        String(toplevel.class || "") + " " +
+        String(toplevel.title || "")
+    ).toLowerCase();
+
+    if (haystack.trim().length === 0) return false;
+
+    for (var i = 0; i < list.length; i++) {
+        var pat = String(list[i] || "").trim().toLowerCase();
+        if (pat.length > 0 && haystack.indexOf(pat) >= 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function shouldAutoActivate(toplevel, options) {
+    var opts = options || {};
+    if (opts.enabled === false) return false;
+    if (!toplevel) return false;
+    if (matchesGameApp(toplevel, opts.autoAppPatterns)) return true;
+    if (opts.autoOnFullscreen === true && toplevel.fullscreen === true) return true;
+    return false;
+}
+
+// Evaluate an edge-triggered gesture while Game Mode is active.
+// When requireDoubleSwipe is true:
+//   - First swipe records { armedAction: action, armedAtMs: nowMs } and returns { allow: false, armed: true, state }.
+//   - Second matching swipe within windowMs returns { allow: true, armed: false, state: createState() }.
+function evaluateEdgeGesture(state, action, nowMs, windowMs, options) {
+    var opts = options || {};
+    var active = (opts.active !== undefined) ? !!opts.active : true;
+    var requireDoubleSwipe = (opts.requireDoubleSwipe !== undefined) ? !!opts.requireDoubleSwipe : true;
+    var winMs = (typeof windowMs === "number" && windowMs > 0)
+        ? windowMs
+        : DEFAULT_DOUBLE_SWIPE_WINDOW_MS;
+    var act = String(action || "");
+    var now = Number(nowMs || 0);
+
+    if (!active || !requireDoubleSwipe || !act) {
+        return {
+            allow: true,
+            armed: false,
+            state: createState()
+        };
+    }
+
+    var st = state || createState();
+    var elapsed = now - Number(st.armedAtMs || 0);
+    if (st.armedAction === act && st.armedAtMs > 0 && elapsed >= 0 && elapsed <= winMs) {
+        return {
+            allow: true,
+            armed: false,
+            state: createState()
+        };
+    }
+
+    return {
+        allow: false,
+        armed: true,
+        state: {
+            armedAction: act,
+            armedAtMs: now
+        }
+    };
+}

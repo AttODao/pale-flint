@@ -4,10 +4,12 @@ import Quickshell.Wayland
 import "../core"
 import "../compositor"
 import "../components"
+import "../core/QuickSwitchModel.js" as QuickSwitch
 
 // Tablet Navigation Bar (active only when Profile.isTablet):
 // - Gesture mode (navBarMode != "buttons"): unobtrusive bottom gesture pill
-//   (WlrLayer.Overlay, exclusiveZone: 0); tap/drag triggers dock peek or home.
+//   (WlrLayer.Overlay, exclusiveZone: 0); tap/swipe triggers dock peek, home,
+//   or left/right MRU quick app switch.
 // - 3-Button mode (navBarMode == "buttons"): solid 52px bottom PanelWindow
 //   (exclusiveZone: 52) with Back, Home, Recents + right-aligned Dock Peek & futaba OSK buttons.
 Scope {
@@ -16,9 +18,15 @@ Scope {
     signal homeRequested()
     signal recentsRequested()
     signal dockPeekRequested()
+    signal quickSwitchNextRequested()
+    signal quickSwitchPrevRequested()
 
     readonly property bool isButtonsMode: Profile.isTablet && Profile.navBarMode === "buttons"
     readonly property bool isGestureMode: Profile.isTablet && Profile.navBarMode !== "buttons"
+    readonly property bool quickSwitchEnabled: !Config.tablet || !Config.tablet.quickSwitch || Config.tablet.quickSwitch.enable !== false
+    readonly property int quickSwitchThresholdPx: (Config.tablet && Config.tablet.quickSwitch && typeof Config.tablet.quickSwitch.swipeThresholdPx === "number" && Config.tablet.quickSwitch.swipeThresholdPx > 0)
+        ? Config.tablet.quickSwitch.swipeThresholdPx
+        : QuickSwitch.DEFAULT_SWIPE_THRESHOLD_PX
 
     // ==================== GESTURE PILL MODE ====================
     PanelWindow {
@@ -39,7 +47,10 @@ Scope {
             anchors.fill: parent
 
             Rectangle {
+                id: gesturePill
+                property real dragOffsetX: 0
                 anchors.horizontalCenter: parent.horizontalCenter
+                anchors.horizontalCenterOffset: dragOffsetX
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 6
                 width: 120
@@ -47,28 +58,63 @@ Scope {
                 radius: 2
                 color: Theme.inkMuted
                 opacity: 0.72
+
+                Behavior on dragOffsetX {
+                    NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                }
             }
 
             MouseArea {
                 id: gestureArea
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
-                width: 220
+                width: 260
                 height: 20
                 hoverEnabled: false
 
+                property real pressX: 0
                 property real pressY: 0
 
                 onPressed: function(mouse) {
+                    pressX = mouse.x;
                     pressY = mouse.y;
+                    gesturePill.dragOffsetX = 0;
+                }
+                onPositionChanged: function(mouse) {
+                    if (pressed && root.quickSwitchEnabled) {
+                        const dx = mouse.x - pressX;
+                        gesturePill.dragOffsetX = Math.max(-28, Math.min(28, dx * 0.35));
+                    }
                 }
                 onReleased: function(mouse) {
+                    gesturePill.dragOffsetX = 0;
+                    const dx = mouse.x - pressX;
                     const dy = pressY - mouse.y;
+                    if (root.quickSwitchEnabled) {
+                        const action = QuickSwitch.classifyPillSwipe(dx, dy, root.quickSwitchThresholdPx);
+                        if (action === "mru-next") {
+                            root.quickSwitchNextRequested();
+                            return;
+                        }
+                        if (action === "mru-prev") {
+                            root.quickSwitchPrevRequested();
+                            return;
+                        }
+                        if (action === "home") {
+                            root.homeRequested();
+                            return;
+                        }
+                        root.dockPeekRequested();
+                        return;
+                    }
                     if (dy > 14) {
                         root.homeRequested();
                     } else {
                         root.dockPeekRequested();
                     }
+                }
+                onCanceled: {
+                    gesturePill.dragOffsetX = 0;
                 }
             }
         }

@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "core"
+import "core/QuickSwitchModel.js" as QuickSwitch
 import "compositor"
 import "components"
 import "services"
@@ -27,6 +28,15 @@ ShellRoot {
     // Active fullscreen window suppresses non-critical notification toasts.
     readonly property bool activeWindowFullscreen: !!(CompositorAdapter.activeToplevel
         && CompositorAdapter.activeToplevel.fullscreen)
+
+    // MRU window address order for bottom gesture pill quick app switching.
+    property var mruOrder: []
+
+    function _recordActiveMru() {
+        const cur = CompositorAdapter.activeToplevel;
+        if (!cur || !cur.address) return;
+        root.mruOrder = QuickSwitch.recordFocus(root.mruOrder, String(cur.address));
+    }
 
     Component.onCompleted: {
         const homeDir = Quickshell.env("HOME") || "";
@@ -99,7 +109,7 @@ ShellRoot {
 
     NotificationService {
         id: notificationService
-        fullscreenSuppress: root.activeWindowFullscreen
+        fullscreenSuppress: root.activeWindowFullscreen || gameModeService.suppressToasts
     }
 
     PolkitService {
@@ -144,6 +154,17 @@ ShellRoot {
         notificationService: notificationService
     }
 
+    GameModeService {
+        id: gameModeService
+        onDoubleSwipeArmed: function(action, hintText) {
+            osdOverlay.show("󰊗", hintText, 0, false, false);
+        }
+    }
+
+    OskAutoService {
+        id: oskAutoService
+    }
+
     // ==================== WAVE 5 SERVICES ====================
     IdleService {
         id: idleService
@@ -183,6 +204,10 @@ ShellRoot {
         target: CompositorAdapter
         function onAdapterReady() {
             Profile.isPortrait = CompositorAdapter.isPortrait(null);
+            root._recordActiveMru();
+        }
+        function onActiveToplevelChanged() {
+            root._recordActiveMru();
         }
     }
 
@@ -222,11 +247,13 @@ ShellRoot {
                 else controlCenter.open("calendar");
             } else if (name === "notifications") {
                 const wasOpen = notificationShade.active;
+                if (!wasOpen && !gameModeService.checkEdgeGesture("panel:notifications")) return;
                 root.closeAllOverlays("notifications");
                 if (wasOpen) notificationShade.close();
                 else notificationShade.open();
             } else if (name === "quick-settings") {
                 const wasOpen = quickSettingsShade.active;
+                if (!wasOpen && !gameModeService.checkEdgeGesture("panel:quick-settings")) return;
                 root.closeAllOverlays("quick-settings");
                 if (wasOpen) quickSettingsShade.close();
                 else quickSettingsShade.open();
@@ -308,10 +335,12 @@ ShellRoot {
         }
 
         onDockActionRequested: function(action) {
+            if (action === "peek" && !gameModeService.checkEdgeGesture("dock:peek")) return;
             dock.handleAction(action);
         }
 
         onHomeShowRequested: {
+            if (!gameModeService.checkEdgeGesture("home:show")) return;
             dock.handleAction("hide");
             root.closeAllOverlays("");
             const homeWs = (Config.tablet && typeof Config.tablet.homeWorkspaceId === "number")
@@ -359,6 +388,20 @@ ShellRoot {
         }
 
         onSwitcherActionRequested: function(action) {
+            if (action === "mru-next" || action === "mru-prev") {
+                const curAddr = CompositorAdapter.activeToplevel ? String(CompositorAdapter.activeToplevel.address || "") : "";
+                const target = QuickSwitch.stepMru(
+                    root.mruOrder,
+                    CompositorAdapter.toplevels,
+                    curAddr,
+                    action === "mru-prev" ? "prev" : "next",
+                    tabletWindowService.stashedAddressMap()
+                );
+                if (target) {
+                    CompositorAdapter.focusToplevel(target);
+                }
+                return;
+            }
             if (Profile.isTablet) {
                 root.closeAllOverlays("recents");
                 if (action === "confirm") recentsOverview.close();
@@ -370,6 +413,7 @@ ShellRoot {
         }
 
         onOskActionRequested: function(action) {
+            oskAutoService.handleManualOskCommand(action);
             CompositorAdapter.oskCommand(action);
         }
 
@@ -377,6 +421,26 @@ ShellRoot {
             if (action === "float") tabletWindowService.toggleFreeform("");
             else if (action === "maximize") tabletWindowService.maximize("");
             else if (action === "split") tabletWindowService.enterSplit("", "");
+            else if (action === "split-swap") tabletWindowService.swapSplit();
+            else if (action === "stash") tabletWindowService.stashWindow("");
+            else if (action === "unstash") tabletWindowService.unstashWindow("");
+        }
+
+        onWindowSplitRatioRequested: function(ratioSpec) {
+            const spec = String(ratioSpec || "cycle").trim().toLowerCase();
+            if (!spec || spec === "cycle") {
+                tabletWindowService.cycleSplitRatio();
+            } else {
+                tabletWindowService.setSplitRatio(Number(spec));
+            }
+        }
+
+        onWindowSnapCornerRequested: function(cornerSpec) {
+            tabletWindowService.snapCorner("", cornerSpec || "next");
+        }
+
+        onTabletGameModeRequested: function(mode) {
+            gameModeService.setManual(mode);
         }
 
         onWorkspaceActionRequested: function(action, workspaceId) {
@@ -452,11 +516,19 @@ ShellRoot {
         isHomeVisible: root.isHomeVisible
     }
 
+    FreeformStashTab {
+        id: freeformStashTab
+        tabletWindowService: tabletWindowService
+        appRegistry: appRegistry
+    }
+
     NavBar {
         id: navBar
         onHomeRequested: ipcRouter.homeShow()
         onRecentsRequested: ipcRouter.panelToggle("recents")
         onDockPeekRequested: ipcRouter.dockAction("toggle")
+        onQuickSwitchNextRequested: ipcRouter.switcherAction("mru-next")
+        onQuickSwitchPrevRequested: ipcRouter.switcherAction("mru-prev")
     }
 
     NotificationToasts {
@@ -525,6 +597,8 @@ ShellRoot {
         sensorService: sensorService
         convergenceService: convergenceService
         droidloomService: droidloomService
+        gameModeService: gameModeService
+        oskAutoService: oskAutoService
         onSwitchToNotifications: ipcRouter.panelOpen("notifications", "")
         onTailscaleRequested: ipcRouter.panelToggle("tailscale")
         onDroidloomRequested: ipcRouter.panelToggle("droidloom")
@@ -548,6 +622,7 @@ ShellRoot {
     SettingsPanel {
         id: settingsPanel
         notificationService: notificationService
+        oskAutoService: oskAutoService
     }
 
     // ==================== WAVE 5 SURFACES ====================

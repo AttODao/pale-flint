@@ -175,6 +175,41 @@ let
         desktopDir =
           if cfg.tablet.droidloom.desktopDir == null then "" else cfg.tablet.droidloom.desktopDir;
       };
+      quickSwitch = {
+        inherit (cfg.tablet.quickSwitch)
+          enable
+          swipeThresholdPx
+          ;
+      };
+      gameMode = {
+        inherit (cfg.tablet.gameMode)
+          enable
+          autoAppPatterns
+          autoOnFullscreen
+          requireDoubleSwipe
+          doubleSwipeWindowMs
+          suppressToasts
+          ;
+      };
+      split = {
+        inherit (cfg.tablet.split)
+          defaultRatio
+          presets
+          ;
+      };
+      freeform = {
+        inherit (cfg.tablet.freeform)
+          snapMargin
+          stashEdge
+          ;
+      };
+      osk = {
+        inherit (cfg.tablet.osk)
+          autoShow
+          hideOnPhysicalKeyboard
+          hideDelayMs
+          ;
+      };
     };
 
     idle = {
@@ -699,6 +734,120 @@ in
             "android"
           ];
           description = "Notification app name patterns treated as Droidloom Android notifications.";
+        };
+      };
+
+      quickSwitch = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable horizontal left/right swipe on the bottom gesture pill for MRU quick app switching.";
+        };
+
+        swipeThresholdPx = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 48;
+          description = "Minimum horizontal swipe distance in logical pixels on the gesture pill to trigger MRU switching.";
+        };
+      };
+
+      gameMode = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable Game / Accidental-Touch Guard Mode on tablet.";
+        };
+
+        autoAppPatterns = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [
+            "arcaea"
+            "genshin"
+            "starrail"
+            "honkers"
+            "steam_app_"
+            "gamescope"
+          ];
+          description = "Case-insensitive appId/class/title patterns that automatically activate Game Mode.";
+        };
+
+        autoOnFullscreen = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Automatically activate Game Mode whenever any true fullscreen window is focused.";
+        };
+
+        requireDoubleSwipe = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Require a second matching edge swipe within doubleSwipeWindowMs to open dock, shades, or home while Game Mode is active.";
+        };
+
+        doubleSwipeWindowMs = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 2500;
+          description = "Time window in milliseconds for confirming an edge gesture in Game Mode.";
+        };
+
+        suppressToasts = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Suppress non-critical notification toasts while Game Mode is active.";
+        };
+      };
+
+      split = {
+        defaultRatio = lib.mkOption {
+          type = lib.types.float;
+          default = 0.5;
+          description = "Default primary pane split ratio when entering 2-split mode.";
+        };
+
+        presets = lib.mkOption {
+          type = lib.types.listOf lib.types.float;
+          default = [
+            0.5
+            0.65
+            0.35
+          ];
+          description = "Ordered list of 2-split ratio presets cycled from the FreeformHeader chip and IPC.";
+        };
+      };
+
+      freeform = {
+        snapMargin = lib.mkOption {
+          type = lib.types.ints.unsigned;
+          default = 16;
+          description = "Outer margin in logical pixels used when snapping floating windows to screen corners.";
+        };
+
+        stashEdge = lib.mkOption {
+          type = lib.types.enum [
+            "left"
+            "right"
+          ];
+          default = "right";
+          description = "Screen edge where the FreeformStashTab pill appears when floating windows are stashed.";
+        };
+      };
+
+      osk = {
+        autoShow = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Automatically show/hide futaba on-screen keyboard on text input focus changes via fcitx5 D-Bus.";
+        };
+
+        hideOnPhysicalKeyboard = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Suppress automatic futaba OSK popups when a physical keyboard is attached.";
+        };
+
+        hideDelayMs = lib.mkOption {
+          type = lib.types.ints.unsigned;
+          default = 250;
+          description = "Debounce delay in milliseconds before hiding futaba after text focus is lost.";
         };
       };
     };

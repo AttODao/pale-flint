@@ -177,4 +177,57 @@ TestCase {
         });
         compare(CompositorAdapter.impl.commandLog.length, 0);
     }
+
+    function test_split_ratio_presets_and_swap() {
+        CompositorAdapter.impl.openToplevel({
+            address: "0x801",
+            appId: "zed",
+            title: "Zed",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        CompositorAdapter.impl.openToplevel({
+            address: "0x802",
+            appId: "footclient",
+            title: "Foot",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+
+        verify(svc.enterSplit("0x801", "0x802"));
+        compare(svc.splitRatio, 0.5);
+        compare(svc.splitRatioLabel, "50:50");
+
+        verify(svc.cycleSplitRatio());
+        compare(svc.splitRatio, 0.65);
+        compare(svc.splitRatioLabel, "65:35");
+
+        verify(svc.cycleSplitRatio());
+        compare(svc.splitRatio, 0.35);
+        compare(svc.splitRatioLabel, "35:65");
+
+        verify(svc.cycleSplitRatio());
+        compare(svc.splitRatio, 0.5);
+        compare(svc.splitRatioLabel, "50:50");
+
+        const ratioCmds = CompositorAdapter.impl.commandLog.filter(function(c) { return c.command === "setSplitRatio"; });
+        compare(ratioCmds.length, 3);
+        compare(ratioCmds[0].args.ratio, 0.65);
+        compare(ratioCmds[1].args.ratio, 0.35);
+        compare(ratioCmds[2].args.ratio, 0.5);
+
+        // Swap primary <-> secondary
+        verify(svc.swapSplit());
+        compare(svc.splitPair.primary, "0x802");
+        compare(svc.splitPair.secondary, "0x801");
+        compare(svc.windowModeFor("0x802"), "split-primary");
+        compare(svc.windowModeFor("0x801"), "split-secondary");
+
+        const swapCmds = CompositorAdapter.impl.commandLog.filter(function(c) { return c.command === "swapSplit"; });
+        compare(swapCmds.length, 1);
+        compare(swapCmds[0].args.primary, "0x801");
+        compare(swapCmds[0].args.secondary, "0x802");
+    }
 }

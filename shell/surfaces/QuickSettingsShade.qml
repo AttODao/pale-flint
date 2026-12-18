@@ -20,6 +20,8 @@ PanelWindow {
     property var sensorService: null
     property var convergenceService: null
     property var droidloomService: null
+    property var gameModeService: null
+    property var oskAutoService: null
 
     property bool active: false
     property real _swipeStartX: 0
@@ -290,6 +292,42 @@ PanelWindow {
                             subtitle: Profile.isTabletWindowed ? "Windowed" : "Fullscreen"
                             checked: Profile.isTabletWindowed
                             onToggled: Profile.setTabletDisplayMode(Profile.isTabletWindowed ? "fullscreen" : "windowed")
+                        }
+
+                        ToggleTile {
+                            width: parent.tileWidth
+                            iconText: "󰊗"
+                            title: "ゲームモード"
+                            subtitle: (root.gameModeService && root.gameModeService.active)
+                                ? (root.gameModeService.manualActive ? "Manual" : "Auto")
+                                : "Off"
+                            checked: !!(root.gameModeService && root.gameModeService.active)
+                            onToggled: {
+                                if (root.gameModeService) {
+                                    root.gameModeService.toggle();
+                                } else {
+                                    Config.setStateValue("tablet.gameModeManual", !(Config.tablet && Config.tablet.gameModeManual));
+                                }
+                            }
+                        }
+
+                        ToggleTile {
+                            width: parent.tileWidth
+                            iconText: "󰌌"
+                            title: "自動キーボード"
+                            subtitle: (root.oskAutoService ? root.oskAutoService.autoShowEnabled : (!Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false))
+                                ? "Auto"
+                                : "Manual"
+                            checked: root.oskAutoService
+                                ? root.oskAutoService.autoShowEnabled
+                                : (!Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false)
+                            onToggled: function(next) {
+                                if (root.oskAutoService) {
+                                    root.oskAutoService.setAutoShow(next);
+                                } else {
+                                    Config.setStateValue("tablet.osk.autoShow", next);
+                                }
+                            }
                         }
 
                         ToggleTile {

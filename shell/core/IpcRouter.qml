@@ -22,7 +22,10 @@ Scope {
     signal profileSetRequested(string mode)
     signal themeActionRequested(string mode)
     signal windowActionRequested(string action)
+    signal windowSplitRatioRequested(string ratioSpec)
+    signal windowSnapCornerRequested(string cornerSpec)
     signal tabletModeRequested(string mode)
+    signal tabletGameModeRequested(string mode)
     signal workspaceActionRequested(string action, int workspaceId)
 
     // Convenience methods so internal surfaces can invoke the same IPC contract.
@@ -32,6 +35,7 @@ Scope {
     function panelToggle(name) { root.panelToggleRequested(name); }
     function panelOpen(name, tab) { root.panelOpenRequested(name, tab || ""); }
     function launcherOpen(mode) { root.launcherOpenRequested(mode || "apps"); }
+    function switcherAction(action) { root.switcherActionRequested(action); }
 
     IpcHandler {
         target: "panel"
@@ -108,6 +112,8 @@ Scope {
         function next(): void { root.switcherActionRequested("next"); }
         function prev(): void { root.switcherActionRequested("prev"); }
         function confirm(): void { root.switcherActionRequested("confirm"); }
+        function mruNext(): void { root.switcherActionRequested("mru-next"); }
+        function mruPrev(): void { root.switcherActionRequested("mru-prev"); }
     }
 
     IpcHandler {
@@ -147,6 +153,11 @@ Scope {
         function float(): void { root.windowActionRequested("float"); }
         function maximize(): void { root.windowActionRequested("maximize"); }
         function split(): void { root.windowActionRequested("split"); }
+        function splitRatio(ratio: string): void { root.windowSplitRatioRequested(ratio || "cycle"); }
+        function splitSwap(): void { root.windowActionRequested("split-swap"); }
+        function snapCorner(corner: string): void { root.windowSnapCornerRequested(corner || "next"); }
+        function stash(): void { root.windowActionRequested("stash"); }
+        function unstash(): void { root.windowActionRequested("unstash"); }
     }
 
     IpcHandler {
@@ -154,6 +165,9 @@ Scope {
         function mode(mode: string): void {
             Profile.setTabletDisplayMode(mode);
             root.tabletModeRequested(Profile.tabletDisplayMode);
+        }
+        function gameMode(mode: string): void {
+            root.tabletGameModeRequested(mode || "toggle");
         }
     }
 

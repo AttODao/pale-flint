@@ -12,6 +12,7 @@ PanelWindow {
     id: root
 
     property var notificationService: null
+    property var oskAutoService: null
     property bool active: false
 
     visible: active
@@ -362,6 +363,22 @@ PanelWindow {
                             onToggled: function(next) {
                                 if (root.notificationService) root.notificationService.setDnd(next);
                                 else Config.setStateValue("notifications.dnd", next);
+                            }
+                        }
+
+                        ToggleTile {
+                            width: Math.floor((parent.width - 10) / 2)
+                            iconText: "󰌌"
+                            title: "Auto OSK"
+                            subtitle: (root.oskAutoService ? root.oskAutoService.autoShowEnabled : (!Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false))
+                                ? "Auto"
+                                : "Off"
+                            checked: root.oskAutoService
+                                ? root.oskAutoService.autoShowEnabled
+                                : (!Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false)
+                            onToggled: function(next) {
+                                if (root.oskAutoService) root.oskAutoService.setAutoShow(next);
+                                else Config.setStateValue("tablet.osk.autoShow", next);
                             }
                         }
                     }

@@ -63,6 +63,9 @@ QtObject {
 
     readonly property string navBarMode: String((Config.tablet && Config.tablet.navBarMode) || "gestures")
     readonly property int navBarHeight: Geometry.navBarHeightFor(isTablet, navBarMode)
+    readonly property int barHeight: isTablet
+        ? 40
+        : ((Config.bar && typeof Config.bar.height === "number" && Config.bar.height > 0) ? Config.bar.height : 36)
 
     readonly property string defaultWindowMode: isTabletFullscreen
         ? String((Config.tablet && Config.tablet.defaultWindowMode) || "maximized")

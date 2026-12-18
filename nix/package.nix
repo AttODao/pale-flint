@@ -12,6 +12,7 @@
   grim,
   slurp,
   libnotify,
+  dbus,
   bash,
 }:
 
@@ -102,6 +103,17 @@ stdenvNoCC.mkDerivation {
           grim
           slurp
           wl-clipboard
+          coreutils
+        ]
+      }"
+
+    install -m 0755 helpers/osk-focus-watch "$out/bin/pale-flint-osk-focus-watch"
+    substituteInPlace "$out/bin/pale-flint-osk-focus-watch" \
+      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
+    wrapProgram "$out/bin/pale-flint-osk-focus-watch" \
+      --prefix PATH : "${
+        lib.makeBinPath [
+          dbus
           coreutils
         ]
       }"
