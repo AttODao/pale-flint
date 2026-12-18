@@ -165,6 +165,23 @@ ShellRoot {
         id: oskAutoService
     }
 
+    SlideOverService {
+        id: slideOverService
+        tabletWindowService: tabletWindowService
+    }
+
+    QuickNoteService {
+        id: quickNoteService
+    }
+
+    DisplayModeService {
+        id: displayModeService
+    }
+
+    ChargeLimitService {
+        id: chargeLimitService
+    }
+
     // ==================== WAVE 5 SERVICES ====================
     IdleService {
         id: idleService
@@ -223,6 +240,7 @@ ShellRoot {
         if (exceptName !== "session") sessionMenu.close();
         if (exceptName !== "attos-jobs") attosJobsPanel.close();
         if (exceptName !== "tailscale") tailscalePopup.close();
+        if (exceptName !== "quick-note") quickNotePanel.close();
     }
 
     // ==================== IPC ROUTER ====================
@@ -287,6 +305,11 @@ ShellRoot {
                 root.closeAllOverlays("tailscale");
                 if (wasOpen) tailscalePopup.close();
                 else tailscalePopup.open();
+            } else if (name === "quick-note") {
+                const wasOpen = quickNotePanel.active;
+                root.closeAllOverlays("quick-note");
+                if (wasOpen) quickNotePanel.close();
+                else quickNotePanel.open();
             } else if (name === "droidloom") {
                 droidloomService.toggle();
             }
@@ -326,6 +349,9 @@ ShellRoot {
             } else if (name === "tailscale") {
                 root.closeAllOverlays("tailscale");
                 tailscalePopup.open();
+            } else if (name === "quick-note") {
+                root.closeAllOverlays("quick-note");
+                quickNotePanel.open();
             }
         }
 
@@ -384,7 +410,11 @@ ShellRoot {
         }
 
         onScreenshotActionRequested: function(mode) {
-            screenshotService.capture(mode);
+            if (mode === "preview-dismiss") {
+                screenshotPreviewToast.dismiss();
+            } else {
+                screenshotService.capture(mode);
+            }
         }
 
         onSwitcherActionRequested: function(action) {
@@ -448,6 +478,67 @@ ShellRoot {
             else if (action === "next") CompositorAdapter.stepWorkspace(1);
             else if (action === "prev") CompositorAdapter.stepWorkspace(-1);
         }
+
+        onSlideOverActionRequested: function(action, arg) {
+            if (action === "toggle") {
+                if (!slideOverService.visible && !gameModeService.checkEdgeGesture("slideover:show")) return;
+                slideOverService.toggle();
+            } else if (action === "show") {
+                if (!slideOverService.visible && !gameModeService.checkEdgeGesture("slideover:show")) return;
+                slideOverService.show();
+            } else if (action === "hide") {
+                slideOverService.hide();
+            } else if (action === "attach") {
+                slideOverService.attach(arg || "");
+            } else if (action === "detach") {
+                slideOverService.detach(arg || "");
+            } else if (action === "next") {
+                slideOverService.cycle(1);
+            } else if (action === "prev") {
+                slideOverService.cycle(-1);
+            } else if (action === "edge") {
+                if (!arg || arg === "toggle") slideOverService.toggleEdge();
+                else slideOverService.setEdge(arg);
+            }
+        }
+
+        onNoteActionRequested: function(action, text) {
+            if (action === "toggle") {
+                if (quickNotePanel.active) {
+                    quickNotePanel.close();
+                } else {
+                    root.closeAllOverlays("quick-note");
+                    quickNotePanel.open();
+                }
+            } else if (action === "open") {
+                root.closeAllOverlays("quick-note");
+                quickNotePanel.open();
+            } else if (action === "close") {
+                quickNotePanel.close();
+            } else if (action === "append") {
+                quickNoteService.appendText(text || "");
+            }
+        }
+
+        onDisplayHzRequested: function(rateSpec) {
+            const spec = String(rateSpec || "cycle").trim().toLowerCase();
+            if (!spec || spec === "cycle") {
+                displayModeService.cycleRefreshRate();
+            } else {
+                const hz = Number(spec);
+                if (!isNaN(hz) && hz > 0) displayModeService.setRefreshRate(hz);
+            }
+        }
+
+        onPowerChargeLimitRequested: function(action, arg) {
+            if (action === "on") chargeLimitService.setEnabled(true);
+            else if (action === "off") chargeLimitService.setEnabled(false);
+            else if (action === "toggle") chargeLimitService.toggle();
+            else if (action === "set") {
+                const pct = Number(arg);
+                if (!isNaN(pct)) chargeLimitService.setLimit(pct);
+            }
+        }
     }
 
     // ==================== CORE SURFACES ====================
@@ -491,6 +582,7 @@ ShellRoot {
         id: dock
         notificationService: notificationService
         tabletWindowService: tabletWindowService
+        slideOverService: slideOverService
         isHomeVisible: root.isHomeVisible
         onLauncherRequested: ipcRouter.launcherOpenRequested("apps")
     }
@@ -522,6 +614,12 @@ ShellRoot {
         appRegistry: appRegistry
     }
 
+    SlideOverBar {
+        id: slideOverBar
+        slideOverService: slideOverService
+        tabletWindowService: tabletWindowService
+    }
+
     NavBar {
         id: navBar
         onHomeRequested: ipcRouter.homeShow()
@@ -534,6 +632,11 @@ ShellRoot {
     NotificationToasts {
         id: notificationToasts
         notificationService: notificationService
+    }
+
+    ScreenshotPreviewToast {
+        id: screenshotPreviewToast
+        screenshotService: screenshotService
     }
 
     OsdOverlay {
@@ -566,6 +669,8 @@ ShellRoot {
         networkService: networkService
         bluetoothService: bluetoothService
         notificationService: notificationService
+        displayModeService: displayModeService
+        chargeLimitService: chargeLimitService
         calendarEvents: calDavService.events
         onSessionLockRequested: ipcRouter.sessionLock()
         onSessionMenuRequested: ipcRouter.panelOpen("session", "")
@@ -573,11 +678,17 @@ ShellRoot {
         onClipboardRequested: ipcRouter.panelOpen("clipboard", "")
         onRecorderToggleRequested: ipcRouter.recorderActionRequested("toggle")
         onTailscaleRequested: ipcRouter.panelToggle("tailscale")
+        onQuickNoteRequested: ipcRouter.panelToggle("quick-note")
     }
 
     ClipboardPanel {
         id: clipboardPanel
         clipboardService: clipboardService
+    }
+
+    QuickNotePanel {
+        id: quickNotePanel
+        quickNoteService: quickNoteService
     }
 
     NotificationShade {
@@ -599,10 +710,13 @@ ShellRoot {
         droidloomService: droidloomService
         gameModeService: gameModeService
         oskAutoService: oskAutoService
+        displayModeService: displayModeService
+        chargeLimitService: chargeLimitService
         onSwitchToNotifications: ipcRouter.panelOpen("notifications", "")
         onTailscaleRequested: ipcRouter.panelToggle("tailscale")
         onDroidloomRequested: ipcRouter.panelToggle("droidloom")
         onClipboardRequested: ipcRouter.panelOpen("clipboard", "")
+        onQuickNoteRequested: ipcRouter.panelToggle("quick-note")
         onSettingsRequested: ipcRouter.panelOpen("settings", "")
         onSessionLockRequested: ipcRouter.sessionLock()
         onSessionMenuRequested: ipcRouter.panelOpen("session", "")
@@ -612,6 +726,7 @@ ShellRoot {
         id: recentsOverview
         appRegistry: appRegistry
         tabletWindowService: tabletWindowService
+        slideOverService: slideOverService
     }
 
     WindowSwitcher {
@@ -623,6 +738,8 @@ ShellRoot {
         id: settingsPanel
         notificationService: notificationService
         oskAutoService: oskAutoService
+        displayModeService: displayModeService
+        chargeLimitService: chargeLimitService
     }
 
     // ==================== WAVE 5 SURFACES ====================

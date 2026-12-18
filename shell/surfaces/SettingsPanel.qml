@@ -13,6 +13,8 @@ PanelWindow {
 
     property var notificationService: null
     property var oskAutoService: null
+    property var displayModeService: null
+    property var chargeLimitService: null
     property bool active: false
 
     visible: active
@@ -330,6 +332,104 @@ PanelWindow {
                                     MouseArea {
                                         anchors.fill: parent
                                         onClicked: Profile.setConvergenceOverride(convOpt.modelData)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Display Refresh Rate
+                    Column {
+                        visible: !!(root.displayModeService && root.displayModeService.available && root.displayModeService.availableRates.length > 0)
+                        width: parent.width
+                        spacing: 6
+
+                        Text {
+                            text: "Refresh Rate"
+                            color: Theme.inkMuted
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+
+                        Row {
+                            spacing: 8
+                            Repeater {
+                                model: root.displayModeService ? root.displayModeService.availableRates : []
+                                delegate: Rectangle {
+                                    id: hzOpt
+                                    required property int modelData
+                                    readonly property bool isOn: root.displayModeService && root.displayModeService.currentHz === hzOpt.modelData
+                                    height: 36
+                                    width: 78
+                                    radius: 18
+                                    color: isOn ? Theme.accent : Theme.surfaceTonal
+                                    border.width: 1
+                                    border.color: Theme.hairline
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: hzOpt.modelData + " Hz"
+                                        color: hzOpt.isOn ? Theme.accentFg : Theme.ink
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: {
+                                            if (root.displayModeService) {
+                                                root.displayModeService.setRefreshRate(hzOpt.modelData);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Battery Charge Limit Threshold
+                    Column {
+                        visible: !!(root.chargeLimitService && root.chargeLimitService.supported)
+                        width: parent.width
+                        spacing: 6
+
+                        Text {
+                            text: "Charge Limit"
+                            color: Theme.inkMuted
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+
+                        Row {
+                            spacing: 8
+                            Repeater {
+                                model: [75, 80, 85, 90]
+                                delegate: Rectangle {
+                                    id: chargeOpt
+                                    required property int modelData
+                                    readonly property bool isOn: root.chargeLimitService && root.chargeLimitService.targetLimit === chargeOpt.modelData
+                                    height: 36
+                                    width: 72
+                                    radius: 18
+                                    color: isOn ? Theme.accent : Theme.surfaceTonal
+                                    border.width: 1
+                                    border.color: Theme.hairline
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: chargeOpt.modelData + "%"
+                                        color: chargeOpt.isOn ? Theme.accentFg : Theme.ink
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: {
+                                            if (root.chargeLimitService) {
+                                                root.chargeLimitService.setLimit(chargeOpt.modelData);
+                                            }
+                                        }
                                     }
                                 }
                             }

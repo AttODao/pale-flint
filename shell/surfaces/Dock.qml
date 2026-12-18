@@ -21,6 +21,7 @@ Scope {
 
     property var notificationService: null
     property var tabletWindowService: null
+    property var slideOverService: null
     property bool isHomeVisible: false
 
     signal launcherRequested()
@@ -96,6 +97,15 @@ Scope {
             } else {
                 CompositorAdapter.toggleFloat("");
             }
+        }
+        ctrl.onAppLaunched();
+    }
+
+    function _slideOverApp(appId, address) {
+        if (address && address.length > 0 && slideOverService) {
+            slideOverService.attach(address);
+        } else if (appId && appId.length > 0) {
+            CompositorAdapter.execApp(appId);
         }
         ctrl.onAppLaunched();
     }
@@ -198,6 +208,15 @@ Scope {
                     buttonSize: 44
                     accessibleLabel: "Freeform"
                     onClicked: root._freeformApp(ctrl.longPressAppId, ctrl.longPressAddress)
+                }
+
+                IconButton {
+                    visible: root.slideOverService !== null && root.slideOverService.enabled
+                    iconText: "󰯌"
+                    variant: "tonal"
+                    buttonSize: 44
+                    accessibleLabel: "Slide Over"
+                    onClicked: root._slideOverApp(ctrl.longPressAppId, ctrl.longPressAddress)
                 }
 
                 IconButton {

@@ -143,6 +143,39 @@ let
           hideOnPhysicalKeyboard = true;
           hideDelayMs = 250;
         };
+        slideOver = {
+          enable = true;
+          edge = "right";
+          widthRatio = 0.28;
+          minWidth = 340;
+          maxWidth = 440;
+          margin = 16;
+        };
+        display = {
+          refreshControl = true;
+          refreshPresets = [
+            60
+            90
+            120
+            144
+          ];
+        };
+        power = {
+          chargeLimitEnable = true;
+          chargeLimitPercent = 80;
+          sysfsPath = null;
+        };
+      };
+      integrations = {
+        screenshot = {
+          previewToast = true;
+          previewAutoHideMs = 6000;
+        };
+        quickNote = {
+          enable = true;
+          filePath = null;
+          autoSaveMs = 800;
+        };
       };
       lockScreen = {
         pamService = "login";
@@ -317,6 +350,22 @@ in
           .tablet.osk.autoShow == true and
           .tablet.osk.hideOnPhysicalKeyboard == true and
           .tablet.osk.hideDelayMs == 250 and
+          .tablet.slideOver.enable == true and
+          .tablet.slideOver.edge == "right" and
+          .tablet.slideOver.widthRatio == 0.28 and
+          .tablet.slideOver.minWidth == 340 and
+          .tablet.slideOver.maxWidth == 440 and
+          .tablet.slideOver.margin == 16 and
+          .tablet.display.refreshControl == true and
+          (.tablet.display.refreshPresets | length == 4) and
+          .tablet.power.chargeLimitEnable == true and
+          .tablet.power.chargeLimitPercent == 80 and
+          .tablet.power.sysfsPath == "" and
+          .integrations.screenshot.previewToast == true and
+          .integrations.screenshot.previewAutoHideMs == 6000 and
+          .integrations.quickNote.enable == true and
+          .integrations.quickNote.filePath == "" and
+          .integrations.quickNote.autoSaveMs == 800 and
           .theme.colorOverrides.accent == "#211E55" and
           .theme.blur == false and
           .lockScreen.pamService == "login" and

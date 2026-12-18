@@ -24,6 +24,7 @@ QtObject {
 
     signal screenshotSaved(string path, string mode)
     signal screenshotFailed(string mode, int exitCode)
+    signal screenshotActionCompleted(string action, bool ok)
 
     function capture(mode) {
         if (busy) return;
@@ -39,6 +40,54 @@ QtObject {
         shotProc.running = true;
     }
 
+    function copyImage(path) {
+        const p = String(path || "").trim();
+        if (!p) {
+            screenshotActionCompleted("copy", false);
+            return false;
+        }
+        _actionName = "copy";
+        actionProc.command = [
+            "sh", "-c",
+            "if [ -f \"$1\" ] && command -v wl-copy >/dev/null 2>&1; then wl-copy --type image/png < \"$1\"; else exit 1; fi",
+            "sh", p
+        ];
+        actionProc.running = true;
+        return true;
+    }
+
+    function annotateExisting(path) {
+        const p = String(path || "").trim();
+        if (!p) {
+            screenshotActionCompleted("annotate", false);
+            return false;
+        }
+        _actionName = "annotate";
+        actionProc.command = [
+            "sh", "-c",
+            "if [ ! -f \"$1\" ]; then exit 1; fi; if command -v satty >/dev/null 2>&1; then exec satty --filename \"$1\" --output-filename \"$1\"; elif command -v swappy >/dev/null 2>&1; then exec swappy -f \"$1\" -o \"$1\"; else exit 127; fi",
+            "sh", p
+        ];
+        actionProc.running = true;
+        return true;
+    }
+
+    function deleteScreenshot(path) {
+        const p = String(path || "").trim();
+        if (!p) {
+            screenshotActionCompleted("delete", false);
+            return false;
+        }
+        _actionName = "delete";
+        actionProc.command = [
+            "sh", "-c",
+            "if [ -f \"$1\" ]; then rm -f -- \"$1\"; else exit 1; fi",
+            "sh", p
+        ];
+        actionProc.running = true;
+        return true;
+    }
+
     function _notifySaved(path) {
         if (!path) return;
         notifyProc.command = [
@@ -51,6 +100,7 @@ QtObject {
 
     property string _activeMode: ""
     property string _stdoutBuf: ""
+    property string _actionName: ""
 
     property Process _shotProc: Process {
         id: shotProc
@@ -70,6 +120,15 @@ QtObject {
             } else {
                 root.screenshotFailed(m, code);
             }
+        }
+    }
+
+    property Process _actionProc: Process {
+        id: actionProc
+        onExited: function(code, status) {
+            const act = root._actionName;
+            root._actionName = "";
+            root.screenshotActionCompleted(act, code === 0);
         }
     }
 

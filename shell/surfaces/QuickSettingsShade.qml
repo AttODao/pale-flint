@@ -22,6 +22,8 @@ PanelWindow {
     property var droidloomService: null
     property var gameModeService: null
     property var oskAutoService: null
+    property var displayModeService: null
+    property var chargeLimitService: null
 
     property bool active: false
     property real _swipeStartX: 0
@@ -30,6 +32,7 @@ PanelWindow {
     signal tailscaleRequested()
     signal droidloomRequested()
     signal clipboardRequested()
+    signal quickNoteRequested()
     signal settingsRequested()
     signal sessionLockRequested()
     signal sessionMenuRequested()
@@ -327,6 +330,49 @@ PanelWindow {
                                 } else {
                                     Config.setStateValue("tablet.osk.autoShow", next);
                                 }
+                            }
+                        }
+
+                        ToggleTile {
+                            visible: !!(root.displayModeService && root.displayModeService.available && root.displayModeService.availableRates.length > 1)
+                            width: parent.tileWidth
+                            iconText: "󰍹"
+                            title: (root.displayModeService && root.displayModeService.currentHz > 0)
+                                ? (root.displayModeService.currentHz + " Hz")
+                                : "Refresh"
+                            subtitle: "リフレッシュレート"
+                            checked: !!(root.displayModeService && root.displayModeService.currentHz >= 90)
+                            onToggled: {
+                                if (root.displayModeService) {
+                                    root.displayModeService.cycleRefreshRate();
+                                }
+                            }
+                        }
+
+                        ToggleTile {
+                            visible: !!(root.chargeLimitService && root.chargeLimitService.supported)
+                            width: parent.tileWidth
+                            iconText: "󰂄"
+                            title: "充電保護"
+                            subtitle: root.chargeLimitService ? root.chargeLimitService.tileSubtitle : "未対応"
+                            checked: !!(root.chargeLimitService && root.chargeLimitService.enabled)
+                            onToggled: {
+                                if (root.chargeLimitService) {
+                                    root.chargeLimitService.toggle();
+                                }
+                            }
+                        }
+
+                        ToggleTile {
+                            visible: !Config.integrations || !Config.integrations.quickNote || Config.integrations.quickNote.enable !== false
+                            width: parent.tileWidth
+                            iconText: "󰎚"
+                            title: "Quick Note"
+                            subtitle: "Scratchpad"
+                            checked: false
+                            onToggled: {
+                                root.close();
+                                root.quickNoteRequested();
                             }
                         }
 

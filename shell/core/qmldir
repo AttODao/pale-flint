@@ -17,3 +17,8 @@ QuickSwitchModel 1.0 QuickSwitchModel.js
 GameModePolicy 1.0 GameModePolicy.js
 FreeformStashModel 1.0 FreeformStashModel.js
 OskAutoPolicy 1.0 OskAutoPolicy.js
+SlideOverModel 1.0 SlideOverModel.js
+ScreenshotPreviewModel 1.0 ScreenshotPreviewModel.js
+QuickNoteModel 1.0 QuickNoteModel.js
+DisplayModeModel 1.0 DisplayModeModel.js
+ChargeLimitModel 1.0 ChargeLimitModel.js

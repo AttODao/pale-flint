@@ -1,0 +1,180 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Battery charge limit / conservation mode helper for pale-flint ChargeLimitService (Feature M2).
+# Usage:
+#   pale-flint-charge-limit status [sysfs_path]
+#   pale-flint-charge-limit set <limit_or_on_off> [sysfs_path]
+
+cmd="${1:-status}"
+
+json_escape() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    s="${s//$'\n'/\\n}"
+    printf '%s' "$s"
+}
+
+emit_json() {
+    local supported="$1"
+    local backend="$2"
+    local limit="$3"
+    local enabled="$4"
+    local path="$5"
+    local writable="$6"
+    local err="${7:-}"
+    local esc_path esc_err
+    esc_path="$(json_escape "$path")"
+    esc_err="$(json_escape "$err")"
+    printf '{"supported":%s,"backend":"%s","limit":%s,"enabled":%s,"path":"%s","writable":%s,"error":"%s"}\n' \
+        "$supported" "$backend" "$limit" "$enabled" "$esc_path" "$writable" "$esc_err"
+}
+
+probe_node() {
+    local explicit="${1:-}"
+    if [ -n "$explicit" ]; then
+        if [ -e "$explicit" ]; then
+            case "$explicit" in
+                *conservation_mode) printf 'conservation|%s\n' "$explicit" ;;
+                *) printf 'threshold|%s\n' "$explicit" ;;
+            esac
+            return 0
+        fi
+        return 1
+    fi
+
+    local p
+    for p in /sys/class/power_supply/BAT*/charge_control_end_threshold /sys/class/power_supply/battery/charge_control_end_threshold; do
+        if [ -e "$p" ]; then
+            printf 'threshold|%s\n' "$p"
+            return 0
+        fi
+    done
+
+    for p in /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode; do
+        if [ -e "$p" ]; then
+            printf 'conservation|%s\n' "$p"
+            return 0
+        fi
+    done
+
+    return 1
+}
+
+read_status() {
+    local explicit="${1:-}"
+    local found backend path writable raw limit enabled
+    if ! found="$(probe_node "$explicit")"; then
+        emit_json "false" "none" "100" "false" "" "false" ""
+        return 0
+    fi
+
+    backend="${found%%|*}"
+    path="${found#*|}"
+    writable="false"
+    if [ -w "$path" ]; then
+        writable="true"
+    fi
+
+    raw="$(cat "$path" 2>/dev/null | tr -d '[:space:]' || true)"
+    if [ "$backend" = "conservation" ]; then
+        if [ "$raw" = "1" ]; then
+            limit="80"
+            enabled="true"
+        else
+            limit="100"
+            enabled="false"
+        fi
+    else
+        if [[ "$raw" =~ ^[0-9]+$ ]]; then
+            limit="$raw"
+            if [ "$limit" -lt 100 ]; then
+                enabled="true"
+            else
+                enabled="false"
+            fi
+        else
+            limit="100"
+            enabled="false"
+        fi
+    fi
+
+    emit_json "true" "$backend" "$limit" "$enabled" "$path" "$writable" ""
+}
+
+case "$cmd" in
+    status)
+        read_status "${2:-}"
+        exit 0
+        ;;
+    set)
+        val="${2:-}"
+        explicit="${3:-}"
+        if [ -z "$val" ]; then
+            emit_json "false" "none" "100" "false" "" "false" "missing_value"
+            exit 2
+        fi
+        if ! found="$(probe_node "$explicit")"; then
+            emit_json "false" "none" "100" "false" "" "false" "unsupported"
+            exit 1
+        fi
+        backend="${found%%|*}"
+        path="${found#*|}"
+        if [ ! -w "$path" ]; then
+            emit_json "true" "$backend" "100" "false" "$path" "false" "not_writable"
+            exit 1
+        fi
+
+        if [ "$backend" = "conservation" ]; then
+            case "$val" in
+                1|on|true|enable)
+                    write_val="1"
+                    ;;
+                0|off|false|disable|100)
+                    write_val="0"
+                    ;;
+                *)
+                    if [[ "$val" =~ ^[0-9]+$ ]] && [ "$val" -ge 50 ] && [ "$val" -lt 100 ]; then
+                        write_val="1"
+                    else
+                        emit_json "true" "$backend" "100" "false" "$path" "true" "invalid_value"
+                        exit 2
+                    fi
+                    ;;
+            esac
+            if ! printf '%s\n' "$write_val" > "$path" 2>/dev/null; then
+                emit_json "true" "$backend" "100" "false" "$path" "false" "write_failed"
+                exit 1
+            fi
+        else
+            case "$val" in
+                on|true|enable)
+                    write_val="80"
+                    ;;
+                off|false|disable)
+                    write_val="100"
+                    ;;
+                *)
+                    if [[ "$val" =~ ^[0-9]+$ ]] && [ "$val" -ge 50 ] && [ "$val" -le 100 ]; then
+                        write_val="$val"
+                    else
+                        emit_json "true" "$backend" "100" "false" "$path" "true" "invalid_value"
+                        exit 2
+                    fi
+                    ;;
+            esac
+            if ! printf '%s\n' "$write_val" > "$path" 2>/dev/null; then
+                emit_json "true" "$backend" "100" "false" "$path" "false" "write_failed"
+                exit 1
+            fi
+        fi
+
+        read_status "$explicit"
+        exit 0
+        ;;
+    *)
+        emit_json "false" "none" "100" "false" "" "false" "unknown_command"
+        exit 2
+        ;;
+esac

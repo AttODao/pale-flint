@@ -110,6 +110,23 @@ QtObject {
                     autoShow: true,
                     hideOnPhysicalKeyboard: true,
                     hideDelayMs: 250
+                },
+                slideOver: {
+                    enable: true,
+                    edge: "right",
+                    widthRatio: 0.28,
+                    minWidth: 340,
+                    maxWidth: 440,
+                    margin: 16
+                },
+                display: {
+                    refreshControl: true,
+                    refreshPresets: [60, 90, 120, 144]
+                },
+                power: {
+                    chargeLimitEnable: true,
+                    chargeLimitPercent: 80,
+                    sysfsPath: ""
                 }
             },
             bar: {
@@ -193,7 +210,14 @@ QtObject {
                 },
                 screenshot: {
                     directory: "",
-                    annotator: "auto"
+                    annotator: "auto",
+                    previewToast: true,
+                    previewAutoHideMs: 6000
+                },
+                quickNote: {
+                    enable: true,
+                    filePath: "",
+                    autoSaveMs: 800
                 }
             }
         };

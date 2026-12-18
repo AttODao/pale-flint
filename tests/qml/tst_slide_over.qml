@@ -1,0 +1,145 @@
+import QtQuick
+import QtTest
+import "../../shell/core"
+import "../../shell/compositor"
+import "../../shell/services"
+import "../../shell/core/SlideOverModel.js" as SlideOver
+
+TestCase {
+    id: tc
+    name: "SlideOver"
+
+    SlideOverService {
+        id: svc
+    }
+
+    function init() {
+        Config.resetToDefaults();
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: {
+                displayMode: "windowed",
+                navBarMode: "buttons",
+                slideOver: {
+                    enable: true,
+                    edge: "right",
+                    widthRatio: 0.28,
+                    minWidth: 340,
+                    maxWidth: 440,
+                    margin: 16
+                }
+            }
+        });
+        Profile.hardwareInputAttached = false;
+        Profile.isPortrait = false;
+        CompositorAdapter.selectBackend("mock");
+        CompositorAdapter.impl.loadFixtureObject({
+            monitors: [{ name: "DSI-1", width: 1600, height: 1068, transform: 0, focused: true, activeWorkspaceId: 1 }],
+            workspaces: [{ id: 1, name: "Main", active: true }],
+            toplevels: [
+                { address: "0x801", appId: "footclient", title: "Foot", floating: false, fullscreen: false, workspaceId: 1, focused: true, width: 1200, height: 900 },
+                { address: "0x802", appId: "firefox", title: "Firefox", floating: false, fullscreen: false, workspaceId: 1, focused: false, width: 1200, height: 900 }
+            ]
+        });
+        svc.reset();
+    }
+
+    function test_drawer_rect_respects_40px_top_bar_and_52px_navbar() {
+        const vw = 1600;
+        const vh = 1068;
+        const topH = 40;
+        const navH = 52;
+        const margin = 16;
+
+        const rightRect = SlideOver.computeDrawerRect("right", vw, vh, topH, navH, {
+            widthRatio: 0.28,
+            minWidth: 340,
+            maxWidth: 440,
+            margin: margin
+        });
+        compare(rightRect.edge, "right");
+        compare(rightRect.width, 440);
+        compare(rightRect.x, vw - margin - 440);
+        compare(rightRect.barY, topH + margin);
+        verify(rightRect.y >= topH + margin + 48);
+        verify(rightRect.y + rightRect.height <= vh - navH - margin);
+
+        const leftRect = SlideOver.computeDrawerRect("left", vw, vh, topH, navH, {
+            widthRatio: 0.28,
+            minWidth: 340,
+            maxWidth: 440,
+            margin: margin
+        });
+        compare(leftRect.edge, "left");
+        compare(leftRect.x, margin);
+        verify(leftRect.y >= topH + margin + 48);
+        verify(leftRect.y + leftRect.height <= vh - navH - margin);
+    }
+
+    function test_model_attach_detach_cycle_and_edge_flip() {
+        let st = SlideOver.createState("right");
+        compare(st.stack.length, 0);
+        compare(st.visible, false);
+        compare(SlideOver.activeAddress(st), "");
+
+        st = SlideOver.attachWindow(st, "0x801");
+        compare(st.stack.length, 1);
+        compare(st.visible, true);
+        compare(SlideOver.activeAddress(st), "0x801");
+        verify(SlideOver.hasAddress(st, "0x801"));
+
+        st = SlideOver.attachWindow(st, "0x802");
+        compare(st.stack.length, 2);
+        compare(SlideOver.activeAddress(st), "0x802");
+
+        st = SlideOver.cycleStack(st, 1);
+        compare(SlideOver.activeAddress(st), "0x801");
+
+        st = SlideOver.cycleStack(st, -1);
+        compare(SlideOver.activeAddress(st), "0x802");
+
+        st = SlideOver.setEdge(st, "toggle");
+        compare(st.edge, "left");
+        st = SlideOver.setEdge(st, "right");
+        compare(st.edge, "right");
+
+        st = SlideOver.setVisible(st, false);
+        compare(st.visible, false);
+        st = SlideOver.setVisible(st, true);
+        compare(st.visible, true);
+
+        st = SlideOver.detachWindow(st, "0x802");
+        compare(st.stack.length, 1);
+        compare(SlideOver.activeAddress(st), "0x801");
+
+        st = SlideOver.detachWindow(st, "0x801");
+        compare(st.stack.length, 0);
+        compare(st.visible, false);
+        compare(SlideOver.activeAddress(st), "");
+    }
+
+    function test_service_attach_hide_show_and_detach() {
+        verify(svc.attach("0x801"));
+        compare(svc.stackCount, 1);
+        compare(svc.visible, true);
+        compare(svc.activeAddress, "0x801");
+
+        const rect = svc.drawerRect;
+        verify(rect.y >= Profile.barHeight + 16);
+        verify(rect.y + rect.height <= 1068 - Profile.navBarHeight - 16);
+
+        verify(svc.hide());
+        compare(svc.visible, false);
+        compare(svc.stackCount, 1);
+
+        verify(svc.show());
+        compare(svc.visible, true);
+
+        verify(svc.toggleEdge());
+        compare(svc.edge, "left");
+
+        verify(svc.detach("0x801"));
+        compare(svc.stackCount, 0);
+        compare(svc.visible, false);
+    }
+}

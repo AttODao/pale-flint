@@ -16,6 +16,7 @@ PanelWindow {
 
     property var appRegistry: null
     property var tabletWindowService: null
+    property var slideOverService: null
     property bool active: false
 
     visible: active
@@ -259,6 +260,20 @@ PanelWindow {
                                         } else {
                                             CompositorAdapter.focusToplevel(cardWrap.winAddress);
                                             CompositorAdapter.toggleFloat(cardWrap.winAddress);
+                                        }
+                                        root.close();
+                                    }
+                                }
+
+                                IconButton {
+                                    visible: root.slideOverService !== null && root.slideOverService.enabled
+                                    iconText: "󰯌"
+                                    variant: "tonal"
+                                    buttonSize: 44
+                                    accessibleLabel: "Slide Over window"
+                                    onClicked: {
+                                        if (root.slideOverService) {
+                                            root.slideOverService.attach(cardWrap.winAddress);
                                         }
                                         root.close();
                                     }

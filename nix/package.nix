@@ -118,6 +118,16 @@ stdenvNoCC.mkDerivation {
         ]
       }"
 
+    install -m 0755 helpers/charge-limit "$out/bin/pale-flint-charge-limit"
+    substituteInPlace "$out/bin/pale-flint-charge-limit" \
+      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
+    wrapProgram "$out/bin/pale-flint-charge-limit" \
+      --prefix PATH : "${
+        lib.makeBinPath [
+          coreutils
+        ]
+      }"
+
     makeWrapper "${quickshell}/bin/quickshell" "$out/bin/pale-flint" \
       --set-default QML_XHR_ALLOW_FILE_READ 1 \
       --set-default QML_XHR_ALLOW_FILE_WRITE 1 \

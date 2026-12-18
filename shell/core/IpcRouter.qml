@@ -27,6 +27,10 @@ Scope {
     signal tabletModeRequested(string mode)
     signal tabletGameModeRequested(string mode)
     signal workspaceActionRequested(string action, int workspaceId)
+    signal slideOverActionRequested(string action, string arg)
+    signal noteActionRequested(string action, string text)
+    signal displayHzRequested(string rateSpec)
+    signal powerChargeLimitRequested(string action, string arg)
 
     // Convenience methods so internal surfaces can invoke the same IPC contract.
     function homeShow() { root.homeShowRequested(); }
@@ -104,6 +108,7 @@ Scope {
         function region(): void { root.screenshotActionRequested("region"); }
         function annotate(): void { root.screenshotActionRequested("annotate"); }
         function fullscreen(): void { root.screenshotActionRequested("fullscreen"); }
+        function previewDismiss(): void { root.screenshotActionRequested("preview-dismiss"); }
     }
 
     IpcHandler {
@@ -176,5 +181,35 @@ Scope {
         function focus(id: int): void { root.workspaceActionRequested("focus", id); }
         function next(): void { root.workspaceActionRequested("next", 0); }
         function prev(): void { root.workspaceActionRequested("prev", 0); }
+    }
+
+    IpcHandler {
+        target: "slideover"
+        function toggle(): void { root.slideOverActionRequested("toggle", ""); }
+        function show(): void { root.slideOverActionRequested("show", ""); }
+        function hide(): void { root.slideOverActionRequested("hide", ""); }
+        function attach(address: string): void { root.slideOverActionRequested("attach", address || ""); }
+        function detach(address: string): void { root.slideOverActionRequested("detach", address || ""); }
+        function next(): void { root.slideOverActionRequested("next", ""); }
+        function prev(): void { root.slideOverActionRequested("prev", ""); }
+        function edge(side: string): void { root.slideOverActionRequested("edge", side || "toggle"); }
+    }
+
+    IpcHandler {
+        target: "note"
+        function toggle(): void { root.noteActionRequested("toggle", ""); }
+        function open(): void { root.noteActionRequested("open", ""); }
+        function close(): void { root.noteActionRequested("close", ""); }
+        function append(text: string): void { root.noteActionRequested("append", text || ""); }
+    }
+
+    IpcHandler {
+        target: "display"
+        function hz(rateSpec: string): void { root.displayHzRequested(rateSpec || "cycle"); }
+    }
+
+    IpcHandler {
+        target: "power"
+        function chargeLimit(action: string, arg: string): void { root.powerChargeLimitRequested(action || "toggle", arg || ""); }
     }
 }

@@ -193,17 +193,43 @@ Scope {
 
     function stashFloating(address, stash, workspaceId, rect) {
         if (!address) return;
-        if (stash) {
-            Hyprland.dispatch("movetoworkspacesilent special:pf-stash,address:" + address);
+        moveToSpecialWorkspace(address, "pf-stash", !stash, workspaceId);
+        if (!stash) {
+            Hyprland.dispatch("focuswindow address:" + address);
+            if (rect && typeof rect.width === "number" && typeof rect.height === "number") {
+                moveResizeFloating(address, rect.x, rect.y, rect.width, rect.height);
+            }
+        }
+    }
+
+    function setPinned(address, pinned) {
+        if (!address) return;
+        const win = _findToplevel(address);
+        const isPinned = !!(win && win.lastIpcObject && win.lastIpcObject.pinned);
+        if (win && isPinned === !!pinned) return;
+        Hyprland.dispatch("pin address:" + address);
+    }
+
+    function moveToSpecialWorkspace(address, specialName, restore, workspaceId) {
+        if (!address) return;
+        const name = String(specialName || "pf-stash");
+        if (!restore) {
+            Hyprland.dispatch("movetoworkspacesilent special:" + name + ",address:" + address);
             return;
         }
-        var targetWs = (typeof workspaceId === "number" && workspaceId > 0)
+        const targetWs = (typeof workspaceId === "number" && workspaceId > 0)
             ? workspaceId
             : (activeWorkspace && typeof activeWorkspace.id === "number" ? activeWorkspace.id : 1);
         Hyprland.dispatch("movetoworkspacesilent " + targetWs + ",address:" + address);
-        Hyprland.dispatch("focuswindow address:" + address);
-        if (rect && typeof rect.width === "number" && typeof rect.height === "number") {
-            moveResizeFloating(address, rect.x, rect.y, rect.width, rect.height);
+    }
+
+    function setSlideOverHidden(address, hidden, workspaceId) {
+        if (!address) return;
+        if (hidden) {
+            setPinned(address, false);
+            moveToSpecialWorkspace(address, "pf-slideover", false, workspaceId);
+        } else {
+            moveToSpecialWorkspace(address, "pf-slideover", true, workspaceId);
         }
     }
 

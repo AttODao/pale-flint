@@ -1,0 +1,235 @@
+import QtQuick
+import "../core"
+import "../compositor"
+import "../core/SlideOverModel.js" as Model
+
+// iPadOS-style Slide Over floating side app drawer service (Feature H).
+// Pure QtObject (zero Quickshell imports) so qmltestrunner tests it directly.
+QtObject {
+    id: root
+
+    property var tabletWindowService: null
+
+    readonly property bool enabled: !Config.tablet || !Config.tablet.slideOver || Config.tablet.slideOver.enable !== false
+    readonly property string configuredEdge: (Config.tablet && Config.tablet.slideOver && Config.tablet.slideOver.edge === "left")
+        ? "left"
+        : "right"
+    readonly property real widthRatio: (Config.tablet && Config.tablet.slideOver && typeof Config.tablet.slideOver.widthRatio === "number")
+        ? Config.tablet.slideOver.widthRatio
+        : Model.DEFAULT_WIDTH_RATIO
+    readonly property int minWidth: (Config.tablet && Config.tablet.slideOver && typeof Config.tablet.slideOver.minWidth === "number")
+        ? Config.tablet.slideOver.minWidth
+        : Model.DEFAULT_MIN_WIDTH
+    readonly property int maxWidth: (Config.tablet && Config.tablet.slideOver && typeof Config.tablet.slideOver.maxWidth === "number")
+        ? Config.tablet.slideOver.maxWidth
+        : Model.DEFAULT_MAX_WIDTH
+    readonly property int drawerMargin: (Config.tablet && Config.tablet.slideOver && typeof Config.tablet.slideOver.margin === "number")
+        ? Config.tablet.slideOver.margin
+        : Model.DEFAULT_MARGIN
+
+    property var _state: Model.createState(configuredEdge)
+
+    readonly property var stack: (_state && Array.isArray(_state.stack)) ? _state.stack : []
+    readonly property int stackCount: stack.length
+    readonly property int activeIndex: (_state && typeof _state.activeIndex === "number") ? _state.activeIndex : -1
+    readonly property string activeAddress: Model.activeAddress(_state)
+    readonly property bool visible: !!(_state && _state.visible && activeAddress.length > 0)
+    readonly property string edge: (_state && _state.edge === "left") ? "left" : "right"
+    readonly property var drawerRect: computeCurrentRect()
+
+    signal slideOverChanged()
+    signal windowDetached(string address)
+
+    property Connections _compConn: Connections {
+        target: CompositorAdapter
+        function onToplevelClosed(address) {
+            root._handleToplevelClosed(address);
+        }
+    }
+
+    function reset() {
+        _state = Model.createState(configuredEdge);
+        slideOverChanged();
+    }
+
+    function hasAddress(address) {
+        return Model.hasAddress(_state, address);
+    }
+
+    function _viewportSize() {
+        const mon = CompositorAdapter.focusedMonitor;
+        if (!mon) return { width: 1600, height: 1068 };
+        const transform = Number(mon.transform || 0);
+        const rotated = (transform === 1 || transform === 3 || transform === 5 || transform === 7);
+        const rawW = Number(mon.width || 1600);
+        const rawH = Number(mon.height || 1068);
+        return {
+            width: rotated ? rawH : rawW,
+            height: rotated ? rawW : rawH
+        };
+    }
+
+    function computeCurrentRect() {
+        const vp = _viewportSize();
+        return Model.computeDrawerRect(edge, vp.width, vp.height, Profile.barHeight, Profile.navBarHeight, {
+            widthRatio: widthRatio,
+            minWidth: minWidth,
+            maxWidth: maxWidth,
+            margin: drawerMargin,
+            barReserve: Model.DEFAULT_BAR_RESERVE
+        });
+    }
+
+    function _resolveAddress(address) {
+        const explicit = String(address || "");
+        if (explicit.length > 0) return explicit;
+        if (activeAddress.length > 0) return activeAddress;
+        if (CompositorAdapter.activeToplevel && CompositorAdapter.activeToplevel.address) {
+            return String(CompositorAdapter.activeToplevel.address);
+        }
+        return "";
+    }
+
+    function _showWindowInDrawer(addr) {
+        if (!addr) return;
+        const rect = computeCurrentRect();
+        CompositorAdapter.setSlideOverHidden(addr, false, 0);
+        CompositorAdapter.setMaximized(addr, false);
+        CompositorAdapter.setFloating(addr, true);
+        CompositorAdapter.setPinned(addr, true);
+        CompositorAdapter.moveResizeFloating(addr, rect.x, rect.y, rect.width, rect.height);
+        CompositorAdapter.focusToplevel(addr);
+    }
+
+    function _hideWindowFromDrawer(addr) {
+        if (!addr) return;
+        CompositorAdapter.setSlideOverHidden(addr, true, 0);
+    }
+
+    function attach(address) {
+        if (!enabled) return false;
+        const addr = String(address || (CompositorAdapter.activeToplevel ? (CompositorAdapter.activeToplevel.address || "") : ""));
+        if (!addr) return false;
+
+        const prevActive = activeAddress;
+        const wasVisible = visible;
+        const nextState = Model.attachWindow(_state, addr);
+        _state = nextState;
+
+        if (wasVisible && prevActive && prevActive !== addr) {
+            _hideWindowFromDrawer(prevActive);
+        }
+        _showWindowInDrawer(addr);
+        slideOverChanged();
+        return true;
+    }
+
+    function detach(address) {
+        const addr = _resolveAddress(address);
+        if (!addr || !Model.hasAddress(_state, addr)) return false;
+
+        const wasActive = (addr === activeAddress);
+        const wasVisible = visible;
+        const nextState = Model.detachWindow(_state, addr);
+        _state = nextState;
+
+        CompositorAdapter.setSlideOverHidden(addr, false, 0);
+        CompositorAdapter.setPinned(addr, false);
+        if (tabletWindowService && Profile.isTabletFullscreen) {
+            tabletWindowService.maximize(addr);
+        } else {
+            CompositorAdapter.focusToplevel(addr);
+        }
+        windowDetached(addr);
+
+        if (wasActive && wasVisible && nextState.visible) {
+            const replacement = Model.activeAddress(nextState);
+            if (replacement) {
+                _showWindowInDrawer(replacement);
+            }
+        }
+        slideOverChanged();
+        return true;
+    }
+
+    function show() {
+        if (!enabled || stackCount === 0) return false;
+        const nextState = Model.setVisible(_state, true);
+        _state = nextState;
+        const addr = Model.activeAddress(nextState);
+        if (addr) {
+            _showWindowInDrawer(addr);
+        }
+        slideOverChanged();
+        return true;
+    }
+
+    function hide() {
+        if (!visible) return false;
+        const cur = activeAddress;
+        _state = Model.setVisible(_state, false);
+        if (cur) {
+            _hideWindowFromDrawer(cur);
+        }
+        slideOverChanged();
+        return true;
+    }
+
+    function toggle() {
+        if (!enabled || stackCount === 0) return false;
+        return visible ? hide() : show();
+    }
+
+    function cycle(delta) {
+        if (!enabled || stackCount === 0) return false;
+        const step = Number(delta) || 1;
+        const prevActive = activeAddress;
+        const wasVisible = visible;
+        const nextState = Model.setVisible(Model.cycleStack(_state, step), true);
+        _state = nextState;
+        const nextActive = Model.activeAddress(nextState);
+
+        if (wasVisible && prevActive && prevActive !== nextActive) {
+            _hideWindowFromDrawer(prevActive);
+        }
+        if (nextActive) {
+            _showWindowInDrawer(nextActive);
+        }
+        slideOverChanged();
+        return true;
+    }
+
+    function setEdge(newEdge) {
+        const nextState = Model.setEdge(_state, newEdge);
+        const changed = nextState.edge !== edge;
+        _state = nextState;
+        if (changed && visible && activeAddress) {
+            const rect = computeCurrentRect();
+            CompositorAdapter.moveResizeFloating(activeAddress, rect.x, rect.y, rect.width, rect.height);
+        }
+        if (changed) {
+            slideOverChanged();
+        }
+        return _state.edge;
+    }
+
+    function toggleEdge() {
+        return setEdge("toggle");
+    }
+
+    function _handleToplevelClosed(address) {
+        const addr = String(address || "");
+        if (!addr || !Model.hasAddress(_state, addr)) return;
+        const wasActive = (addr === activeAddress);
+        const wasVisible = visible;
+        const nextState = Model.detachWindow(_state, addr);
+        _state = nextState;
+        if (wasActive && wasVisible && nextState.visible) {
+            const replacement = Model.activeAddress(nextState);
+            if (replacement) {
+                _showWindowInDrawer(replacement);
+            }
+        }
+        slideOverChanged();
+    }
+}

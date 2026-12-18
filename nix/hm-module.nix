@@ -210,6 +210,29 @@ let
           hideDelayMs
           ;
       };
+      slideOver = {
+        inherit (cfg.tablet.slideOver)
+          enable
+          edge
+          widthRatio
+          minWidth
+          maxWidth
+          margin
+          ;
+      };
+      display = {
+        inherit (cfg.tablet.display)
+          refreshControl
+          refreshPresets
+          ;
+      };
+      power = {
+        inherit (cfg.tablet.power)
+          chargeLimitEnable
+          chargeLimitPercent
+          ;
+        sysfsPath = if cfg.tablet.power.sysfsPath == null then "" else cfg.tablet.power.sysfsPath;
+      };
     };
 
     idle = {
@@ -268,7 +291,20 @@ let
         inherit (cfg.integrations.screenRecorder) source codec directory;
       };
       screenshot = {
-        inherit (cfg.integrations.screenshot) directory annotator;
+        inherit (cfg.integrations.screenshot)
+          directory
+          annotator
+          previewToast
+          previewAutoHideMs
+          ;
+      };
+      quickNote = {
+        inherit (cfg.integrations.quickNote)
+          enable
+          autoSaveMs
+          ;
+        filePath =
+          if cfg.integrations.quickNote.filePath == null then "" else cfg.integrations.quickNote.filePath;
       };
     };
   };
@@ -850,6 +886,86 @@ in
           description = "Debounce delay in milliseconds before hiding futaba after text focus is lost.";
         };
       };
+
+      slideOver = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable iPadOS-style Slide Over floating side drawer on tablet.";
+        };
+
+        edge = lib.mkOption {
+          type = lib.types.enum [
+            "left"
+            "right"
+          ];
+          default = "right";
+          description = "Default screen edge for the Slide Over drawer.";
+        };
+
+        widthRatio = lib.mkOption {
+          type = lib.types.float;
+          default = 0.28;
+          description = "Slide Over drawer width as a fraction of the viewport width.";
+        };
+
+        minWidth = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 340;
+          description = "Minimum Slide Over drawer width in logical pixels.";
+        };
+
+        maxWidth = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 440;
+          description = "Maximum Slide Over drawer width in logical pixels.";
+        };
+
+        margin = lib.mkOption {
+          type = lib.types.ints.unsigned;
+          default = 16;
+          description = "Outer inset margin in logical pixels around the Slide Over drawer.";
+        };
+      };
+
+      display = {
+        refreshControl = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable display refresh rate control in Quick Settings, Control Center, and Settings.";
+        };
+
+        refreshPresets = lib.mkOption {
+          type = lib.types.listOf lib.types.ints.positive;
+          default = [
+            60
+            90
+            120
+            144
+          ];
+          description = "Preferred refresh rate presets (Hz) shown when supported by the active monitor.";
+        };
+      };
+
+      power = {
+        chargeLimitEnable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable battery charge limit control when supported by hardware sysfs.";
+        };
+
+        chargeLimitPercent = lib.mkOption {
+          type = lib.types.ints.between 50 100;
+          default = 80;
+          description = "Target battery charge limit percentage when charge protection is enabled.";
+        };
+
+        sysfsPath = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = "Optional explicit sysfs path for battery charge limit control (null auto-detects).";
+        };
+      };
     };
 
     idle = {
@@ -1064,6 +1180,38 @@ in
           type = lib.types.str;
           default = "auto";
           description = "Annotation tool used for screenshot annotate mode (auto, satty, swappy, or none).";
+        };
+
+        previewToast = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Show a floating screenshot preview toast with quick actions after capture.";
+        };
+
+        previewAutoHideMs = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 6000;
+          description = "Auto-hide duration in milliseconds for the screenshot preview toast.";
+        };
+      };
+
+      quickNote = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable the floating Quick Note markdown scratchpad panel.";
+        };
+
+        filePath = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = "Optional path to the Quick Note markdown file (null uses XDG_DATA_HOME/pale-flint/quick-notes.md).";
+        };
+
+        autoSaveMs = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 800;
+          description = "Debounce delay in milliseconds before auto-saving Quick Note edits.";
         };
       };
     };

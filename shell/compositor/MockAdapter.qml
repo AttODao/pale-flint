@@ -282,6 +282,51 @@ QtObject {
         }
     }
 
+    function setPinned(address, pinned) {
+        _record("setPinned", { address: address, pinned: !!pinned });
+        for (let i = 0; i < toplevels.length; i++) {
+            if (toplevels[i].address === address) {
+                toplevels[i].pinned = !!pinned;
+                break;
+            }
+        }
+        stateUpdated();
+    }
+
+    function moveToSpecialWorkspace(address, specialName, restore, workspaceId) {
+        const name = String(specialName || "pf-stash");
+        const targetWs = !restore
+            ? -99
+            : ((typeof workspaceId === "number" && workspaceId > 0)
+                ? workspaceId
+                : (activeWorkspace && typeof activeWorkspace.id === "number" ? activeWorkspace.id : 1));
+        _record("moveToSpecialWorkspace", {
+            address: address,
+            specialName: name,
+            restore: !!restore,
+            workspaceId: targetWs
+        });
+        for (let i = 0; i < toplevels.length; i++) {
+            if (toplevels[i].address === address) {
+                toplevels[i].workspaceId = targetWs;
+                toplevels[i].workspaceName = !restore ? ("special:" + name) : "";
+                break;
+            }
+        }
+        _recomputeFocused();
+        stateUpdated();
+    }
+
+    function setSlideOverHidden(address, hidden, workspaceId) {
+        _record("setSlideOverHidden", { address: address, hidden: !!hidden, workspaceId: workspaceId || 0 });
+        if (hidden) {
+            setPinned(address, false);
+            moveToSpecialWorkspace(address, "pf-slideover", false, workspaceId);
+        } else {
+            moveToSpecialWorkspace(address, "pf-slideover", true, workspaceId);
+        }
+    }
+
     function layoutCommand(cmd) {
         _record("layoutCommand", { cmd: cmd });
     }

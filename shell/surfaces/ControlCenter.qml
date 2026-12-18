@@ -17,6 +17,8 @@ PanelWindow {
     property var networkService: null
     property var bluetoothService: null
     property var notificationService: null
+    property var displayModeService: null
+    property var chargeLimitService: null
     property var calendarEvents: []
 
     property bool active: false
@@ -27,6 +29,7 @@ PanelWindow {
     signal sessionMenuRequested()
     signal settingsRequested()
     signal clipboardRequested()
+    signal quickNoteRequested()
     signal recorderToggleRequested()
     signal tailscaleRequested()
 
@@ -271,6 +274,49 @@ PanelWindow {
                                 subtitle: "Screen"
                                 checked: false
                                 onToggled: root.recorderToggleRequested()
+                            }
+
+                            ToggleTile {
+                                visible: !Config.integrations || !Config.integrations.quickNote || Config.integrations.quickNote.enable !== false
+                                width: Math.floor((parent.width - 10) / 2)
+                                iconText: "󰎚"
+                                title: "Quick Note"
+                                subtitle: "Scratchpad"
+                                checked: false
+                                onToggled: {
+                                    root.close();
+                                    root.quickNoteRequested();
+                                }
+                            }
+
+                            ToggleTile {
+                                visible: !!(root.displayModeService && root.displayModeService.available && root.displayModeService.availableRates.length > 1)
+                                width: Math.floor((parent.width - 10) / 2)
+                                iconText: "󰍹"
+                                title: (root.displayModeService && root.displayModeService.currentHz > 0)
+                                    ? (root.displayModeService.currentHz + " Hz")
+                                    : "Refresh"
+                                subtitle: "Refresh Rate"
+                                checked: !!(root.displayModeService && root.displayModeService.currentHz >= 90)
+                                onToggled: {
+                                    if (root.displayModeService) {
+                                        root.displayModeService.cycleRefreshRate();
+                                    }
+                                }
+                            }
+
+                            ToggleTile {
+                                visible: !!(root.chargeLimitService && root.chargeLimitService.supported)
+                                width: Math.floor((parent.width - 10) / 2)
+                                iconText: "󰂄"
+                                title: "充電保護"
+                                subtitle: root.chargeLimitService ? root.chargeLimitService.tileSubtitle : "未対応"
+                                checked: !!(root.chargeLimitService && root.chargeLimitService.enabled)
+                                onToggled: {
+                                    if (root.chargeLimitService) {
+                                        root.chargeLimitService.toggle();
+                                    }
+                                }
                             }
 
                             ToggleTile {

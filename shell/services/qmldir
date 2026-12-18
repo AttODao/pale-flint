@@ -26,3 +26,7 @@ RecorderService 1.0 RecorderService.qml
 ScreenshotService 1.0 ScreenshotService.qml
 GameModeService 1.0 GameModeService.qml
 OskAutoService 1.0 OskAutoService.qml
+SlideOverService 1.0 SlideOverService.qml
+QuickNoteService 1.0 QuickNoteService.qml
+DisplayModeService 1.0 DisplayModeService.qml
+ChargeLimitService 1.0 ChargeLimitService.qml
