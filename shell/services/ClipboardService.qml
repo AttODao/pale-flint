@@ -1,7 +1,9 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../core"
 import "../core/AppSearch.js" as AppSearch
+import "../core/ClipboardModel.js" as ClipboardModel
 
 // Clipboard history service backed by helpers/clipboard-daemon + wl-copy.
 Scope {
@@ -9,6 +11,12 @@ Scope {
 
     property var entries: []
     property bool daemonRunning: false
+
+    readonly property var pinnedIds: (Config.stateData
+        && Config.stateData.clipboard
+        && Array.isArray(Config.stateData.clipboard.pinnedIds))
+        ? Config.stateData.clipboard.pinnedIds
+        : []
 
     readonly property string daemonBin: Quickshell.env("PALE_FLINT_CLIPBOARD_DAEMON") || "pale-flint-clipboard-daemon"
 
@@ -33,10 +41,28 @@ Scope {
         }
     }
 
+    function isPinned(id) {
+        const target = String(id === undefined || id === null ? "" : id).trim();
+        if (target.length === 0) return false;
+        const pins = pinnedIds;
+        for (let i = 0; i < pins.length; i++) {
+            if (String(pins[i]) === target) return true;
+        }
+        return false;
+    }
+
+    function togglePin(id) {
+        const target = String(id === undefined || id === null ? "" : id).trim();
+        if (target.length === 0) return;
+        const next = ClipboardModel.togglePin(pinnedIds, target);
+        Config.setStateValue("clipboard.pinnedIds", next);
+    }
+
     function search(query) {
         const q = String(query || "").trim();
+        const pins = pinnedIds;
         if (!Array.isArray(entries) || entries.length === 0) return [];
-        if (q.length === 0) return entries;
+        if (q.length === 0) return ClipboardModel.orderEntries(entries, pins);
         const out = [];
         for (let i = 0; i < entries.length; i++) {
             const item = entries[i];
@@ -46,7 +72,7 @@ Scope {
                 out.push(item);
             }
         }
-        return out;
+        return ClipboardModel.orderEntries(out, pins);
     }
 
     function copyEntry(id) {
@@ -71,12 +97,29 @@ Scope {
 
     function deleteEntry(id) {
         if (!id) return;
+        if (isPinned(id)) {
+            Config.setStateValue("clipboard.pinnedIds", ClipboardModel.togglePin(pinnedIds, id));
+        }
         actionProc.command = [daemonBin, "delete", String(id)];
         actionProc.running = true;
     }
 
-    function clearAll() {
-        actionProc.command = [daemonBin, "clear"];
+    function clearAll(includePinned) {
+        if (includePinned === true || pinnedIds.length === 0) {
+            if (includePinned === true && pinnedIds.length > 0) {
+                Config.setStateValue("clipboard.pinnedIds", []);
+            }
+            actionProc.command = [daemonBin, "clear"];
+            actionProc.running = true;
+            return;
+        }
+        const idsToDelete = ClipboardModel.filterUnpinnedForClear(entries, pinnedIds, false);
+        if (idsToDelete.length === 0) return;
+        const cmd = ["sh", "-c", "bin=\"$1\"; shift; for id in \"$@\"; do \"$bin\" delete \"$id\"; done", "sh", daemonBin];
+        for (let i = 0; i < idsToDelete.length; i++) {
+            cmd.push(String(idsToDelete[i]));
+        }
+        actionProc.command = cmd;
         actionProc.running = true;
     }
 

@@ -452,3 +452,30 @@ function evaluateCalc(rawExpr) {
         };
     }
 }
+
+function looksLikeImplicitMath(rawQuery) {
+    var text = String(rawQuery || "").trim();
+    if (text.length === 0) return false;
+    var first = text.charAt(0);
+    if (first === "/" || first === "=") return false;
+    // Reject single plain or signed numbers like "42" or "-5"
+    if (/^[+-]?\s*\d+(?:\.\d+)?$/.test(text)) return false;
+    // Only allow digits, decimal/comma, whitespace, math operators, parens, and ASCII letters
+    if (!/^[0-9a-zA-Z.,+\-*/%^()\s]+$/.test(text)) return false;
+    // Must contain at least one operator or parenthesis
+    if (!/[+\-*/%^()]/.test(text)) return false;
+
+    var hasDigit = /[0-9]/.test(text);
+    var hasValidIdent = false;
+    var idents = text.match(/[a-zA-Z]+/g);
+    if (idents) {
+        for (var i = 0; i < idents.length; i++) {
+            var name = idents[i].toLowerCase();
+            if (!_CALC_CONSTANTS.hasOwnProperty(name) && !_CALC_FUNCTIONS.hasOwnProperty(name)) {
+                return false;
+            }
+            hasValidIdent = true;
+        }
+    }
+    return hasDigit || hasValidIdent;
+}

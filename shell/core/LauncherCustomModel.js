@@ -191,3 +191,85 @@ function searchSnippets(snippets, query, limit) {
     }
     return out;
 }
+
+function listSlashCommands(rawQuery, customCommands, opts) {
+    var text = String(rawQuery || "").replace(/^\s+/, "");
+    if (text.length === 0 || text.charAt(0) !== "/") return [];
+    if (text.indexOf(" ") !== -1) return [];
+
+    var partial = text.slice(1).toLowerCase();
+    var options = (opts && typeof opts === "object") ? opts : {};
+    var candidates = [];
+    var seen = {};
+
+    function addCandidate(prefix, label, icon, description) {
+        var p = _stripLeadingSlash(prefix);
+        if (!p) return;
+        var key = p.toLowerCase();
+        if (seen[key]) return;
+        seen[key] = true;
+        candidates.push({
+            _isSlashHint: true,
+            prefix: p,
+            label: String(label || ("/" + p)),
+            icon: String(icon || "󰘳"),
+            description: String(description || "")
+        });
+    }
+
+    addCandidate("emo", "Emoji Picker", "󰞅", "Search and copy emojis");
+    if (options.systemdUnitsEnabled !== false) {
+        addCandidate("svc", "Systemd Units", "󰒓", "Inspect and control systemd units");
+    }
+    if (options.hasSnippets === true) {
+        addCandidate("snip", "Snippets", "󰆏", "Search and copy saved snippets");
+    }
+
+    if (customCommands && typeof customCommands === "object") {
+        var keys = Object.keys(customCommands);
+        for (var i = 0; i < keys.length; i++) {
+            var k = keys[i];
+            var def = customCommands[k];
+            if (!def || typeof def !== "object") continue;
+            var p = _stripLeadingSlash(k);
+            if (!p) continue;
+            var modeDesc = String(def.description || (def.mode ? ("Custom " + def.mode + " command") : "Custom command"));
+            addCandidate(p, def.label || ("/" + p), def.icon || "󰘳", modeDesc);
+        }
+    }
+
+    if (partial.length === 0) {
+        return candidates;
+    }
+
+    var prefixMatches = [];
+    for (var j = 0; j < candidates.length; j++) {
+        var c = candidates[j];
+        if (c.prefix.toLowerCase().indexOf(partial) === 0) {
+            prefixMatches.push(c);
+        }
+    }
+    if (prefixMatches.length > 0) {
+        return prefixMatches;
+    }
+
+    var ranked = [];
+    for (var m = 0; m < candidates.length; m++) {
+        var cm = candidates[m];
+        var sPrefix = _fuzzyScore(partial, cm.prefix);
+        if (sPrefix > 0) {
+            ranked.push({ item: cm, score: sPrefix, idx: m });
+        }
+    }
+
+    ranked.sort(function(a, b) {
+        if (b.score !== a.score) return b.score - a.score;
+        return a.idx - b.idx;
+    });
+
+    var out = [];
+    for (var r = 0; r < ranked.length; r++) {
+        out.push(ranked[r].item);
+    }
+    return out;
+}

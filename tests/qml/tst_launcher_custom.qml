@@ -77,4 +77,44 @@ TestCase {
         compare(byName.length, 1);
         compare(byName[0].name, "Work Email");
     }
+
+    function test_list_slash_commands_filtering_and_opts() {
+        const cmds = {
+            web: { label: "Web Search", icon: "󰖟", mode: "url", urlTemplate: "https://example.com/?q={query}" },
+            ssh: { label: "SSH Host", icon: "󰣀", mode: "exec", command: "footclient ssh {query}" }
+        };
+
+        // Non-slash or already-spaced queries return empty
+        compare(LauncherCustom.listSlashCommands("firefox", cmds, {}).length, 0);
+        compare(LauncherCustom.listSlashCommands("/web nixos", cmds, {}).length, 0);
+
+        // Bare "/" lists built-ins + custom commands
+        const all = LauncherCustom.listSlashCommands("/", cmds, { systemdUnitsEnabled: true, hasSnippets: true });
+        compare(all.length, 5);
+        verify(all[0]._isSlashHint);
+        compare(all[0].prefix, "emo");
+        compare(all[1].prefix, "svc");
+        compare(all[2].prefix, "snip");
+        compare(all[3].prefix, "web");
+        compare(all[4].prefix, "ssh");
+
+        // Respects disabled systemdUnits and missing snippets
+        const minimal = LauncherCustom.listSlashCommands("/", cmds, { systemdUnitsEnabled: false, hasSnippets: false });
+        compare(minimal.length, 3);
+        compare(minimal[0].prefix, "emo");
+        compare(minimal[1].prefix, "web");
+        compare(minimal[2].prefix, "ssh");
+
+        // Partial prefix filtering
+        const sFiltered = LauncherCustom.listSlashCommands("/s", cmds, { systemdUnitsEnabled: true, hasSnippets: true });
+        verify(sFiltered.length >= 3);
+        const prefixes = sFiltered.map(function(x) { return x.prefix; });
+        verify(prefixes.indexOf("svc") >= 0);
+        verify(prefixes.indexOf("snip") >= 0);
+        verify(prefixes.indexOf("ssh") >= 0);
+
+        const eFiltered = LauncherCustom.listSlashCommands("/e", cmds, { systemdUnitsEnabled: true, hasSnippets: false });
+        compare(eFiltered.length, 1);
+        compare(eFiltered[0].prefix, "emo");
+    }
 }

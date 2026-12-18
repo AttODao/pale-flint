@@ -28,6 +28,8 @@ PanelWindow {
     property var brightnessService: null
     property var mprisService: null
     property var powerService: null
+    property var networkService: null
+    property var bluetoothService: null
     property var notificationService: null
     property var customBarModuleService: null
     property var sysmonService: null
@@ -299,6 +301,16 @@ PanelWindow {
             spacing: 5
             height: 20
 
+            WheelHandler {
+                onWheel: function(event) {
+                    if (event.angleDelta.y > 0) {
+                        CompositorAdapter.stepWorkspace(-1);
+                    } else if (event.angleDelta.y < 0) {
+                        CompositorAdapter.stepWorkspace(1);
+                    }
+                }
+            }
+
             Repeater {
                 model: root.filteredWorkspaces
                 delegate: Rectangle {
@@ -442,8 +454,24 @@ PanelWindow {
 
             MouseArea {
                 anchors.fill: parent
-                onClicked: {
-                    if (root.mprisService) root.mprisService.togglePlaying();
+                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                onClicked: function(mouse) {
+                    if (!root.mprisService) return;
+                    if (mouse.button === Qt.RightButton) {
+                        root.mprisService.next();
+                    } else if (mouse.button === Qt.MiddleButton) {
+                        root.mprisService.previous();
+                    } else {
+                        root.mprisService.togglePlaying();
+                    }
+                }
+                onWheel: function(wheel) {
+                    if (!root.mprisService || wheel.angleDelta.y === 0) return;
+                    if (wheel.angleDelta.y > 0) {
+                        root.mprisService.previous();
+                    } else {
+                        root.mprisService.next();
+                    }
                 }
             }
         }
@@ -624,7 +652,14 @@ PanelWindow {
                 id: bellArea
                 anchors.fill: parent
                 hoverEnabled: true
-                onClicked: root.notificationsRequested()
+                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                onClicked: function(mouse) {
+                    if (mouse.button === Qt.RightButton || mouse.button === Qt.MiddleButton) {
+                        if (root.notificationService) root.notificationService.toggleDnd();
+                    } else {
+                        root.notificationsRequested();
+                    }
+                }
             }
         }
     }
@@ -653,16 +688,22 @@ PanelWindow {
                 spacing: 8
 
                 Text {
-                    text: "󰤨"
-                    color: Theme.ink
+                    text: root.networkService ? root.networkService.iconText : "󰤨"
+                    color: (root.networkService && !root.networkService.connected && !root.networkService.wiredConnected)
+                        ? Theme.inkFaint
+                        : Theme.ink
                     font.family: Theme.fontMono
                     font.pixelSize: Theme.px(13)
                     anchors.verticalCenter: parent.verticalCenter
                 }
 
                 Text {
-                    text: "󰂯"
-                    color: Theme.inkMuted
+                    text: root.bluetoothService ? root.bluetoothService.iconText : "󰂯"
+                    color: (!root.bluetoothService || !root.bluetoothService.enabled)
+                        ? Theme.inkFaint
+                        : ((root.bluetoothService.connectedDevices && root.bluetoothService.connectedDevices.length > 0)
+                            ? Theme.inkHi
+                            : Theme.inkMuted)
                     font.family: Theme.fontMono
                     font.pixelSize: Theme.px(13)
                     anchors.verticalCenter: parent.verticalCenter
@@ -701,7 +742,19 @@ PanelWindow {
                 id: qsClusterArea
                 anchors.fill: parent
                 hoverEnabled: true
-                onClicked: root.controlCenterRequested()
+                acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                onClicked: function(mouse) {
+                    if (mouse.button === Qt.MiddleButton) {
+                        if (root.audioService) root.audioService.toggleMute();
+                    } else {
+                        root.controlCenterRequested();
+                    }
+                }
+                onWheel: function(wheel) {
+                    if (root.audioService && wheel.angleDelta.y !== 0) {
+                        root.audioService.stepVolume(wheel.angleDelta.y > 0 ? 0.05 : -0.05);
+                    }
+                }
             }
         }
     }
@@ -1012,16 +1065,22 @@ PanelWindow {
                     }
 
                     Text {
-                        text: "󰤨"
-                        color: Theme.inkHi
+                        text: root.networkService ? root.networkService.iconText : "󰤨"
+                        color: (root.networkService && !root.networkService.connected && !root.networkService.wiredConnected)
+                            ? Theme.inkFaint
+                            : Theme.inkHi
                         font.family: Theme.fontMono
                         font.pixelSize: 14
                         anchors.verticalCenter: parent.verticalCenter
                     }
 
                     Text {
-                        text: "󰂯"
-                        color: Theme.inkMuted
+                        text: root.bluetoothService ? root.bluetoothService.iconText : "󰂯"
+                        color: (!root.bluetoothService || !root.bluetoothService.enabled)
+                            ? Theme.inkFaint
+                            : ((root.bluetoothService.connectedDevices && root.bluetoothService.connectedDevices.length > 0)
+                                ? Theme.inkHi
+                                : Theme.inkMuted)
                         font.family: Theme.fontMono
                         font.pixelSize: 14
                         anchors.verticalCenter: parent.verticalCenter
@@ -1304,16 +1363,22 @@ PanelWindow {
                     }
 
                     Text {
-                        text: "󰤨"
-                        color: Theme.inkHi
+                        text: root.networkService ? root.networkService.iconText : "󰤨"
+                        color: (root.networkService && !root.networkService.connected && !root.networkService.wiredConnected)
+                            ? Theme.inkFaint
+                            : Theme.inkHi
                         font.family: Theme.fontMono
                         font.pixelSize: 14
                         anchors.verticalCenter: parent.verticalCenter
                     }
 
                     Text {
-                        text: "󰂯"
-                        color: Theme.inkMuted
+                        text: root.bluetoothService ? root.bluetoothService.iconText : "󰂯"
+                        color: (!root.bluetoothService || !root.bluetoothService.enabled)
+                            ? Theme.inkFaint
+                            : ((root.bluetoothService.connectedDevices && root.bluetoothService.connectedDevices.length > 0)
+                                ? Theme.inkHi
+                                : Theme.inkMuted)
                         font.family: Theme.fontMono
                         font.pixelSize: 14
                         anchors.verticalCenter: parent.verticalCenter

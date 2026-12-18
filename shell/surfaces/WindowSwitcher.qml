@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Wayland
 import "../core"
 import "../compositor"
+import "../compositor/ToplevelModel.js" as ToplevelModel
 import "../components"
 
 // Desktop / Laptop MRU Alt-Tab Window Switcher HUD.
@@ -36,7 +37,8 @@ PanelWindow {
         const byAddr = {};
         for (let i = 0; i < raw.length; i++) {
             const w = raw[i];
-            if (w && w.address) byAddr[String(w.address)] = w;
+            if (!w || ToplevelModel.isSpecialWorkspace(w)) continue;
+            if (w.address) byAddr[String(w.address)] = w;
         }
         const out = [];
         const used = {};
@@ -49,7 +51,7 @@ PanelWindow {
         }
         for (let j = 0; j < raw.length; j++) {
             const w2 = raw[j];
-            if (!w2) continue;
+            if (!w2 || ToplevelModel.isSpecialWorkspace(w2)) continue;
             const addr2 = String(w2.address || "");
             if (!addr2 || !used[addr2]) {
                 out.push(w2);
@@ -57,6 +59,17 @@ PanelWindow {
             }
         }
         return out;
+    }
+
+    onOrderedWindowsChanged: {
+        if (orderedWindows.length === 0) {
+            selectedIndex = 0;
+            if (active) active = false;
+        } else if (selectedIndex >= orderedWindows.length) {
+            selectedIndex = orderedWindows.length - 1;
+        } else if (selectedIndex < 0) {
+            selectedIndex = 0;
+        }
     }
 
     Connections {
@@ -138,6 +151,21 @@ PanelWindow {
         active = false;
     }
 
+    function closeWindowAt(idx) {
+        if (idx < 0 || idx >= orderedWindows.length) return;
+        const win = orderedWindows[idx];
+        const remaining = orderedWindows.length - 1;
+        if (win && win.address) {
+            CompositorAdapter.closeToplevel(String(win.address));
+        }
+        if (remaining <= 0) {
+            active = false;
+            selectedIndex = 0;
+        } else if (selectedIndex >= remaining) {
+            selectedIndex = remaining - 1;
+        }
+    }
+
     function close() {
         active = false;
     }
@@ -157,6 +185,12 @@ PanelWindow {
         Keys.onRightPressed: root.handleAction("next")
         Keys.onLeftPressed: root.handleAction("prev")
         Keys.onTabPressed: root.handleAction("next")
+        Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_Q || event.key === Qt.Key_Delete) {
+                root.closeWindowAt(root.selectedIndex);
+                event.accepted = true;
+            }
+        }
 
         Surface {
             anchors.centerIn: parent
@@ -241,9 +275,14 @@ PanelWindow {
 
                             MouseArea {
                                 anchors.fill: parent
-                                onClicked: {
-                                    root.selectedIndex = swCard.index;
-                                    root.confirmSelection();
+                                acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                                onClicked: function(mouse) {
+                                    if (mouse.button === Qt.MiddleButton) {
+                                        root.closeWindowAt(swCard.index);
+                                    } else {
+                                        root.selectedIndex = swCard.index;
+                                        root.confirmSelection();
+                                    }
                                 }
                             }
                         }

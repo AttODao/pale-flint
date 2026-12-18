@@ -106,4 +106,40 @@ TestCase {
             verify(!res.ok, "Expected rejection for: " + badInputs[i]);
         }
     }
+
+    function test_looksLikeImplicitMath_positives_and_negatives() {
+        const positives = [
+            "2 + 3",
+            "10 * 4 - 2",
+            "(2 + 3) * 4",
+            "2^10",
+            "100 / 4",
+            "17 % 5",
+            "sqrt(81)",
+            "pi * 2",
+            "floor(3.9) + ceil(1.1)"
+        ];
+        for (let i = 0; i < positives.length; i++) {
+            verify(AppSearch.looksLikeImplicitMath(positives[i]), "Expected implicit math for: " + positives[i]);
+        }
+
+        const negatives = [
+            "",
+            "firefox",
+            "foot-client",
+            "1password",
+            "42",
+            "-5",
+            "/usr/bin",
+            "/emo",
+            "= 2 + 2",
+            "e-mail",
+            "pi",
+            "foo(1)",
+            "()"
+        ];
+        for (let j = 0; j < negatives.length; j++) {
+            verify(!AppSearch.looksLikeImplicitMath(negatives[j]), "Expected NOT implicit math for: " + negatives[j]);
+        }
+    }
 }

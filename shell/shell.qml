@@ -741,6 +741,8 @@ ShellRoot {
             brightnessService: brightnessService
             mprisService: mprisService
             powerService: powerService
+            networkService: networkService
+            bluetoothService: bluetoothService
             notificationService: notificationService
             customBarModuleService: customBarModuleService
             sysmonService: sysmonService
@@ -977,6 +979,7 @@ ShellRoot {
         appRegistry: appRegistry
         systemdService: systemdService
         clipboardService: clipboardService
+        tabletWindowService: tabletWindowService
     }
 
     ControlCenter {

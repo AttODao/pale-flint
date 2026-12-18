@@ -11,6 +11,7 @@ PanelWindow {
     property string iconText: ""
     property string labelText: ""
     property real value: 0.0
+    property real rawValue: 0.0
     property bool muted: false
     property bool showBar: true
     property int _generation: 0
@@ -27,12 +28,14 @@ PanelWindow {
     exclusiveZone: 0
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "pale-flint-osd"
+    mask: Region {}
     color: "transparent"
 
     function show(icon, label, val, isMuted, withBar) {
         iconText = icon || "";
         labelText = label || "";
-        value = Math.max(0, Math.min(1, Number(val || 0)));
+        rawValue = Math.max(0, Number(val || 0));
+        value = Math.max(0, Math.min(1, rawValue));
         muted = !!isMuted;
         showBar = (withBar !== false);
         active = true;
@@ -103,7 +106,14 @@ PanelWindow {
                     anchors.bottom: parent.bottom
                     width: root.muted ? 0 : Math.round(parent.width * root.value)
                     radius: 5
-                    color: Theme.trackFill
+                    color: root.rawValue > 1.0 ? Theme.accent : Theme.trackFill
+
+                    Behavior on width {
+                        NumberAnimation {
+                            duration: Theme.motionFast
+                            easing.type: Easing.OutCubic
+                        }
+                    }
                 }
             }
 

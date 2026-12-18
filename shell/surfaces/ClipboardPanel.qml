@@ -13,6 +13,7 @@ PanelWindow {
     property var clipboardService: null
     property bool active: false
     property string queryText: ""
+    property int selectedIndex: 0
 
     visible: active
 
@@ -32,8 +33,20 @@ PanelWindow {
         ? clipboardService.search(queryText)
         : []
 
+    onQueryTextChanged: selectedIndex = 0
+    onFilteredEntriesChanged: {
+        if (filteredEntries.length === 0) {
+            selectedIndex = 0;
+        } else if (selectedIndex >= filteredEntries.length) {
+            selectedIndex = filteredEntries.length - 1;
+        } else if (selectedIndex < 0) {
+            selectedIndex = 0;
+        }
+    }
+
     function open() {
         queryText = "";
+        selectedIndex = 0;
         active = true;
         if (clipboardService) clipboardService.refresh();
         focusTimer.restart();
@@ -42,11 +55,41 @@ PanelWindow {
     function close() {
         active = false;
         queryText = "";
+        selectedIndex = 0;
     }
 
     function toggle() {
         if (active) close();
         else open();
+    }
+
+    function moveSelection(delta) {
+        const len = filteredEntries.length;
+        if (len <= 0) return;
+        selectedIndex = (selectedIndex + delta + len) % len;
+        clipList.positionViewAtIndex(selectedIndex, ListView.Contain);
+    }
+
+    function copySelected() {
+        if (!clipboardService || selectedIndex < 0 || selectedIndex >= filteredEntries.length) return;
+        const item = filteredEntries[selectedIndex];
+        if (!item || !item.id) return;
+        clipboardService.copyEntry(item.id);
+        close();
+    }
+
+    function deleteSelected() {
+        if (!clipboardService || selectedIndex < 0 || selectedIndex >= filteredEntries.length) return;
+        const item = filteredEntries[selectedIndex];
+        if (!item || !item.id) return;
+        clipboardService.deleteEntry(item.id);
+    }
+
+    function togglePinSelected() {
+        if (!clipboardService || selectedIndex < 0 || selectedIndex >= filteredEntries.length) return;
+        const item = filteredEntries[selectedIndex];
+        if (!item || !item.id) return;
+        clipboardService.togglePin(item.id);
     }
 
     Timer {
@@ -127,6 +170,25 @@ PanelWindow {
                     clip: true
 
                     Keys.onEscapePressed: root.close()
+                    Keys.onDownPressed: root.moveSelection(1)
+                    Keys.onUpPressed: root.moveSelection(-1)
+                    Keys.onReturnPressed: root.copySelected()
+                    Keys.onEnterPressed: root.copySelected()
+                    Keys.onPressed: function(event) {
+                        if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_N) {
+                            root.moveSelection(1);
+                            event.accepted = true;
+                        } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_P) {
+                            root.moveSelection(-1);
+                            event.accepted = true;
+                        } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_D) {
+                            root.togglePinSelected();
+                            event.accepted = true;
+                        } else if ((event.modifiers & Qt.ShiftModifier) && event.key === Qt.Key_Delete) {
+                            root.deleteSelected();
+                            event.accepted = true;
+                        }
+                    }
 
                     Text {
                         anchors.fill: parent
@@ -152,12 +214,31 @@ PanelWindow {
                 delegate: Surface {
                     id: clipCard
                     required property var modelData
+                    required property int index
+
+                    readonly property bool isSelected: clipCard.index === root.selectedIndex
+                    readonly property bool isPinned: !!clipCard.modelData.pinned
 
                     width: clipList.width
                     implicitHeight: clipRow.implicitHeight + 20
                     height: implicitHeight
                     elevation: "tonal"
                     radius: Theme.radiusMd
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: clipCard.radius
+                        color: clipCard.isSelected ? Theme.accent : "transparent"
+                        opacity: clipCard.isSelected ? 0.14 : 0.0
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: clipCard.radius
+                        color: "transparent"
+                        border.width: clipCard.isSelected ? 1 : 0
+                        border.color: Theme.focusRing
+                    }
 
                     Row {
                         id: clipRow
@@ -166,7 +247,7 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.leftMargin: 12
                         anchors.rightMargin: 8
-                        spacing: 10
+                        spacing: 8
 
                         Image {
                             visible: clipCard.modelData.type === "image" && !!clipCard.modelData.imagePath
@@ -179,7 +260,7 @@ PanelWindow {
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(80, parent.width - (clipCard.modelData.type === "image" ? 114 : 48))
+                            width: Math.max(80, parent.width - (clipCard.modelData.type === "image" ? 148 : 84))
                             text: String(clipCard.modelData.preview || clipCard.modelData.text || "")
                             color: Theme.inkHi
                             font.family: Theme.fontSans
@@ -187,6 +268,17 @@ PanelWindow {
                             maximumLineCount: 2
                             wrapMode: Text.Wrap
                             elide: Text.ElideRight
+                        }
+
+                        IconButton {
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconText: clipCard.isPinned ? "󰐃" : "󰤱"
+                            variant: clipCard.isPinned ? "accent" : "ghost"
+                            buttonSize: 32
+                            accessibleLabel: clipCard.isPinned ? "Unpin entry" : "Pin entry"
+                            onClicked: {
+                                if (root.clipboardService) root.clipboardService.togglePin(clipCard.modelData.id);
+                            }
                         }
 
                         IconButton {
@@ -203,8 +295,9 @@ PanelWindow {
 
                     MouseArea {
                         anchors.fill: parent
-                        anchors.rightMargin: 44
+                        anchors.rightMargin: 84
                         onClicked: {
+                            root.selectedIndex = clipCard.index;
                             if (root.clipboardService) root.clipboardService.copyEntry(clipCard.modelData.id);
                             root.close();
                         }

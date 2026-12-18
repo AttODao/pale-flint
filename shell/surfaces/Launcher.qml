@@ -17,6 +17,9 @@ PanelWindow {
     property var appRegistry: null
     property var systemdService: null
     property var clipboardService: null
+    property var tabletWindowService: null
+
+    property var _pendingLaunchIntent: null
 
     property bool active: false
     property string activeMode: "apps" // "apps" | "emoji" | "svc" | "calc" | "snippets"
@@ -79,7 +82,17 @@ PanelWindow {
         ? AppSearch.evaluateCalc(effectiveTerm)
         : ({ ok: false, error: "", value: null, formatted: "" })
 
+    readonly property var slashHints: (!customMatch.matched && !isSnipPrefix && parsedQuery.prefix === "")
+        ? LauncherCustom.listSlashCommands(queryText, customCommands, {
+            systemdUnitsEnabled: systemdUnitsEnabled,
+            hasSnippets: configuredSnippets.length > 0
+        })
+        : []
+
     readonly property var resultItems: {
+        if (slashHints.length > 0) {
+            return slashHints;
+        }
         if (effectiveMode === "custom" && customMatch.matched && customMatch.commandDef) {
             const def = customMatch.commandDef;
             const built = LauncherCustom.buildCustomExec(def, customMatch.arg);
@@ -98,14 +111,26 @@ PanelWindow {
             return LauncherCustom.searchSnippets(configuredSnippets, effectiveTerm, 32);
         }
         if (effectiveMode === "apps") {
-            const appMatches = appRegistry ? appRegistry.search(effectiveTerm).slice(0, 32) : [];
+            let out = appRegistry ? appRegistry.search(effectiveTerm).slice(0, 32) : [];
+            if (effectiveTerm.length > 0 && AppSearch.looksLikeImplicitMath(effectiveTerm)) {
+                const inlineCalc = AppSearch.evaluateCalc(effectiveTerm);
+                if (inlineCalc.ok) {
+                    out = [{
+                        _isInlineCalc: true,
+                        ok: true,
+                        formatted: inlineCalc.formatted,
+                        expression: effectiveTerm,
+                        name: inlineCalc.formatted
+                    }].concat(out);
+                }
+            }
             if (effectiveTerm.length > 0 && configuredSnippets.length > 0) {
                 const snipMatches = LauncherCustom.searchSnippets(configuredSnippets, effectiveTerm, 3);
                 if (snipMatches.length > 0) {
-                    return appMatches.concat(snipMatches);
+                    out = out.concat(snipMatches);
                 }
             }
-            return appMatches;
+            return out;
         }
         if (effectiveMode === "emoji") {
             return AppSearch.searchEmojis(emojis, effectiveTerm, 48);
@@ -204,6 +229,65 @@ PanelWindow {
         searchInput.forceActiveFocus();
     }
 
+    function cycleMode(delta) {
+        if (!modePills || modePills.length === 0) return;
+        let idx = 0;
+        for (let i = 0; i < modePills.length; i++) {
+            if (modePills[i].id === effectiveMode) {
+                idx = i;
+                break;
+            }
+        }
+        const nextIdx = (idx + delta + modePills.length) % modePills.length;
+        setMode(modePills[nextIdx].id);
+    }
+
+    function _launchWithIntent(item, action) {
+        if (!item) return;
+        const activeBefore = (CompositorAdapter.activeToplevel && CompositorAdapter.activeToplevel.address)
+            ? String(CompositorAdapter.activeToplevel.address)
+            : "";
+        _pendingLaunchIntent = {
+            action: action,
+            appId: String(item.id || ""),
+            activeBefore: activeBefore
+        };
+        launchIntentTimer.restart();
+        if (appRegistry) appRegistry.launchApp(item);
+        close();
+    }
+
+    Timer {
+        id: launchIntentTimer
+        interval: 3000
+        repeat: false
+        onTriggered: root._pendingLaunchIntent = null
+    }
+
+    Connections {
+        target: CompositorAdapter
+        function onToplevelOpened(toplevel) {
+            const intent = root._pendingLaunchIntent;
+            if (!intent || !toplevel || !toplevel.address) return;
+            root._pendingLaunchIntent = null;
+            launchIntentTimer.stop();
+            const addr = String(toplevel.address);
+            if (intent.action === "split") {
+                if (root.tabletWindowService) {
+                    root.tabletWindowService.enterSplit(addr, intent.activeBefore);
+                } else {
+                    CompositorAdapter.snapToplevel(addr, "left");
+                }
+            } else if (intent.action === "freeform") {
+                if (root.tabletWindowService) {
+                    root.tabletWindowService.toggleFreeform(addr);
+                } else {
+                    CompositorAdapter.setFloating(addr, true);
+                }
+            }
+        }
+    }
+
     function activateSelected() {
         if (selectedIndex < 0 || selectedIndex >= resultItems.length) return;
         activateItem(resultItems[selectedIndex]);
@@ -211,6 +295,20 @@ PanelWindow {
 
     function activateItem(item) {
         if (!item) return;
+        if (item._isSlashHint) {
+            queryText = "/" + item.prefix + " ";
+            selectedIndex = 0;
+            searchInput.forceActiveFocus();
+            searchInput.cursorPosition = queryText.length;
+            return;
+        }
+        if (item._isInlineCalc) {
+            if (item.ok && item.formatted && clipboardService) {
+                clipboardService.copyText(item.formatted);
+                close();
+            }
+            return;
+        }
         if (effectiveMode === "custom" || item._isCustom) {
             const built = LauncherCustom.buildCustomExec(item.commandDef, item.arg);
             if (built.kind === "url") {
@@ -347,6 +445,29 @@ PanelWindow {
                         }
                         Keys.onReturnPressed: root.activateSelected()
                         Keys.onEnterPressed: root.activateSelected()
+                        Keys.onTabPressed: function(event) {
+                            root.cycleMode(1);
+                            event.accepted = true;
+                        }
+                        Keys.onBacktabPressed: function(event) {
+                            root.cycleMode(-1);
+                            event.accepted = true;
+                        }
+                        Keys.onPressed: function(event) {
+                            if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_N) {
+                                if (root.resultItems.length > 0) {
+                                    root.selectedIndex = (root.selectedIndex + 1) % root.resultItems.length;
+                                    listView.positionViewAtIndex(root.selectedIndex, ListView.Contain);
+                                }
+                                event.accepted = true;
+                            } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_P) {
+                                if (root.resultItems.length > 0) {
+                                    root.selectedIndex = (root.selectedIndex - 1 + root.resultItems.length) % root.resultItems.length;
+                                    listView.positionViewAtIndex(root.selectedIndex, ListView.Contain);
+                                }
+                                event.accepted = true;
+                            }
+                        }
 
                         Text {
                             anchors.fill: parent
@@ -477,6 +598,13 @@ PanelWindow {
                     required property int index
 
                     readonly property bool isSelected: rowItem.index === root.selectedIndex
+                    readonly property bool isSlashHint: !!rowItem.modelData._isSlashHint
+                    readonly property bool isInlineCalc: !!rowItem.modelData._isInlineCalc
+                    readonly property bool isSnippetRow: !!rowItem.modelData._isSnippet || root.effectiveMode === "snippets"
+                    readonly property bool isCustomRow: !!rowItem.modelData._isCustom || root.effectiveMode === "custom"
+                    readonly property bool isCalcRow: isInlineCalc || root.effectiveMode === "calc"
+                    readonly property bool isAppRow: root.effectiveMode === "apps" && !isSlashHint && !isInlineCalc && !isSnippetRow && !isCustomRow
+                    readonly property bool showQuickAppActions: isAppRow && (isSelected || (!Profile.isTablet && rowMouse.containsMouse))
 
                     width: listView.width
                     height: 48
@@ -489,19 +617,19 @@ PanelWindow {
                         anchors.rightMargin: 12
                         spacing: 12
 
-                        // Left visual: AppIcon / Emoji / Service status dot / Calc '='
+                        // Left visual: AppIcon / Emoji / Slash / Custom / Snippet / Service status dot / Calc '='
                         AppIcon {
-                            visible: root.effectiveMode === "apps"
+                            visible: rowItem.isAppRow
                             anchors.verticalCenter: parent.verticalCenter
-                            appId: root.effectiveMode === "apps" ? String(rowItem.modelData.id || "") : ""
-                            label: root.effectiveMode === "apps" ? String(rowItem.modelData.name || "") : ""
-                            iconSource: root.effectiveMode === "apps" ? (rowItem.modelData.iconSource || "") : ""
-                            isAndroid: root.effectiveMode === "apps" && !!rowItem.modelData.isAndroid
+                            appId: rowItem.isAppRow ? String(rowItem.modelData.id || "") : ""
+                            label: rowItem.isAppRow ? String(rowItem.modelData.name || "") : ""
+                            iconSource: rowItem.isAppRow ? (rowItem.modelData.iconSource || "") : ""
+                            isAndroid: rowItem.isAppRow && !!rowItem.modelData.isAndroid
                             iconSize: 32
                         }
 
                         Rectangle {
-                            visible: root.effectiveMode !== "apps"
+                            visible: !rowItem.isAppRow
                             anchors.verticalCenter: parent.verticalCenter
                             width: 32
                             height: 32
@@ -510,33 +638,41 @@ PanelWindow {
 
                             Text {
                                 anchors.centerIn: parent
-                                text: root.effectiveMode === "emoji"
-                                    ? String(rowItem.modelData.char || "")
-                                    : (root.effectiveMode === "calc"
+                                text: rowItem.isSlashHint
+                                    ? String(rowItem.modelData.icon || "󰘳")
+                                    : (rowItem.isCalcRow
                                         ? (rowItem.modelData.ok ? "=" : "!")
-                                        : (rowItem.modelData.activeState === "active" ? "●" : "○"))
-                                color: root.effectiveMode === "svc"
+                                        : (rowItem.isCustomRow
+                                            ? String(rowItem.modelData.icon || "󰘳")
+                                            : (rowItem.isSnippetRow
+                                                ? "󰆏"
+                                                : (root.effectiveMode === "emoji"
+                                                    ? String(rowItem.modelData.char || "")
+                                                    : (rowItem.modelData.activeState === "active" ? "●" : "○")))))
+                                color: (root.effectiveMode === "svc" && !rowItem.isSlashHint)
                                     ? (rowItem.modelData.activeState === "active" ? Theme.ok : Theme.inkMuted)
                                     : (rowItem.isSelected ? Theme.accentFg : Theme.inkHi)
-                                font.family: Theme.fontSans
-                                font.pixelSize: root.effectiveMode === "emoji" ? 18 : 14
+                                font.family: (rowItem.isSlashHint || rowItem.isCustomRow || rowItem.isSnippetRow) ? Theme.fontMono : Theme.fontSans
+                                font.pixelSize: (root.effectiveMode === "emoji" && !rowItem.isSlashHint) ? 18 : 14
                             }
                         }
 
                         // Primary label
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(80, parent.width - (root.effectiveMode === "svc" ? 210 : 120))
+                            width: Math.max(80, parent.width - (root.effectiveMode === "svc" && !rowItem.isSlashHint ? 210 : 128))
                             spacing: 1
 
                             Text {
                                 width: parent.width
-                                text: root.effectiveMode === "calc"
-                                    ? (rowItem.modelData.ok ? String(rowItem.modelData.formatted) : String(rowItem.modelData.error))
-                                    : String(rowItem.modelData.name || "")
+                                text: rowItem.isSlashHint
+                                    ? ("/" + String(rowItem.modelData.prefix || "") + "  " + String(rowItem.modelData.label || ""))
+                                    : (rowItem.isCalcRow
+                                        ? (rowItem.modelData.ok ? String(rowItem.modelData.formatted) : String(rowItem.modelData.error))
+                                        : String(rowItem.modelData.name || ""))
                                 color: rowItem.isSelected ? Theme.accentFg : Theme.inkHi
-                                font.family: root.effectiveMode === "calc" ? Theme.fontMono : Theme.fontSans
-                                font.pixelSize: root.effectiveMode === "calc" ? 16 : 14
+                                font.family: rowItem.isCalcRow ? Theme.fontMono : Theme.fontSans
+                                font.pixelSize: rowItem.isCalcRow ? 16 : 14
                                 font.weight: Font.Medium
                                 elide: Text.ElideRight
                             }
@@ -544,13 +680,19 @@ PanelWindow {
                             Text {
                                 visible: text.length > 0
                                 width: parent.width
-                                text: root.effectiveMode === "apps"
-                                    ? String(rowItem.modelData.genericName || rowItem.modelData.comment || "")
-                                    : (root.effectiveMode === "svc"
-                                        ? String(rowItem.modelData.description || "")
-                                        : (root.effectiveMode === "calc"
-                                            ? String(rowItem.modelData.expression || "")
-                                            : String(rowItem.modelData.category || "")))
+                                text: rowItem.isSlashHint
+                                    ? String(rowItem.modelData.description || "")
+                                    : (rowItem.isCalcRow
+                                        ? String(rowItem.modelData.expression || "")
+                                        : (rowItem.isSnippetRow
+                                            ? String(rowItem.modelData.text || "")
+                                            : (rowItem.isCustomRow
+                                                ? String(rowItem.modelData.payloadPreview || "")
+                                                : (rowItem.isAppRow
+                                                    ? String(rowItem.modelData.genericName || rowItem.modelData.comment || "")
+                                                    : (root.effectiveMode === "svc"
+                                                        ? String(rowItem.modelData.description || "")
+                                                        : String(rowItem.modelData.category || ""))))))
                                 color: rowItem.isSelected ? Theme.accentFg : Theme.inkMuted
                                 opacity: rowItem.isSelected ? 0.78 : 1.0
                                 font.family: Theme.fontSans
@@ -559,13 +701,19 @@ PanelWindow {
                             }
                         }
 
-                        // Right tag or systemd action icons
+                        // Right tag (hidden when quick app actions or systemd actions are shown)
                         Text {
-                            visible: root.effectiveMode !== "svc"
+                            visible: !(root.effectiveMode === "svc" && !rowItem.isSlashHint) && !rowItem.showQuickAppActions
                             anchors.verticalCenter: parent.verticalCenter
-                            text: root.effectiveMode === "apps"
-                                ? String(rowItem.modelData.id || "")
-                                : (root.effectiveMode === "calc" ? (rowItem.modelData.ok ? "copy" : "") : "copy")
+                            text: rowItem.isSlashHint
+                                ? "complete"
+                                : (rowItem.isCalcRow
+                                    ? (rowItem.modelData.ok ? "copy" : "")
+                                    : (rowItem.isCustomRow
+                                        ? String(rowItem.modelData.mode || "run")
+                                        : (rowItem.isSnippetRow
+                                            ? "copy"
+                                            : (rowItem.isAppRow ? String(rowItem.modelData.id || "") : "copy"))))
                             color: rowItem.isSelected ? Theme.accentFg : Theme.inkMuted
                             opacity: 0.7
                             font.family: Theme.fontMono
@@ -575,8 +723,31 @@ PanelWindow {
                             horizontalAlignment: Text.AlignRight
                         }
 
+                        // Subtle quick-float / quick-split actions on hovered/selected app rows
                         Row {
-                            visible: root.effectiveMode === "svc"
+                            visible: rowItem.showQuickAppActions
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+
+                            IconButton {
+                                iconText: "󰖯"
+                                variant: "ghost"
+                                buttonSize: 32
+                                accessibleLabel: "Launch floating"
+                                onClicked: root._launchWithIntent(rowItem.modelData, "freeform")
+                            }
+
+                            IconButton {
+                                iconText: "󰤼"
+                                variant: "ghost"
+                                buttonSize: 32
+                                accessibleLabel: "Launch in split"
+                                onClicked: root._launchWithIntent(rowItem.modelData, "split")
+                            }
+                        }
+
+                        Row {
+                            visible: root.effectiveMode === "svc" && !rowItem.isSlashHint
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 4
 
@@ -626,11 +797,20 @@ PanelWindow {
                     MouseArea {
                         id: rowMouse
                         anchors.fill: parent
-                        anchors.rightMargin: root.effectiveMode === "svc" ? 96 : 0
+                        anchors.rightMargin: (root.effectiveMode === "svc" && !rowItem.isSlashHint)
+                            ? 96
+                            : (rowItem.showQuickAppActions ? 80 : 0)
                         hoverEnabled: !Profile.isTablet
-                        onClicked: {
+                        acceptedButtons: (!Profile.isTablet && rowItem.isAppRow)
+                            ? (Qt.LeftButton | Qt.RightButton)
+                            : Qt.LeftButton
+                        onClicked: function(mouse) {
                             root.selectedIndex = rowItem.index;
-                            root.activateItem(rowItem.modelData);
+                            if (!Profile.isTablet && rowItem.isAppRow && mouse.button === Qt.RightButton) {
+                                root._launchWithIntent(rowItem.modelData, "freeform");
+                            } else {
+                                root.activateItem(rowItem.modelData);
+                            }
                         }
                     }
                 }
