@@ -1,0 +1,367 @@
+{
+  self,
+  nixpkgs,
+  system,
+}:
+
+let
+  pkgs = nixpkgs.legacyPackages.${system};
+  lib = nixpkgs.lib;
+
+  hmStubModule =
+    { lib, ... }:
+    {
+      options = {
+        home.packages = lib.mkOption {
+          type = lib.types.listOf lib.types.package;
+          default = [ ];
+        };
+        xdg.configFile = lib.mkOption {
+          type = lib.types.attrsOf (
+            lib.types.submodule {
+              options = {
+                source = lib.mkOption {
+                  type = lib.types.nullOr lib.types.path;
+                  default = null;
+                };
+                text = lib.mkOption {
+                  type = lib.types.nullOr lib.types.str;
+                  default = null;
+                };
+              };
+            }
+          );
+          default = { };
+        };
+        systemd.user.services = lib.mkOption {
+          type = lib.types.attrsOf lib.types.anything;
+          default = { };
+        };
+      };
+    };
+
+  evalHm =
+    targetSystem: userModule:
+    let
+      targetPkgs = nixpkgs.legacyPackages.${targetSystem};
+    in
+    lib.evalModules {
+      specialArgs = {
+        pkgs = targetPkgs;
+      };
+      modules = [
+        hmStubModule
+        self.homeManagerModules.default
+        userModule
+      ];
+    };
+
+  evalNixos =
+    targetSystem: hostModule:
+    nixpkgs.lib.nixosSystem {
+      system = targetSystem;
+      modules = [
+        self.nixosModules.default
+        self.nixosModules.greeter
+        {
+          system.stateVersion = "25.05";
+          boot.loader.grub.enable = false;
+          fileSystems."/" = {
+            device = "/dev/null";
+            fsType = "ext4";
+          };
+          networking.hostName = "pale-flint-test";
+        }
+        hostModule
+      ];
+    };
+
+  tabletHm = evalHm system {
+    programs.pale-flint = {
+      enable = true;
+      profile = "tablet";
+      convergence = {
+        autoSwitch = true;
+        keepTabletGestures = true;
+      };
+      theme = {
+        palette = "monochrome-indigo";
+        mode = "dark";
+        style = "soft-glass";
+        blur = false;
+        syncFutaba = true;
+        colorOverrides = {
+          accent = "#211E55";
+        };
+        customPalettes.custom-night = {
+          accent = "#211E55";
+          canvas = "#0e0e10";
+        };
+      };
+      wallpaper = {
+        mode = "builtin";
+        path = "/home/attodao/Pictures/wall.png";
+      };
+      tablet = {
+        defaultWindowMode = "maximized";
+        navBarMode = "buttons";
+        autoRotate = true;
+        homeGrid = {
+          columnsLandscape = 6;
+          columnsPortrait = 4;
+        };
+        droidloom = {
+          enabled = true;
+          unitName = "droidloom.service";
+          showAndroidBadge = true;
+        };
+      };
+      lockScreen = {
+        pamService = "login";
+        keypadMode = "pin-pad";
+      };
+      hyprland = {
+        enable = true;
+      };
+    };
+  };
+
+  tabletNixos = evalNixos system {
+    services.pale-flint = {
+      enable = true;
+      session.enable = true;
+      sensors.enable = true;
+    };
+    services.pale-flint-greeter = {
+      enable = true;
+      profile = "tablet";
+      defaultUser = "attodao";
+      defaultSession = "Hyprland (pale-flint)";
+      theme = {
+        palette = "monochrome-indigo";
+        mode = "dark";
+        colorOverrides.accent = "#211E55";
+      };
+    };
+  };
+
+  desktopHm = evalHm system {
+    programs.pale-flint = {
+      enable = true;
+      profile = "desktop";
+      theme = {
+        palette = "monochrome-indigo";
+        mode = "dark";
+        colorOverrides.accent = "#211E55";
+      };
+      wallpaper.mode = "external";
+      nightlight = {
+        enabled = true;
+        dayTemp = 6500;
+        nightTemp = 4500;
+        disableOnHdr = true;
+      };
+      integrations = {
+        attosJobs = {
+          enable = true;
+          statusFile = "/run/attos-jobs/status.json";
+          bin = "attos-jobs";
+          loginGraceSec = 20;
+        };
+        tailscale.enable = true;
+        systemdUnits.enable = true;
+        caldav.accounts.personal = {
+          name = "Personal";
+          color = "#211E55";
+          serverUrl = "https://cal.example.test/attodao/";
+          username = "attodao";
+          calendars = [ "main" ];
+          passwordFile = "/run/secrets/radicale-password";
+        };
+        screenRecorder = {
+          enable = true;
+          source = "DP-1";
+          codec = "hevc";
+          directory = "/home/attodao/Videos/Recordings";
+        };
+        screenshot.directory = "/home/attodao/Pictures/Screenshots";
+      };
+      hyprland.enable = true;
+    };
+  };
+
+  desktopNixos = evalNixos system {
+    services.pale-flint = {
+      enable = true;
+      session.enable = true;
+      screenRecorder.enableGsr = true;
+    };
+    services.pale-flint-greeter = {
+      enable = true;
+      profile = "desktop";
+      output = "DP-1";
+      defaultUser = "attodao";
+      defaultSession = "Hyprland (pale-flint)";
+      cursor = {
+        theme = "Adwaita";
+        size = 24;
+      };
+    };
+  };
+
+  laptopHm = evalHm system {
+    programs.pale-flint = {
+      enable = true;
+      profile = "laptop";
+      theme = {
+        palette = "monochrome-indigo";
+        mode = "light";
+        style = "flat-matte";
+      };
+      idle = {
+        lockAfterSec = 300;
+        screenOffAfterSec = 360;
+        suspendAfterSec = 900;
+      };
+      location.address = "Seoul";
+      extraSettings = {
+        notifications.dnd = true;
+      };
+    };
+  };
+
+  laptopNixos = evalNixos system {
+    services.pale-flint = {
+      enable = true;
+      session.enable = true;
+    };
+    services.pale-flint-greeter = {
+      enable = true;
+      profile = "laptop";
+      defaultSession = "Hyprland (pale-flint)";
+    };
+  };
+
+  providedSessionsOf =
+    nixosCfg:
+    lib.concatLists (
+      map (p: p.passthru.providedSessions or [ ]) nixosCfg.services.displayManager.sessionPackages
+    );
+in
+{
+  module-eval-tablet =
+    assert tabletNixos.config.services.greetd.enable;
+    assert tabletNixos.config.systemd.services.greetd.restartIfChanged == false;
+    assert tabletNixos.config.hardware.sensor.iio.enable;
+    assert lib.elem "pale-flint" (providedSessionsOf tabletNixos.config);
+    assert tabletHm.config.systemd.user.services ? pale-flint;
+    pkgs.runCommand "pale-flint-module-eval-tablet"
+      {
+        nativeBuildInputs = [ pkgs.jq ];
+        hyprLua = tabletHm.config.xdg.configFile."pale-flint/hyprland.lua".text;
+        passAsFile = [ "hyprLua" ];
+      }
+      ''
+        set -euo pipefail
+        cfg="${tabletHm.config.xdg.configFile."pale-flint/config.json".source}"
+        greeterCfg="${tabletNixos.config.environment.etc."pale-flint/greeter.json".source}"
+        paletteCfg="${tabletHm.config.xdg.configFile."pale-flint/palettes/custom-night.json".source}"
+
+        jq -e '
+          .profile == "tablet" and
+          .tablet.defaultWindowMode == "maximized" and
+          .tablet.navBarMode == "buttons" and
+          .tablet.homeGrid.columnsLandscape == 6 and
+          .tablet.homeGrid.columnsPortrait == 4 and
+          .tablet.droidloom.showAndroidBadge == true and
+          .theme.colorOverrides.accent == "#211E55" and
+          .theme.blur == false and
+          .lockScreen.pamService == "login" and
+          .lockScreen.keypadMode == "pin-pad"
+        ' "$cfg" > /dev/null
+
+        jq -e '.accent == "#211E55"' "$paletteCfg" > /dev/null
+
+        jq -e '
+          .profile == "tablet" and
+          .greeter.defaultSession == "Hyprland (pale-flint)" and
+          .theme.colorOverrides.accent == "#211E55"
+        ' "$greeterCfg" > /dev/null
+
+        grep -q 'M.tablet_gestures_enabled = true' "$hyprLuaPath"
+        grep -q 'M.default_maximized_enabled = true' "$hyprLuaPath"
+        grep -q 'maximize, floating:0' "$hyprLuaPath"
+
+        touch "$out"
+      '';
+
+  module-eval-desktop =
+    assert desktopNixos.config.services.greetd.enable;
+    assert desktopNixos.config.systemd.services.greetd.restartIfChanged == false;
+    assert desktopNixos.config.programs.gpu-screen-recorder.enable;
+    assert lib.elem "pale-flint" (providedSessionsOf desktopNixos.config);
+    pkgs.runCommand "pale-flint-module-eval-desktop"
+      {
+        nativeBuildInputs = [ pkgs.jq ];
+        hyprLua = desktopHm.config.xdg.configFile."pale-flint/hyprland.lua".text;
+        passAsFile = [ "hyprLua" ];
+      }
+      ''
+        set -euo pipefail
+        cfg="${desktopHm.config.xdg.configFile."pale-flint/config.json".source}"
+        greeterCfg="${desktopNixos.config.environment.etc."pale-flint/greeter.json".source}"
+
+        jq -e '
+          .profile == "desktop" and
+          .wallpaper.mode == "external" and
+          .nightlight.enabled == true and
+          .nightlight.disableOnHdr == true and
+          .theme.colorOverrides.accent == "#211E55" and
+          .integrations.caldav.enabled == true and
+          .integrations.caldav.sources[0].passwordFile == "/run/secrets/radicale-password" and
+          (.integrations.caldav.sources[0].passwordFile | startswith("/nix/store/") | not) and
+          .integrations.recorder.source == "DP-1"
+        ' "$cfg" > /dev/null
+
+        jq -e '
+          .profile == "desktop" and
+          .greeter.output == "DP-1" and
+          .greeter.defaultSession == "Hyprland (pale-flint)"
+        ' "$greeterCfg" > /dev/null
+
+        grep -q 'M.tablet_gestures_enabled = false' "$hyprLuaPath"
+        grep -q 'M.default_maximized_enabled = false' "$hyprLuaPath"
+
+        touch "$out"
+      '';
+
+  module-eval-laptop =
+    assert laptopNixos.config.services.greetd.enable;
+    assert laptopNixos.config.systemd.services.greetd.restartIfChanged == false;
+    assert lib.elem "pale-flint" (providedSessionsOf laptopNixos.config);
+    pkgs.runCommand "pale-flint-module-eval-laptop"
+      {
+        nativeBuildInputs = [ pkgs.jq ];
+      }
+      ''
+        set -euo pipefail
+        cfg="${laptopHm.config.xdg.configFile."pale-flint/config.json".source}"
+        greeterCfg="${laptopNixos.config.environment.etc."pale-flint/greeter.json".source}"
+
+        jq -e '
+          .profile == "laptop" and
+          .theme.mode == "light" and
+          .theme.style == "flat-matte" and
+          .idle.suspendAfterSec == 900 and
+          .location.address == "Seoul" and
+          .notifications.dnd == true
+        ' "$cfg" > /dev/null
+
+        jq -e '
+          .profile == "laptop" and
+          .greeter.defaultSession == "Hyprland (pale-flint)"
+        ' "$greeterCfg" > /dev/null
+
+        touch "$out"
+      '';
+}

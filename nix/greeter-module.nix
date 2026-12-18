@@ -7,6 +7,55 @@
 
 let
   cfg = config.services.pale-flint-greeter;
+
+  normalizePalettePreset = palette: if palette == "monochrome-indigo" then "monochrome" else palette;
+
+  sessionDirs = [
+    "${config.services.displayManager.sessionData.desktops}/share/wayland-sessions"
+  ]
+  ++ cfg.sessionDirs;
+
+  greeterConfig = {
+    profile = cfg.profile;
+    theme = {
+      preset = normalizePalettePreset cfg.theme.palette;
+      palette = cfg.theme.palette;
+      inherit (cfg.theme) mode colorOverrides;
+    };
+    greeter = {
+      output = if cfg.output == null then "" else cfg.output;
+      defaultUser = if cfg.defaultUser == null then "" else cfg.defaultUser;
+      defaultSession = cfg.defaultSession;
+      stateFile = "${cfg.stateDir}/state.json";
+      inherit sessionDirs;
+    };
+  };
+
+  validatedGreeterJson =
+    pkgs.runCommand "pale-flint-greeter.json"
+      {
+        nativeBuildInputs = [ pkgs.jq ];
+        passAsFile = [ "rawJson" ];
+        rawJson = builtins.toJSON greeterConfig;
+      }
+      ''
+        jq -e . "$rawJsonPath" > "$out"
+      '';
+
+  greeterEnv = {
+    PALE_FLINT_GREETER_CONFIG = "/etc/pale-flint/greeter.json";
+    PALE_FLINT_GREETER_STATE = "${cfg.stateDir}/state.json";
+    XCURSOR_SIZE = toString cfg.cursor.size;
+    HYPRCURSOR_SIZE = toString cfg.cursor.size;
+  }
+  // lib.optionalAttrs (cfg.output != null) {
+    PALE_FLINT_GREETER_OUTPUT = cfg.output;
+  }
+  // lib.optionalAttrs (cfg.cursor.theme != null) {
+    XCURSOR_THEME = cfg.cursor.theme;
+    HYPRCURSOR_THEME = cfg.cursor.theme;
+  }
+  // cfg.extraEnvironment;
 in
 {
   options.services.pale-flint-greeter = {
@@ -14,12 +63,126 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = pkgs.callPackage ./package.nix { };
-      description = "The pale-flint package providing the greeter.";
+      default = pkgs.callPackage ./greeter-package.nix {
+        pale-flint = pkgs.callPackage ./package.nix { };
+      };
+      description = "The pale-flint-greeter launcher package.";
+    };
+
+    output = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "DP-1";
+      description = "Preferred Wayland output name for the primary greeter card (null uses the first output).";
+    };
+
+    defaultUser = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Default username pre-filled by the greeter when no last-user state exists.";
+    };
+
+    defaultSession = lib.mkOption {
+      type = lib.types.str;
+      default = "Hyprland (pale-flint)";
+      description = "Default Wayland session Name= selected when no last-session state exists.";
+    };
+
+    profile = lib.mkOption {
+      type = lib.types.enum [
+        "tablet"
+        "desktop"
+        "laptop"
+      ];
+      default = "desktop";
+      description = "Device profile for the greeter UI (controls touch PIN keypad vs desktop input).";
+    };
+
+    theme = {
+      palette = lib.mkOption {
+        type = lib.types.str;
+        default = "monochrome-indigo";
+        description = "Theme palette name for the greeter.";
+      };
+
+      mode = lib.mkOption {
+        type = lib.types.enum [
+          "dark"
+          "light"
+        ];
+        default = "dark";
+        description = "Color scheme mode for the greeter.";
+      };
+
+      colorOverrides = lib.mkOption {
+        type = lib.types.attrsOf lib.types.str;
+        default = { };
+        description = "Per-token color overrides applied to the greeter theme.";
+      };
+    };
+
+    cursor = {
+      theme = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "yanfei-cursors";
+        description = "Cursor theme name exported to the greeter compositor.";
+      };
+
+      size = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 24;
+        description = "Cursor size in pixels for the greeter compositor.";
+      };
+
+      package = lib.mkOption {
+        type = lib.types.nullOr lib.types.package;
+        default = null;
+        description = "Optional cursor theme package to install into systemPackages.";
+      };
+    };
+
+    stateDir = lib.mkOption {
+      type = lib.types.str;
+      default = "/var/lib/pale-flint-greeter";
+      description = "Persistent state directory for remembering the last selected user and session.";
+    };
+
+    sessionDirs = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Additional directories scanned for Wayland session .desktop files.";
+    };
+
+    extraEnvironment = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      description = "Extra environment variables exported to the greetd greeter service.";
     };
   };
 
   config = lib.mkIf cfg.enable {
-    environment.systemPackages = [ cfg.package ];
+    environment.systemPackages = [
+      cfg.package
+    ]
+    ++ lib.optional (cfg.cursor.package != null) cfg.cursor.package;
+
+    environment.etc."pale-flint/greeter.json".source = validatedGreeterJson;
+
+    services.greetd = {
+      enable = true;
+      settings.default_session = {
+        command = "${cfg.package}/bin/pale-flint-greeter";
+        user = "greeter";
+      };
+    };
+
+    systemd.services.greetd = {
+      restartIfChanged = false;
+      serviceConfig = {
+        StateDirectory = baseNameOf cfg.stateDir;
+      };
+      environment = greeterEnv;
+    };
   };
 }

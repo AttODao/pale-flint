@@ -20,10 +20,14 @@
         let
           pkgs = nixpkgs.legacyPackages.${system};
           pale-flint = pkgs.callPackage ./nix/package.nix { };
+          greeter = pkgs.callPackage ./nix/greeter-package.nix {
+            inherit pale-flint;
+          };
+          session = pkgs.callPackage ./nix/session-package.nix { };
         in
         {
           default = pale-flint;
-          inherit pale-flint;
+          inherit pale-flint greeter session;
         }
       );
 
@@ -33,6 +37,9 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          moduleChecks = import ./nix/checks.nix {
+            inherit self nixpkgs system;
+          };
         in
         {
           format =
@@ -45,9 +52,12 @@
                   ${self}/flake.nix \
                   ${self}/devenv.nix \
                   ${self}/nix/package.nix \
+                  ${self}/nix/greeter-package.nix \
+                  ${self}/nix/session-package.nix \
                   ${self}/nix/hm-module.nix \
                   ${self}/nix/nixos-module.nix \
-                  ${self}/nix/greeter-module.nix
+                  ${self}/nix/greeter-module.nix \
+                  ${self}/nix/checks.nix
                 touch "$out"
               '';
 
@@ -106,6 +116,7 @@
                 touch "$out"
               '';
         }
+        // moduleChecks
       );
 
       nixosModules = {

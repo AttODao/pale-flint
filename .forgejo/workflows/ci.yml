@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  flake-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Nix flake checks
+        run: nix flake check --print-build-logs
+
+      - name: Verify aarch64-linux package evaluation
+        run: |
+          nix eval .#packages.aarch64-linux.default.drvPath
+          nix eval .#packages.aarch64-linux.greeter.drvPath
+          nix eval .#packages.aarch64-linux.session.drvPath
