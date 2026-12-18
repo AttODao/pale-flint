@@ -61,7 +61,7 @@ PanelWindow {
 
     Connections {
         target: CompositorAdapter
-        function onStateUpdated() {
+        function onActiveToplevelChanged() {
             root._recordActiveToplevel();
         }
     }

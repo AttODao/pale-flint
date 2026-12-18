@@ -107,6 +107,8 @@ stdenvNoCC.mkDerivation {
       }"
 
     makeWrapper "${quickshell}/bin/quickshell" "$out/bin/pale-flint" \
+      --set-default QML_XHR_ALLOW_FILE_READ 1 \
+      --set-default QML_XHR_ALLOW_FILE_WRITE 1 \
       --add-flags "-p" \
       --add-flags "$out/share/pale-flint/shell/shell.qml" \
       --prefix PATH : "$out/bin:${
@@ -120,6 +122,8 @@ stdenvNoCC.mkDerivation {
       }"
 
     makeWrapper "${quickshell}/bin/quickshell" "$out/bin/pale-flint-greeter" \
+      --set-default QML_XHR_ALLOW_FILE_READ 1 \
+      --set-default QML_XHR_ALLOW_FILE_WRITE 1 \
       --add-flags "-p" \
       --add-flags "$out/share/pale-flint/shell/greeter.qml" \
       --prefix PATH : "$out/bin:${
