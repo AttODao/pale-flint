@@ -1,0 +1,171 @@
+.pragma library
+
+// Canonical toplevel normalization across live Quickshell.Hyprland (HyprlandToplevel
+// with lastIpcObject/workspace) and MockAdapter plain JS fixture objects.
+
+function normalizeToplevel(raw) {
+    if (!raw || typeof raw !== "object") return null;
+
+    var ipc = (raw.lastIpcObject && typeof raw.lastIpcObject === "object")
+        ? raw.lastIpcObject
+        : null;
+
+    var address = "";
+    if (raw.address !== undefined && raw.address !== null) {
+        address = String(raw.address);
+    } else if (ipc && ipc.address !== undefined && ipc.address !== null) {
+        address = String(ipc.address);
+    }
+
+    var ipcClass = (ipc && ipc.class !== undefined && ipc.class !== null) ? String(ipc.class) : "";
+    var rawClass = (raw.className !== undefined && raw.className !== null && String(raw.className).length > 0)
+        ? String(raw.className)
+        : ((raw["class"] !== undefined && raw["class"] !== null) ? String(raw["class"]) : "");
+    var rawAppId = (raw.appId !== undefined && raw.appId !== null) ? String(raw.appId) : "";
+
+    var className = ipcClass || rawClass || rawAppId;
+    var appId = rawAppId || ipcClass || rawClass;
+
+    var title = "";
+    if (raw.title !== undefined && raw.title !== null) {
+        title = String(raw.title);
+    } else if (ipc && ipc.title !== undefined && ipc.title !== null) {
+        title = String(ipc.title);
+    }
+
+    var floating = (ipc && ipc.floating !== undefined)
+        ? !!ipc.floating
+        : !!raw.floating;
+
+    var initialFloating = (raw.initialFloating !== undefined)
+        ? !!raw.initialFloating
+        : floating;
+
+    var fullscreen = false;
+    var maximized = false;
+    if (ipc && ipc.fullscreen !== undefined) {
+        if (typeof ipc.fullscreen === "number") {
+            fullscreen = ipc.fullscreen > 0;
+            maximized = ipc.fullscreen === 1;
+        } else {
+            fullscreen = !!ipc.fullscreen;
+            maximized = raw.maximized !== undefined ? !!raw.maximized : false;
+        }
+    } else {
+        if (typeof raw.fullscreen === "number") {
+            fullscreen = raw.fullscreen > 0;
+            maximized = (raw.maximized !== undefined) ? !!raw.maximized : (raw.fullscreen === 1);
+        } else {
+            fullscreen = !!raw.fullscreen;
+            maximized = !!raw.maximized;
+        }
+    }
+
+    var pinned = (ipc && ipc.pinned !== undefined)
+        ? !!ipc.pinned
+        : !!raw.pinned;
+
+    var focused = (raw.focused !== undefined)
+        ? !!raw.focused
+        : !!raw.activated;
+
+    var workspaceId = -1;
+    if (raw.workspace && typeof raw.workspace.id === "number") {
+        workspaceId = raw.workspace.id;
+    } else if (ipc && ipc.workspace && typeof ipc.workspace.id === "number") {
+        workspaceId = ipc.workspace.id;
+    } else if (typeof raw.workspaceId === "number") {
+        workspaceId = raw.workspaceId;
+    }
+
+    var workspaceName = "";
+    if (raw.workspace && raw.workspace.name !== undefined && raw.workspace.name !== null) {
+        workspaceName = String(raw.workspace.name);
+    } else if (ipc && ipc.workspace && ipc.workspace.name !== undefined && ipc.workspace.name !== null) {
+        workspaceName = String(ipc.workspace.name);
+    } else if (raw.workspaceName !== undefined && raw.workspaceName !== null) {
+        workspaceName = String(raw.workspaceName);
+    }
+
+    var monitorName = "";
+    if (raw.monitor && raw.monitor.name !== undefined && raw.monitor.name !== null) {
+        monitorName = String(raw.monitor.name);
+    } else if (raw.monitorName !== undefined && raw.monitorName !== null) {
+        monitorName = String(raw.monitorName);
+    }
+
+    var x = 0;
+    var y = 0;
+    if (ipc && Array.isArray(ipc.at) && ipc.at.length >= 2) {
+        x = Number(ipc.at[0]) || 0;
+        y = Number(ipc.at[1]) || 0;
+    } else {
+        x = typeof raw.x === "number" ? raw.x : 0;
+        y = typeof raw.y === "number" ? raw.y : 0;
+    }
+
+    var width = 0;
+    var height = 0;
+    if (ipc && Array.isArray(ipc.size) && ipc.size.length >= 2) {
+        width = Number(ipc.size[0]) || 0;
+        height = Number(ipc.size[1]) || 0;
+    } else {
+        width = typeof raw.width === "number" ? raw.width : 0;
+        height = typeof raw.height === "number" ? raw.height : 0;
+    }
+
+    var rawRef = null;
+    if (raw.raw !== undefined) {
+        rawRef = raw.raw;
+    } else if (ipc || raw.wayland) {
+        rawRef = raw;
+    }
+
+    return {
+        address: address,
+        appId: appId,
+        className: className,
+        title: title,
+        floating: floating,
+        initialFloating: initialFloating,
+        fullscreen: fullscreen,
+        maximized: maximized,
+        pinned: pinned,
+        focused: focused,
+        workspaceId: workspaceId,
+        workspaceName: workspaceName,
+        monitorName: monitorName,
+        x: x,
+        y: y,
+        width: width,
+        height: height,
+        raw: rawRef
+    };
+}
+
+function normalizeToplevelList(list) {
+    if (!list || typeof list.length !== "number") return [];
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+        var norm = normalizeToplevel(list[i]);
+        if (norm) out.push(norm);
+    }
+    return out;
+}
+
+function isSpecialWorkspace(tl, nameOpt) {
+    if (!tl || typeof tl !== "object") return false;
+    var wsName = "";
+    if (tl.workspaceName !== undefined && tl.workspaceName !== null) {
+        wsName = String(tl.workspaceName);
+    } else if (tl.workspace && tl.workspace.name !== undefined && tl.workspace.name !== null) {
+        wsName = String(tl.workspace.name);
+    }
+    if (wsName.indexOf("special:") !== 0) return false;
+    if (nameOpt !== undefined && nameOpt !== null && String(nameOpt).length > 0) {
+        var wanted = String(nameOpt);
+        if (wanted.indexOf("special:") !== 0) wanted = "special:" + wanted;
+        return wsName === wanted;
+    }
+    return true;
+}

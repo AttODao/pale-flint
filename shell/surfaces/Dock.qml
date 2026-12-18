@@ -63,6 +63,67 @@ Scope {
         onTriggered: ctrl.onPeekTimeout(expectedGeneration)
     }
 
+    property var _pendingLaunchIntent: null
+
+    Timer {
+        id: launchIntentTimer
+        interval: 5000
+        repeat: false
+        onTriggered: root._pendingLaunchIntent = null
+    }
+
+    Connections {
+        target: CompositorAdapter
+        function onToplevelOpened(toplevel) {
+            if (!root._pendingLaunchIntent || !toplevel || !toplevel.address) return;
+            const intent = root._pendingLaunchIntent;
+            root._pendingLaunchIntent = null;
+            launchIntentTimer.stop();
+            const addr = String(toplevel.address);
+            if (intent.action === "split") {
+                if (root.tabletWindowService) {
+                    root.tabletWindowService.enterSplit(addr, intent.activeBefore || "");
+                } else {
+                    CompositorAdapter.focusToplevel(addr);
+                    CompositorAdapter.snapToplevel(addr, "left");
+                }
+            } else if (intent.action === "maximize") {
+                if (root.tabletWindowService) {
+                    root.tabletWindowService.maximize(addr);
+                } else {
+                    CompositorAdapter.setMaximized(addr, true);
+                }
+            } else if (intent.action === "freeform") {
+                if (root.tabletWindowService) {
+                    root.tabletWindowService.toggleFreeform(addr);
+                } else {
+                    CompositorAdapter.setFloating(addr, true);
+                }
+            } else if (intent.action === "slideover") {
+                if (root.slideOverService) {
+                    root.slideOverService.attach(addr);
+                }
+            }
+        }
+    }
+
+    function _launchWithIntent(appId, action) {
+        const activeBefore = (CompositorAdapter.activeToplevel && CompositorAdapter.activeToplevel.address)
+            ? String(CompositorAdapter.activeToplevel.address)
+            : "";
+        _pendingLaunchIntent = {
+            action: action,
+            appId: String(appId || ""),
+            activeBefore: activeBefore
+        };
+        launchIntentTimer.restart();
+        if (root.appRegistry) {
+            root.appRegistry.launchApp(appId);
+        } else {
+            CompositorAdapter.execApp(appId);
+        }
+    }
+
     function handleAction(action) {
         ctrl.handleAction(action);
     }
@@ -93,8 +154,7 @@ Scope {
                 CompositorAdapter.snapToplevel(address, "left");
             }
         } else if (appId && appId.length > 0) {
-            CompositorAdapter.execApp(appId);
-            CompositorAdapter.layoutCommand("split-left");
+            _launchWithIntent(appId, "split");
         }
         ctrl.onAppLaunched();
     }
@@ -108,12 +168,7 @@ Scope {
                 CompositorAdapter.toggleFloat(address);
             }
         } else if (appId && appId.length > 0) {
-            CompositorAdapter.execApp(appId);
-            if (tabletWindowService) {
-                tabletWindowService.toggleFreeform("");
-            } else {
-                CompositorAdapter.toggleFloat("");
-            }
+            _launchWithIntent(appId, "freeform");
         }
         ctrl.onAppLaunched();
     }
@@ -122,7 +177,7 @@ Scope {
         if (address && address.length > 0 && slideOverService) {
             slideOverService.attach(address);
         } else if (appId && appId.length > 0) {
-            CompositorAdapter.execApp(appId);
+            _launchWithIntent(appId, "slideover");
         }
         ctrl.onAppLaunched();
     }
@@ -133,11 +188,10 @@ Scope {
                 tabletWindowService.maximize(address);
             } else {
                 CompositorAdapter.focusToplevel(address);
-                CompositorAdapter.toggleFullscreen(address);
+                CompositorAdapter.setMaximized(address, true);
             }
         } else if (appId && appId.length > 0) {
-            CompositorAdapter.execApp(appId);
-            CompositorAdapter.layoutCommand("maximize");
+            _launchWithIntent(appId, "maximize");
         }
         ctrl.onAppLaunched();
     }

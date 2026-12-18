@@ -80,6 +80,9 @@ let
     programs.pale-flint = {
       enable = true;
       profile = "tablet";
+      shell = {
+        launchAppsAsSystemdServices = "auto";
+      };
       convergence = {
         autoSwitch = true;
         keepTabletGestures = true;
@@ -573,6 +576,7 @@ in
 
         jq -e '
           .profile == "desktop" and
+          .shell.launchAppsAsSystemdServices == "auto" and
           .wallpaper.mode == "external" and
           .nightlight.enabled == true and
           .nightlight.disableOnHdr == true and

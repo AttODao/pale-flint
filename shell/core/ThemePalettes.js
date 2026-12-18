@@ -150,9 +150,29 @@ var PRESETS = {
     }
 };
 
-function resolvePalette(presetName, mode, overrides) {
+function _mergeTokens(target, src) {
+    if (!src || typeof src !== "object") return;
+    for (var key in src) {
+        if (!Object.prototype.hasOwnProperty.call(src, key)) continue;
+        if (key === "futaba" && src.futaba && typeof src.futaba === "object") {
+            if (!target.futaba || typeof target.futaba !== "object") {
+                target.futaba = {};
+            }
+            for (var fk in src.futaba) {
+                if (Object.prototype.hasOwnProperty.call(src.futaba, fk)) {
+                    target.futaba[fk] = src.futaba[fk];
+                }
+            }
+        } else {
+            target[key] = src[key];
+        }
+    }
+}
+
+function resolvePalette(presetName, mode, overrides, customPaletteObj) {
     var preset = PRESETS[presetName] || PRESETS.monochrome;
-    var variant = (mode === "light") ? preset.light : preset.dark;
+    var variantKey = (mode === "light") ? "light" : "dark";
+    var variant = preset[variantKey];
     var result = {};
     var key;
     for (key in variant) {
@@ -170,20 +190,19 @@ function resolvePalette(presetName, mode, overrides) {
         }
     }
 
-    if (overrides && typeof overrides === "object") {
-        for (key in overrides) {
-            if (!Object.prototype.hasOwnProperty.call(overrides, key)) continue;
-            if (key === "futaba" && overrides.futaba && typeof overrides.futaba === "object") {
-                for (var ofk in overrides.futaba) {
-                    if (Object.prototype.hasOwnProperty.call(overrides.futaba, ofk)) {
-                        result.futaba[ofk] = overrides.futaba[ofk];
-                    }
-                }
-            } else {
-                result[key] = overrides[key];
+    if (customPaletteObj && typeof customPaletteObj === "object") {
+        var hasModeBuckets = (customPaletteObj.dark && typeof customPaletteObj.dark === "object")
+            || (customPaletteObj.light && typeof customPaletteObj.light === "object");
+        if (hasModeBuckets) {
+            if (customPaletteObj[variantKey] && typeof customPaletteObj[variantKey] === "object") {
+                _mergeTokens(result, customPaletteObj[variantKey]);
             }
+        } else {
+            _mergeTokens(result, customPaletteObj);
         }
     }
+
+    _mergeTokens(result, overrides);
     return result;
 }
 

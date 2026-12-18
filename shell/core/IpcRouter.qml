@@ -7,6 +7,7 @@ Scope {
 
     signal panelToggleRequested(string name)
     signal panelOpenRequested(string name, string tab)
+    signal panelCloseRequested(string name)
     signal launcherOpenRequested(string mode)
     signal dockActionRequested(string action)
     signal homeShowRequested()
@@ -40,6 +41,7 @@ Scope {
     function dockAction(action) { root.dockActionRequested(action); }
     function panelToggle(name) { root.panelToggleRequested(name); }
     function panelOpen(name, tab) { root.panelOpenRequested(name, tab || ""); }
+    function panelClose(name) { root.panelCloseRequested(name || ""); }
     function launcherOpen(mode) { root.launcherOpenRequested(mode || "apps"); }
     function switcherAction(action) { root.switcherActionRequested(action); }
 
@@ -47,6 +49,7 @@ Scope {
         target: "panel"
         function toggle(name: string): void { root.panelToggleRequested(name); }
         function open(name: string, tab: string): void { root.panelOpenRequested(name, tab); }
+        function close(name: string): void { root.panelCloseRequested(name); }
     }
 
     IpcHandler {

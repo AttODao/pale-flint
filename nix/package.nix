@@ -62,6 +62,7 @@ stdenvNoCC.mkDerivation {
     substituteInPlace "$out/bin/pale-flint-ctl" \
       --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
     wrapProgram "$out/bin/pale-flint-ctl" \
+      --set-default PALE_FLINT_QS_PATH "$out/share/pale-flint/shell/shell.qml" \
       --prefix PATH : "${
         lib.makeBinPath [
           quickshell
@@ -158,7 +159,7 @@ stdenvNoCC.mkDerivation {
         ]
       }"
 
-    makeWrapper "${quickshell}/bin/quickshell" "$out/bin/pale-flint-greeter" \
+    makeWrapper "${quickshell}/bin/quickshell" "$out/bin/pale-flint-greeter-ui" \
       --set-default QML_XHR_ALLOW_FILE_READ 1 \
       --set-default QML_XHR_ALLOW_FILE_WRITE 1 \
       --set-default FONTCONFIG_FILE "$out/share/pale-flint/fonts.conf" \

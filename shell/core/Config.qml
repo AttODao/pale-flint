@@ -6,6 +6,7 @@ QtObject {
     id: root
 
     // Configurable paths (can be overridden by shell.qml from env vars or by tests).
+    property string homeDir: ""
     property string configPath: ""
     property string statePath: ""
 
@@ -16,6 +17,7 @@ QtObject {
 
     // Convenience reactive top-level properties.
     readonly property string profile: String(mergedData.profile || "desktop")
+    readonly property var shell: mergedData.shell || defaultConfig().shell
     readonly property var convergence: mergedData.convergence || defaultConfig().convergence
     readonly property var theme: mergedData.theme || defaultConfig().theme
     readonly property var tablet: mergedData.tablet || defaultConfig().tablet
@@ -38,6 +40,9 @@ QtObject {
     function defaultConfig() {
         return {
             profile: "desktop",
+            shell: {
+                launchAppsAsSystemdServices: "auto"
+            },
             convergence: {
                 autoSwitch: true,
                 override: "auto",
@@ -334,6 +339,16 @@ QtObject {
         } catch (e) {
             return false;
         }
+    }
+
+    function expandHome(path) {
+        var s = String(path || "").trim();
+        if (!s) return "";
+        if (s === "~") return homeDir || s;
+        if (s.indexOf("~/") === 0 && homeDir) {
+            return homeDir + s.slice(1);
+        }
+        return s;
     }
 
     function configurePaths(cfgPath, stPath) {

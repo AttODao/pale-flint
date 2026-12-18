@@ -16,6 +16,7 @@ import "../core/GestureBindingsModel.js" as GestureBindings
 Scope {
     id: root
 
+    signal backRequested()
     signal homeRequested()
     signal recentsRequested()
     signal dockPeekRequested()
@@ -184,7 +185,7 @@ Scope {
                     variant: "ghost"
                     buttonSize: 48
                     accessibleLabel: "Back"
-                    onClicked: CompositorAdapter.layoutCommand("back")
+                    onClicked: root.backRequested()
                 }
 
                 IconButton {

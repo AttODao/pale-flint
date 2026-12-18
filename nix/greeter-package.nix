@@ -82,7 +82,7 @@ stdenvNoCC.mkDerivation {
     substituteInPlace "$out/bin/pale-flint-greeter" \
       --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
 
-    makeWrapper "${pale-flint}/bin/pale-flint-greeter" "$out/bin/pale-flint-greeter-ui"
+    makeWrapper "${pale-flint}/bin/pale-flint-greeter-ui" "$out/bin/pale-flint-greeter-ui"
 
     wrapProgram "$out/bin/pale-flint-greeter" \
       --prefix PATH : "$out/bin:${

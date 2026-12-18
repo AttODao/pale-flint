@@ -34,3 +34,4 @@ ThemeTokens 1.0 ThemeTokens.js
 LauncherCustomModel 1.0 LauncherCustomModel.js
 MonitorLayoutModel 1.0 MonitorLayoutModel.js
 GestureBindingsModel 1.0 GestureBindingsModel.js
+AppLaunchModel 1.0 AppLaunchModel.js

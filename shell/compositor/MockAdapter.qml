@@ -1,4 +1,5 @@
 import QtQuick
+import "ToplevelModel.js" as ToplevelModel
 
 QtObject {
     id: root
@@ -17,12 +18,14 @@ QtObject {
     signal toplevelClosed(string address)
 
     function openToplevel(toplevel) {
-        if (!toplevel || !toplevel.address) return;
+        const norm = ToplevelModel.normalizeToplevel(toplevel);
+        if (!norm || !norm.address) return;
+        norm.raw = null;
         const next = toplevels.slice();
-        next.push(toplevel);
+        next.push(norm);
         toplevels = next;
         _recomputeFocused();
-        toplevelOpened(toplevel);
+        toplevelOpened(norm);
         stateUpdated();
     }
 
@@ -48,7 +51,11 @@ QtObject {
         if (!data || typeof data !== "object") return;
         monitors = data.monitors ? data.monitors.slice() : [];
         workspaces = data.workspaces ? data.workspaces.slice() : [];
-        toplevels = data.toplevels ? data.toplevels.slice() : [];
+        const normList = ToplevelModel.normalizeToplevelList(data.toplevels || []);
+        for (let i = 0; i < normList.length; i++) {
+            normList[i].raw = null;
+        }
+        toplevels = normList;
         commandLog = [];
         _recomputeFocused();
         stateUpdated();
@@ -103,6 +110,18 @@ QtObject {
 
     function focusWorkspace(workspaceId) {
         _record("focusWorkspace", { workspaceId: workspaceId });
+        if (focusedMonitor) {
+            focusedMonitor.activeWorkspaceId = workspaceId;
+        }
+        for (let i = 0; i < workspaces.length; i++) {
+            workspaces[i].active = (workspaces[i].id === workspaceId);
+        }
+        _recomputeFocused();
+        stateUpdated();
+    }
+
+    function focusHomeWorkspace(workspaceId) {
+        _record("focusHomeWorkspace", { workspaceId: workspaceId });
         if (focusedMonitor) {
             focusedMonitor.activeWorkspaceId = workspaceId;
         }
@@ -339,6 +358,18 @@ QtObject {
             }
         }
         stateUpdated();
+    }
+
+    function toggleMonitorsPower() {
+        _record("toggleMonitorsPower", {});
+        for (let i = 0; i < monitors.length; i++) {
+            monitors[i].dpmsStatus = !(monitors[i].dpmsStatus !== false);
+        }
+        stateUpdated();
+    }
+
+    function sendBack() {
+        _record("sendBack", {});
     }
 
     function setMonitorTransform(monitorName, transform) {

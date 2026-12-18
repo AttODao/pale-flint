@@ -1,7 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CONFIG_NAME="${PALE_FLINT_QS_CONFIG:-pale-flint}"
+qs_call() {
+  if [[ -n "${PALE_FLINT_QS_CONFIG:-}" ]]; then
+    exec qs -c "$PALE_FLINT_QS_CONFIG" ipc call "$@"
+  elif [[ -n "${PALE_FLINT_QS_PATH:-}" ]]; then
+    exec qs -p "$PALE_FLINT_QS_PATH" ipc call "$@"
+  else
+    exec qs -c pale-flint ipc call "$@"
+  fi
+}
 
 usage() {
   cat <<'EOF'
@@ -10,6 +18,7 @@ pale-flint-ctl — IPC control CLI for pale-flint (GPL-3.0-or-later)
 Usage:
   pale-flint-ctl panel toggle <name>
   pale-flint-ctl panel open <name> [tab]
+  pale-flint-ctl panel close <name>
   pale-flint-ctl launcher open [apps|emoji|svc|calc]
   pale-flint-ctl dock <peek|show|hide|toggle>
   pale-flint-ctl home show
@@ -35,7 +44,8 @@ Usage:
   pale-flint-ctl workspace <focus <id>|next|prev>
 
 Environment:
-  PALE_FLINT_QS_CONFIG   Quickshell config name (default: pale-flint)
+  PALE_FLINT_QS_CONFIG   Explicit Quickshell config name (-c); takes precedence over PALE_FLINT_QS_PATH
+  PALE_FLINT_QS_PATH     Path to pale-flint shell.qml (-p); set by Nix wrapper by default
 EOF
 }
 
@@ -70,7 +80,7 @@ case "${target}:${action}" in
   window:split-ratio)
     action="splitRatio"
     if [[ $# -eq 0 ]]; then
-      exec qs -c "$CONFIG_NAME" ipc call window splitRatio "cycle"
+      qs_call window splitRatio "cycle"
     fi
     ;;
   window:split-swap)
@@ -79,28 +89,28 @@ case "${target}:${action}" in
   window:snap-corner)
     action="snapCorner"
     if [[ $# -eq 0 ]]; then
-      exec qs -c "$CONFIG_NAME" ipc call window snapCorner "next"
+      qs_call window snapCorner "next"
     fi
     ;;
   panel:open)
     if [[ $# -eq 1 ]]; then
-      exec qs -c "$CONFIG_NAME" ipc call panel open "$1" ""
+      qs_call panel open "$1" ""
     fi
     ;;
   launcher:open)
     if [[ $# -eq 0 ]]; then
-      exec qs -c "$CONFIG_NAME" ipc call launcher open "apps"
+      qs_call launcher open "apps"
     fi
     ;;
   tablet:mode)
     if [[ $# -eq 0 ]]; then
-      exec qs -c "$CONFIG_NAME" ipc call tablet mode "toggle"
+      qs_call tablet mode "toggle"
     fi
     ;;
   tablet:game-mode)
     action="gameMode"
     if [[ $# -eq 0 ]]; then
-      exec qs -c "$CONFIG_NAME" ipc call tablet gameMode "toggle"
+      qs_call tablet gameMode "toggle"
     fi
     ;;
   screenshot:preview-dismiss)
@@ -108,52 +118,52 @@ case "${target}:${action}" in
     ;;
   slideover:attach)
     if [[ $# -eq 0 ]]; then
-      exec qs -c "$CONFIG_NAME" ipc call slideover attach ""
+      qs_call slideover attach ""
     fi
     ;;
   slideover:detach)
     if [[ $# -eq 0 ]]; then
-      exec qs -c "$CONFIG_NAME" ipc call slideover detach ""
+      qs_call slideover detach ""
     fi
     ;;
   slideover:edge)
     if [[ $# -eq 0 ]]; then
-      exec qs -c "$CONFIG_NAME" ipc call slideover edge "toggle"
+      qs_call slideover edge "toggle"
     fi
     ;;
   note:append)
-    exec qs -c "$CONFIG_NAME" ipc call note append "$*"
+    qs_call note append "$*"
     ;;
   display:hz)
     if [[ $# -eq 0 ]]; then
-      exec qs -c "$CONFIG_NAME" ipc call display hz "cycle"
+      qs_call display hz "cycle"
     fi
     ;;
   display:extra-dim)
     action="extraDim"
     if [[ $# -eq 0 ]]; then
-      exec qs -c "$CONFIG_NAME" ipc call display extraDim "toggle" ""
+      qs_call display extraDim "toggle" ""
     elif [[ $# -eq 1 ]]; then
-      exec qs -c "$CONFIG_NAME" ipc call display extraDim "$1" ""
+      qs_call display extraDim "$1" ""
     else
-      exec qs -c "$CONFIG_NAME" ipc call display extraDim "$1" "$2"
+      qs_call display extraDim "$1" "$2"
     fi
     ;;
   window:preview)
     if [[ $# -eq 0 ]]; then
-      exec qs -c "$CONFIG_NAME" ipc call window preview "maximize"
+      qs_call window preview "maximize"
     fi
     ;;
   power:charge-limit)
     action="chargeLimit"
     if [[ $# -eq 0 ]]; then
-      exec qs -c "$CONFIG_NAME" ipc call power chargeLimit "toggle" ""
+      qs_call power chargeLimit "toggle" ""
     elif [[ $# -eq 1 ]]; then
-      exec qs -c "$CONFIG_NAME" ipc call power chargeLimit "$1" ""
+      qs_call power chargeLimit "$1" ""
     else
-      exec qs -c "$CONFIG_NAME" ipc call power chargeLimit "$1" "$2"
+      qs_call power chargeLimit "$1" "$2"
     fi
     ;;
 esac
 
-exec qs -c "$CONFIG_NAME" ipc call "$target" "$action" "$@"
+qs_call "$target" "$action" "$@"

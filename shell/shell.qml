@@ -41,6 +41,7 @@ ShellRoot {
 
     Component.onCompleted: {
         const homeDir = Quickshell.env("HOME") || "";
+        Config.homeDir = homeDir;
         const xdgConfig = Quickshell.env("XDG_CONFIG_HOME") || (homeDir ? (homeDir + "/.config") : "");
         const xdgState = Quickshell.env("XDG_STATE_HOME") || (homeDir ? (homeDir + "/.local/state") : "");
 
@@ -237,6 +238,21 @@ ShellRoot {
         }
     }
 
+    function hasAnyOverlayOpen() {
+        return !!(launcher.active
+            || controlCenter.active
+            || notificationShade.active
+            || quickSettingsShade.active
+            || clipboardPanel.active
+            || recentsOverview.active
+            || windowSwitcher.active
+            || settingsPanel.active
+            || sessionMenu.active
+            || attosJobsPanel.active
+            || tailscalePopup.active
+            || quickNotePanel.active);
+    }
+
     function closeAllOverlays(exceptName) {
         if (exceptName !== "launcher") launcher.close();
         if (exceptName !== "control-center") controlCenter.close();
@@ -364,6 +380,36 @@ ShellRoot {
             }
         }
 
+        onPanelCloseRequested: function(name) {
+            if (!name || name === "all") {
+                root.closeAllOverlays("");
+            } else if (name === "launcher") {
+                launcher.close();
+            } else if (name === "control-center" || name === "calendar") {
+                controlCenter.close();
+            } else if (name === "notifications") {
+                notificationShade.close();
+            } else if (name === "quick-settings") {
+                quickSettingsShade.close();
+            } else if (name === "clipboard") {
+                clipboardPanel.close();
+            } else if (name === "recents") {
+                recentsOverview.close();
+            } else if (name === "switcher") {
+                windowSwitcher.close();
+            } else if (name === "settings") {
+                settingsPanel.close();
+            } else if (name === "session") {
+                sessionMenu.close();
+            } else if (name === "attos-jobs") {
+                attosJobsPanel.close();
+            } else if (name === "tailscale") {
+                tailscalePopup.close();
+            } else if (name === "quick-note") {
+                quickNotePanel.close();
+            }
+        }
+
         onLauncherOpenRequested: function(mode) {
             root.closeAllOverlays("launcher");
             launcher.open(mode || "apps");
@@ -381,7 +427,7 @@ ShellRoot {
             const homeWs = (Config.tablet && typeof Config.tablet.homeWorkspaceId === "number")
                 ? Config.tablet.homeWorkspaceId
                 : 1;
-            CompositorAdapter.focusWorkspace(homeWs);
+            CompositorAdapter.focusHomeWorkspace(homeWs);
         }
 
         onSessionActionRequested: function(action) {
@@ -397,7 +443,7 @@ ShellRoot {
         onMonitorsActionRequested: function(action) {
             if (action === "on") CompositorAdapter.setMonitorPower("", true);
             else if (action === "off") CompositorAdapter.setMonitorPower("", false);
-            else if (action === "toggle") CompositorAdapter.layoutCommand("dpms-toggle");
+            else if (action === "toggle") CompositorAdapter.toggleMonitorsPower();
         }
 
         onAudioActionRequested: function(action) {
@@ -597,7 +643,8 @@ ShellRoot {
             else if (sub === "close") ipcRouter.panelClose(name);
             else ipcRouter.panelToggle(name);
         } else if (target === "launcher") {
-            ipcRouter.launcherOpenRequested(args[1] || args[0] || "apps");
+            const mode = (args[0] === "open") ? (args[1] || "apps") : (args[0] || "apps");
+            ipcRouter.launcherOpenRequested(mode);
         } else if (target === "home") {
             ipcRouter.homeShow();
         } else if (target === "dock") {
@@ -621,8 +668,58 @@ ShellRoot {
         } else if (target === "session") {
             if (args[0] === "lock") ipcRouter.sessionLock();
             else ipcRouter.panelToggle("session");
+        } else if (target === "audio") {
+            ipcRouter.audioActionRequested(args[0] || "mute");
+        } else if (target === "brightness") {
+            ipcRouter.brightnessActionRequested(args[0] || "up");
+        } else if (target === "media") {
+            ipcRouter.mediaActionRequested(args[0] || "toggle");
+        } else if (target === "monitors") {
+            ipcRouter.monitorsActionRequested(args[0] || "toggle");
+        } else if (target === "theme") {
+            const mode = args[0] || "toggle";
+            if (mode === "dark" || mode === "light") {
+                Theme.setMode(mode);
+            } else {
+                Theme.toggleMode();
+            }
+            ipcRouter.themeActionRequested(Theme.mode);
+        } else if (target === "profile") {
+            const pMode = (args[0] === "set") ? (args[1] || "auto") : (args[0] || "auto");
+            Profile.setConvergenceOverride(pMode);
+            ipcRouter.profileSetRequested(pMode);
+        } else if (target === "tablet") {
+            const tSub = args[0] || "mode";
+            if (tSub === "game-mode" || tSub === "gameMode") {
+                ipcRouter.tabletGameModeRequested(args[1] || "toggle");
+            } else {
+                const tMode = args[1] || "toggle";
+                Profile.setTabletDisplayMode(tMode);
+                ipcRouter.tabletModeRequested(Profile.tabletDisplayMode);
+            }
+        } else if (target === "display") {
+            const dSub = args[0] || "hz";
+            if (dSub === "extra-dim" || dSub === "extraDim") {
+                ipcRouter.displayExtraDimRequested(args[1] || "toggle", args[2] || "");
+            } else {
+                ipcRouter.displayHzRequested(args[1] || "cycle");
+            }
+        } else if (target === "power") {
+            const pSub = args[0] || "charge-limit";
+            if (pSub === "charge-limit" || pSub === "chargeLimit") {
+                ipcRouter.powerChargeLimitRequested(args[1] || "toggle", args[2] || "");
+            }
         } else if (target === "window") {
-            ipcRouter.windowActionRequested(args[0] || "float");
+            const wSub = args[0] || "float";
+            if (wSub === "split-ratio" || wSub === "splitRatio") {
+                ipcRouter.windowSplitRatioRequested(args[1] || "cycle");
+            } else if (wSub === "snap-corner" || wSub === "snapCorner") {
+                ipcRouter.windowSnapCornerRequested(args[1] || "next");
+            } else if (wSub === "preview") {
+                ipcRouter.windowPreviewRequested(args[1] || "maximize");
+            } else {
+                ipcRouter.windowActionRequested(wSub);
+            }
         }
     }
 
@@ -712,6 +809,13 @@ ShellRoot {
 
     NavBar {
         id: navBar
+        onBackRequested: {
+            if (root.hasAnyOverlayOpen()) {
+                root.closeAllOverlays("");
+            } else {
+                CompositorAdapter.sendBack();
+            }
+        }
         onHomeRequested: ipcRouter.homeShow()
         onRecentsRequested: ipcRouter.panelToggle("recents")
         onDockPeekRequested: ipcRouter.dockAction("toggle")

@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import "../core"
+import "ToplevelModel.js" as ToplevelModel
 
 QtObject {
     id: root
@@ -64,9 +65,18 @@ QtObject {
     }
 
     function isPortrait(mon) { return impl ? impl.isPortrait(mon) : false; }
+    function normalizeToplevel(raw) { return ToplevelModel.normalizeToplevel(raw); }
     function focusWorkspace(id) {
         if (!Profile.workspaceSwitchingEnabled) return;
         if (impl) impl.focusWorkspace(id);
+    }
+    function focusHomeWorkspace(id) {
+        if (!impl) return;
+        if (impl.focusHomeWorkspace) {
+            impl.focusHomeWorkspace(id);
+        } else if (impl.focusWorkspace) {
+            impl.focusWorkspace(id);
+        }
     }
     function moveToplevelToWorkspace(address, workspaceId) {
         if (!Profile.workspaceSwitchingEnabled) return;
@@ -87,7 +97,7 @@ QtObject {
     function focusToplevel(address) { if (impl) impl.focusToplevel(address); }
     function closeToplevel(address) { if (impl) impl.closeToplevel(address); }
     function toggleFloat(address) { if (impl) impl.toggleFloat(address); }
-    function setFloating(address, floating) { if (impl && impl.setFloating) impl.setFloating(address, floating); }
+    function setFloating(address, floating, force) { if (impl && impl.setFloating) impl.setFloating(address, floating, force); }
     function toggleFullscreen(address) { if (impl) impl.toggleFullscreen(address); }
     function setMaximized(address, maximized) { if (impl && impl.setMaximized) impl.setMaximized(address, maximized); }
     function snapToplevel(address, edge) { if (impl) impl.snapToplevel(address, edge); }
@@ -95,11 +105,13 @@ QtObject {
     function swapSplit(primary, secondary, orientation) { if (impl && impl.swapSplit) impl.swapSplit(primary, secondary, orientation); }
     function moveResizeFloating(address, x, y, w, h) { if (impl && impl.moveResizeFloating) impl.moveResizeFloating(address, x, y, w, h); }
     function stashFloating(address, stash, workspaceId, rect) { if (impl && impl.stashFloating) impl.stashFloating(address, stash, workspaceId, rect); }
-    function setPinned(address, pinned) { if (impl && impl.setPinned) impl.setPinned(address, pinned); }
+    function setPinned(address, pinned, force) { if (impl && impl.setPinned) impl.setPinned(address, pinned, force); }
     function moveToSpecialWorkspace(address, specialName, restore, workspaceId) { if (impl && impl.moveToSpecialWorkspace) impl.moveToSpecialWorkspace(address, specialName, restore, workspaceId); }
     function setSlideOverHidden(address, hidden, workspaceId) { if (impl && impl.setSlideOverHidden) impl.setSlideOverHidden(address, hidden, workspaceId); }
     function layoutCommand(cmd) { if (impl) impl.layoutCommand(cmd); }
     function setMonitorPower(monitorName, on) { if (impl) impl.setMonitorPower(monitorName, on); }
+    function toggleMonitorsPower() { if (impl && impl.toggleMonitorsPower) impl.toggleMonitorsPower(); }
+    function sendBack() { if (impl && impl.sendBack) impl.sendBack(); }
     function setMonitorTransform(monitorName, transform) { if (impl) impl.setMonitorTransform(monitorName, transform); }
     function oskCommand(action) { if (impl) impl.oskCommand(action); }
     function execApp(command) { if (impl) impl.execApp(command); }

@@ -33,10 +33,51 @@ QtObject {
         (Config.theme && Config.theme.surfaceOpacity !== undefined) ? Config.theme.surfaceOpacity : 0.92
     )
 
+    readonly property string customPalettePath: String((Config.theme && Config.theme.customPalettePath) || "")
+    property var _customPaletteData: null
+
+    onCustomPalettePathChanged: _loadCustomPaletteFromPath(customPalettePath)
+    Component.onCompleted: _loadCustomPaletteFromPath(customPalettePath)
+
+    function _loadCustomPaletteFromPath(rawPath) {
+        const trimmed = String(rawPath || "").trim();
+        if (!trimmed) {
+            _customPaletteData = null;
+            return false;
+        }
+        const expanded = Config.expandHome(trimmed);
+        if (!expanded) {
+            _customPaletteData = null;
+            return false;
+        }
+        try {
+            const xhr = new XMLHttpRequest();
+            const url = expanded.indexOf("file://") === 0 ? expanded : ("file://" + expanded);
+            xhr.open("GET", url, false);
+            xhr.send();
+            if ((xhr.status === 0 || xhr.status === 200) && xhr.responseText && xhr.responseText.trim().length > 0) {
+                const parsed = JSON.parse(xhr.responseText);
+                if (parsed && typeof parsed === "object") {
+                    _customPaletteData = parsed;
+                    return true;
+                }
+            }
+        } catch (e) {
+            // Missing or malformed custom palette JSON falls back to built-in preset.
+        }
+        _customPaletteData = null;
+        return false;
+    }
+
+    function loadCustomPaletteObject(obj) {
+        _customPaletteData = (obj && typeof obj === "object") ? obj : null;
+    }
+
     readonly property var palette: ThemePalettes.resolvePalette(
         preset,
         mode,
-        (Config.theme && Config.theme.colorOverrides) ? Config.theme.colorOverrides : null
+        (Config.theme && Config.theme.colorOverrides) ? Config.theme.colorOverrides : null,
+        _customPaletteData
     )
 
     // Color tokens matching pale-flint-v2.html & docs/design.md

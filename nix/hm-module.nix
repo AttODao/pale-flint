@@ -269,6 +269,10 @@ let
   baseConfig = {
     profile = cfg.profile;
 
+    shell = {
+      inherit (cfg.shell) launchAppsAsSystemdServices;
+    };
+
     convergence = {
       inherit (cfg.convergence) autoSwitch keepTabletGestures override;
     };
@@ -731,6 +735,19 @@ in
       ];
       default = "desktop";
       description = "Base device profile controlling density, touch targets, and default surfaces.";
+    };
+
+    shell = {
+      launchAppsAsSystemdServices = lib.mkOption {
+        type = lib.types.enum [
+          "auto"
+          "uwsm"
+          "systemd-run"
+          "off"
+        ];
+        default = "auto";
+        description = "Scope launched GUI applications into transient systemd user units/scopes (uwsm or systemd-run --user --scope) so apps survive shell restarts.";
+      };
     };
 
     convergence = {

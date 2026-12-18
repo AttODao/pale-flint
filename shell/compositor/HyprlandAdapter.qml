@@ -2,22 +2,26 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import "ToplevelModel.js" as ToplevelModel
 
 Scope {
     id: root
 
     readonly property var monitors: Hyprland.monitors ? Hyprland.monitors.values : []
     readonly property var workspaces: Hyprland.workspaces ? Hyprland.workspaces.values : []
-    readonly property var toplevels: Hyprland.toplevels ? Hyprland.toplevels.values : []
+    readonly property var _rawToplevels: Hyprland.toplevels ? Hyprland.toplevels.values : []
+    readonly property var toplevels: ToplevelModel.normalizeToplevelList(_rawToplevels)
     readonly property var focusedMonitor: Hyprland.focusedMonitor
     readonly property var activeWorkspace: Hyprland.focusedWorkspace
-    readonly property var activeToplevel: Hyprland.activeToplevel
+    readonly property var activeToplevel: ToplevelModel.normalizeToplevel(Hyprland.activeToplevel)
 
     signal stateUpdated()
     signal toplevelOpened(var toplevel)
     signal toplevelClosed(string address)
 
     property var _knownAddresses: ({})
+    property var _floatingMirror: ({})
+    property var _pinnedMirror: ({})
 
     onToplevelsChanged: _diffToplevels()
 
@@ -34,23 +38,14 @@ Scope {
             if (!addr) continue;
             nextMap[addr] = true;
             if (!prevMap[addr]) {
-                toplevelOpened({
-                    address: addr,
-                    appId: String(win.appId || (win.lastIpcObject ? (win.lastIpcObject.class || "") : "")),
-                    className: String(win.lastIpcObject ? (win.lastIpcObject.class || "") : (win.appId || "")),
-                    title: String(win.title || ""),
-                    floating: !!(win.lastIpcObject && win.lastIpcObject.floating),
-                    initialFloating: !!(win.lastIpcObject && win.lastIpcObject.floating),
-                    fullscreen: !!(win.lastIpcObject && win.lastIpcObject.fullscreen > 0),
-                    maximized: !!(win.lastIpcObject && win.lastIpcObject.fullscreen === 1),
-                    pinned: !!(win.lastIpcObject && win.lastIpcObject.pinned),
-                    workspaceId: win.workspace ? win.workspace.id : -1
-                });
+                toplevelOpened(win);
             }
         }
         const prevKeys = Object.keys(prevMap);
         for (let j = 0; j < prevKeys.length; j++) {
             if (!nextMap[prevKeys[j]]) {
+                delete _floatingMirror[prevKeys[j]];
+                delete _pinnedMirror[prevKeys[j]];
                 toplevelClosed(prevKeys[j]);
             }
         }
@@ -90,6 +85,10 @@ Scope {
         Hyprland.dispatch("workspace " + workspaceId);
     }
 
+    function focusHomeWorkspace(workspaceId) {
+        Hyprland.dispatch("workspace " + workspaceId);
+    }
+
     function stepWorkspace(delta) {
         const step = Number(delta) || 0;
         if (step === 0) return;
@@ -120,17 +119,35 @@ Scope {
 
     function toggleFloat(address) {
         if (address) {
+            delete _floatingMirror[String(address)];
             Hyprland.dispatch("togglefloating address:" + address);
         } else {
             Hyprland.dispatch("togglefloating");
         }
     }
 
-    function setFloating(address, floating) {
-        const win = _findToplevel(address);
-        const isFloat = !!(win && win.lastIpcObject && win.lastIpcObject.floating);
-        if (win && isFloat === !!floating) return;
-        toggleFloat(address);
+    function setFloating(address, floating, force) {
+        const addr = String(address || "");
+        const target = !!floating;
+        if (!force && addr) {
+            if (Object.prototype.hasOwnProperty.call(_floatingMirror, addr)) {
+                if (_floatingMirror[addr] === target) return;
+            } else {
+                const win = _findToplevel(addr);
+                if (win && win.raw && win.raw.lastIpcObject
+                        && win.raw.lastIpcObject.floating !== undefined
+                        && !!win.raw.lastIpcObject.floating === target) {
+                    _floatingMirror[addr] = target;
+                    return;
+                }
+            }
+        }
+        if (addr) {
+            Hyprland.dispatch("togglefloating address:" + addr);
+            _floatingMirror[addr] = target;
+        } else {
+            Hyprland.dispatch("togglefloating");
+        }
     }
 
     function toggleFullscreen(address) {
@@ -141,9 +158,6 @@ Scope {
     }
 
     function setMaximized(address, maximized) {
-        const win = _findToplevel(address);
-        const isMax = !!(win && win.lastIpcObject && win.lastIpcObject.fullscreen > 0);
-        if (win && isMax === !!maximized) return;
         if (address) {
             Hyprland.dispatch("focuswindow address:" + address);
         }
@@ -202,12 +216,25 @@ Scope {
         }
     }
 
-    function setPinned(address, pinned) {
-        if (!address) return;
-        const win = _findToplevel(address);
-        const isPinned = !!(win && win.lastIpcObject && win.lastIpcObject.pinned);
-        if (win && isPinned === !!pinned) return;
-        Hyprland.dispatch("pin address:" + address);
+    function setPinned(address, pinned, force) {
+        const addr = String(address || "");
+        if (!addr) return;
+        const target = !!pinned;
+        if (!force) {
+            if (Object.prototype.hasOwnProperty.call(_pinnedMirror, addr)) {
+                if (_pinnedMirror[addr] === target) return;
+            } else {
+                const win = _findToplevel(addr);
+                if (win && win.raw && win.raw.lastIpcObject
+                        && win.raw.lastIpcObject.pinned !== undefined
+                        && !!win.raw.lastIpcObject.pinned === target) {
+                    _pinnedMirror[addr] = target;
+                    return;
+                }
+            }
+        }
+        Hyprland.dispatch("pin address:" + addr);
+        _pinnedMirror[addr] = target;
     }
 
     function moveToSpecialWorkspace(address, specialName, restore, workspaceId) {
@@ -246,6 +273,14 @@ Scope {
         } else {
             Hyprland.dispatch("dpms " + state);
         }
+    }
+
+    function toggleMonitorsPower() {
+        Hyprland.dispatch("dpms toggle");
+    }
+
+    function sendBack() {
+        Hyprland.dispatch("sendshortcut ,XF86Back,");
     }
 
     function setMonitorTransform(monitorName, transform) {

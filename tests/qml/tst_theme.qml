@@ -21,6 +21,7 @@ TestCase {
 
     function init() {
         Config.resetToDefaults();
+        Theme.loadCustomPaletteObject(null);
         capturedPath = "";
         capturedContent = "";
     }
@@ -95,5 +96,55 @@ TestCase {
         Theme.setMode("light");
         compare(Theme.futabaColorsConf(), expectedLight);
         compare(capturedContent, expectedLight);
+    }
+
+    function test_customPaletteFlatAndOverridesPrecedence() {
+        Theme.loadCustomPaletteObject({
+            canvas: "#111214",
+            accent: "#445566",
+            futaba: {
+                accent: "#445566"
+            }
+        });
+        compare(Theme.canvas.toString(), "#111214");
+        compare(Theme.accent.toString(), "#445566");
+        verify(Theme.futabaColorsConf().indexOf("accent = #445566\n") >= 0);
+
+        // colorOverrides takes precedence over customPaletteObj.
+        Config.loadConfigObject({
+            theme: {
+                mode: "dark",
+                colorOverrides: {
+                    accent: "#778899"
+                }
+            }
+        });
+        compare(Theme.canvas.toString(), "#111214");
+        compare(Theme.accent.toString(), "#778899");
+    }
+
+    function test_customPaletteModeBuckets() {
+        Theme.loadCustomPaletteObject({
+            dark: {
+                canvas: "#0a0b0d",
+                accent: "#112233"
+            },
+            light: {
+                canvas: "#f5f6f8",
+                accent: "#332211"
+            }
+        });
+
+        Theme.setMode("dark");
+        compare(Theme.canvas.toString(), "#0a0b0d");
+        compare(Theme.accent.toString(), "#112233");
+
+        Theme.setMode("light");
+        compare(Theme.canvas.toString(), "#f5f6f8");
+        compare(Theme.accent.toString(), "#332211");
+
+        Theme.loadCustomPaletteObject(null);
+        compare(Theme.canvas.toString(), "#ececf0");
+        compare(Theme.accent.toString(), "#211e55");
     }
 }

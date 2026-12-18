@@ -79,12 +79,13 @@ PanelWindow {
 
     function _findWaylandToplevel(win) {
         if (!win) return null;
-        if (win.wayland) return win.wayland;
+        const src = win.raw || win;
+        if (src.wayland) return src.wayland;
         const wlList = (ToplevelManager.toplevels && ToplevelManager.toplevels.values)
             ? ToplevelManager.toplevels.values
             : [];
         const targetTitle = String(win.title || "");
-        const targetClass = String(win.class || win.appId || "").toLowerCase();
+        const targetClass = String(win.className || win.class || win.appId || "").toLowerCase();
         for (let i = 0; i < wlList.length; i++) {
             const t = wlList[i];
             if (!t) continue;
@@ -185,7 +186,7 @@ PanelWindow {
                             required property int index
 
                             readonly property bool isOn: swCard.index === root.selectedIndex
-                            readonly property string winAppId: String(swCard.modelData.class || swCard.modelData.appId || "")
+                            readonly property string winAppId: String(swCard.modelData.className || swCard.modelData.class || swCard.modelData.appId || "")
                             readonly property string winTitle: String(swCard.modelData.title || winAppId || "Window")
                             readonly property var waylandSource: root._findWaylandToplevel(swCard.modelData)
                             readonly property var appInfo: root.appRegistry ? root.appRegistry.byId(winAppId) : null

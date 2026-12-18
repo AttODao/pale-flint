@@ -4,6 +4,7 @@ import Quickshell.Io
 import "../core"
 import "../compositor"
 import "../core/AppSearch.js" as AppSearch
+import "../core/AppLaunchModel.js" as AppLaunchModel
 
 // Desktop application registry powered by Quickshell DesktopEntries + optional
 // extra .desktop directories (reserved hook for Wave 4 Droidloom Android apps).
@@ -14,6 +15,40 @@ Scope {
     // Reserved hook for Wave 4 Droidloom or user extra .desktop directories.
     property var extraDesktopDirs: []
     property var extraApps: []
+
+    // Cached launch scoping capabilities probed once at startup (N1).
+    property bool hasUwsm: false
+    property bool hasSystemdRun: false
+    property bool _capsProbed: false
+
+    Component.onCompleted: {
+        capsProbeProc.running = true;
+    }
+
+    Process {
+        id: capsProbeProc
+        command: [
+            "sh", "-c",
+            "command -v uwsm >/dev/null 2>&1 && echo uwsm; command -v systemd-run >/dev/null 2>&1 && echo systemd-run; true"
+        ]
+        stdout: SplitParser {
+            onRead: function(line) {
+                const tok = String(line || "").trim();
+                if (tok === "uwsm") root.hasUwsm = true;
+                else if (tok === "systemd-run") root.hasSystemdRun = true;
+            }
+        }
+        onExited: function() {
+            root._capsProbed = true;
+        }
+    }
+
+    Component {
+        id: scopedLaunchProcComp
+        Process {
+            onExited: destroy()
+        }
+    }
 
     readonly property var pinnedIds: (Config.dock && Array.isArray(Config.dock.pinnedApps))
         ? Config.dock.pinnedApps
@@ -185,16 +220,60 @@ Scope {
         Config.setStateValue("launcher.usage", next);
     }
 
+    function _extractCommandArgv(app) {
+        if (!app) return [];
+        if (app.entry && Array.isArray(app.entry.command) && app.entry.command.length > 0) {
+            const rawCmd = app.entry.command;
+            const out = [];
+            for (let i = 0; i < rawCmd.length; i++) {
+                const cleaned = AppLaunchModel.cleanExecCommand(String(rawCmd[i] || ""));
+                if (cleaned.length > 0) out.push(cleaned);
+            }
+            if (out.length > 0) return out;
+        }
+        if (app.execString && String(app.execString).trim().length > 0) {
+            return AppLaunchModel.splitCommandArgv(app.execString);
+        }
+        return [];
+    }
+
     function launchApp(appOrId) {
         const app = (typeof appOrId === "string") ? byId(appOrId) : appOrId;
         const appId = app ? app.id : String(appOrId || "");
         if (!appId) return false;
 
         recordUsage(appId);
+
+        const scopeMode = (Config.shell && Config.shell.launchAppsAsSystemdServices)
+            ? String(Config.shell.launchAppsAsSystemdServices)
+            : "auto";
+        const cmdArgv = _extractCommandArgv(app);
+        const canScope = scopeMode !== "off"
+            && cmdArgv.length > 0
+            && (hasUwsm || hasSystemdRun);
+
+        if (canScope) {
+            const scopedArgv = AppLaunchModel.buildScopedLaunchArgv(
+                scopeMode,
+                cmdArgv,
+                appId,
+                { hasUwsm: hasUwsm, hasSystemdRun: hasSystemdRun }
+            );
+            if (scopedArgv.length > 0) {
+                const detachedCmd = ["sh", "-c", "\"$@\" </dev/null >/dev/null 2>&1 &", "sh"].concat(scopedArgv);
+                scopedLaunchProcComp.createObject(root, {
+                    command: detachedCmd,
+                    running: true
+                });
+                appLaunched(appId);
+                return true;
+            }
+        }
+
         if (app && app.entry && typeof app.entry.execute === "function") {
             app.entry.execute();
         } else if (app && app.execString) {
-            const cleaned = app.execString.replace(/%[fFuUdDnNickvm]/g, "").trim();
+            const cleaned = AppLaunchModel.cleanExecCommand(app.execString);
             CompositorAdapter.execApp(cleaned || appId);
         } else {
             CompositorAdapter.execApp(appId);
