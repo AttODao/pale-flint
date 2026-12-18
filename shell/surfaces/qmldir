@@ -16,3 +16,8 @@ WindowSwitcher 1.0 WindowSwitcher.qml
 SettingsPanel 1.0 SettingsPanel.qml
 HomeScreen 1.0 HomeScreen.qml
 FreeformHeader 1.0 FreeformHeader.qml
+LockScreen 1.0 LockScreen.qml
+GreeterView 1.0 GreeterView.qml
+WallpaperLayer 1.0 WallpaperLayer.qml
+AttosJobsPanel 1.0 AttosJobsPanel.qml
+TailscalePopup 1.0 TailscalePopup.qml

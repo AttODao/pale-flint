@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Fetch VEVENT items from a CalDAV (e.g. Radicale) collection via REPORT.
+
+Reads password from a runtime passwordFile path (never logged, never in argv).
+Usage: caldav-fetch <url> <username> <password_file> [source_name] [days_before] [days_after]
+"""
+
+import base64
+import datetime
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+
+
+def read_password(path: str) -> str:
+    if not path:
+        return ""
+    expanded = os.path.expanduser(path)
+    with open(expanded, "r", encoding="utf-8") as fh:
+        return fh.read().strip()
+
+
+def unfold_ics(text: str) -> list[str]:
+    lines: list[str] = []
+    for raw in text.replace("\r\n", "\n").split("\n"):
+        if raw.startswith((" ", "\t")) and lines:
+            lines[-1] += raw[1:]
+        else:
+            lines.append(raw)
+    return lines
+
+
+def parse_dt(value: str) -> tuple[str, int, int, int, str, bool]:
+    # Strip parameters if already split; handles YYYYMMDD or YYYYMMDDTHHMMSS[Z]
+    v = value.strip()
+    m = re.match(r"^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$", v)
+    if not m:
+        return ("", 0, 0, 0, "", False)
+    y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    if m.group(4) is None:
+        return (f"{y:04d}-{mo:02d}-{d:02d}", y, mo, d, "", True)
+    hh, mm = int(m.group(4)), int(m.group(5))
+    ss = int(m.group(6) or "0")
+    if m.group(7) == "Z":
+        dt_utc = datetime.datetime(y, mo, d, hh, mm, ss, tzinfo=datetime.timezone.utc)
+        dt_loc = dt_utc.astimezone()
+        return (
+            dt_loc.strftime("%Y-%m-%d"),
+            dt_loc.year,
+            dt_loc.month,
+            dt_loc.day,
+            dt_loc.strftime("%H:%M"),
+            False,
+        )
+    return (f"{y:04d}-{mo:02d}-{d:02d}", y, mo, d, f"{hh:02d}:{mm:02d}", False)
+
+
+def parse_vevents(ics_text: str, source_name: str) -> list[dict]:
+    events: list[dict] = []
+    in_event = False
+    cur: dict[str, str] = {}
+    for line in unfold_ics(ics_text):
+        if line == "BEGIN:VEVENT":
+            in_event = True
+            cur = {}
+            continue
+        if line == "END:VEVENT":
+            if in_event and "DTSTART" in cur:
+                date_str, y, mo, d, start_t, all_day = parse_dt(cur["DTSTART"])
+                if date_str:
+                    end_t = ""
+                    if "DTEND" in cur:
+                        _, _, _, _, end_t, _ = parse_dt(cur["DTEND"])
+                    events.append(
+                        {
+                            "id": cur.get("UID", f"{source_name}-{date_str}-{start_t}"),
+                            "title": cur.get("SUMMARY", "(No title)"),
+                            "date": date_str,
+                            "year": y,
+                            "month": mo,
+                            "day": d,
+                            "startTime": start_t,
+                            "endTime": end_t,
+                            "allDay": all_day,
+                            "location": cur.get("LOCATION", ""),
+                            "source": source_name,
+                        }
+                    )
+            in_event = False
+            cur = {}
+            continue
+        if not in_event or ":" not in line:
+            continue
+        key_part, val = line.split(":", 1)
+        base_key = key_part.split(";", 1)[0].upper()
+        if base_key in ("UID", "SUMMARY", "DTSTART", "DTEND", "LOCATION"):
+            cur[base_key] = val.replace("\\n", " ").replace("\\,", ",").strip()
+    return events
+
+
+def fetch_caldav(url: str, username: str, password: str, source_name: str, days_before: int, days_after: int) -> list[dict]:
+    now = datetime.datetime.now(datetime.timezone.utc)
+    start = (now - datetime.timedelta(days=days_before)).strftime("%Y%m%dT000000Z")
+    end = (now + datetime.timedelta(days=days_after)).strftime("%Y%m%dT235959Z")
+
+    body = f"""<?xml version="1.0" encoding="utf-8" ?>
+<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+  <D:prop>
+    <D:getetag/>
+    <C:calendar-data/>
+  </D:prop>
+  <C:filter>
+    <C:comp-filter name="VCALENDAR">
+      <C:comp-filter name="VEVENT">
+        <C:time-range start="{start}" end="{end}"/>
+      </C:comp-filter>
+    </C:comp-filter>
+  </C:filter>
+</C:calendar-query>""".encode("utf-8")
+
+    req = urllib.request.Request(url, data=body, method="REPORT")
+    req.add_header("Content-Type", "application/xml; charset=utf-8")
+    req.add_header("Depth", "1")
+    if username or password:
+        token = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")
+        req.add_header("Authorization", f"Basic {token}")
+
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        xml_bytes = resp.read()
+
+    root = ET.fromstring(xml_bytes)
+    events: list[dict] = []
+    for elem in root.iter():
+        if elem.tag.endswith("calendar-data") and elem.text:
+            events.extend(parse_vevents(elem.text, source_name))
+    return events
+
+
+def main() -> int:
+    if len(sys.argv) < 4:
+        sys.stderr.write("usage: caldav-fetch <url> <username> <password_file> [source_name] [days_before] [days_after]\n")
+        return 2
+    url = sys.argv[1]
+    username = sys.argv[2]
+    password_file = sys.argv[3]
+    source_name = sys.argv[4] if len(sys.argv) > 4 else "caldav"
+    days_before = int(sys.argv[5]) if len(sys.argv) > 5 else 30
+    days_after = int(sys.argv[6]) if len(sys.argv) > 6 else 90
+
+    try:
+        password = read_password(password_file)
+    except OSError as exc:
+        # Never print password contents; only error class/message.
+        sys.stderr.write(f"caldav-fetch: unable to read passwordFile: {exc.__class__.__name__}\n")
+        return 1
+
+    try:
+        events = fetch_caldav(url, username, password, source_name, days_before, days_after)
+    except (urllib.error.URLError, ET.ParseError, OSError) as exc:
+        sys.stderr.write(f"caldav-fetch: request failed for {source_name}: {exc.__class__.__name__}\n")
+        return 1
+
+    sys.stdout.write(json.dumps(events, ensure_ascii=False) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

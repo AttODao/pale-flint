@@ -10,3 +10,6 @@ CalendarModel 1.0 CalendarModel.js
 TabletWindowPolicy 1.0 TabletWindowPolicy.js
 HomeLayoutModel 1.0 HomeLayoutModel.js
 ConvergenceModel 1.0 ConvergenceModel.js
+SessionDiscovery 1.0 SessionDiscovery.js
+AuthState 1.0 AuthState.js
+AttosJobsModel 1.0 AttosJobsModel.js

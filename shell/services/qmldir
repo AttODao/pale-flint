@@ -15,3 +15,12 @@ TabletWindowService 1.0 TabletWindowService.qml
 SensorService 1.0 SensorService.qml
 ConvergenceService 1.0 ConvergenceService.qml
 DroidloomService 1.0 DroidloomService.qml
+PamAuthService 1.0 PamAuthService.qml
+GreetdAuth 1.0 GreetdAuth.qml
+IdleService 1.0 IdleService.qml
+NightlightService 1.0 NightlightService.qml
+AttosJobsService 1.0 AttosJobsService.qml
+CalDavService 1.0 CalDavService.qml
+TailscaleService 1.0 TailscaleService.qml
+RecorderService 1.0 RecorderService.qml
+ScreenshotService 1.0 ScreenshotService.qml

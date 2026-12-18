@@ -1,0 +1,80 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Quickshell.Io
+import "../core"
+
+// Circular Suspend / Reboot / Poweroff icon buttons via loginctl
+// shared by LockScreen and GreeterView.
+Row {
+    id: root
+
+    property bool handleDirectly: true
+    property int buttonSize: 42
+
+    signal suspendRequested()
+    signal rebootRequested()
+    signal poweroffRequested()
+
+    spacing: 8
+
+    Process {
+        id: powerProc
+    }
+
+    function _runLoginctl(verb) {
+        if (!handleDirectly) return;
+        powerProc.command = ["loginctl", verb];
+        powerProc.running = true;
+    }
+
+    Repeater {
+        model: [
+            { id: "suspend", icon: "☾", verb: "suspend" },
+            { id: "reboot", icon: "↻", verb: "reboot" },
+            { id: "poweroff", icon: "⏻", verb: "poweroff" }
+        ]
+
+        Rectangle {
+            id: btn
+            required property var modelData
+
+            width: root.buttonSize
+            height: root.buttonSize
+            radius: root.buttonSize / 2
+            color: area.pressed ? Theme.surfacePress : (area.containsMouse ? Theme.surfaceHigh : Theme.surface)
+            border.width: 1
+            border.color: Theme.hairline
+
+            Behavior on color {
+                ColorAnimation { duration: 90 }
+            }
+
+            Text {
+                anchors.centerIn: parent
+                text: btn.modelData.icon
+                color: btn.modelData.id === "poweroff" ? Theme.danger : Theme.ink
+                font.family: Theme.fontSans
+                font.pixelSize: 16
+            }
+
+            MouseArea {
+                id: area
+                anchors.fill: parent
+                hoverEnabled: !Profile.isTablet
+                onClicked: {
+                    if (btn.modelData.id === "suspend") {
+                        root.suspendRequested();
+                        root._runLoginctl("suspend");
+                    } else if (btn.modelData.id === "reboot") {
+                        root.rebootRequested();
+                        root._runLoginctl("reboot");
+                    } else if (btn.modelData.id === "poweroff") {
+                        root.poweroffRequested();
+                        root._runLoginctl("poweroff");
+                    }
+                }
+            }
+        }
+    }
+}

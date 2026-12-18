@@ -4,3 +4,6 @@ PillSlider 1.0 PillSlider.qml
 ToggleTile 1.0 ToggleTile.qml
 PopupScrim 1.0 PopupScrim.qml
 AppIcon 1.0 AppIcon.qml
+ClockHero 1.0 ClockHero.qml
+PinKeypad 1.0 PinKeypad.qml
+PowerActions 1.0 PowerActions.qml

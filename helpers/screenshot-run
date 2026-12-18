@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Screenshot capture helper for pale-flint ScreenshotService.
+# Modes:
+#   screenshot-run region [directory] [annotator]
+#   screenshot-run annotate [directory] [annotator]
+#   screenshot-run fullscreen [directory] [annotator]
+# Saves PNG to ~/Pictures/Screenshots, copies to clipboard (wl-copy), prints saved path.
+
+mode="${1:-region}"
+out_dir="${2:-$HOME/Pictures/Screenshots}"
+annotator="${3:-auto}"
+
+mkdir -p "$out_dir"
+ts="$(date +%Y%m%d-%H%M%S)"
+out_path="$out_dir/screenshot-$ts.png"
+
+copy_clipboard() {
+    local file="$1"
+    if command -v wl-copy >/dev/null 2>&1 && [ -f "$file" ]; then
+        wl-copy --type image/png < "$file" || true
+    fi
+}
+
+case "$mode" in
+    fullscreen)
+        grim "$out_path"
+        copy_clipboard "$out_path"
+        echo "$out_path"
+        ;;
+    region)
+        geom="$(slurp)"
+        [ -n "$geom" ] || exit 1
+        grim -g "$geom" "$out_path"
+        copy_clipboard "$out_path"
+        echo "$out_path"
+        ;;
+    annotate)
+        geom="$(slurp)"
+        [ -n "$geom" ] || exit 1
+        if [ "$annotator" = "satty" ] || { [ "$annotator" = "auto" ] && command -v satty >/dev/null 2>&1; }; then
+            grim -g "$geom" - | satty --filename - --output-filename "$out_path" --copy-command wl-copy
+        elif [ "$annotator" = "swappy" ] || { [ "$annotator" = "auto" ] && command -v swappy >/dev/null 2>&1; }; then
+            grim -g "$geom" - | swappy -f - -o "$out_path"
+            copy_clipboard "$out_path"
+        else
+            grim -g "$geom" "$out_path"
+            copy_clipboard "$out_path"
+        fi
+        echo "$out_path"
+        ;;
+    *)
+        echo "usage: screenshot-run {region|annotate|fullscreen} [directory] [annotator]" >&2
+        exit 2
+        ;;
+esac

@@ -23,9 +23,11 @@ PanelWindow {
     property var powerService: null
     property var notificationService: null
 
-    // Reserved slots for later waves (Wave 5: attos-jobs, recording, Tailscale).
+    // Wave 5 integration indicators (attos-jobs, recording, Tailscale).
     property int attosJobsCount: 0
+    property bool attosJobsPreparingForShutdown: false
     property bool recordingActive: false
+    property string recordingElapsedText: ""
     property bool tailscaleConnected: false
     property bool isHomeVisible: false
 
@@ -36,6 +38,8 @@ PanelWindow {
     signal controlCenterRequested()
     signal sessionMenuRequested()
     signal attosJobsRequested()
+    signal tailscaleRequested()
+    signal recorderToggleRequested()
     signal homeRequested()
     signal hotCornerTriggered(string action)
 
@@ -228,11 +232,11 @@ PanelWindow {
 
             // Reserved attos-jobs badge slot (wired in Wave 5).
             Rectangle {
-                visible: root.attosJobsCount > 0
+                visible: root.attosJobsCount > 0 || root.attosJobsPreparingForShutdown
                 height: 22
                 width: jobsRow.implicitWidth + 14
                 radius: Theme.radiusPill
-                color: Theme.accent
+                color: root.attosJobsPreparingForShutdown ? Theme.danger : Theme.accent
                 anchors.verticalCenter: parent.verticalCenter
 
                 Row {
@@ -301,24 +305,64 @@ PanelWindow {
                 }
             }
 
-            // Active recording indicator slot (wired in Wave 5).
+            // Active recording indicator pill (dot + elapsed timer).
             Rectangle {
                 visible: root.recordingActive
-                width: 10
-                height: 10
-                radius: 5
-                color: Theme.danger
+                height: 22
+                width: recRow.implicitWidth + 14
+                radius: Theme.radiusPill
+                color: Theme.dangerBg
                 anchors.verticalCenter: parent.verticalCenter
+
+                Row {
+                    id: recRow
+                    anchors.centerIn: parent
+                    spacing: 5
+
+                    Rectangle {
+                        width: 8
+                        height: 8
+                        radius: 4
+                        color: Theme.danger
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Text {
+                        visible: root.recordingElapsedText.length > 0
+                        text: root.recordingElapsedText
+                        color: Theme.danger
+                        font.family: Theme.fontMono
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: root.recorderToggleRequested()
+                }
             }
 
-            // Tailscale dot/icon slot (wired in Wave 5).
-            Text {
+            // Tailscale dot/icon button.
+            Item {
                 visible: root.tailscaleConnected
-                text: "󰖂"
-                color: Theme.ok
-                font.family: Theme.fontMono
-                font.pixelSize: 13
+                width: 24
+                height: 24
                 anchors.verticalCenter: parent.verticalCenter
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "󰖂"
+                    color: Theme.ok
+                    font.family: Theme.fontMono
+                    font.pixelSize: 13
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: root.tailscaleRequested()
+                }
             }
 
             // SystemTray (Quickshell.Services.SystemTray).

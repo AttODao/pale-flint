@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Wraps gpu-screen-recorder for pale-flint RecorderService.
+# Usage:
+#   recorder-run start [source] [codec] [directory]
+#   recorder-run stop
+#   recorder-run status
+
+STATE_DIR="${XDG_RUNTIME_DIR:-/tmp}/pale-flint"
+PID_FILE="$STATE_DIR/recorder.pid"
+OUT_FILE_TRACK="$STATE_DIR/recorder.out"
+mkdir -p "$STATE_DIR"
+
+cmd="${1:-status}"
+
+is_running() {
+    [ -f "$PID_FILE" ] || return 1
+    local pid
+    pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+}
+
+case "$cmd" in
+    start)
+        if is_running; then
+            echo "already-running"
+            exit 0
+        fi
+        source_target="${2:-focused}"
+        codec="${3:-hevc}"
+        out_dir="${4:-$HOME/Videos/Recordings}"
+        mkdir -p "$out_dir"
+        ts="$(date +%Y%m%d-%H%M%S)"
+        out_path="$out_dir/recording-$ts.mp4"
+
+        if ! command -v gpu-screen-recorder >/dev/null 2>&1; then
+            echo "error: gpu-screen-recorder not found" >&2
+            exit 127
+        fi
+
+        printf '%s\n' "$out_path" > "$OUT_FILE_TRACK"
+        gpu-screen-recorder -w "$source_target" -k "$codec" -f 60 -o "$out_path" >/dev/null 2>&1 &
+        rec_pid=$!
+        printf '%s\n' "$rec_pid" > "$PID_FILE"
+        echo "$out_path"
+        ;;
+    stop)
+        if is_running; then
+            pid="$(cat "$PID_FILE")"
+            kill -INT "$pid" 2>/dev/null || true
+            for _ in $(seq 1 30); do
+                kill -0 "$pid" 2>/dev/null || break
+                sleep 0.1
+            done
+            kill -TERM "$pid" 2>/dev/null || true
+        fi
+        rm -f "$PID_FILE"
+        if [ -f "$OUT_FILE_TRACK" ]; then
+            cat "$OUT_FILE_TRACK"
+            rm -f "$OUT_FILE_TRACK"
+        fi
+        ;;
+    status)
+        if is_running; then
+            echo "recording"
+            exit 0
+        else
+            rm -f "$PID_FILE"
+            echo "idle"
+            exit 1
+        fi
+        ;;
+    *)
+        echo "usage: recorder-run {start|stop|status}" >&2
+        exit 2
+        ;;
+esac

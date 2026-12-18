@@ -144,6 +144,41 @@ ShellRoot {
         notificationService: notificationService
     }
 
+    // ==================== WAVE 5 SERVICES ====================
+    IdleService {
+        id: idleService
+        inhibitorWindow: statusBar
+        onLockRequested: lockScreen.lock()
+    }
+
+    NightlightService {
+        id: nightlightService
+    }
+
+    AttosJobsService {
+        id: attosJobsSvc
+        onAutoOpenRequested: {
+            root.closeAllOverlays("attos-jobs");
+            attosJobsPanel.open();
+        }
+    }
+
+    CalDavService {
+        id: calDavService
+    }
+
+    TailscaleService {
+        id: tailscaleSvc
+    }
+
+    RecorderService {
+        id: recorderService
+    }
+
+    ScreenshotService {
+        id: screenshotService
+    }
+
     Connections {
         target: CompositorAdapter
         function onAdapterReady() {
@@ -161,6 +196,8 @@ ShellRoot {
         if (exceptName !== "switcher") windowSwitcher.close();
         if (exceptName !== "settings") settingsPanel.close();
         if (exceptName !== "session") sessionMenu.close();
+        if (exceptName !== "attos-jobs") attosJobsPanel.close();
+        if (exceptName !== "tailscale") tailscalePopup.close();
     }
 
     // ==================== IPC ROUTER ====================
@@ -213,6 +250,16 @@ ShellRoot {
                 root.closeAllOverlays("session");
                 if (wasOpen) sessionMenu.close();
                 else sessionMenu.open();
+            } else if (name === "attos-jobs") {
+                const wasOpen = attosJobsPanel.active;
+                root.closeAllOverlays("attos-jobs");
+                if (wasOpen) attosJobsPanel.close();
+                else attosJobsPanel.open();
+            } else if (name === "tailscale") {
+                const wasOpen = tailscalePopup.active;
+                root.closeAllOverlays("tailscale");
+                if (wasOpen) tailscalePopup.close();
+                else tailscalePopup.open();
             } else if (name === "droidloom") {
                 droidloomService.toggle();
             }
@@ -246,6 +293,12 @@ ShellRoot {
             } else if (name === "session") {
                 root.closeAllOverlays("session");
                 sessionMenu.open();
+            } else if (name === "attos-jobs") {
+                root.closeAllOverlays("attos-jobs");
+                attosJobsPanel.open();
+            } else if (name === "tailscale") {
+                root.closeAllOverlays("tailscale");
+                tailscalePopup.open();
             }
         }
 
@@ -268,7 +321,10 @@ ShellRoot {
         }
 
         onSessionActionRequested: function(action) {
-            if (action === "menu") {
+            if (action === "lock") {
+                root.closeAllOverlays("");
+                lockScreen.lock();
+            } else if (action === "menu") {
                 root.closeAllOverlays("session");
                 sessionMenu.open();
             }
@@ -292,6 +348,16 @@ ShellRoot {
             mprisService.handleAction(action);
         }
 
+        onRecorderActionRequested: function(action) {
+            if (action === "toggle") recorderService.toggle();
+            else if (action === "start") recorderService.start();
+            else if (action === "stop") recorderService.stop();
+        }
+
+        onScreenshotActionRequested: function(mode) {
+            screenshotService.capture(mode);
+        }
+
         onSwitcherActionRequested: function(action) {
             if (Profile.isTablet) {
                 root.closeAllOverlays("recents");
@@ -309,12 +375,21 @@ ShellRoot {
     }
 
     // ==================== CORE SURFACES ====================
+    WallpaperLayer {
+        id: wallpaperLayer
+    }
+
     StatusBar {
         id: statusBar
         audioService: audioService
         mprisService: mprisService
         powerService: powerService
         notificationService: notificationService
+        attosJobsCount: attosJobsSvc.count
+        attosJobsPreparingForShutdown: attosJobsSvc.preparingForShutdown
+        recordingActive: recorderService.recording
+        recordingElapsedText: recorderService.elapsedText
+        tailscaleConnected: tailscaleSvc.connected
         isHomeVisible: root.isHomeVisible
 
         onLauncherRequested: ipcRouter.launcherOpenRequested("apps")
@@ -324,6 +399,8 @@ ShellRoot {
         onControlCenterRequested: ipcRouter.panelToggle("control-center")
         onSessionMenuRequested: sessionMenu.toggle()
         onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
+        onTailscaleRequested: ipcRouter.panelToggle("tailscale")
+        onRecorderToggleRequested: recorderService.toggle()
         onHomeRequested: ipcRouter.homeShow()
         onHotCornerTriggered: function(action) {
             if (action === "launcher") {
@@ -347,6 +424,9 @@ ShellRoot {
         mprisService: mprisService
         powerService: powerService
         notificationService: notificationService
+        calendarEvents: calDavService.events
+        tailscaleConnected: tailscaleSvc.connected
+        attosJobsRunning: attosJobsSvc.count
         isHomeVisible: root.isHomeVisible
         onCalendarRequested: ipcRouter.panelOpen("control-center", "calendar")
         onNotificationsRequested: ipcRouter.panelToggle("notifications")
@@ -401,6 +481,7 @@ ShellRoot {
         networkService: networkService
         bluetoothService: bluetoothService
         notificationService: notificationService
+        calendarEvents: calDavService.events
         onSessionLockRequested: ipcRouter.sessionLock()
         onSessionMenuRequested: ipcRouter.panelOpen("session", "")
         onSettingsRequested: ipcRouter.panelOpen("settings", "")
@@ -454,5 +535,20 @@ ShellRoot {
     SettingsPanel {
         id: settingsPanel
         notificationService: notificationService
+    }
+
+    // ==================== WAVE 5 SURFACES ====================
+    AttosJobsPanel {
+        id: attosJobsPanel
+        attosJobsService: attosJobsSvc
+    }
+
+    TailscalePopup {
+        id: tailscalePopup
+        tailscaleService: tailscaleSvc
+    }
+
+    LockScreen {
+        id: lockScreen
     }
 }

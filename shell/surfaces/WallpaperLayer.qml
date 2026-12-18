@@ -1,0 +1,68 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import "../core"
+
+// Wallpaper coexistence layer:
+// - When Config.wallpaper.mode === "external" (default; e.g. linux-wallpaperengine
+//   on attodesk or neowall on attolap), creates ZERO Wayland layer surface.
+// - When Config.wallpaper.mode === "builtin", renders Monochrome + subtle #211E55
+//   horizon wash or Config.wallpaper.path image on WlrLayer.Background.
+Scope {
+    id: root
+
+    readonly property bool builtinEnabled: !!(Config.wallpaper && Config.wallpaper.mode === "builtin")
+    readonly property string imagePath: (Config.wallpaper && Config.wallpaper.path)
+        ? String(Config.wallpaper.path)
+        : ""
+
+    Loader {
+        active: root.builtinEnabled
+        sourceComponent: Component {
+            Variants {
+                model: Quickshell.screens
+
+                PanelWindow {
+                    required property var modelData
+                    screen: modelData
+
+                    anchors {
+                        top: true
+                        bottom: true
+                        left: true
+                        right: true
+                    }
+                    exclusiveZone: -1
+                    WlrLayershell.layer: WlrLayer.Background
+                    WlrLayershell.namespace: "pale-flint-wallpaper"
+                    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                    color: Theme.canvas
+
+                    Rectangle {
+                        anchors.fill: parent
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: Theme.canvas }
+                            GradientStop { position: 0.68; color: Theme.canvas }
+                            GradientStop {
+                                position: 1.0
+                                color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.isLight ? 0.12 : 0.24)
+                            }
+                        }
+                    }
+
+                    Image {
+                        anchors.fill: parent
+                        visible: root.imagePath.length > 0 && status === Image.Ready
+                        source: root.imagePath.length > 0
+                            ? (root.imagePath.indexOf("file://") === 0 ? root.imagePath : ("file://" + root.imagePath))
+                            : ""
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                    }
+                }
+            }
+        }
+    }
+}

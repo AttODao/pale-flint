@@ -8,6 +8,10 @@
   jq,
   wl-clipboard,
   iio-sensor-proxy,
+  python3,
+  grim,
+  slurp,
+  libnotify,
   bash,
 }:
 
@@ -75,6 +79,33 @@ stdenvNoCC.mkDerivation {
         ]
       }"
 
+    install -m 0755 helpers/caldav-fetch "$out/bin/pale-flint-caldav-fetch"
+    substituteInPlace "$out/bin/pale-flint-caldav-fetch" \
+      --replace-quiet "#!/usr/bin/env python3" "#!${python3}/bin/python3"
+
+    install -m 0755 helpers/recorder-run "$out/bin/pale-flint-recorder-run"
+    substituteInPlace "$out/bin/pale-flint-recorder-run" \
+      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
+    wrapProgram "$out/bin/pale-flint-recorder-run" \
+      --prefix PATH : "${
+        lib.makeBinPath [
+          coreutils
+        ]
+      }"
+
+    install -m 0755 helpers/screenshot-run "$out/bin/pale-flint-screenshot-run"
+    substituteInPlace "$out/bin/pale-flint-screenshot-run" \
+      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
+    wrapProgram "$out/bin/pale-flint-screenshot-run" \
+      --prefix PATH : "${
+        lib.makeBinPath [
+          grim
+          slurp
+          wl-clipboard
+          coreutils
+        ]
+      }"
+
     makeWrapper "${quickshell}/bin/quickshell" "$out/bin/pale-flint" \
       --add-flags "-p" \
       --add-flags "$out/share/pale-flint/shell/shell.qml" \
@@ -82,8 +113,20 @@ stdenvNoCC.mkDerivation {
         lib.makeBinPath [
           quickshell
           wl-clipboard
+          libnotify
           coreutils
           jq
+        ]
+      }"
+
+    makeWrapper "${quickshell}/bin/quickshell" "$out/bin/pale-flint-greeter" \
+      --add-flags "-p" \
+      --add-flags "$out/share/pale-flint/shell/greeter.qml" \
+      --prefix PATH : "$out/bin:${
+        lib.makeBinPath [
+          quickshell
+          python3
+          coreutils
         ]
       }"
 

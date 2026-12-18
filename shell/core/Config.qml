@@ -23,6 +23,10 @@ QtObject {
     readonly property var dock: mergedData.dock || defaultConfig().dock
     readonly property var idle: mergedData.idle || defaultConfig().idle
     readonly property var nightlight: mergedData.nightlight || defaultConfig().nightlight
+    readonly property var lockScreen: mergedData.lockScreen || defaultConfig().lockScreen
+    readonly property var greeter: mergedData.greeter || defaultConfig().greeter
+    readonly property var wallpaper: mergedData.wallpaper || defaultConfig().wallpaper
+    readonly property var integrations: mergedData.integrations || defaultConfig().integrations
 
     signal reloaded()
     signal stateSaved(string path)
@@ -100,14 +104,64 @@ QtObject {
                 dnd: false
             },
             idle: {
-                lockSeconds: 300,
-                dpmsSeconds: 600,
-                suspendSeconds: 0
+                lockSeconds: 600,
+                dpmsSeconds: 660,
+                suspendSeconds: 0,
+                lockAfterSec: 600,
+                screenOffAfterSec: 660,
+                suspendAfterSec: 0,
+                respectInhibitors: true
             },
             nightlight: {
                 enabled: false,
                 dayTemp: 6500,
-                nightTemp: 4500
+                nightTemp: 4500,
+                disableOnHdr: true,
+                backend: "auto"
+            },
+            lockScreen: {
+                pamService: "login",
+                keypadMode: "auto",
+                user: "",
+                avatarPath: ""
+            },
+            greeter: {
+                output: "",
+                defaultUser: "attodao",
+                defaultSession: "Hyprland (pale-flint)",
+                stateFile: "/var/lib/pale-flint-greeter/state.json",
+                sessionDirs: []
+            },
+            wallpaper: {
+                mode: "external",
+                path: ""
+            },
+            integrations: {
+                attosJobs: {
+                    enabled: true,
+                    statusFile: "/run/attos-jobs/status.json",
+                    pollIntervalMs: 2500,
+                    loginGraceSec: 20,
+                    cliCommand: "attos-jobs"
+                },
+                caldav: {
+                    enabled: false,
+                    pollIntervalSec: 300,
+                    sources: []
+                },
+                tailscale: {
+                    enabled: true,
+                    pollIntervalSec: 10
+                },
+                recorder: {
+                    source: "focused",
+                    codec: "hevc",
+                    directory: ""
+                },
+                screenshot: {
+                    directory: "",
+                    annotator: "auto"
+                }
             }
         };
     }
