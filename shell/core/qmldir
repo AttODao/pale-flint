@@ -31,3 +31,6 @@ DateFormat 1.0 DateFormat.js
 BarLayoutModel 1.0 BarLayoutModel.js
 QuickSettingsLayoutModel 1.0 QuickSettingsLayoutModel.js
 ThemeTokens 1.0 ThemeTokens.js
+LauncherCustomModel 1.0 LauncherCustomModel.js
+MonitorLayoutModel 1.0 MonitorLayoutModel.js
+GestureBindingsModel 1.0 GestureBindingsModel.js

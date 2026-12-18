@@ -5,11 +5,12 @@ import "../core"
 import "../compositor"
 import "../components"
 import "../core/QuickSwitchModel.js" as QuickSwitch
+import "../core/GestureBindingsModel.js" as GestureBindings
 
 // Tablet Navigation Bar (active only when Profile.isTablet):
 // - Gesture mode (navBarMode != "buttons"): unobtrusive bottom gesture pill
 //   (WlrLayer.Overlay, exclusiveZone: 0); tap/swipe triggers dock peek, home,
-//   or left/right MRU quick app switch.
+//   or left/right MRU quick app switch, plus configurable bottom-corner bindings.
 // - 3-Button mode (navBarMode == "buttons"): solid 52px bottom PanelWindow
 //   (exclusiveZone: 52) with Back, Home, Recents + right-aligned Dock Peek & futaba OSK buttons.
 Scope {
@@ -20,9 +21,13 @@ Scope {
     signal dockPeekRequested()
     signal quickSwitchNextRequested()
     signal quickSwitchPrevRequested()
+    signal gestureBindingTriggered(string bindingStr)
 
     readonly property bool isButtonsMode: Profile.isTablet && Profile.navBarMode === "buttons"
     readonly property bool isGestureMode: Profile.isTablet && Profile.navBarMode !== "buttons"
+    readonly property var resolvedGestures: GestureBindings.resolveTabletGestures(Config.tablet ? Config.tablet.gestures : null)
+    readonly property bool bottomLeftCornerEnabled: GestureBindings.resolveAction(resolvedGestures.bottomLeftCorner).kind !== "none"
+    readonly property bool bottomRightCornerEnabled: GestureBindings.resolveAction(resolvedGestures.bottomRightCorner).kind !== "none"
     readonly property bool quickSwitchEnabled: !Config.tablet || !Config.tablet.quickSwitch || Config.tablet.quickSwitch.enable !== false
     readonly property int quickSwitchThresholdPx: (Config.tablet && Config.tablet.quickSwitch && typeof Config.tablet.quickSwitch.swipeThresholdPx === "number" && Config.tablet.quickSwitch.swipeThresholdPx > 0)
         ? Config.tablet.quickSwitch.swipeThresholdPx
@@ -116,6 +121,28 @@ Scope {
                 onCanceled: {
                     gesturePill.dragOffsetX = 0;
                 }
+            }
+
+            // Bottom-left touch corner binding zone (C6).
+            MouseArea {
+                visible: root.bottomLeftCornerEnabled
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                width: 48
+                height: 20
+                hoverEnabled: false
+                onClicked: root.gestureBindingTriggered(root.resolvedGestures.bottomLeftCorner)
+            }
+
+            // Bottom-right touch corner binding zone (C6).
+            MouseArea {
+                visible: root.bottomRightCornerEnabled
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                width: 48
+                height: 20
+                hoverEnabled: false
+                onClicked: root.gestureBindingTriggered(root.resolvedGestures.bottomRightCorner)
             }
         }
     }

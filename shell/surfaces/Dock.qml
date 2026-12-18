@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../core/MonitorLayoutModel.js" as MonitorLayout
 import "../compositor"
 import "../components"
 import "../services"
@@ -19,11 +20,19 @@ import "../services"
 Scope {
     id: root
 
+    property var targetScreen: null
     property var appRegistry: null
     property var notificationService: null
     property var tabletWindowService: null
     property var slideOverService: null
     property bool isHomeVisible: false
+
+    readonly property string outputName: (targetScreen && targetScreen.name) ? String(targetScreen.name) : ""
+    readonly property var monitorLayout: MonitorLayout.resolveMonitorConfig(
+        outputName,
+        Config.monitors,
+        { showBar: true, showDock: true, workspaceFilter: "all", compactBar: false }
+    )
 
     signal launcherRequested()
 
@@ -241,12 +250,13 @@ Scope {
     // Main floating Dock surface.
     PanelWindow {
         id: dockWindow
-        visible: ctrl.isVisible && (Profile.isTabletWindowed || root.dockItems.length > 0)
+        screen: root.targetScreen ? root.targetScreen : null
+        visible: root.monitorLayout.showDock && ctrl.isVisible && (Profile.isTabletWindowed || root.dockItems.length > 0)
         anchors {
             bottom: true
         }
         margins.bottom: ctrl.bottomMargin
-        exclusiveZone: ctrl.exclusiveZone
+        exclusiveZone: visible ? ctrl.exclusiveZone : 0
         WlrLayershell.layer: (ctrl.isOverlayPeek || ctrl.longPressVisible) ? WlrLayer.Overlay : WlrLayer.Top
         WlrLayershell.namespace: "pale-flint-dock"
         color: "transparent"

@@ -21,6 +21,8 @@ QtObject {
     readonly property var tablet: mergedData.tablet || defaultConfig().tablet
     readonly property var bar: mergedData.bar || defaultConfig().bar
     readonly property var quickSettings: mergedData.quickSettings || defaultConfig().quickSettings
+    readonly property var launcher: mergedData.launcher || defaultConfig().launcher
+    readonly property var monitors: mergedData.monitors || defaultConfig().monitors
     readonly property var display: mergedData.display || defaultConfig().display
     readonly property var dock: mergedData.dock || defaultConfig().dock
     readonly property var idle: mergedData.idle || defaultConfig().idle
@@ -142,6 +144,18 @@ QtObject {
                 snapPreview: {
                     enable: true,
                     durationMs: 420
+                },
+                gestures: {
+                    swipe3Up: "panel toggle recents",
+                    swipe3Down: "home show",
+                    swipe3Left: "workspace next",
+                    swipe3Right: "workspace prev",
+                    swipe4Up: "panel toggle launcher",
+                    swipe4Down: "dock peek",
+                    edgeLeft: "panel toggle notifications",
+                    edgeRight: "panel toggle quick-settings",
+                    bottomLeftCorner: "none",
+                    bottomRightCorner: "note toggle"
                 }
             },
             display: {
@@ -157,7 +171,11 @@ QtObject {
                 privacyIndicator: true,
                 hideClockOnHome: true,
                 hotCorners: {
-                    topLeft: "launcher"
+                    topLeft: "launcher",
+                    topRight: "none",
+                    bottomLeft: "none",
+                    bottomRight: "none",
+                    delayMs: 150
                 },
                 modules: {
                     left: ["launcher", "workspaces", "windowTitle"],
@@ -170,6 +188,11 @@ QtObject {
                 tiles: [],
                 customTiles: {}
             },
+            launcher: {
+                customCommands: {},
+                snippets: []
+            },
+            monitors: {},
             dock: {
                 pinnedApps: [
                     "footclient",

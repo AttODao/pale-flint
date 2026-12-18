@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import "core"
 import "core/QuickSwitchModel.js" as QuickSwitch
+import "core/GestureBindingsModel.js" as GestureBindings
 import "compositor"
 import "components"
 import "services"
@@ -193,7 +194,7 @@ ShellRoot {
     // ==================== WAVE 5 SERVICES ====================
     IdleService {
         id: idleService
-        inhibitorWindow: statusBar
+        inhibitorWindow: statusBarVariants.instances.length > 0 ? statusBarVariants.instances[0] : null
         onLockRequested: lockScreen.lock()
     }
 
@@ -370,12 +371,12 @@ ShellRoot {
 
         onDockActionRequested: function(action) {
             if (action === "peek" && !gameModeService.checkEdgeGesture("dock:peek")) return;
-            dock.handleAction(action);
+            root.dispatchDockAction(action);
         }
 
         onHomeShowRequested: {
             if (!gameModeService.checkEdgeGesture("home:show")) return;
-            dock.handleAction("hide");
+            root.dispatchDockAction("hide");
             root.closeAllOverlays("");
             const homeWs = (Config.tablet && typeof Config.tablet.homeWorkspaceId === "number")
                 ? Config.tablet.homeWorkspaceId
@@ -571,47 +572,109 @@ ShellRoot {
         id: wallpaperLayer
     }
 
-    StatusBar {
-        id: statusBar
-        audioService: audioService
-        mprisService: mprisService
-        powerService: powerService
-        notificationService: notificationService
-        customBarModuleService: customBarModuleService
-        attosJobsCount: attosJobsSvc.count
-        attosJobsPreparingForShutdown: attosJobsSvc.preparingForShutdown
-        recordingActive: recorderService.recording
-        recordingElapsedText: recorderService.elapsedText
-        tailscaleConnected: tailscaleSvc.connected
-        isHomeVisible: root.isHomeVisible
-
-        onLauncherRequested: ipcRouter.launcherOpenRequested("apps")
-        onCalendarRequested: ipcRouter.panelOpen("control-center", "calendar")
-        onNotificationsRequested: ipcRouter.panelToggle("notifications")
-        onQuickSettingsRequested: ipcRouter.panelToggle("quick-settings")
-        onControlCenterRequested: ipcRouter.panelToggle("control-center")
-        onSessionMenuRequested: sessionMenu.toggle()
-        onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
-        onTailscaleRequested: ipcRouter.panelToggle("tailscale")
-        onRecorderToggleRequested: recorderService.toggle()
-        onHomeRequested: ipcRouter.homeShow()
-        onHotCornerTriggered: function(action) {
-            if (action === "launcher") {
-                ipcRouter.launcherOpenRequested("apps");
-            } else {
-                ipcRouter.panelToggle(action);
+    function dispatchDockAction(action) {
+        const list = dockVariants.instances;
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && list[i].handleAction) {
+                list[i].handleAction(action);
             }
         }
     }
 
-    Dock {
-        id: dock
-        appRegistry: appRegistry
-        notificationService: notificationService
-        tabletWindowService: tabletWindowService
-        slideOverService: slideOverService
-        isHomeVisible: root.isHomeVisible
-        onLauncherRequested: ipcRouter.launcherOpenRequested("apps")
+    function dispatchBinding(bindingStr) {
+        const act = GestureBindings.resolveAction(bindingStr);
+        if (!act || act.kind === "none") return;
+        if (act.kind === "exec") {
+            CompositorAdapter.execApp(act.command);
+            return;
+        }
+        const target = act.target;
+        const args = act.args || [];
+        if (target === "panel") {
+            const sub = args[0] || "toggle";
+            const name = args[1] || "";
+            if (sub === "open") ipcRouter.panelOpen(name, args[2] || "");
+            else if (sub === "close") ipcRouter.panelClose(name);
+            else ipcRouter.panelToggle(name);
+        } else if (target === "launcher") {
+            ipcRouter.launcherOpenRequested(args[1] || args[0] || "apps");
+        } else if (target === "home") {
+            ipcRouter.homeShow();
+        } else if (target === "dock") {
+            ipcRouter.dockAction(args[0] || "toggle");
+        } else if (target === "note") {
+            ipcRouter.noteActionRequested(args[0] || "toggle", args.slice(1).join(" "));
+        } else if (target === "workspace") {
+            const sub = args[0] || "next";
+            if (sub === "focus" && args[1]) ipcRouter.workspaceActionRequested("focus", Number(args[1]));
+            else ipcRouter.workspaceActionRequested(sub, 0);
+        } else if (target === "screenshot") {
+            ipcRouter.screenshotActionRequested(args[0] || "region");
+        } else if (target === "recorder") {
+            ipcRouter.recorderActionRequested(args[0] || "toggle");
+        } else if (target === "slideover") {
+            ipcRouter.slideOverActionRequested(args[0] || "toggle", args[1] || "");
+        } else if (target === "osk") {
+            ipcRouter.oskActionRequested(args[0] || "toggle");
+        } else if (target === "switcher") {
+            ipcRouter.switcherAction(args[0] || "next");
+        } else if (target === "session") {
+            if (args[0] === "lock") ipcRouter.sessionLock();
+            else ipcRouter.panelToggle("session");
+        } else if (target === "window") {
+            ipcRouter.windowActionRequested(args[0] || "float");
+        }
+    }
+
+    Variants {
+        id: statusBarVariants
+        model: Quickshell.screens
+
+        StatusBar {
+            required property ShellScreen modelData
+            screen: modelData
+            audioService: audioService
+            mprisService: mprisService
+            powerService: powerService
+            notificationService: notificationService
+            customBarModuleService: customBarModuleService
+            attosJobsCount: attosJobsSvc.count
+            attosJobsPreparingForShutdown: attosJobsSvc.preparingForShutdown
+            recordingActive: recorderService.recording
+            recordingElapsedText: recorderService.elapsedText
+            tailscaleConnected: tailscaleSvc.connected
+            isHomeVisible: root.isHomeVisible
+
+            onLauncherRequested: ipcRouter.launcherOpenRequested("apps")
+            onCalendarRequested: ipcRouter.panelOpen("control-center", "calendar")
+            onNotificationsRequested: ipcRouter.panelToggle("notifications")
+            onQuickSettingsRequested: ipcRouter.panelToggle("quick-settings")
+            onControlCenterRequested: ipcRouter.panelToggle("control-center")
+            onSessionMenuRequested: sessionMenu.toggle()
+            onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
+            onTailscaleRequested: ipcRouter.panelToggle("tailscale")
+            onRecorderToggleRequested: recorderService.toggle()
+            onHomeRequested: ipcRouter.homeShow()
+            onHotCornerTriggered: function(action) {
+                root.dispatchBinding(action);
+            }
+        }
+    }
+
+    Variants {
+        id: dockVariants
+        model: Quickshell.screens
+
+        Dock {
+            required property ShellScreen modelData
+            targetScreen: modelData
+            appRegistry: appRegistry
+            notificationService: notificationService
+            tabletWindowService: tabletWindowService
+            slideOverService: slideOverService
+            isHomeVisible: root.isHomeVisible
+            onLauncherRequested: ipcRouter.launcherOpenRequested("apps")
+        }
     }
 
     HomeScreen {
@@ -654,6 +717,9 @@ ShellRoot {
         onDockPeekRequested: ipcRouter.dockAction("toggle")
         onQuickSwitchNextRequested: ipcRouter.switcherAction("mru-next")
         onQuickSwitchPrevRequested: ipcRouter.switcherAction("mru-prev")
+        onGestureBindingTriggered: function(bindingStr) {
+            root.dispatchBinding(bindingStr);
+        }
     }
 
     NotificationToasts {

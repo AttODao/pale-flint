@@ -178,6 +178,12 @@ let
           enable = true;
           durationMs = 420;
         };
+        gestures = {
+          swipe3Up = "panel toggle recents";
+          swipe4Up = "exec:footclient";
+          bottomLeftCorner = "none";
+          bottomRightCorner = "note toggle";
+        };
       };
       display = {
         extraDim = {
@@ -271,6 +277,13 @@ let
         colorOverrides.accent = "#211E55";
       };
       bar = {
+        hotCorners = {
+          topLeft = "launcher";
+          topRight = "panel toggle control-center";
+          bottomLeft = "exec:footclient";
+          bottomRight = "note toggle";
+          delayMs = 120;
+        };
         modules = {
           left = [
             "launcher"
@@ -302,9 +315,45 @@ let
         customTiles.caffeine = {
           label = "Caffeine";
           icon = "󰅶";
-          execStatus = "false";
+          execStatus = "true";
           execToggle = "true";
-          intervalSec = 15;
+        };
+      };
+      launcher = {
+        customCommands = {
+          web = {
+            label = "NixOS Search";
+            icon = "󰖟";
+            mode = "url";
+            urlTemplate = "https://search.nixos.org/packages?query={query}";
+          };
+          ssh = {
+            label = "SSH Host";
+            icon = "󰣀";
+            mode = "exec";
+            command = "footclient ssh {query}";
+          };
+        };
+        snippets = [
+          {
+            name = "Work Email";
+            text = "erumaru@attodao.cc";
+            tags = [ "mail" ];
+          }
+        ];
+      };
+      monitors = {
+        "DP-1" = {
+          bar = true;
+          dock = true;
+          compactBar = false;
+          workspaceFilter = "all";
+        };
+        "HDMI-A-1" = {
+          bar = true;
+          dock = false;
+          compactBar = true;
+          workspaceFilter = "monitor";
         };
       };
       wallpaper.mode = "external";
@@ -478,7 +527,10 @@ in
           .theme.colorOverrides.accent == "#211E55" and
           .theme.blur == false and
           .lockScreen.pamService == "login" and
-          .lockScreen.keypadMode == "pin-pad"
+          .lockScreen.keypadMode == "pin-pad" and
+          .tablet.gestures.swipe3Up == "panel toggle recents" and
+          .tablet.gestures.swipe4Up == "exec:footclient" and
+          .tablet.gestures.bottomRightCorner == "note toggle"
         ' "$cfg" > /dev/null
 
         jq -e '.accent == "#211E55"' "$paletteCfg" > /dev/null
@@ -495,6 +547,9 @@ in
         grep -q 'match = { class = M.floating_class_regex }, float = true' "$hyprLuaPath"
         grep -q 'workspace next' "$hyprLuaPath"
         grep -q 'workspace prev' "$hyprLuaPath"
+        grep -q '{ "swipe:4:u", "exec", "footclient" }' "$hyprLuaPath"
+        grep -q '{ "edge:d:r", "exec", M.ctl .. " note toggle" }' "$hyprLuaPath"
+        ! grep -q '"edge:d:l"' "$hyprLuaPath"
         ! grep -q 'maximize, floating:0' "$hyprLuaPath"
 
         touch "$out"
@@ -531,6 +586,18 @@ in
           (.bar.modules.right | index("custom:cpu") != null) and
           (.quickSettings.tiles | index("custom:caffeine") != null) and
           .quickSettings.customTiles.caffeine.label == "Caffeine" and
+          .bar.hotCorners.topLeft == "launcher" and
+          .bar.hotCorners.topRight == "panel toggle control-center" and
+          .bar.hotCorners.bottomLeft == "exec:footclient" and
+          .bar.hotCorners.bottomRight == "note toggle" and
+          .bar.hotCorners.delayMs == 120 and
+          .launcher.customCommands.web.mode == "url" and
+          .launcher.customCommands.ssh.command == "footclient ssh {query}" and
+          .launcher.snippets[0].name == "Work Email" and
+          .monitors."DP-1".dock == true and
+          .monitors."HDMI-A-1".dock == false and
+          .monitors."HDMI-A-1".compactBar == true and
+          .monitors."HDMI-A-1".workspaceFilter == "monitor" and
           .integrations.caldav.enabled == true and
           .integrations.caldav.sources[0].passwordFile == "/run/secrets/radicale-password" and
           (.integrations.caldav.sources[0].passwordFile | startswith("/nix/store/") | not) and

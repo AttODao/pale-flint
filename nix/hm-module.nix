@@ -117,6 +117,98 @@ let
     }
   );
 
+  customCommandSubmodule = lib.types.submodule (
+    { name, ... }:
+    {
+      options = {
+        label = lib.mkOption {
+          type = lib.types.str;
+          default = name;
+          description = "Display label for the custom launcher prefix command.";
+        };
+
+        icon = lib.mkOption {
+          type = lib.types.str;
+          default = "󰘳";
+          description = "Nerd Font glyph displayed for the custom launcher command.";
+        };
+
+        mode = lib.mkOption {
+          type = lib.types.enum [
+            "exec"
+            "url"
+            "copy"
+          ];
+          default = "exec";
+          description = "Execution mode: exec (shell command with shell-quoted {query}), url (URL-encoded {query} via xdg-open), or copy (clipboard copy).";
+        };
+
+        command = lib.mkOption {
+          type = lib.types.str;
+          default = "";
+          description = "Command or text template containing optional {query} placeholder.";
+        };
+
+        urlTemplate = lib.mkOption {
+          type = lib.types.str;
+          default = "";
+          description = "URL template containing optional {query} placeholder (used when mode = \"url\").";
+        };
+      };
+    }
+  );
+
+  snippetSubmodule = lib.types.submodule {
+    options = {
+      name = lib.mkOption {
+        type = lib.types.str;
+        description = "Display name of the launcher snippet.";
+      };
+
+      text = lib.mkOption {
+        type = lib.types.str;
+        description = "Snippet text copied to clipboard when selected.";
+      };
+
+      tags = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Optional search tags for fuzzy matching in /snip mode.";
+      };
+    };
+  };
+
+  monitorLayoutSubmodule = lib.types.submodule {
+    options = {
+      bar = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Whether to show the StatusBar on this monitor output.";
+      };
+
+      dock = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Whether to show the Dock on this monitor output.";
+      };
+
+      compactBar = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Use a compact reduced-height StatusBar on this monitor output.";
+      };
+
+      workspaceFilter = lib.mkOption {
+        type = lib.types.enum [
+          "all"
+          "monitor"
+        ];
+        default = "all";
+        description = "Workspace filtering mode: \"all\" shows all workspaces, \"monitor\" shows only workspaces belonging to this output.";
+      };
+    };
+  };
+
   normalizeNavBarMode = mode: if mode == "gesture" then "gestures" else mode;
 
   normalizePalettePreset = palette: if palette == "monochrome-indigo" then "monochrome" else palette;
@@ -221,7 +313,13 @@ let
         ;
       height = if cfg.bar.height == null then 36 else cfg.bar.height;
       hotCorners = {
-        inherit (cfg.bar.hotCorners) topLeft delayMs;
+        inherit (cfg.bar.hotCorners)
+          topLeft
+          topRight
+          bottomLeft
+          bottomRight
+          delayMs
+          ;
       };
       modules = {
         inherit (cfg.bar.modules) left center right;
@@ -231,6 +329,12 @@ let
     quickSettings = {
       inherit (cfg.quickSettings) tiles customTiles;
     };
+
+    launcher = {
+      inherit (cfg.launcher) customCommands snippets;
+    };
+
+    monitors = cfg.monitors;
 
     dock = {
       inherit (cfg.dock)
@@ -328,6 +432,20 @@ let
         inherit (cfg.tablet.snapPreview)
           enable
           durationMs
+          ;
+      };
+      gestures = {
+        inherit (cfg.tablet.gestures)
+          swipe3Up
+          swipe3Down
+          swipe3Left
+          swipe3Right
+          swipe4Up
+          swipe4Down
+          edgeLeft
+          edgeRight
+          bottomLeftCorner
+          bottomRightCorner
           ;
       };
     };
@@ -448,6 +566,72 @@ let
 
   ctlBin = "${cfg.package}/bin/pale-flint-ctl";
 
+  toHyprgrassLuaCmd =
+    binding:
+    let
+      trimmed = lib.strings.trim binding;
+    in
+    if trimmed == "" || lib.toLower trimmed == "none" then
+      null
+    else if lib.hasPrefix "exec:" trimmed then
+      let
+        rawCmd = lib.strings.trim (lib.removePrefix "exec:" trimmed);
+      in
+      if rawCmd == "" then null else builtins.toJSON rawCmd
+    else
+      "M.ctl .. " + builtins.toJSON (" " + trimmed);
+
+  hyprgrassBindingsList = lib.filter (x: x.cmd != null) [
+    {
+      trigger = "edge:u:d";
+      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeLeft;
+    }
+    {
+      trigger = "edge:r:d";
+      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeRight;
+    }
+    {
+      trigger = "edge:d:u";
+      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe4Down;
+    }
+    {
+      trigger = "swipe:3:u";
+      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe3Up;
+    }
+    {
+      trigger = "swipe:3:d";
+      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe3Down;
+    }
+    {
+      trigger = "swipe:3:l";
+      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe3Left;
+    }
+    {
+      trigger = "swipe:3:r";
+      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe3Right;
+    }
+    {
+      trigger = "swipe:4:u";
+      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe4Up;
+    }
+    {
+      trigger = "swipe:4:d";
+      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe4Down;
+    }
+    {
+      trigger = "edge:d:l";
+      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.bottomLeftCorner;
+    }
+    {
+      trigger = "edge:d:r";
+      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.bottomRightCorner;
+    }
+  ];
+
+  hyprgrassBindingsLua = lib.concatMapStringsSep "\n" (
+    b: "      { ${builtins.toJSON b.trigger}, \"exec\", ${b.cmd} },"
+  ) hyprgrassBindingsList;
+
   hyprlandLua = ''
     -- Generated by pale-flint Home Manager module (programs.pale-flint.hyprland).
     -- Include from your Hyprland Lua configuration to wire pale-flint keybinds,
@@ -483,16 +667,7 @@ let
 
     M.tablet_gestures_enabled = ${lib.boolToString enableTabletGestures}
     M.hyprgrass_binds = {
-    ${lib.optionalString enableTabletGestures ''
-      { "edge:u:d", "exec", M.ctl .. " panel toggle notifications" },
-      { "edge:r:d", "exec", M.ctl .. " panel toggle quick-settings" },
-      { "edge:d:u", "exec", M.ctl .. " dock peek" },
-      { "swipe:3:u", "exec", M.ctl .. " panel toggle recents" },
-      { "swipe:3:d", "exec", M.ctl .. " home show" },
-      { "swipe:3:l", "exec", M.ctl .. " workspace next" },
-      { "swipe:3:r", "exec", M.ctl .. " workspace prev" },
-      { "edge:l:r", "exec", M.ctl .. " osk toggle" },
-    ''}
+    ${lib.optionalString enableTabletGestures hyprgrassBindingsLua}
     }
 
     M.default_maximized_enabled = ${lib.boolToString enableDefaultMaximizedRule}
@@ -738,14 +913,27 @@ in
 
       hotCorners = {
         topLeft = lib.mkOption {
-          type = lib.types.enum [
-            "none"
-            "launcher"
-            "recents"
-            "control-center"
-          ];
+          type = lib.types.str;
           default = "launcher";
-          description = "Action triggered by the top-left hot corner on pointer profiles.";
+          description = "Action binding triggered by the top-left hot corner on pointer profiles (e.g. \"launcher\", \"none\", \"panel toggle recents\", or \"exec:<cmd>\").";
+        };
+
+        topRight = lib.mkOption {
+          type = lib.types.str;
+          default = "none";
+          description = "Action binding triggered by the top-right hot corner on pointer profiles.";
+        };
+
+        bottomLeft = lib.mkOption {
+          type = lib.types.str;
+          default = "none";
+          description = "Action binding triggered by the bottom-left hot corner on pointer profiles.";
+        };
+
+        bottomRight = lib.mkOption {
+          type = lib.types.str;
+          default = "none";
+          description = "Action binding triggered by the bottom-right hot corner on pointer profiles.";
         };
 
         delayMs = lib.mkOption {
@@ -805,6 +993,26 @@ in
         default = { };
         description = "Custom toggle tiles referenced in quickSettings.tiles as custom:<name>.";
       };
+    };
+
+    launcher = {
+      customCommands = lib.mkOption {
+        type = lib.types.attrsOf customCommandSubmodule;
+        default = { };
+        description = "Custom launcher prefix commands invoked as /<prefix> <query>.";
+      };
+
+      snippets = lib.mkOption {
+        type = lib.types.listOf snippetSubmodule;
+        default = [ ];
+        description = "Launcher snippets searchable via /snip or inline launcher search and copied to clipboard.";
+      };
+    };
+
+    monitors = lib.mkOption {
+      type = lib.types.attrsOf monitorLayoutSubmodule;
+      default = { };
+      description = "Per-monitor output layout rules keyed by output name (e.g. DP-1, HDMI-A-1) or \"*\" wildcard fallback.";
     };
 
     dock = {
@@ -1174,6 +1382,68 @@ in
           type = lib.types.ints.positive;
           default = 420;
           description = "Auto-fade duration in milliseconds for the snap landing preview overlay.";
+        };
+      };
+
+      gestures = {
+        swipe3Up = lib.mkOption {
+          type = lib.types.str;
+          default = "panel toggle recents";
+          description = "Action binding for 3-finger swipe up (\"none\", IPC command, or \"exec:<cmd>\").";
+        };
+
+        swipe3Down = lib.mkOption {
+          type = lib.types.str;
+          default = "home show";
+          description = "Action binding for 3-finger swipe down.";
+        };
+
+        swipe3Left = lib.mkOption {
+          type = lib.types.str;
+          default = "workspace next";
+          description = "Action binding for 3-finger swipe left.";
+        };
+
+        swipe3Right = lib.mkOption {
+          type = lib.types.str;
+          default = "workspace prev";
+          description = "Action binding for 3-finger swipe right.";
+        };
+
+        swipe4Up = lib.mkOption {
+          type = lib.types.str;
+          default = "panel toggle launcher";
+          description = "Action binding for 4-finger swipe up.";
+        };
+
+        swipe4Down = lib.mkOption {
+          type = lib.types.str;
+          default = "dock peek";
+          description = "Action binding for 4-finger swipe down.";
+        };
+
+        edgeLeft = lib.mkOption {
+          type = lib.types.str;
+          default = "panel toggle notifications";
+          description = "Action binding for left/top-left edge swipe.";
+        };
+
+        edgeRight = lib.mkOption {
+          type = lib.types.str;
+          default = "panel toggle quick-settings";
+          description = "Action binding for right/top-right edge swipe.";
+        };
+
+        bottomLeftCorner = lib.mkOption {
+          type = lib.types.str;
+          default = "none";
+          description = "Action binding for bottom-left corner gesture.";
+        };
+
+        bottomRightCorner = lib.mkOption {
+          type = lib.types.str;
+          default = "note toggle";
+          description = "Action binding for bottom-right corner gesture.";
         };
       };
     };

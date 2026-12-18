@@ -4,10 +4,12 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../compositor"
 import "../components"
 import "../core/AppSearch.js" as AppSearch
+import "../core/LauncherCustomModel.js" as LauncherCustom
 
-// Unified Spotlight-style Launcher: Apps, /emo, /svc, and safe Calc.
+// Unified Spotlight-style Launcher: Apps, /emo, /svc, /snip, custom /prefixes, and safe Calc.
 // Centered 600px (PC) / 720px (tablet) overlay with keyboard & touch navigation.
 PanelWindow {
     id: root
@@ -17,7 +19,7 @@ PanelWindow {
     property var clipboardService: null
 
     property bool active: false
-    property string activeMode: "apps" // "apps" | "emoji" | "svc" | "calc"
+    property string activeMode: "apps" // "apps" | "emoji" | "svc" | "calc" | "snippets"
     property string queryText: ""
     property int selectedIndex: 0
     property var emojis: []
@@ -36,17 +38,70 @@ PanelWindow {
     WlrLayershell.namespace: "pale-flint-launcher"
     color: "transparent"
 
+    readonly property var customCommands: (Config.launcher && Config.launcher.customCommands && typeof Config.launcher.customCommands === "object")
+        ? Config.launcher.customCommands
+        : ({})
+    readonly property var configuredSnippets: (Config.launcher && Array.isArray(Config.launcher.snippets))
+        ? Config.launcher.snippets
+        : []
+
+    readonly property var customMatch: LauncherCustom.parseCustomPrefix(queryText, customCommands)
+    readonly property string _trimmedQuery: String(queryText || "").replace(/^\s+/, "")
+    readonly property bool isSnipPrefix: !customMatch.matched
+        && (_trimmedQuery === "/snip" || _trimmedQuery.indexOf("/snip ") === 0)
+
     readonly property var parsedQuery: AppSearch.parseQuery(queryText, activeMode)
-    readonly property string effectiveMode: parsedQuery.mode
-    readonly property string effectiveTerm: parsedQuery.term
+    readonly property string effectiveMode: customMatch.matched
+        ? "custom"
+        : (isSnipPrefix ? "snippets" : parsedQuery.mode)
+    readonly property string effectiveTerm: customMatch.matched
+        ? customMatch.arg
+        : (isSnipPrefix ? _trimmedQuery.slice(5).trim() : parsedQuery.term)
+
+    readonly property var modePills: {
+        const pills = [
+            { id: "apps", label: "Apps", icon: "󰀻" },
+            { id: "emoji", label: "/emo", icon: "󰞅" },
+            { id: "svc", label: "/svc", icon: "󰒓" },
+            { id: "calc", label: "Calc", icon: "󰪚" }
+        ];
+        if (configuredSnippets.length > 0) {
+            pills.push({ id: "snippets", label: "/snip", icon: "󰆏" });
+        }
+        return pills;
+    }
 
     readonly property var calcResult: effectiveMode === "calc"
         ? AppSearch.evaluateCalc(effectiveTerm)
         : ({ ok: false, error: "", value: null, formatted: "" })
 
     readonly property var resultItems: {
+        if (effectiveMode === "custom" && customMatch.matched && customMatch.commandDef) {
+            const def = customMatch.commandDef;
+            const built = LauncherCustom.buildCustomExec(def, customMatch.arg);
+            return [{
+                _isCustom: true,
+                name: String(def.label || ("/" + customMatch.prefix)),
+                icon: String(def.icon || "󰘳"),
+                mode: String(def.mode || "exec"),
+                arg: customMatch.arg,
+                commandDef: def,
+                payloadPreview: built.payload,
+                kind: built.kind
+            }];
+        }
+        if (effectiveMode === "snippets") {
+            return LauncherCustom.searchSnippets(configuredSnippets, effectiveTerm, 32);
+        }
         if (effectiveMode === "apps") {
-            return appRegistry ? appRegistry.search(effectiveTerm).slice(0, 32) : [];
+            const appMatches = appRegistry ? appRegistry.search(effectiveTerm).slice(0, 32) : [];
+            if (effectiveTerm.length > 0 && configuredSnippets.length > 0) {
+                const snipMatches = LauncherCustom.searchSnippets(configuredSnippets, effectiveTerm, 3);
+                if (snipMatches.length > 0) {
+                    return appMatches.concat(snipMatches);
+                }
+            }
+            return appMatches;
         }
         if (effectiveMode === "emoji") {
             return AppSearch.searchEmojis(emojis, effectiveTerm, 48);
@@ -105,6 +160,7 @@ PanelWindow {
 
     function open(mode) {
         const nextMode = (mode === "emoji" || mode === "emo") ? "emoji"
+            : (mode === "snippets" || mode === "snip") ? "snippets"
             : (mode === "svc" || mode === "calc") ? mode : "apps";
         activeMode = nextMode;
         queryText = "";
@@ -134,8 +190,9 @@ PanelWindow {
         activeMode = mode;
         selectedIndex = 0;
         // Strip prefix if user clicked a mode pill explicitly
-        if (queryText.indexOf("/emo") === 0 || queryText.indexOf("/svc") === 0 || queryText.indexOf("=") === 0) {
-            queryText = parsedQuery.term;
+        if (customMatch.matched || isSnipPrefix
+                || queryText.indexOf("/emo") === 0 || queryText.indexOf("/svc") === 0 || queryText.indexOf("=") === 0) {
+            queryText = effectiveTerm;
         }
         if (mode === "svc" && systemdService) {
             systemdService.refresh();
@@ -150,7 +207,26 @@ PanelWindow {
 
     function activateItem(item) {
         if (!item) return;
-        if (effectiveMode === "apps") {
+        if (effectiveMode === "custom" || item._isCustom) {
+            const built = LauncherCustom.buildCustomExec(item.commandDef, item.arg);
+            if (built.kind === "url") {
+                if (built.payload.length > 0) {
+                    CompositorAdapter.execApp("xdg-open " + LauncherCustom.shellQuote(built.payload));
+                }
+            } else if (built.kind === "copy") {
+                if (clipboardService && built.payload.length > 0) {
+                    clipboardService.copyText(built.payload);
+                }
+            } else {
+                if (built.payload.length > 0) {
+                    CompositorAdapter.execApp(built.payload);
+                }
+            }
+            close();
+        } else if (effectiveMode === "snippets" || item._isSnippet) {
+            if (clipboardService && item.text) clipboardService.copyText(item.text);
+            close();
+        } else if (effectiveMode === "apps") {
             if (appRegistry) appRegistry.launchApp(item);
             close();
         } else if (effectiveMode === "emoji") {
@@ -226,12 +302,14 @@ PanelWindow {
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.effectiveMode === "emoji" ? "󰞅"
+                        text: root.effectiveMode === "custom" ? String((root.customMatch.commandDef && root.customMatch.commandDef.icon) || "󰘳")
+                            : (root.effectiveMode === "snippets" ? "󰆏"
+                            : (root.effectiveMode === "emoji" ? "󰞅"
                             : (root.effectiveMode === "svc" ? "󰒓"
-                            : (root.effectiveMode === "calc" ? "󰪚" : "󰍉"))
+                            : (root.effectiveMode === "calc" ? "󰪚" : "󰍉"))))
                         color: Theme.inkMuted
                         font.family: Theme.fontMono
-                        font.pixelSize: 18
+                        font.pixelSize: Theme.px(18)
                     }
 
                     TextInput {
@@ -272,11 +350,12 @@ PanelWindow {
                             visible: searchInput.text.length === 0
                             text: root.effectiveMode === "emoji" ? "Search emojis..."
                                 : (root.effectiveMode === "svc" ? "Filter systemd units..."
+                                : (root.effectiveMode === "snippets" ? "Search snippets to copy..."
                                 : (root.effectiveMode === "calc" ? "Calculate expression, e.g. (2 + 3) * 4"
-                                : "Search apps, /emo, /svc, =calc"))
+                                : (root.configuredSnippets.length > 0 ? "Search apps, /emo, /svc, /snip, =calc" : "Search apps, /emo, /svc, =calc"))))
                             color: Theme.inkFaint
                             font.family: Theme.fontSans
-                            font.pixelSize: 15
+                            font.pixelSize: Theme.px(15)
                         }
                     }
 
@@ -299,12 +378,7 @@ PanelWindow {
                 spacing: 6
 
                 Repeater {
-                    model: [
-                        { id: "apps", label: "Apps", icon: "󰀻" },
-                        { id: "emoji", label: "/emo", icon: "󰞅" },
-                        { id: "svc", label: "/svc", icon: "󰒓" },
-                        { id: "calc", label: "Calc", icon: "󰪚" }
-                    ]
+                    model: root.modePills
 
                     delegate: Rectangle {
                         id: modePill
@@ -328,7 +402,7 @@ PanelWindow {
                                 text: modePill.modelData.icon
                                 color: modePill.isOn ? Theme.accentFg : Theme.inkMuted
                                 font.family: Theme.fontMono
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.px(13)
                             }
 
                             Text {
@@ -336,7 +410,7 @@ PanelWindow {
                                 text: modePill.modelData.label
                                 color: modePill.isOn ? Theme.accentFg : Theme.inkMuted
                                 font.family: Theme.fontSans
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.px(12)
                                 font.weight: Font.Medium
                             }
                         }
@@ -345,6 +419,40 @@ PanelWindow {
                             id: pillMouse
                             anchors.fill: parent
                             onClicked: root.setMode(modePill.modelData.id)
+                        }
+                    }
+                }
+
+                // Active custom prefix pill hint
+                Rectangle {
+                    visible: root.customMatch.matched
+                    height: Profile.isTablet ? 34 : 30
+                    width: customPillRow.implicitWidth + 24
+                    radius: Math.round(height / 2)
+                    color: Theme.accent
+                    border.width: 1
+                    border.color: Theme.hairline
+
+                    Row {
+                        id: customPillRow
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: String((root.customMatch.commandDef && root.customMatch.commandDef.icon) || "󰘳")
+                            color: Theme.accentFg
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.px(13)
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.customMatch.token + (root.customMatch.commandDef && root.customMatch.commandDef.label ? (" · " + root.customMatch.commandDef.label) : "")
+                            color: Theme.accentFg
+                            font.family: Theme.fontSans
+                            font.pixelSize: Theme.px(12)
+                            font.weight: Font.Medium
                         }
                     }
                 }

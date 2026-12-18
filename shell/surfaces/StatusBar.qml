@@ -8,6 +8,8 @@ import "../core"
 import "../core/PrivacyModel.js" as PrivacyModel
 import "../core/DateFormat.js" as DateFormat
 import "../core/BarLayoutModel.js" as BarLayoutModel
+import "../core/MonitorLayoutModel.js" as MonitorLayout
+import "../core/GestureBindingsModel.js" as GestureBindings
 import "../compositor"
 import "../components"
 
@@ -120,6 +122,20 @@ PanelWindow {
     WlrLayershell.namespace: "pale-flint-statusbar"
     color: "transparent"
 
+    readonly property string outputName: (screen && screen.name) ? String(screen.name) : ""
+    readonly property var monitorLayout: MonitorLayout.resolveMonitorConfig(
+        outputName,
+        Config.monitors,
+        { showBar: true, showDock: true, workspaceFilter: "all", compactBar: false }
+    )
+    readonly property var filteredWorkspaces: MonitorLayout.filterWorkspacesForMonitor(
+        CompositorAdapter.workspaces,
+        root.outputName,
+        root.monitorLayout.workspaceFilter
+    )
+
+    visible: monitorLayout.showBar
+
     readonly property bool privacyIndicatorEnabled: !Config.bar || Config.bar.privacyIndicator !== false
     readonly property var privacyState: PrivacyModel.evaluatePrivacy(
         root.audioService ? root.audioService.captureStreams : [],
@@ -131,16 +147,23 @@ PanelWindow {
     readonly property int configuredBarHeight: (Config.bar && typeof Config.bar.height === "number" && Config.bar.height > 0)
         ? Config.bar.height
         : 36
-    implicitHeight: Profile.isTablet ? 40 : configuredBarHeight
-    exclusiveZone: implicitHeight
+    implicitHeight: Profile.isTablet
+        ? 40
+        : (monitorLayout.compactBar ? Math.max(28, configuredBarHeight - 8) : configuredBarHeight)
+    exclusiveZone: visible ? implicitHeight : 0
 
-    readonly property string topLeftHotCornerAction: {
-        if (Profile.isTablet) return "";
-        if (Config.bar && Config.bar.hotCorners && typeof Config.bar.hotCorners.topLeft === "string") {
-            return Config.bar.hotCorners.topLeft;
-        }
-        return "launcher";
-    }
+    readonly property var resolvedHotCorners: GestureBindings.resolveHotCorners(Config.bar ? Config.bar.hotCorners : null)
+    readonly property int hotCornerDelayMs: (Config.bar && Config.bar.hotCorners && typeof Config.bar.hotCorners.delayMs === "number")
+        ? Math.max(0, Math.round(Config.bar.hotCorners.delayMs))
+        : 150
+    readonly property string topLeftHotCornerAction: Profile.isTablet ? "none" : resolvedHotCorners.topLeft
+    readonly property string topRightHotCornerAction: Profile.isTablet ? "none" : resolvedHotCorners.topRight
+    readonly property string bottomLeftHotCornerAction: Profile.isTablet ? "none" : resolvedHotCorners.bottomLeft
+    readonly property string bottomRightHotCornerAction: Profile.isTablet ? "none" : resolvedHotCorners.bottomRight
+    readonly property bool topLeftHotCornerEnabled: !Profile.isTablet && GestureBindings.resolveAction(topLeftHotCornerAction).kind !== "none"
+    readonly property bool topRightHotCornerEnabled: !Profile.isTablet && GestureBindings.resolveAction(topRightHotCornerAction).kind !== "none"
+    readonly property bool bottomLeftHotCornerEnabled: !Profile.isTablet && GestureBindings.resolveAction(bottomLeftHotCornerAction).kind !== "none"
+    readonly property bool bottomRightHotCornerEnabled: !Profile.isTablet && GestureBindings.resolveAction(bottomRightHotCornerAction).kind !== "none"
 
     readonly property bool hideClockOnHome: !Config.bar || Config.bar.hideClockOnHome !== false
     readonly property bool showTabletHomeClock: !(Profile.isTabletFullscreen && root.isHomeVisible && hideClockOnHome)
@@ -192,26 +215,50 @@ PanelWindow {
         anchors.fill: parent
         visible: !Profile.isTablet
 
-        // Top-left hot corner (pointer-only, 150ms dwell).
+        // Top-left hot corner (pointer-only, configurable dwell).
         MouseArea {
-            id: hotCornerArea
+            id: topLeftHotCornerArea
             anchors.left: parent.left
             anchors.top: parent.top
             width: 4
             height: 4
             hoverEnabled: true
-            enabled: root.topLeftHotCornerAction.length > 0
-            onEntered: hotCornerTimer.restart()
-            onExited: hotCornerTimer.stop()
+            enabled: root.topLeftHotCornerEnabled
+            onEntered: topLeftHotCornerTimer.restart()
+            onExited: topLeftHotCornerTimer.stop()
         }
 
         Timer {
-            id: hotCornerTimer
-            interval: 150
+            id: topLeftHotCornerTimer
+            interval: root.hotCornerDelayMs
             repeat: false
             onTriggered: {
-                if (root.topLeftHotCornerAction.length > 0) {
+                if (root.topLeftHotCornerEnabled) {
                     root.hotCornerTriggered(root.topLeftHotCornerAction);
+                }
+            }
+        }
+
+        // Top-right hot corner (pointer-only, configurable dwell).
+        MouseArea {
+            id: topRightHotCornerArea
+            anchors.right: parent.right
+            anchors.top: parent.top
+            width: 4
+            height: 4
+            hoverEnabled: true
+            enabled: root.topRightHotCornerEnabled
+            onEntered: topRightHotCornerTimer.restart()
+            onExited: topRightHotCornerTimer.stop()
+        }
+
+        Timer {
+            id: topRightHotCornerTimer
+            interval: root.hotCornerDelayMs
+            repeat: false
+            onTriggered: {
+                if (root.topRightHotCornerEnabled) {
+                    root.hotCornerTriggered(root.topRightHotCornerAction);
                 }
             }
         }
@@ -365,7 +412,7 @@ PanelWindow {
             height: 20
 
             Repeater {
-                model: CompositorAdapter.workspaces
+                model: root.filteredWorkspaces
                 delegate: Rectangle {
                     id: pcWsDot
                     required property var modelData
@@ -1453,6 +1500,78 @@ PanelWindow {
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // Bottom-left hot corner (pointer-only, configurable dwell, C6).
+    PanelWindow {
+        id: bottomLeftHotCornerWindow
+        screen: root.screen
+        visible: root.bottomLeftHotCornerEnabled
+        anchors {
+            bottom: true
+            left: true
+        }
+        implicitWidth: 4
+        implicitHeight: 4
+        exclusiveZone: 0
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.namespace: "pale-flint-hotcorner-bl"
+        color: "transparent"
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            enabled: root.bottomLeftHotCornerEnabled
+            onEntered: bottomLeftHotCornerTimer.restart()
+            onExited: bottomLeftHotCornerTimer.stop()
+        }
+
+        Timer {
+            id: bottomLeftHotCornerTimer
+            interval: root.hotCornerDelayMs
+            repeat: false
+            onTriggered: {
+                if (root.bottomLeftHotCornerEnabled) {
+                    root.hotCornerTriggered(root.bottomLeftHotCornerAction);
+                }
+            }
+        }
+    }
+
+    // Bottom-right hot corner (pointer-only, configurable dwell, C6).
+    PanelWindow {
+        id: bottomRightHotCornerWindow
+        screen: root.screen
+        visible: root.bottomRightHotCornerEnabled
+        anchors {
+            bottom: true
+            right: true
+        }
+        implicitWidth: 4
+        implicitHeight: 4
+        exclusiveZone: 0
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.namespace: "pale-flint-hotcorner-br"
+        color: "transparent"
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            enabled: root.bottomRightHotCornerEnabled
+            onEntered: bottomRightHotCornerTimer.restart()
+            onExited: bottomRightHotCornerTimer.stop()
+        }
+
+        Timer {
+            id: bottomRightHotCornerTimer
+            interval: root.hotCornerDelayMs
+            repeat: false
+            onTriggered: {
+                if (root.bottomRightHotCornerEnabled) {
+                    root.hotCornerTriggered(root.bottomRightHotCornerAction);
                 }
             }
         }
