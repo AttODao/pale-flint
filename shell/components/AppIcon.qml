@@ -28,9 +28,16 @@ Item {
         anchors.fill: parent
         radius: Math.round(root.iconSize * 0.24)
         color: Theme.surfaceTonal
+        gradient: img.visible ? null : fallbackGradient
         border.width: 1
         border.color: Theme.hairline
         clip: true
+
+        Gradient {
+            id: fallbackGradient
+            GradientStop { position: 0.0; color: Theme.surfaceHigh }
+            GradientStop { position: 1.0; color: Theme.surfaceTonal }
+        }
 
         Image {
             id: img
@@ -49,7 +56,7 @@ Item {
             color: Theme.inkHi
             font.family: Theme.fontSans
             font.pixelSize: Math.round(root.iconSize * 0.42)
-            font.weight: Font.DemiBold
+            font.weight: Font.Medium
         }
     }
 

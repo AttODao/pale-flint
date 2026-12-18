@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import Quickshell.Services.SystemTray
 import "../core"
 import "../core/PrivacyModel.js" as PrivacyModel
+import "../core/DateFormat.js" as DateFormat
 import "../compositor"
 import "../components"
 
@@ -76,16 +77,16 @@ PanelWindow {
         return "launcher";
     }
 
+    readonly property bool hideClockOnHome: !Config.bar || Config.bar.hideClockOnHome !== false
+    readonly property bool showTabletHomeClock: !(Profile.isTabletFullscreen && root.isHomeVisible && hideClockOnHome)
+
     property string clockText: ""
     property string dateClockText: ""
 
     function _updateClock() {
         const now = new Date();
-        const pad2 = function(n) { return n < 10 ? ("0" + n) : String(n); };
-        const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
-        const hhmm = pad2(now.getHours()) + ":" + pad2(now.getMinutes());
-        clockText = hhmm;
-        dateClockText = (now.getMonth() + 1) + "月" + now.getDate() + "日 (" + weekdays[now.getDay()] + ") " + hhmm;
+        clockText = DateFormat.formatTime(now);
+        dateClockText = DateFormat.formatJaDateTime(now);
     }
 
     Component.onCompleted: _updateClock()
@@ -480,22 +481,38 @@ PanelWindow {
                 }
             }
 
-            // Quick Settings cluster (Wi-Fi / Volume / Battery on laptop).
+            // GNOME 48 hoverable system status cluster pill (Network / Bluetooth / Audio / Battery -> Control Center).
             Rectangle {
                 height: 26
-                width: qsClusterRow.implicitWidth + 16
-                radius: Theme.radiusPill
-                color: qsClusterArea.pressed ? Theme.surfacePress : (qsClusterArea.containsMouse ? Theme.surfaceTonal : "transparent")
+                width: qsClusterRow.implicitWidth + 20
+                radius: 13
+                color: qsClusterArea.pressed
+                    ? Theme.surfacePress
+                    : (qsClusterArea.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal)
+                border.width: 1
+                border.color: qsClusterArea.containsMouse ? Theme.hairlineStrong : Theme.hairline
                 anchors.verticalCenter: parent.verticalCenter
+
+                Behavior on color {
+                    ColorAnimation { duration: Theme.motionFast }
+                }
 
                 Row {
                     id: qsClusterRow
                     anchors.centerIn: parent
-                    spacing: 7
+                    spacing: 8
 
                     Text {
                         text: "󰤨"
                         color: Theme.ink
+                        font.family: Theme.fontMono
+                        font.pixelSize: 13
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Text {
+                        text: "󰂯"
+                        color: Theme.inkMuted
                         font.family: Theme.fontMono
                         font.pixelSize: 13
                         anchors.verticalCenter: parent.verticalCenter
@@ -572,6 +589,7 @@ PanelWindow {
                 spacing: 8
 
                 Text {
+                    visible: root.showTabletHomeClock
                     text: root.dateClockText
                     color: Theme.inkHi
                     font.family: Theme.fontSans

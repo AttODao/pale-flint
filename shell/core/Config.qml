@@ -146,6 +146,7 @@ QtObject {
                 height: 36,
                 clockFormat: "HH:mm",
                 privacyIndicator: true,
+                hideClockOnHome: true,
                 hotCorners: {
                     topLeft: "launcher"
                 }
@@ -161,6 +162,7 @@ QtObject {
                     "thunderbird"
                 ],
                 autoHide: false,
+                hideMissingPinned: false,
                 peekTimeoutMs: 4500
             },
             notifications: {

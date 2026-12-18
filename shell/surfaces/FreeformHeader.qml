@@ -229,10 +229,18 @@ PanelWindow {
                 onClicked: CompositorAdapter.oskCommand("toggle")
             }
 
-            // Close window
+            // Visual separation before destructive Close button
+            Rectangle {
+                width: 1
+                height: 20
+                anchors.verticalCenter: parent.verticalCenter
+                color: Theme.hairline
+            }
+
+            // Close window (danger press/hover tint)
             IconButton {
                 iconText: "󰅖"
-                variant: "tonal"
+                variant: "danger"
                 buttonSize: 44
                 accessibleLabel: "Close window"
                 onClicked: CompositorAdapter.closeToplevel(root.winAddress)

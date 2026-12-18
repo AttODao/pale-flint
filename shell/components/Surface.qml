@@ -22,12 +22,13 @@ Rectangle {
     clip: true
 
     Rectangle {
-        visible: root.showTopHighlight
+        visible: root.showTopHighlight && root.width > root.radius * 2 + 8
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.leftMargin: Math.min(root.radius, 12)
-        anchors.rightMargin: Math.min(root.radius, 12)
+        anchors.topMargin: 1
+        anchors.leftMargin: Math.max(root.radius, 8)
+        anchors.rightMargin: Math.max(root.radius, 8)
         height: 1
         color: Theme.hairlineTop
     }

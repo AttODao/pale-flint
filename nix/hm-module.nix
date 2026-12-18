@@ -137,7 +137,12 @@ let
     };
 
     bar = {
-      inherit (cfg.bar) position clockFormat privacyIndicator;
+      inherit (cfg.bar)
+        position
+        clockFormat
+        privacyIndicator
+        hideClockOnHome
+        ;
       height = if cfg.bar.height == null then 36 else cfg.bar.height;
       hotCorners = {
         inherit (cfg.bar.hotCorners) topLeft delayMs;
@@ -148,7 +153,12 @@ let
     };
 
     dock = {
-      inherit (cfg.dock) enabled autoHide reserveSpace;
+      inherit (cfg.dock)
+        enabled
+        autoHide
+        hideMissingPinned
+        reserveSpace
+        ;
       pinnedApps = cfg.dock.pinned;
       peekTimeoutMs = cfg.dock.peekTimeoutSec * 1000;
     };
@@ -594,6 +604,12 @@ in
         description = "Show a subtle status bar privacy dot when microphone capture or screen recording is active.";
       };
 
+      hideClockOnHome = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Hide the duplicate top-bar clock on Tablet Fullscreen HomeScreen while the large Clock widget is visible.";
+      };
+
       hotCorners = {
         topLeft = lib.mkOption {
           type = lib.types.enum [
@@ -670,6 +686,12 @@ in
         type = lib.types.bool;
         default = false;
         description = "Whether to auto-hide the dock when windows occupy its area.";
+      };
+
+      hideMissingPinned = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Hide configured pinned app IDs that are not installed on the current host and not running.";
       };
 
       peekTimeoutSec = lib.mkOption {

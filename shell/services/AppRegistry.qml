@@ -43,6 +43,7 @@ Scope {
             if (!entryId || seen[entryId]) continue;
             seen[entryId] = true;
             const execStr = String(entry.execString || "");
+            const wmClass = String(entry.startupClass || "");
             const cats = Array.isArray(entry.categories) ? entry.categories : [];
             let droidloomCat = false;
             for (let c = 0; c < cats.length; c++) {
@@ -62,6 +63,7 @@ Scope {
                 icon: String(entry.icon || ""),
                 iconSource: entry.icon ? Quickshell.iconPath(entry.icon, true) : "",
                 execString: execStr,
+                startupWMClass: wmClass,
                 noDisplay: false,
                 pinned: !!pinnedSet[entryId],
                 isAndroid: isAndroidEntry,
@@ -96,12 +98,56 @@ Scope {
 
     onExtraDesktopDirsChanged: refreshExtraApps()
 
+    function _stripDesktop(s) {
+        return String(s || "").trim().toLowerCase().replace(/\.desktop$/, "");
+    }
+
+    function _stem(s) {
+        const cleaned = _stripDesktop(s);
+        const parts = cleaned.split(".");
+        return parts.length > 0 ? parts[parts.length - 1] : cleaned;
+    }
+
+    function _execBasename(execStr) {
+        const tokens = String(execStr || "").trim().split(/\s+/);
+        for (let i = 0; i < tokens.length; i++) {
+            const tok = tokens[i].replace(/^["']|["']$/g, "");
+            if (!tok || tok === "env" || tok.indexOf("=") > 0) continue;
+            const slash = tok.lastIndexOf("/");
+            return (slash >= 0 ? tok.slice(slash + 1) : tok).toLowerCase();
+        }
+        return "";
+    }
+
     function byId(appId) {
-        const key = String(appId || "");
+        const key = String(appId || "").trim();
         if (!key) return null;
+        const stripped = _stripDesktop(key);
+        const stem = _stem(key);
+
+        // 1. Exact ID match
         for (let i = 0; i < apps.length; i++) {
             if (apps[i].id === key) return apps[i];
         }
+        // 2. Case-insensitive / .desktop-stripped ID match
+        for (let i = 0; i < apps.length; i++) {
+            if (_stripDesktop(apps[i].id) === stripped) return apps[i];
+        }
+        // 3. startupWMClass match
+        for (let i = 0; i < apps.length; i++) {
+            const wm = _stripDesktop(apps[i].startupWMClass || "");
+            if (wm && (wm === stripped || _stem(wm) === stem)) return apps[i];
+        }
+        // 4. Lowercase stem match (e.g. dev.zed.Zed <-> zed)
+        for (let i = 0; i < apps.length; i++) {
+            if (_stem(apps[i].id) === stem) return apps[i];
+        }
+        // 5. Binary basename of execString match
+        for (let i = 0; i < apps.length; i++) {
+            const bin = _execBasename(apps[i].execString);
+            if (bin && (bin === stripped || bin === stem)) return apps[i];
+        }
+
         const direct = DesktopEntries.byId(key) || DesktopEntries.heuristicLookup(key);
         if (direct) {
             return {
@@ -112,6 +158,7 @@ Scope {
                 icon: String(direct.icon || ""),
                 iconSource: direct.icon ? Quickshell.iconPath(direct.icon, true) : "",
                 execString: String(direct.execString || ""),
+                startupWMClass: String(direct.startupClass || ""),
                 noDisplay: !!direct.noDisplay,
                 pinned: pinnedIds.indexOf(key) >= 0,
                 isAndroid: false,

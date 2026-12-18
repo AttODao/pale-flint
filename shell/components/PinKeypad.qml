@@ -22,7 +22,7 @@ Column {
     signal modeToggled()
 
     spacing: 16
-    width: keypadVisible ? 240 : 320
+    width: keypadVisible ? 232 : 320
 
     // PIN dots indicator (shown in PIN pad mode)
     Row {
@@ -57,8 +57,8 @@ Column {
         visible: root.keypadVisible
         anchors.horizontalCenter: parent.horizontalCenter
         columns: 3
-        columnSpacing: 12
-        rowSpacing: 12
+        columnSpacing: 14
+        rowSpacing: 14
 
         Repeater {
             model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "del", "0", "go"]
@@ -69,9 +69,9 @@ Column {
                 readonly property bool isGo: modelData === "go"
                 readonly property bool isDel: modelData === "del"
 
-                width: 72
-                height: 58
-                radius: 29
+                width: 68
+                height: 68
+                radius: 34
                 color: {
                     if (isGo) return keyArea.pressed ? Theme.accentHover : Theme.accent;
                     if (keyArea.pressed) return Theme.surfacePress;
@@ -79,9 +79,17 @@ Column {
                     return Theme.surfaceTonal;
                 }
                 opacity: root.busy ? 0.55 : 1.0
+                scale: keyArea.pressed ? 0.95 : 1.0
 
                 Behavior on color {
-                    ColorAnimation { duration: 90 }
+                    ColorAnimation { duration: Theme.motionFast }
+                }
+
+                Behavior on scale {
+                    NumberAnimation {
+                        duration: Theme.motionFast
+                        easing.type: Easing.OutCubic
+                    }
                 }
 
                 Text {
@@ -89,8 +97,8 @@ Column {
                     text: keyBtn.isDel ? "⌫" : (keyBtn.isGo ? "✓" : keyBtn.modelData)
                     color: keyBtn.isGo ? Theme.accentFg : Theme.ink
                     font.family: Theme.fontSans
-                    font.pixelSize: keyBtn.isDel || keyBtn.isGo ? 19 : 21
-                    font.weight: Font.Normal
+                    font.pixelSize: keyBtn.isDel || keyBtn.isGo ? 20 : 22
+                    font.weight: Font.Medium
                 }
 
                 MouseArea {
@@ -178,21 +186,28 @@ Column {
         }
     }
 
-    // Compact mode toggle (PIN pad <-> Keyboard/Password)
+    // Compact mode toggle pill (PIN pad <-> Keyboard/Password)
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
-        height: 28
-        width: modeLbl.implicitWidth + 20
-        radius: 14
-        color: modeArea.pressed ? Theme.surfacePress : (modeArea.containsMouse ? Theme.surfaceHigh : "transparent")
+        height: 32
+        width: modeLbl.implicitWidth + 28
+        radius: 16
+        color: modeArea.pressed ? Theme.surfacePress : (modeArea.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal)
+        border.width: 1
+        border.color: Theme.hairline
+
+        Behavior on color {
+            ColorAnimation { duration: Theme.motionFast }
+        }
 
         Text {
             id: modeLbl
             anchors.centerIn: parent
             text: root.keypadVisible ? "⌨ Password" : "⊞ PIN Pad"
-            color: Theme.inkMuted
+            color: Theme.ink
             font.family: Theme.fontSans
             font.pixelSize: 12
+            font.weight: Font.Medium
         }
 
         MouseArea {

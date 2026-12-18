@@ -597,6 +597,7 @@ ShellRoot {
 
     Dock {
         id: dock
+        appRegistry: appRegistry
         notificationService: notificationService
         tabletWindowService: tabletWindowService
         slideOverService: slideOverService

@@ -178,42 +178,80 @@ Item {
                     font.weight: Font.Medium
                 }
 
-                // Session selector chips (Hyprland (pale-flint), Hyprland (uwsm-managed), Strata)
-                Flow {
-                    width: parent.width
+                // Session selector chips (horizontally centered rows inside the auth card)
+                Column {
+                    id: sessionRows
+                    anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 6
                     visible: Array.isArray(root.sessions) && root.sessions.length > 0
 
-                    Repeater {
-                        model: root.sessions
-
-                        Rectangle {
-                            id: chip
-                            required property var modelData
-                            readonly property bool selected: !!(root.selectedSession && root.selectedSession.name === modelData.name)
-
-                            height: 30
-                            width: chipLbl.implicitWidth + 24
-                            radius: 15
-                            color: selected
-                                ? Theme.accent
-                                : (chipArea.pressed ? Theme.surfacePress : (chipArea.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal))
-
-                            Text {
-                                id: chipLbl
-                                anchors.centerIn: parent
-                                text: chip.modelData.name
-                                color: chip.selected ? Theme.accentFg : Theme.inkMuted
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
-                                font.weight: Font.Medium
+                    readonly property var groupedRows: {
+                        const list = Array.isArray(root.sessions) ? root.sessions : [];
+                        const maxRowWidth = cardCol.width;
+                        const rows = [];
+                        let cur = [];
+                        let curWidth = 0;
+                        for (let i = 0; i < list.length; i++) {
+                            const s = list[i];
+                            const name = String(s && s.name ? s.name : "");
+                            const estW = Math.max(64, name.length * 7 + 28);
+                            if (cur.length > 0 && curWidth + 6 + estW > maxRowWidth) {
+                                rows.push(cur);
+                                cur = [s];
+                                curWidth = estW;
+                            } else {
+                                cur.push(s);
+                                curWidth = cur.length === 1 ? estW : (curWidth + 6 + estW);
                             }
+                        }
+                        if (cur.length > 0) rows.push(cur);
+                        return rows;
+                    }
 
-                            MouseArea {
-                                id: chipArea
-                                anchors.fill: parent
-                                hoverEnabled: !Profile.isTablet
-                                onClicked: root.sessionSelected(chip.modelData)
+                    Repeater {
+                        model: sessionRows.groupedRows
+
+                        delegate: Row {
+                            id: chipRow
+                            required property var modelData
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            spacing: 6
+
+                            Repeater {
+                                model: chipRow.modelData
+
+                                delegate: Rectangle {
+                                    id: chip
+                                    required property var modelData
+                                    readonly property bool selected: !!(root.selectedSession && root.selectedSession.name === modelData.name)
+
+                                    height: 30
+                                    width: Math.min(cardCol.width, chipLbl.implicitWidth + 24)
+                                    radius: 15
+                                    color: selected
+                                        ? Theme.accent
+                                        : (chipArea.pressed ? Theme.surfacePress : (chipArea.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal))
+
+                                    Text {
+                                        id: chipLbl
+                                        anchors.centerIn: parent
+                                        width: Math.min(implicitWidth, parent.width - 16)
+                                        elide: Text.ElideRight
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: chip.modelData.name
+                                        color: chip.selected ? Theme.accentFg : Theme.inkMuted
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                    }
+
+                                    MouseArea {
+                                        id: chipArea
+                                        anchors.fill: parent
+                                        hoverEnabled: !Profile.isTablet
+                                        onClicked: root.sessionSelected(chip.modelData)
+                                    }
+                                }
                             }
                         }
                     }

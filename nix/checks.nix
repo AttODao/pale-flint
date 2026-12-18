@@ -179,6 +179,10 @@ let
       };
       bar = {
         privacyIndicator = true;
+        hideClockOnHome = true;
+      };
+      dock = {
+        hideMissingPinned = false;
       };
       integrations = {
         screenshot = {
@@ -380,6 +384,8 @@ in
           .display.extraDim.enable == true and
           .display.extraDim.intensity == 0.4 and
           .bar.privacyIndicator == true and
+          .bar.hideClockOnHome == true and
+          .dock.hideMissingPinned == false and
           .theme.reducedMotion == true and
           .integrations.screenshot.previewToast == true and
           .integrations.screenshot.previewAutoHideMs == 6000 and

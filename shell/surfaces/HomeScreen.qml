@@ -7,6 +7,7 @@ import "../core"
 import "../compositor"
 import "../components"
 import "../core/HomeLayoutModel.js" as HomeLayoutModel
+import "../core/DateFormat.js" as DateFormat
 
 // Persistent Tablet Home Screen (WlrLayer.Bottom).
 // Adapts between landscape (3-col widgets, 6-col apps) and portrait (2+1 full-width
@@ -91,8 +92,8 @@ PanelWindow {
     WlrLayershell.namespace: "pale-flint-home"
     color: "transparent"
 
-    property string clockTime: Qt.formatTime(new Date(), "HH:mm")
-    property string clockDate: Qt.formatDate(new Date(), "M月d日 (ddd)")
+    property string clockTime: DateFormat.formatTime(new Date())
+    property string clockDate: DateFormat.formatJaDate(new Date())
 
     Timer {
         interval: 15000
@@ -100,8 +101,8 @@ PanelWindow {
         running: root.visible
         onTriggered: {
             const now = new Date();
-            root.clockTime = Qt.formatTime(now, "HH:mm");
-            root.clockDate = Qt.formatDate(now, "M月d日 (ddd)");
+            root.clockTime = DateFormat.formatTime(now);
+            root.clockDate = DateFormat.formatJaDate(now);
         }
     }
 
@@ -177,87 +178,104 @@ PanelWindow {
                             onClicked: root.calendarRequested()
                         }
 
-                        Column {
-                            anchors.top: parent.top
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.margins: 20
-                            spacing: 6
-
-                            Text {
-                                text: root.clockTime
-                                color: Theme.accentFg
-                                font.family: Theme.fontSans
-                                font.pixelSize: 52
-                                font.weight: Font.Light
-                            }
-
-                            Text {
-                                width: parent.width
-                                text: root.weatherSummary.length > 0
-                                    ? (root.clockDate + "  ·  " + root.weatherSummary)
-                                    : root.clockDate
-                                color: Theme.accentFg
-                                opacity: 0.78
-                                font.family: Theme.fontSans
-                                font.pixelSize: 14
-                                elide: Text.ElideRight
-                            }
-                        }
-
                         Item {
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.bottom: parent.bottom
-                            anchors.leftMargin: 20
-                            anchors.rightMargin: 20
-                            anchors.bottomMargin: 16
-                            height: 20
+                            anchors.fill: parent
+                            anchors.leftMargin: 22
+                            anchors.rightMargin: 22
+                            anchors.topMargin: 18
+                            anchors.bottomMargin: 18
 
-                            Row {
+                            Column {
+                                id: clockLeftCol
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: 7
+                                width: Math.max(120, parent.width - clockRightCol.width - 14)
+                                spacing: 4
 
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 7
-                                    height: 7
-                                    radius: 4
-                                    color: root.tailscaleConnected ? Theme.accentFg : Theme.inkFaint
+                                Text {
+                                    text: root.clockTime
+                                    color: Theme.accentFg
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 52
+                                    font.weight: Font.Light
                                 }
 
                                 Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "Tailscale"
+                                    width: parent.width
+                                    text: root.clockDate
                                     color: Theme.accentFg
-                                    opacity: 0.78
+                                    opacity: 0.82
                                     font.family: Theme.fontSans
-                                    font.pixelSize: 13
+                                    font.pixelSize: 14
+                                    font.weight: Font.Medium
+                                    elide: Text.ElideRight
                                 }
                             }
 
-                            Row {
+                            Column {
+                                id: clockRightCol
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: 5
-                                visible: !!(root.powerService && root.powerService.hasBattery)
+                                width: Math.min(136, Math.floor(parent.width * 0.42))
+                                spacing: 8
 
                                 Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: root.powerService ? root.powerService.batteryIcon : "󰁹"
-                                    color: Theme.accentFg
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 14
-                                }
-
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: root.powerService ? (Math.round(root.powerService.percentage) + "%") : ""
+                                    visible: root.weatherSummary.length > 0
+                                    anchors.right: parent.right
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignRight
+                                    text: root.weatherSummary
                                     color: Theme.accentFg
                                     opacity: 0.85
                                     font.family: Theme.fontSans
                                     font.pixelSize: 13
+                                    elide: Text.ElideRight
+                                }
+
+                                Row {
+                                    anchors.right: parent.right
+                                    spacing: 6
+
+                                    Rectangle {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 7
+                                        height: 7
+                                        radius: 4
+                                        color: root.tailscaleConnected ? Theme.accentFg : Theme.inkFaint
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "Tailscale"
+                                        color: Theme.accentFg
+                                        opacity: 0.82
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 13
+                                    }
+                                }
+
+                                Row {
+                                    anchors.right: parent.right
+                                    spacing: 5
+                                    visible: !!(root.powerService && root.powerService.hasBattery)
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: root.powerService ? root.powerService.batteryIcon : "󰁹"
+                                        color: Theme.accentFg
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 14
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: root.powerService ? (Math.round(root.powerService.percentage) + "%") : ""
+                                        color: Theme.accentFg
+                                        opacity: 0.88
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 13
+                                        font.weight: Font.Medium
+                                    }
                                 }
                             }
                         }
@@ -733,13 +751,15 @@ PanelWindow {
 
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                width: Math.min(108, tile.width - 4)
+                                width: Math.max(72, tile.width - 8)
                                 horizontalAlignment: Text.AlignHCenter
                                 text: String(tile.modelData.name || "")
                                 color: Theme.ink
                                 font.family: Theme.fontSans
-                                font.pixelSize: 13
+                                font.pixelSize: 12
                                 font.weight: Font.Medium
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
                                 elide: Text.ElideRight
                             }
                         }

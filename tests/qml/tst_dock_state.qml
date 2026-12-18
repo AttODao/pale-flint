@@ -187,4 +187,29 @@ TestCase {
         verify(Profile.isTabletFullscreen);
         verify(!dockCtrl.isVisible);
     }
+
+    function test_dockMatchesInstalledIconsAndFallsBackWhenDefaultPinsMissing() {
+        const installed = [
+            { id: "org.gnome.Files.desktop", name: "Files", iconSource: "image://icon/system-file-manager", execString: "nautilus", startupWMClass: "org.gnome.Nautilus" },
+            { id: "firefox.desktop", name: "Firefox", iconSource: "image://icon/firefox", execString: "/usr/bin/firefox %u", startupWMClass: "firefox" },
+            { id: "org.codeberg.dnkl.foot.desktop", name: "Foot", iconSource: "image://icon/foot", execString: "foot", startupWMClass: "foot" }
+        ];
+
+        // Built-in default pins do not match any of these installed apps -> falls back to installed apps.
+        const fallbackItems = dockCtrl.computeItems([], installed);
+        compare(fallbackItems.length, 3);
+        compare(fallbackItems[0].appId, "org.gnome.Files.desktop");
+        compare(fallbackItems[0].iconSource, "image://icon/system-file-manager");
+
+        // Explicit user pins resolve by .desktop-stripped ID, startupWMClass, and exec basename.
+        Config.loadConfigObject({
+            profile: "desktop",
+            dock: { pinnedApps: ["firefox", "org.gnome.Nautilus", "foot", "nonexistent"], hideMissingPinned: true }
+        });
+        const resolved = dockCtrl.computeItems([], installed);
+        compare(resolved.length, 3);
+        compare(resolved[0].iconSource, "image://icon/firefox");
+        compare(resolved[1].iconSource, "image://icon/system-file-manager");
+        compare(resolved[2].iconSource, "image://icon/foot");
+    }
 }

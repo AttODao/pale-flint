@@ -19,6 +19,7 @@ import "../services"
 Scope {
     id: root
 
+    property var appRegistry: null
     property var notificationService: null
     property var tabletWindowService: null
     property var slideOverService: null
@@ -27,7 +28,10 @@ Scope {
     signal launcherRequested()
 
     readonly property alias controller: ctrl
-    readonly property var dockItems: ctrl.computeItems(CompositorAdapter.toplevels)
+    readonly property var dockItems: ctrl.computeItems(
+        CompositorAdapter.toplevels,
+        root.appRegistry ? root.appRegistry.apps : []
+    )
 
     DockController {
         id: ctrl
@@ -59,7 +63,11 @@ Scope {
         if (item.running && item.address && item.address.length > 0) {
             CompositorAdapter.focusToplevel(item.address);
         } else if (item.appId && item.appId.length > 0) {
-            CompositorAdapter.execApp(item.appId);
+            if (root.appRegistry) {
+                root.appRegistry.launchApp(item.appId);
+            } else {
+                CompositorAdapter.execApp(item.appId);
+            }
         }
         ctrl.onAppLaunched();
     }
@@ -308,6 +316,7 @@ Scope {
                             anchors.horizontalCenter: parent.horizontalCenter
                             appId: dockItem.modelData.appId
                             label: dockItem.modelData.label
+                            iconSource: String(dockItem.modelData.iconSource || "")
                             iconSize: dockWindow.itemSize
                             isAndroid: !!dockItem.modelData.isAndroid
                             badgeCount: root.notificationService

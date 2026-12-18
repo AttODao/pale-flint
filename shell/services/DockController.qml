@@ -179,9 +179,68 @@ QtObject {
         longPressAddress = "";
     }
 
+    function _stripDesktop(s) {
+        return String(s || "").trim().toLowerCase().replace(/\.desktop$/, "");
+    }
+
+    function _stem(s) {
+        const cleaned = _stripDesktop(s);
+        const parts = cleaned.split(".");
+        return parts.length > 0 ? parts[parts.length - 1] : cleaned;
+    }
+
+    function _execBasename(execStr) {
+        const tokens = String(execStr || "").trim().split(/\s+/);
+        for (let i = 0; i < tokens.length; i++) {
+            const tok = tokens[i].replace(/^["']|["']$/g, "");
+            if (!tok || tok === "env" || tok.indexOf("=") > 0) continue;
+            const slash = tok.lastIndexOf("/");
+            return (slash >= 0 ? tok.slice(slash + 1) : tok).toLowerCase();
+        }
+        return "";
+    }
+
+    function _matchInstalledApp(appId, installedApps) {
+        if (!Array.isArray(installedApps) || installedApps.length === 0) return null;
+        const key = String(appId || "").trim();
+        if (!key) return null;
+        const stripped = _stripDesktop(key);
+        const stem = _stem(key);
+
+        for (let i = 0; i < installedApps.length; i++) {
+            const a = installedApps[i];
+            if (a && String(a.id || "") === key) return a;
+        }
+        for (let i = 0; i < installedApps.length; i++) {
+            const a = installedApps[i];
+            if (a && _stripDesktop(a.id) === stripped) return a;
+        }
+        for (let i = 0; i < installedApps.length; i++) {
+            const a = installedApps[i];
+            if (!a) continue;
+            const wm = _stripDesktop(a.startupWMClass || a.startupClass || "");
+            if (wm && (wm === stripped || _stem(wm) === stem)) return a;
+        }
+        for (let i = 0; i < installedApps.length; i++) {
+            const a = installedApps[i];
+            if (a && _stem(a.id) === stem) return a;
+        }
+        for (let i = 0; i < installedApps.length; i++) {
+            const a = installedApps[i];
+            if (!a) continue;
+            const bin = _execBasename(a.execString);
+            if (bin && (bin === stripped || bin === stem)) return a;
+        }
+        return null;
+    }
+
     // Merge pinned apps with running toplevels (pinned first, then unpinned running apps).
-    function computeItems(toplevels) {
+    // Optional installedApps enables XDG icon resolution, hideMissingPinned filtering,
+    // and graceful fallback to the first 6 installed apps when no configured pins exist on host.
+    function computeItems(toplevels, installedApps) {
         const list = Array.isArray(toplevels) ? toplevels : [];
+        const installed = Array.isArray(installedApps) ? installedApps : [];
+        const hideMissing = !!(Config.dock && Config.dock.hideMissingPinned === true);
         const runningByClass = {};
         for (let i = 0; i < list.length; i++) {
             const win = list[i];
@@ -196,22 +255,72 @@ QtObject {
 
         const items = [];
         const seen = {};
+        let matchedPinnedCount = 0;
 
         for (let p = 0; p < pinnedApps.length; p++) {
             const appId = String(pinnedApps[p] || "");
             if (!appId) continue;
             const key = appId.toLowerCase();
+            const matchedApp = _matchInstalledApp(appId, installed);
+            const matchedKey = matchedApp ? String(matchedApp.id || "").toLowerCase() : "";
+            const wins = runningByClass[key]
+                || (matchedKey && runningByClass[matchedKey] ? runningByClass[matchedKey] : [])
+                || runningByClass[_stem(appId)]
+                || [];
+
+            if (matchedApp || wins.length > 0) {
+                matchedPinnedCount++;
+            } else if (hideMissing && installed.length > 0) {
+                continue;
+            }
+
             seen[key] = true;
-            const wins = runningByClass[key] || [];
+            if (matchedKey) seen[matchedKey] = true;
+            seen[_stem(appId)] = true;
+
             items.push({
-                appId: appId,
-                label: wins.length > 0 && wins[0].title ? String(wins[0].title) : appId,
+                appId: matchedApp ? String(matchedApp.id) : appId,
+                label: (wins.length > 0 && wins[0].title)
+                    ? String(wins[0].title)
+                    : (matchedApp && matchedApp.name ? String(matchedApp.name) : appId),
+                iconSource: matchedApp ? String(matchedApp.iconSource || "") : "",
                 pinned: true,
                 running: wins.length > 0,
                 windowCount: wins.length,
                 address: wins.length > 0 ? String(wins[0].address || "") : "",
-                isAndroid: key.indexOf("droidloom") >= 0 || key.indexOf("android.") === 0
+                isAndroid: (matchedApp && !!matchedApp.isAndroid)
+                    || key.indexOf("droidloom") >= 0
+                    || key.indexOf("android.") === 0
             });
+        }
+
+        // If built-in/configured pins matched zero installed apps and zero running windows,
+        // fall back cleanly to the first 6 installed XDG apps so fresh installs show real icons.
+        if (installed.length > 0 && matchedPinnedCount === 0 && pinnedApps.length > 0) {
+            items.length = 0;
+            for (const k in seen) {
+                delete seen[k];
+            }
+            const fallbackCount = Math.min(6, installed.length);
+            for (let f = 0; f < fallbackCount; f++) {
+                const app = installed[f];
+                if (!app || !app.id) continue;
+                const fId = String(app.id);
+                const fKey = fId.toLowerCase();
+                seen[fKey] = true;
+                seen[_stem(fId)] = true;
+                const wins = runningByClass[fKey] || runningByClass[_stem(fId)] || [];
+                items.push({
+                    appId: fId,
+                    label: (wins.length > 0 && wins[0].title) ? String(wins[0].title) : String(app.name || fId),
+                    iconSource: String(app.iconSource || ""),
+                    pinned: true,
+                    running: wins.length > 0,
+                    windowCount: wins.length,
+                    address: wins.length > 0 ? String(wins[0].address || "") : "",
+                    isAndroid: !!app.isAndroid
+                });
+            }
         }
 
         for (let j = 0; j < list.length; j++) {
@@ -219,17 +328,22 @@ QtObject {
             if (!w) continue;
             const rawId = String(w.className || w.appId || "");
             const k = rawId.toLowerCase();
-            if (!k || seen[k]) continue;
+            if (!k || seen[k] || seen[_stem(rawId)]) continue;
             seen[k] = true;
+            seen[_stem(rawId)] = true;
             const ws = runningByClass[k] || [w];
+            const matchedRunning = _matchInstalledApp(rawId, installed);
             items.push({
                 appId: rawId,
-                label: w.title ? String(w.title) : rawId,
+                label: w.title ? String(w.title) : (matchedRunning && matchedRunning.name ? String(matchedRunning.name) : rawId),
+                iconSource: matchedRunning ? String(matchedRunning.iconSource || "") : "",
                 pinned: false,
                 running: true,
                 windowCount: ws.length,
                 address: String(w.address || ""),
-                isAndroid: k.indexOf("droidloom") >= 0 || k.indexOf("android.") === 0
+                isAndroid: (matchedRunning && !!matchedRunning.isAndroid)
+                    || k.indexOf("droidloom") >= 0
+                    || k.indexOf("android.") === 0
             });
         }
 

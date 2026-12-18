@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../core"
+import "../core/DateFormat.js" as DateFormat
 
 // Lightweight 88px tabular hero clock + Japanese date (12月18日 (金))
 // shared by LockScreen and GreeterView.
@@ -17,10 +18,8 @@ Column {
 
     function updateNow() {
         const now = new Date();
-        const pad2 = function(n) { return n < 10 ? ("0" + n) : String(n); };
-        const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
-        timeText = pad2(now.getHours()) + ":" + pad2(now.getMinutes());
-        dateText = (now.getMonth() + 1) + "月" + now.getDate() + "日 (" + weekdays[now.getDay()] + ")";
+        timeText = DateFormat.formatTime(now);
+        dateText = DateFormat.formatJaDate(now);
     }
 
     Component.onCompleted: {
