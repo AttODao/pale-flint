@@ -42,7 +42,7 @@ QtObject {
             ? String(Config.lockScreen.keypadMode)
             : "auto";
         if (km === "pin-pad") return "pin";
-        if (km === "password") return "password";
+        if (km === "password" || km === "input") return "password";
         return Profile.isTablet ? "pin" : "password";
     }
 

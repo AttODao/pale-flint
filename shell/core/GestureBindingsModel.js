@@ -18,6 +18,7 @@ var DEFAULT_TABLET_GESTURES = {
     swipe4Down: "dock peek",
     edgeLeft: "panel toggle notifications",
     edgeRight: "panel toggle quick-settings",
+    edgeBottom: "dock peek",
     bottomLeftCorner: "none",
     bottomRightCorner: "note toggle"
 };
@@ -29,6 +30,9 @@ var _HOT_CORNER_SHORTHANDS = {
     "notifications": { target: "panel", args: ["toggle", "notifications"] },
     "quick-settings": { target: "panel", args: ["toggle", "quick-settings"] },
     "clipboard": { target: "panel", args: ["toggle", "clipboard"] },
+    "home": { target: "home", args: ["show"] },
+    "dock": { target: "dock", args: ["peek"] },
+    "note": { target: "note", args: ["toggle"] },
     "quick-note": { target: "note", args: ["toggle"] },
     "settings": { target: "panel", args: ["toggle", "settings"] }
 };

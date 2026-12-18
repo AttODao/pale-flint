@@ -14,11 +14,11 @@ QtObject {
     property bool mockMode: Quickshell.env("PALE_FLINT_GREETD") === "mock"
     property string stateFile: (Config.greeter && Config.greeter.stateFile)
         ? String(Config.greeter.stateFile)
-        : "/var/lib/pale-flint-greeter/state.json"
+        : "/var/lib/pale-flint-greeter/last-session.json"
 
     property string username: (Config.greeter && Config.greeter.defaultUser)
         ? String(Config.greeter.defaultUser)
-        : "attodao"
+        : ""
     property string lastSessionName: (Config.greeter && Config.greeter.defaultSession)
         ? String(Config.greeter.defaultSession)
         : "Hyprland (pale-flint)"
@@ -48,7 +48,7 @@ QtObject {
 
     Component.onCompleted: {
         loadLastState();
-        if (!mockMode && Greetd.available && username.length > 0) {
+        if (!mockMode && Greetd.available && username.trim().length > 0) {
             beginSession(username);
         }
     }
@@ -148,6 +148,12 @@ QtObject {
     }
 
     function submit() {
+        if (username.trim().length === 0) {
+            authState = AuthState.onError(authState, "Enter username");
+            authFailed(authState.errorMessage);
+            return;
+        }
+
         const res = AuthState.beginSubmit(authState);
         authState = res.state;
         if (!res.accepted) return;

@@ -41,6 +41,18 @@ in
       default = false;
       description = "Enable hardware.sensor.iio for tablet accelerometer auto-rotation.";
     };
+
+    power.enableChargeLimitUdev = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Install udev rules granting the video group write access to battery charge_control_end_threshold and Lenovo conservation_mode sysfs files.";
+    };
+
+    backlight.enableUdev = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Install udev rules granting the video group write access to /sys/class/backlight/*/brightness.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -53,5 +65,17 @@ in
     programs.gpu-screen-recorder.enable = lib.mkIf cfg.screenRecorder.enableGsr true;
 
     hardware.sensor.iio.enable = lib.mkIf cfg.sensors.enable true;
+
+    services.udev.extraRules = lib.mkIf (cfg.power.enableChargeLimitUdev || cfg.backlight.enableUdev) (
+      lib.concatStringsSep "\n" (
+        lib.optional cfg.power.enableChargeLimitUdev ''
+          ACTION=="add|change", SUBSYSTEM=="power_supply", TEST=="charge_control_end_threshold", RUN+="${pkgs.coreutils}/bin/chgrp video /sys$devpath/charge_control_end_threshold", RUN+="${pkgs.coreutils}/bin/chmod g+w /sys$devpath/charge_control_end_threshold"
+          ACTION=="add|change", SUBSYSTEM=="platform", DRIVER=="ideapad_acpi", TEST=="conservation_mode", RUN+="${pkgs.coreutils}/bin/chgrp video /sys$devpath/conservation_mode", RUN+="${pkgs.coreutils}/bin/chmod g+w /sys$devpath/conservation_mode"
+        ''
+        ++ lib.optional cfg.backlight.enableUdev ''
+          ACTION=="add", SUBSYSTEM=="backlight", RUN+="${pkgs.coreutils}/bin/chgrp video /sys/class/backlight/%k/brightness", RUN+="${pkgs.coreutils}/bin/chmod g+w /sys/class/backlight/%k/brightness"
+        ''
+      )
+    );
   };
 }

@@ -141,7 +141,7 @@ Item {
                 // Username
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: root.greetdAuth ? root.greetdAuth.username : "attodao"
+                    text: root.greetdAuth ? root.greetdAuth.username : ""
                     color: Theme.inkHi
                     font.family: Theme.fontSans
                     font.pixelSize: 17

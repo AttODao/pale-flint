@@ -159,6 +159,7 @@ QtObject {
                     swipe4Down: "dock peek",
                     edgeLeft: "panel toggle notifications",
                     edgeRight: "panel toggle quick-settings",
+                    edgeBottom: "dock peek",
                     bottomLeftCorner: "none",
                     bottomRightCorner: "note toggle"
                 }
@@ -239,9 +240,9 @@ QtObject {
             },
             greeter: {
                 output: "",
-                defaultUser: "attodao",
+                defaultUser: "",
                 defaultSession: "Hyprland (pale-flint)",
-                stateFile: "/var/lib/pale-flint-greeter/state.json",
+                stateFile: "/var/lib/pale-flint-greeter/last-session.json",
                 sessionDirs: []
             },
             wallpaper: {

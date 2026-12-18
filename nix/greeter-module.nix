@@ -26,7 +26,7 @@ let
       output = if cfg.output == null then "" else cfg.output;
       defaultUser = if cfg.defaultUser == null then "" else cfg.defaultUser;
       defaultSession = cfg.defaultSession;
-      stateFile = "${cfg.stateDir}/state.json";
+      stateFile = "${cfg.stateDir}/last-session.json";
       inherit sessionDirs;
     };
   };
@@ -44,7 +44,7 @@ let
 
   greeterEnv = {
     PALE_FLINT_GREETER_CONFIG = "/etc/pale-flint/greeter.json";
-    PALE_FLINT_GREETER_STATE = "${cfg.stateDir}/state.json";
+    PALE_FLINT_GREETER_STATE = "${cfg.stateDir}/ui-state.json";
     XCURSOR_SIZE = toString cfg.cursor.size;
     HYPRCURSOR_SIZE = toString cfg.cursor.size;
   }
@@ -176,6 +176,10 @@ in
         user = "greeter";
       };
     };
+
+    systemd.tmpfiles.rules = [
+      "d ${cfg.stateDir} 0750 greeter greeter -"
+    ];
 
     systemd.services.greetd = {
       restartIfChanged = false;

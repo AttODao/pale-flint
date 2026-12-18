@@ -184,8 +184,10 @@ let
         gestures = {
           swipe3Up = "panel toggle recents";
           swipe4Up = "exec:footclient";
+          edgeLeft = "notifications";
+          edgeBottom = "dock";
           bottomLeftCorner = "none";
-          bottomRightCorner = "note toggle";
+          bottomRightCorner = "note";
         };
       };
       display = {
@@ -439,6 +441,8 @@ let
     services.pale-flint = {
       enable = true;
       session.enable = true;
+      power.enableChargeLimitUdev = true;
+      backlight.enableUdev = true;
     };
     services.pale-flint-greeter = {
       enable = true;
@@ -460,6 +464,11 @@ in
     assert tabletNixos.config.hardware.sensor.iio.enable;
     assert lib.elem "pale-flint" (providedSessionsOf tabletNixos.config);
     assert tabletHm.config.systemd.user.services ? pale-flint;
+    assert tabletHm.config.systemd.user.services.pale-flint.Service.KillMode == "process";
+    assert
+      tabletNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_STATE
+      == "/var/lib/pale-flint-greeter/ui-state.json";
+    assert lib.any (r: lib.hasInfix "greeter greeter" r) tabletNixos.config.systemd.tmpfiles.rules;
     pkgs.runCommand "pale-flint-module-eval-tablet"
       {
         nativeBuildInputs = [ pkgs.jq ];
@@ -533,7 +542,10 @@ in
           .lockScreen.keypadMode == "pin-pad" and
           .tablet.gestures.swipe3Up == "panel toggle recents" and
           .tablet.gestures.swipe4Up == "exec:footclient" and
-          .tablet.gestures.bottomRightCorner == "note toggle"
+          .tablet.gestures.edgeLeft == "notifications" and
+          .tablet.gestures.edgeBottom == "dock" and
+          .tablet.gestures.bottomRightCorner == "note" and
+          .shell.launchAppsAsSystemdServices == "auto"
         ' "$cfg" > /dev/null
 
         jq -e '.accent == "#211E55"' "$paletteCfg" > /dev/null
@@ -541,18 +553,25 @@ in
         jq -e '
           .profile == "tablet" and
           .greeter.defaultSession == "Hyprland (pale-flint)" and
+          .greeter.stateFile == "/var/lib/pale-flint-greeter/last-session.json" and
           .theme.colorOverrides.accent == "#211E55"
         ' "$greeterCfg" > /dev/null
 
+        grep -q 'hl.dsp.exec_cmd' "$hyprLuaPath"
+        grep -q '{ "SUPER_L", M.ctl .. " switcher confirm", { release = true } }' "$hyprLuaPath"
         grep -q 'M.tablet_gestures_enabled = true' "$hyprLuaPath"
         grep -q 'M.default_maximized_enabled = true' "$hyprLuaPath"
         grep -q 'M.window_rule = {' "$hyprLuaPath"
         grep -q 'match = { class = M.floating_class_regex }, float = true' "$hyprLuaPath"
-        grep -q 'workspace next' "$hyprLuaPath"
-        grep -q 'workspace prev' "$hyprLuaPath"
-        grep -q '{ "swipe:4:u", "exec", "footclient" }' "$hyprLuaPath"
-        grep -q '{ "edge:d:r", "exec", M.ctl .. " note toggle" }' "$hyprLuaPath"
-        ! grep -q '"edge:d:l"' "$hyprLuaPath"
+        grep -q 'Picture-in-Picture|ピクチャーインピクチャー' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "edge", from = "l", to = "r" }, cmd = M.ctl .. " panel toggle notifications"' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "edge", from = "r", to = "l" }, cmd = M.ctl .. " panel toggle quick-settings"' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "edge", from = "d", to = "u" }, cmd = M.ctl .. " dock peek"' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "swipe", fingers = 3, direction = "left" }, cmd = M.ctl .. " workspace next"' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "swipe", fingers = 3, direction = "right" }, cmd = M.ctl .. " workspace prev"' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "swipe", fingers = 4, direction = "up" }, cmd = "footclient"' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "edge", from = "d", to = "r" }, cmd = M.ctl .. " note toggle"' "$hyprLuaPath"
+        ! grep -q 'from = "d", to = "l"' "$hyprLuaPath"
         ! grep -q 'maximize, floating:0' "$hyprLuaPath"
 
         touch "$out"
@@ -616,6 +635,10 @@ in
 
         grep -q 'M.tablet_gestures_enabled = false' "$hyprLuaPath"
         grep -q 'M.default_maximized_enabled = false' "$hyprLuaPath"
+        grep -q 'hl.dsp.exec_cmd' "$hyprLuaPath"
+        grep -q '{ "SUPER_L", M.ctl .. " switcher confirm", { release = true } }' "$hyprLuaPath"
+        grep -q 'match = { class = M.floating_class_regex }, float = true' "$hyprLuaPath"
+        grep -q 'Picture-in-Picture|ピクチャーインピクチャー' "$hyprLuaPath"
 
         touch "$out"
       '';
@@ -624,6 +647,14 @@ in
     assert laptopNixos.config.services.greetd.enable;
     assert laptopNixos.config.systemd.services.greetd.restartIfChanged == false;
     assert lib.elem "pale-flint" (providedSessionsOf laptopNixos.config);
+    assert laptopHm.config.systemd.user.services.pale-flint.Service.KillMode == "process";
+    assert
+      laptopNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_STATE
+      == "/var/lib/pale-flint-greeter/ui-state.json";
+    assert lib.any (r: lib.hasInfix "greeter greeter" r) laptopNixos.config.systemd.tmpfiles.rules;
+    assert lib.hasInfix "charge_control_end_threshold" laptopNixos.config.services.udev.extraRules;
+    assert lib.hasInfix "conservation_mode" laptopNixos.config.services.udev.extraRules;
+    assert lib.hasInfix "SUBSYSTEM==\"backlight\"" laptopNixos.config.services.udev.extraRules;
     pkgs.runCommand "pale-flint-module-eval-laptop"
       {
         nativeBuildInputs = [ pkgs.jq ];
@@ -635,6 +666,12 @@ in
 
         jq -e '
           .profile == "laptop" and
+          .shell.launchAppsAsSystemdServices == "auto" and
+          .wallpaper.mode == "external" and
+          .bar.modules.left == ["launcher", "workspaces", "windowTitle"] and
+          .bar.modules.center == ["clock"] and
+          .bar.modules.right == ["attosJobs", "mpris", "recording", "tailscale", "tray", "privacy", "notifications", "systemCluster", "power"] and
+          .tablet.gestures.edgeBottom == "dock peek" and
           .theme.mode == "light" and
           .theme.style == "flat-matte" and
           .idle.suspendAfterSec == 900 and
@@ -644,6 +681,8 @@ in
 
         jq -e '
           .profile == "laptop" and
+          .greeter.defaultUser == "" and
+          .greeter.stateFile == "/var/lib/pale-flint-greeter/last-session.json" and
           .greeter.defaultSession == "Hyprland (pale-flint)"
         ' "$greeterCfg" > /dev/null
 

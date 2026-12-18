@@ -1,0 +1,1043 @@
+{
+  lib,
+  ...
+}:
+
+let
+  caldavAccountSubmodule = lib.types.submodule (
+    { name, ... }:
+    {
+      options = {
+        name = lib.mkOption {
+          type = lib.types.str;
+          default = name;
+          description = "Display name of the CalDAV account.";
+        };
+
+        color = lib.mkOption {
+          type = lib.types.str;
+          default = "#211E55";
+          description = "Accent color hex code for events from this account.";
+        };
+
+        serverUrl = lib.mkOption {
+          type = lib.types.str;
+          description = "Base CalDAV server or collection URL (e.g. Radicale endpoint).";
+        };
+
+        username = lib.mkOption {
+          type = lib.types.str;
+          default = "";
+          description = "Username for CalDAV HTTP Basic authentication.";
+        };
+
+        calendars = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          description = "Optional calendar collection paths relative to serverUrl. When empty, serverUrl is queried directly.";
+        };
+
+        passwordFile = lib.mkOption {
+          type = lib.types.str;
+          description = "Runtime filesystem path to a file containing the CalDAV password. Must be a runtime path string (never a Nix store path).";
+        };
+      };
+    }
+  );
+
+  customBarModuleSubmodule = lib.types.submodule {
+    options = {
+      exec = lib.mkOption {
+        type = lib.types.str;
+        description = "Shell command executed periodically to produce the pill text.";
+      };
+
+      intervalSec = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 10;
+        description = "Polling interval in seconds (minimum 2s at runtime).";
+      };
+
+      format = lib.mkOption {
+        type = lib.types.str;
+        default = "{text}";
+        description = "Format string where {text} is replaced with trimmed command stdout.";
+      };
+
+      icon = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Optional Nerd Font glyph rendered before the formatted text.";
+      };
+
+      onClick = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Optional shell command executed when the pill is clicked.";
+      };
+    };
+  };
+
+  customTileSubmodule = lib.types.submodule (
+    { name, ... }:
+    {
+      options = {
+        label = lib.mkOption {
+          type = lib.types.str;
+          default = name;
+          description = "Primary title displayed on the custom Quick Settings tile.";
+        };
+
+        icon = lib.mkOption {
+          type = lib.types.str;
+          default = "󰒓";
+          description = "Nerd Font glyph displayed on the custom Quick Settings tile.";
+        };
+
+        execStatus = lib.mkOption {
+          type = lib.types.str;
+          description = "Shell command polled for tile state (exit 0 = active; first stdout line = subtitle).";
+        };
+
+        execToggle = lib.mkOption {
+          type = lib.types.str;
+          description = "Shell command executed when the custom tile is tapped.";
+        };
+
+        intervalSec = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 15;
+          description = "Polling interval in seconds for execStatus (minimum 2s at runtime).";
+        };
+      };
+    }
+  );
+
+  customCommandSubmodule = lib.types.submodule (
+    { name, ... }:
+    {
+      options = {
+        label = lib.mkOption {
+          type = lib.types.str;
+          default = name;
+          description = "Display label for the custom launcher prefix command.";
+        };
+
+        icon = lib.mkOption {
+          type = lib.types.str;
+          default = "󰘳";
+          description = "Nerd Font glyph displayed for the custom launcher command.";
+        };
+
+        mode = lib.mkOption {
+          type = lib.types.enum [
+            "exec"
+            "url"
+            "copy"
+          ];
+          default = "exec";
+          description = "Execution mode: exec (shell command with shell-quoted {query}), url (URL-encoded {query} via xdg-open), or copy (clipboard copy).";
+        };
+
+        command = lib.mkOption {
+          type = lib.types.str;
+          default = "";
+          description = "Command or text template containing optional {query} placeholder.";
+        };
+
+        urlTemplate = lib.mkOption {
+          type = lib.types.str;
+          default = "";
+          description = "URL template containing optional {query} placeholder (used when mode = \"url\").";
+        };
+      };
+    }
+  );
+
+  snippetSubmodule = lib.types.submodule {
+    options = {
+      name = lib.mkOption {
+        type = lib.types.str;
+        description = "Display name of the launcher snippet.";
+      };
+
+      text = lib.mkOption {
+        type = lib.types.str;
+        description = "Snippet text copied to clipboard when selected.";
+      };
+
+      tags = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Optional search tags for fuzzy matching in /snip mode.";
+      };
+    };
+  };
+in
+{
+  options.programs.pale-flint = {
+    bar = {
+      position = lib.mkOption {
+        type = lib.types.enum [
+          "top"
+          "bottom"
+        ];
+        default = "top";
+        description = "Edge where the status bar is anchored.";
+      };
+
+      height = lib.mkOption {
+        type = lib.types.nullOr lib.types.ints.positive;
+        default = null;
+        description = "Optional explicit status bar height in logical pixels (null uses profile default).";
+      };
+
+      clockFormat = lib.mkOption {
+        type = lib.types.str;
+        default = "HH:mm";
+        description = "Qt date/time format string for the status bar clock.";
+      };
+
+      privacyIndicator = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Show a subtle status bar privacy dot when microphone capture or screen recording is active.";
+      };
+
+      hideClockOnHome = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Hide the duplicate top-bar clock on Tablet Fullscreen HomeScreen while the large Clock widget is visible.";
+      };
+
+      hotCorners = {
+        topLeft = lib.mkOption {
+          type = lib.types.str;
+          default = "launcher";
+          description = "Action binding triggered by the top-left hot corner on pointer profiles (e.g. \"launcher\", \"none\", \"panel toggle recents\", or \"exec:<cmd>\").";
+        };
+
+        topRight = lib.mkOption {
+          type = lib.types.str;
+          default = "none";
+          description = "Action binding triggered by the top-right hot corner on pointer profiles.";
+        };
+
+        bottomLeft = lib.mkOption {
+          type = lib.types.str;
+          default = "none";
+          description = "Action binding triggered by the bottom-left hot corner on pointer profiles.";
+        };
+
+        bottomRight = lib.mkOption {
+          type = lib.types.str;
+          default = "none";
+          description = "Action binding triggered by the bottom-right hot corner on pointer profiles.";
+        };
+
+        delayMs = lib.mkOption {
+          type = lib.types.ints.unsigned;
+          default = 150;
+          description = "Dwell delay in milliseconds before triggering a hot corner.";
+        };
+      };
+
+      modules = {
+        left = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [
+            "launcher"
+            "workspaces"
+            "windowTitle"
+          ];
+          description = "Ordered list of modules shown in the left section of the status bar.";
+        };
+
+        center = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ "clock" ];
+          description = "Ordered list of modules shown in the center section of the status bar.";
+        };
+
+        right = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [
+            "attosJobs"
+            "mpris"
+            "recording"
+            "tailscale"
+            "tray"
+            "privacy"
+            "notifications"
+            "systemCluster"
+            "power"
+          ];
+          description = "Ordered list of modules shown in the right section of the status bar.";
+        };
+      };
+
+      customModules = lib.mkOption {
+        type = lib.types.attrsOf customBarModuleSubmodule;
+        default = { };
+        description = "Custom shell-command status bar pills referenced in bar.modules as custom:<name>.";
+      };
+    };
+
+    quickSettings = {
+      tiles = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Ordered list of Quick Settings tile IDs (built-ins and custom:<name>). Empty uses built-in default order.";
+      };
+
+      customTiles = lib.mkOption {
+        type = lib.types.attrsOf customTileSubmodule;
+        default = { };
+        description = "Custom toggle tiles referenced in quickSettings.tiles as custom:<name>.";
+      };
+    };
+
+    launcher = {
+      customCommands = lib.mkOption {
+        type = lib.types.attrsOf customCommandSubmodule;
+        default = { };
+        description = "Custom launcher prefix commands invoked as /<prefix> <query>.";
+      };
+
+      snippets = lib.mkOption {
+        type = lib.types.listOf snippetSubmodule;
+        default = [ ];
+        description = "Launcher snippets searchable via /snip or inline launcher search and copied to clipboard.";
+      };
+    };
+
+    dock = {
+      enabled = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Whether to enable the application dock.";
+      };
+
+      pinned = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [
+          "footclient"
+          "yazi"
+          "dev.zed.Zed"
+          "com.nousresearch.hermes"
+          "md.obsidian.Obsidian"
+          "floorp"
+          "thunderbird"
+        ];
+        description = "Ordered list of pinned desktop entry IDs shown on the dock.";
+      };
+
+      autoHide = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Whether to auto-hide the dock when windows occupy its area.";
+      };
+
+      hideMissingPinned = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Hide configured pinned app IDs that are not installed on the current host and not running.";
+      };
+
+      peekTimeoutSec = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 5;
+        description = "Timeout in seconds before an overlay Dock Peek auto-dismisses.";
+      };
+
+      reserveSpace = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Whether the dock reserves an exclusive Wayland layer-shell zone.";
+      };
+    };
+
+    tablet = {
+      displayMode = lib.mkOption {
+        type = lib.types.enum [
+          "fullscreen"
+          "windowed"
+        ];
+        default = "fullscreen";
+        description = "Tablet display mode: Android-like fullscreen (no workspace switcher, HomeScreen, auto-maximized apps) or workstation windowed mode (workspace switcher, persistent bottom dock).";
+      };
+
+      defaultWindowMode = lib.mkOption {
+        type = lib.types.enum [
+          "maximized"
+          "split"
+          "freeform"
+        ];
+        default = "maximized";
+        description = "Default windowing policy for normal application windows on the tablet profile.";
+      };
+
+      floatingClassPatterns = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [
+          "polkit"
+          "xdg-desktop-portal"
+          "nm-connection-editor"
+          "pinentry"
+          "pavucontrol"
+          "blueman"
+          "picture-in-picture"
+          "pip"
+        ];
+        description = "Window class patterns that remain floating dialogs/portals/PiP even when tablet.defaultWindowMode is maximized.";
+      };
+
+      navBarMode = lib.mkOption {
+        type = lib.types.enum [
+          "gesture"
+          "gestures"
+          "buttons"
+        ];
+        default = "gesture";
+        description = "Tablet navigation bar mode: gesture edge swipes or 52px exclusive 3-button navigation bar.";
+      };
+
+      autoRotate = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Enable automatic screen rotation from IIO accelerometer sensors on tablet.";
+      };
+
+      homeScreenEnabled = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Enable the persistent tablet Home Screen.";
+      };
+
+      homeWidgets = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [
+          "clock"
+          "calendar"
+          "mpris"
+        ];
+        description = "Ordered list of widgets rendered on the tablet Home Screen.";
+      };
+
+      homeGrid = {
+        columnsLandscape = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 6;
+          description = "Number of app icon columns on the tablet Home Screen in landscape orientation.";
+        };
+
+        columnsPortrait = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 4;
+          description = "Number of app icon columns on the tablet Home Screen in portrait orientation.";
+        };
+      };
+
+      droidloom = {
+        enabled = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable Droidloom Android app, notification, and service integration.";
+        };
+
+        desktopDir = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = "Optional custom directory containing Droidloom-generated .desktop files.";
+        };
+
+        unitName = lib.mkOption {
+          type = lib.types.str;
+          default = "droidloom.service";
+          description = "Systemd unit name managed by the Droidloom integration.";
+        };
+
+        showAndroidBadge = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Show a subtle Android badge on Droidloom app icons in the launcher and home screen.";
+        };
+
+        notificationAppPatterns = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [
+            "droidloom"
+            "android"
+          ];
+          description = "Notification app name patterns treated as Droidloom Android notifications.";
+        };
+      };
+
+      quickSwitch = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable horizontal left/right swipe on the bottom gesture pill for MRU quick app switching.";
+        };
+
+        swipeThresholdPx = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 48;
+          description = "Minimum horizontal swipe distance in logical pixels on the gesture pill to trigger MRU switching.";
+        };
+      };
+
+      gameMode = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable Game / Accidental-Touch Guard Mode on tablet.";
+        };
+
+        autoAppPatterns = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [
+            "arcaea"
+            "genshin"
+            "starrail"
+            "honkers"
+            "steam_app_"
+            "gamescope"
+          ];
+          description = "Case-insensitive appId/class/title patterns that automatically activate Game Mode.";
+        };
+
+        autoOnFullscreen = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Automatically activate Game Mode whenever any true fullscreen window is focused.";
+        };
+
+        requireDoubleSwipe = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Require a second matching edge swipe within doubleSwipeWindowMs to open dock, shades, or home while Game Mode is active.";
+        };
+
+        doubleSwipeWindowMs = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 2500;
+          description = "Time window in milliseconds for confirming an edge gesture in Game Mode.";
+        };
+
+        suppressToasts = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Suppress non-critical notification toasts while Game Mode is active.";
+        };
+      };
+
+      split = {
+        defaultRatio = lib.mkOption {
+          type = lib.types.float;
+          default = 0.5;
+          description = "Default primary pane split ratio when entering 2-split mode.";
+        };
+
+        presets = lib.mkOption {
+          type = lib.types.listOf lib.types.float;
+          default = [
+            0.5
+            0.65
+            0.35
+          ];
+          description = "Ordered list of 2-split ratio presets cycled from the FreeformHeader chip and IPC.";
+        };
+      };
+
+      freeform = {
+        snapMargin = lib.mkOption {
+          type = lib.types.ints.unsigned;
+          default = 16;
+          description = "Outer margin in logical pixels used when snapping floating windows to screen corners.";
+        };
+
+        stashEdge = lib.mkOption {
+          type = lib.types.enum [
+            "left"
+            "right"
+          ];
+          default = "right";
+          description = "Screen edge where the FreeformStashTab pill appears when floating windows are stashed.";
+        };
+      };
+
+      osk = {
+        autoShow = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Automatically show/hide futaba on-screen keyboard on text input focus changes via fcitx5 D-Bus.";
+        };
+
+        hideOnPhysicalKeyboard = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Suppress automatic futaba OSK popups when a physical keyboard is attached.";
+        };
+
+        hideDelayMs = lib.mkOption {
+          type = lib.types.ints.unsigned;
+          default = 250;
+          description = "Debounce delay in milliseconds before hiding futaba after text focus is lost.";
+        };
+      };
+
+      slideOver = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable iPadOS-style Slide Over floating side drawer on tablet.";
+        };
+
+        edge = lib.mkOption {
+          type = lib.types.enum [
+            "left"
+            "right"
+          ];
+          default = "right";
+          description = "Default screen edge for the Slide Over drawer.";
+        };
+
+        widthRatio = lib.mkOption {
+          type = lib.types.float;
+          default = 0.28;
+          description = "Slide Over drawer width as a fraction of the viewport width.";
+        };
+
+        minWidth = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 340;
+          description = "Minimum Slide Over drawer width in logical pixels.";
+        };
+
+        maxWidth = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 440;
+          description = "Maximum Slide Over drawer width in logical pixels.";
+        };
+
+        margin = lib.mkOption {
+          type = lib.types.ints.unsigned;
+          default = 16;
+          description = "Outer inset margin in logical pixels around the Slide Over drawer.";
+        };
+      };
+
+      display = {
+        refreshControl = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable display refresh rate control in Quick Settings, Control Center, and Settings.";
+        };
+
+        refreshPresets = lib.mkOption {
+          type = lib.types.listOf lib.types.ints.positive;
+          default = [
+            60
+            90
+            120
+            144
+          ];
+          description = "Preferred refresh rate presets (Hz) shown when supported by the active monitor.";
+        };
+      };
+
+      power = {
+        chargeLimitEnable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable battery charge limit control when supported by hardware sysfs.";
+        };
+
+        chargeLimitPercent = lib.mkOption {
+          type = lib.types.ints.between 50 100;
+          default = 80;
+          description = "Target battery charge limit percentage when charge protection is enabled.";
+        };
+
+        sysfsPath = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = "Optional explicit sysfs path for battery charge limit control (null auto-detects).";
+        };
+      };
+
+      snapPreview = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Show a click-through snap/split/slideover landing preview overlay when snapping windows.";
+        };
+
+        durationMs = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 420;
+          description = "Auto-fade duration in milliseconds for the snap landing preview overlay.";
+        };
+      };
+
+      gestures = {
+        swipe3Up = lib.mkOption {
+          type = lib.types.str;
+          default = "panel toggle recents";
+          description = "Action binding for 3-finger swipe up (\"none\", IPC command, or \"exec:<cmd>\").";
+        };
+
+        swipe3Down = lib.mkOption {
+          type = lib.types.str;
+          default = "home show";
+          description = "Action binding for 3-finger swipe down.";
+        };
+
+        swipe3Left = lib.mkOption {
+          type = lib.types.str;
+          default = "workspace next";
+          description = "Action binding for 3-finger swipe left.";
+        };
+
+        swipe3Right = lib.mkOption {
+          type = lib.types.str;
+          default = "workspace prev";
+          description = "Action binding for 3-finger swipe right.";
+        };
+
+        swipe4Up = lib.mkOption {
+          type = lib.types.str;
+          default = "panel toggle launcher";
+          description = "Action binding for 4-finger swipe up.";
+        };
+
+        swipe4Down = lib.mkOption {
+          type = lib.types.str;
+          default = "dock peek";
+          description = "Action binding for 4-finger swipe down.";
+        };
+
+        edgeLeft = lib.mkOption {
+          type = lib.types.str;
+          default = "panel toggle notifications";
+          description = "Action binding for left edge swipe (from left to right).";
+        };
+
+        edgeRight = lib.mkOption {
+          type = lib.types.str;
+          default = "panel toggle quick-settings";
+          description = "Action binding for right edge swipe (from right to left).";
+        };
+
+        edgeBottom = lib.mkOption {
+          type = lib.types.str;
+          default = "dock peek";
+          description = "Action binding for bottom edge swipe (from bottom to top).";
+        };
+
+        bottomLeftCorner = lib.mkOption {
+          type = lib.types.str;
+          default = "none";
+          description = "Action binding for bottom-left corner gesture.";
+        };
+
+        bottomRightCorner = lib.mkOption {
+          type = lib.types.str;
+          default = "note toggle";
+          description = "Action binding for bottom-right corner gesture.";
+        };
+      };
+    };
+
+    display = {
+      extraDim = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Enable the click-through Extra Dim screen overlay by default.";
+        };
+
+        intensity = lib.mkOption {
+          type = lib.types.numbers.between 0.10 0.75;
+          default = 0.35;
+          description = "Extra Dim overlay dimming intensity (strictly capped at 0.10..0.75).";
+        };
+      };
+    };
+
+    idle = {
+      lockAfterSec = lib.mkOption {
+        type = lib.types.nullOr lib.types.ints.positive;
+        default = 600;
+        description = "Seconds of inactivity before engaging the lock screen (null disables automatic locking).";
+      };
+
+      screenOffAfterSec = lib.mkOption {
+        type = lib.types.nullOr lib.types.ints.positive;
+        default = 660;
+        description = "Seconds of inactivity before turning off displays via DPMS (null disables).";
+      };
+
+      suspendAfterSec = lib.mkOption {
+        type = lib.types.nullOr lib.types.ints.positive;
+        default = null;
+        description = "Seconds of inactivity before suspending the system (null disables automatic suspend).";
+      };
+
+      respectInhibitors = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Respect Wayland idle inhibitors (e.g. fullscreen video playback).";
+      };
+    };
+
+    lockScreen = {
+      pamService = lib.mkOption {
+        type = lib.types.str;
+        default = "login";
+        description = "PAM service name used for lock screen authentication (default \"login\" for login-pin compatibility).";
+      };
+
+      avatarPath = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Optional path to a user avatar image displayed on the lock screen.";
+      };
+
+      keypadMode = lib.mkOption {
+        type = lib.types.enum [
+          "auto"
+          "pin-pad"
+          "input"
+        ];
+        default = "auto";
+        description = "Authentication input mode on the lock screen (auto shows touch PIN pad on tablet and text input on desktop/laptop).";
+      };
+
+      user = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Optional explicit username for PAM authentication (empty uses current user).";
+      };
+    };
+
+    nightlight = {
+      enabled = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Whether nightlight color temperature adjustment is enabled by default.";
+      };
+
+      dayTemp = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 6500;
+        description = "Daytime color temperature in Kelvin.";
+      };
+
+      nightTemp = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 4500;
+        description = "Nighttime color temperature in Kelvin.";
+      };
+
+      disableOnHdr = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Skip applying nightlight when an HDR monitor is active.";
+      };
+
+      backend = lib.mkOption {
+        type = lib.types.enum [
+          "auto"
+          "hyprsunset"
+          "wlsunset"
+        ];
+        default = "auto";
+        description = "Nightlight backend binary preference.";
+      };
+    };
+
+    location = {
+      address = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Optional location string used for sun schedule or weather lookups.";
+      };
+    };
+
+    integrations = {
+      attosJobs = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable attos-jobs background job and shutdown-hold monitoring.";
+        };
+
+        statusFile = lib.mkOption {
+          type = lib.types.str;
+          default = "/run/attos-jobs/status.json";
+          description = "Path to the attos-jobs runtime JSON status file.";
+        };
+
+        bin = lib.mkOption {
+          type = lib.types.str;
+          default = "attos-jobs";
+          description = "Executable name or path for invoking attos-jobs actions.";
+        };
+
+        loginGraceSec = lib.mkOption {
+          type = lib.types.ints.unsigned;
+          default = 20;
+          description = "Grace period in seconds after login during which shutdown-hold auto-open is latched.";
+        };
+
+        pollIntervalMs = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 2500;
+          description = "Polling interval in milliseconds for reading attos-jobs status.json.";
+        };
+      };
+
+      tailscale = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable the Tailscale status indicator and exit-node popup.";
+        };
+
+        pollIntervalSec = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 10;
+          description = "Polling interval in seconds for Tailscale status updates.";
+        };
+      };
+
+      systemdUnits = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable the /svc launcher mode for viewing and controlling systemd units.";
+        };
+      };
+
+      caldav = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Enable CalDAV calendar event fetching (automatically enabled when accounts are configured).";
+        };
+
+        pollIntervalSec = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 300;
+          description = "Polling interval in seconds for refreshing CalDAV events.";
+        };
+
+        accounts = lib.mkOption {
+          type = lib.types.attrsOf caldavAccountSubmodule;
+          default = { };
+          description = "CalDAV calendar accounts. Passwords are read at runtime from passwordFile and never copied into the Nix store.";
+        };
+      };
+
+      screenRecorder = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable the screen recorder integration (gpu-screen-recorder).";
+        };
+
+        source = lib.mkOption {
+          type = lib.types.str;
+          default = "focused";
+          description = "Capture source passed to pale-flint-recorder-run (e.g. focused, portal, or output name).";
+        };
+
+        codec = lib.mkOption {
+          type = lib.types.str;
+          default = "hevc";
+          description = "Video codec passed to gpu-screen-recorder.";
+        };
+
+        directory = lib.mkOption {
+          type = lib.types.str;
+          default = "";
+          description = "Output directory for recordings (empty uses ~/Videos/Recordings).";
+        };
+      };
+
+      screenshot = {
+        directory = lib.mkOption {
+          type = lib.types.str;
+          default = "";
+          description = "Output directory for screenshots (empty uses ~/Pictures/Screenshots).";
+        };
+
+        annotator = lib.mkOption {
+          type = lib.types.str;
+          default = "auto";
+          description = "Annotation tool used for screenshot annotate mode (auto, satty, swappy, or none).";
+        };
+
+        previewToast = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Show a floating screenshot preview toast with quick actions after capture.";
+        };
+
+        previewAutoHideMs = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 6000;
+          description = "Auto-hide duration in milliseconds for the screenshot preview toast.";
+        };
+      };
+
+      quickNote = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable the floating Quick Note markdown scratchpad panel.";
+        };
+
+        filePath = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = "Optional path to the Quick Note markdown file (null uses XDG_DATA_HOME/pale-flint/quick-notes.md).";
+        };
+
+        autoSaveMs = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 800;
+          description = "Debounce delay in milliseconds before auto-saving Quick Note edits.";
+        };
+      };
+    };
+
+    extraSettings = lib.mkOption {
+      type = lib.types.attrsOf lib.types.anything;
+      default = { };
+      description = "Arbitrary extra settings deep-merged into the generated ~/.config/pale-flint/config.json.";
+    };
+
+    hyprland = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Generate ~/.config/pale-flint/hyprland.lua with pale-flint-ctl keybinds, optional hyprgrass tablet gestures, and floating window rules.";
+      };
+
+      enableTabletGestures = lib.mkOption {
+        type = lib.types.nullOr lib.types.bool;
+        default = null;
+        description = "Emit hyprgrass tablet edge/swipe gesture bindings in hyprland.lua (null defaults to true when profile == \"tablet\").";
+      };
+
+      enableDefaultMaximizedRule = lib.mkOption {
+        type = lib.types.nullOr lib.types.bool;
+        default = null;
+        description = "Metadata flag indicating default-maximized tablet policy in hyprland.lua (null defaults to true when profile == \"tablet\" and tablet.defaultWindowMode == \"maximized\").";
+      };
+    };
+  };
+}
