@@ -290,7 +290,7 @@ PanelWindow {
                                             text: rowRect.modelData.title
                                             color: Theme.inkHi
                                             font.family: Theme.fontSans
-                                            font.pixelSize: 13.5
+                                            font.pixelSize: 14
                                             font.weight: Font.DemiBold
                                             elide: Text.ElideRight
                                         }

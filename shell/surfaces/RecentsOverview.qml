@@ -145,7 +145,7 @@ PanelWindow {
                                         text: cardWrap.winTitle
                                         color: Theme.inkHi
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 13.5
+                                        font.pixelSize: 14
                                         font.weight: Font.Medium
                                         elide: Text.ElideRight
                                     }

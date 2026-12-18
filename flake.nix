@@ -72,6 +72,10 @@
               ''
                 set -euo pipefail
                 export HOME="$TMPDIR"
+                if grep -rnE 'font\.pixelSize:[[:space:]]*[0-9]+\.[0-9]+' ${self}/shell; then
+                  echo "ERROR: fractional font.pixelSize literals are not allowed in QML (Qt requires int)" >&2
+                  exit 1
+                fi
                 QML_ARGS=(
                   "-I" "${self}/shell"
                   "-I" "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml"

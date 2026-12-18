@@ -198,7 +198,7 @@ PanelWindow {
                                     text: root.mprisService ? (root.mprisService.trackTitle || "Now Playing") : ""
                                     color: Theme.accentFg
                                     font.family: Theme.fontSans
-                                    font.pixelSize: 13.5
+                                    font.pixelSize: 14
                                     font.weight: Font.DemiBold
                                     elide: Text.ElideRight
                                 }
@@ -305,7 +305,7 @@ PanelWindow {
                                                 text: String(notifCard.modelData.appName || "Notification")
                                                 color: Theme.inkMuted
                                                 font.family: Theme.fontSans
-                                                font.pixelSize: 11.5
+                                                font.pixelSize: 12
                                                 font.weight: Font.Medium
                                             }
                                         }
@@ -315,7 +315,7 @@ PanelWindow {
                                             text: String(notifCard.modelData.summary || "")
                                             color: Theme.inkHi
                                             font.family: Theme.fontSans
-                                            font.pixelSize: 13.5
+                                            font.pixelSize: 14
                                             font.weight: Font.Medium
                                             elide: Text.ElideRight
                                         }

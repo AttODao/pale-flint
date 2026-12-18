@@ -323,7 +323,7 @@ PanelWindow {
                                         text: convOpt.modelData
                                         color: convOpt.isOn ? Theme.accentFg : Theme.ink
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 12.5
+                                        font.pixelSize: 13
                                         font.weight: Font.Medium
                                     }
                                     MouseArea {

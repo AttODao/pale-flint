@@ -144,7 +144,7 @@ Item {
                     text: root.greetdAuth ? root.greetdAuth.username : "attodao"
                     color: Theme.inkHi
                     font.family: Theme.fontSans
-                    font.pixelSize: 16.5
+                    font.pixelSize: 17
                     font.weight: Font.DemiBold
                 }
 
@@ -174,7 +174,7 @@ Item {
                     text: root.greetdAuth ? root.greetdAuth.errorMessage : ""
                     color: Theme.danger
                     font.family: Theme.fontSans
-                    font.pixelSize: 12.5
+                    font.pixelSize: 13
                     font.weight: Font.Medium
                 }
 

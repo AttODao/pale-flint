@@ -200,7 +200,7 @@ PanelWindow {
                                 color: Theme.accentFg
                                 opacity: 0.78
                                 font.family: Theme.fontSans
-                                font.pixelSize: 13.5
+                                font.pixelSize: 14
                                 elide: Text.ElideRight
                             }
                         }
@@ -233,7 +233,7 @@ PanelWindow {
                                     color: Theme.accentFg
                                     opacity: 0.78
                                     font.family: Theme.fontSans
-                                    font.pixelSize: 12.5
+                                    font.pixelSize: 13
                                 }
                             }
 
@@ -257,7 +257,7 @@ PanelWindow {
                                     color: Theme.accentFg
                                     opacity: 0.85
                                     font.family: Theme.fontSans
-                                    font.pixelSize: 12.5
+                                    font.pixelSize: 13
                                 }
                             }
                         }
@@ -433,7 +433,7 @@ PanelWindow {
                                             : "Not playing"
                                         color: Theme.inkMuted
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 12.5
+                                        font.pixelSize: 13
                                         elide: Text.ElideRight
                                     }
                                 }
@@ -738,7 +738,7 @@ PanelWindow {
                                 text: String(tile.modelData.name || "")
                                 color: Theme.ink
                                 font.family: Theme.fontSans
-                                font.pixelSize: 12.5
+                                font.pixelSize: 13
                                 font.weight: Font.Medium
                                 elide: Text.ElideRight
                             }

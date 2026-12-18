@@ -52,7 +52,7 @@ Column {
         text: root.dateText
         color: Theme.inkMuted
         font.family: Theme.fontSans
-        font.pixelSize: 15.5
+        font.pixelSize: 16
         font.weight: Font.Normal
     }
 }

@@ -147,7 +147,7 @@ PanelWindow {
                         text: "Exit Node: " + (root.tailscaleService ? root.tailscaleService.activeExitNodeName : "")
                         color: Theme.inkHi
                         font.family: Theme.fontSans
-                        font.pixelSize: 12.5
+                        font.pixelSize: 13
                         font.weight: Font.Medium
                     }
 
@@ -166,7 +166,7 @@ PanelWindow {
                             text: "Clear"
                             color: Theme.ink
                             font.family: Theme.fontSans
-                            font.pixelSize: 11.5
+                            font.pixelSize: 12
                         }
 
                         MouseArea {
@@ -239,7 +239,7 @@ PanelWindow {
                                             + (peerRow.isExitActive ? " (Exit Node)" : (peerRow.canBeExit ? " · Exit" : ""))
                                         color: peerRow.isExitActive ? Theme.accentFg : Theme.inkHi
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 13.5
+                                        font.pixelSize: 14
                                         font.weight: peerRow.isExitActive ? Font.DemiBold : Font.Normal
                                     }
                                 }

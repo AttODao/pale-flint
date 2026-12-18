@@ -303,7 +303,7 @@ Item {
                         text: String(evRow.modelData.title || "")
                         color: Theme.inkHi
                         font.family: Theme.fontSans
-                        font.pixelSize: 13.5
+                        font.pixelSize: 14
                         elide: Text.ElideRight
                     }
                 }
@@ -315,7 +315,7 @@ Item {
                 text: "予定なし"
                 color: Theme.inkMuted
                 font.family: Theme.fontSans
-                font.pixelSize: 12.5
+                font.pixelSize: 13
             }
         }
     }

@@ -135,7 +135,7 @@ PanelWindow {
                         text: "Search clipboard..."
                         color: Theme.inkFaint
                         font.family: Theme.fontSans
-                        font.pixelSize: 13.5
+                        font.pixelSize: 14
                     }
                 }
             }

@@ -477,7 +477,7 @@ PanelWindow {
                                             text: String(sinkRow.modelData.description || sinkRow.modelData.nickname || sinkRow.modelData.name || "Output")
                                             color: sinkRow.isDefault ? Theme.accentFg : Theme.ink
                                             font.family: Theme.fontSans
-                                            font.pixelSize: 12.5
+                                            font.pixelSize: 13
                                             elide: Text.ElideRight
                                         }
 
