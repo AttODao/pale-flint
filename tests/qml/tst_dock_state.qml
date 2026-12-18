@@ -166,4 +166,25 @@ TestCase {
         dockCtrl.onPointerLeave();
         verify(!dockCtrl.isVisible);
     }
+
+    function test_tabletWindowedPersistentTaskbar() {
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: { displayMode: "windowed", navBarMode: "buttons" }
+        });
+
+        dockCtrl.isHomeVisible = false;
+        verify(Profile.isTabletWindowed);
+        verify(dockCtrl.isVisible);
+        verify(!dockCtrl.isOverlayPeek);
+        compare(dockCtrl.bottomMargin, 68);
+
+        dockCtrl.onAppLaunched();
+        verify(dockCtrl.isVisible);
+
+        // Switching back to fullscreen hides the dock over apps again.
+        Profile.setTabletDisplayMode("fullscreen");
+        verify(Profile.isTabletFullscreen);
+        verify(!dockCtrl.isVisible);
+    }
 }

@@ -269,6 +269,7 @@ in
 
         jq -e '
           .profile == "tablet" and
+          .tablet.displayMode == "fullscreen" and
           .tablet.defaultWindowMode == "maximized" and
           .tablet.navBarMode == "buttons" and
           .tablet.homeGrid.columnsLandscape == 6 and
@@ -290,7 +291,11 @@ in
 
         grep -q 'M.tablet_gestures_enabled = true' "$hyprLuaPath"
         grep -q 'M.default_maximized_enabled = true' "$hyprLuaPath"
-        grep -q 'maximize, floating:0' "$hyprLuaPath"
+        grep -q 'M.window_rule = {' "$hyprLuaPath"
+        grep -q 'match = { class = M.floating_class_regex }, float = true' "$hyprLuaPath"
+        grep -q 'workspace next' "$hyprLuaPath"
+        grep -q 'workspace prev' "$hyprLuaPath"
+        ! grep -q 'maximize, floating:0' "$hyprLuaPath"
 
         touch "$out"
       '';

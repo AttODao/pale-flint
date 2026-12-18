@@ -42,9 +42,12 @@ QtObject {
         return [];
     }
 
-    readonly property bool isOverlayPeek: Profile.isTablet && !isHomeVisible && peeking
+    readonly property bool isOverlayPeek: Profile.isTabletFullscreen && !isHomeVisible && peeking
     readonly property bool isVisible: {
-        if (Profile.isTablet) {
+        if (Profile.isTabletWindowed) {
+            return true;
+        }
+        if (Profile.isTabletFullscreen) {
             return isHomeVisible || peeking;
         }
         if (autoHide && Profile.interactionMode === "pointer") {
@@ -126,7 +129,7 @@ QtObject {
 
     function onAppLaunched() {
         closeLongPressMenu();
-        if (Profile.isTablet && peeking) {
+        if (Profile.isTabletFullscreen && peeking) {
             hide();
         }
     }

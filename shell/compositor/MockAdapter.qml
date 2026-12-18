@@ -113,6 +113,27 @@ QtObject {
         stateUpdated();
     }
 
+    function stepWorkspace(delta) {
+        const step = Number(delta) || 0;
+        if (step === 0) return;
+        const curId = (activeWorkspace && typeof activeWorkspace.id === "number") ? activeWorkspace.id : 1;
+        let targetId = Math.max(1, curId + (step > 0 ? 1 : -1));
+        if (Array.isArray(workspaces) && workspaces.length > 0) {
+            let idx = -1;
+            for (let i = 0; i < workspaces.length; i++) {
+                if (workspaces[i].id === curId) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx >= 0) {
+                const nextIdx = Math.max(0, Math.min(workspaces.length - 1, idx + (step > 0 ? 1 : -1)));
+                targetId = workspaces[nextIdx].id;
+            }
+        }
+        focusWorkspace(targetId);
+    }
+
     function moveToplevelToWorkspace(address, workspaceId) {
         _record("moveToplevelToWorkspace", { address: address, workspaceId: workspaceId });
         for (let i = 0; i < toplevels.length; i++) {

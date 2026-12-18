@@ -9,7 +9,7 @@ QtObject {
     id: root
 
     property var policyState: Policy.createState()
-    property bool active: Profile.isTablet && Profile.defaultWindowMode === "maximized"
+    property bool active: Profile.isTabletFullscreen && Profile.defaultWindowMode === "maximized"
 
     readonly property var splitPair: policyState ? policyState.splitPair : null
     readonly property bool isSplitActive: !!(splitPair && splitPair.primary)

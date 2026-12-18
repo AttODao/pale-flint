@@ -154,6 +154,7 @@ let
 
     tablet = {
       inherit (cfg.tablet)
+        displayMode
         defaultWindowMode
         floatingClassPatterns
         autoRotate
@@ -311,18 +312,21 @@ let
       { "edge:d:u", "exec", M.ctl .. " dock peek" },
       { "swipe:3:u", "exec", M.ctl .. " panel toggle recents" },
       { "swipe:3:d", "exec", M.ctl .. " home show" },
-      { "swipe:3:l", "exec", M.ctl .. " switcher next" },
-      { "swipe:3:r", "exec", M.ctl .. " switcher prev" },
+      { "swipe:3:l", "exec", M.ctl .. " workspace next" },
+      { "swipe:3:r", "exec", M.ctl .. " workspace prev" },
       { "edge:l:r", "exec", M.ctl .. " osk toggle" },
     ''}
     }
 
     M.default_maximized_enabled = ${lib.boolToString enableDefaultMaximizedRule}
     M.floating_class_regex = ${builtins.toJSON floatingRegex}
-    M.window_rules = {
+    -- Hyprland 0.56+ Lua window_rule tables for floating dialogs/portals/PiP.
+    -- Dynamic default maximization is handled solely by runtime TabletWindowService
+    -- so Fullscreen <-> Windowed <-> Split <-> Freeform never fights static rules.
+    M.window_rule = {
     ${lib.optionalString enableDefaultMaximizedRule ''
-      "float, class:(" .. M.floating_class_regex .. ")",
-      "maximize, floating:0, class:^(?!" .. M.floating_class_regex .. ").*$",
+      { match = { class = M.floating_class_regex }, float = true },
+      { match = { title = "^Picture-in-Picture$" }, float = true },
     ''}
     }
 
@@ -340,9 +344,9 @@ let
           hl.plugin.hyprgrass.bind(g[1], g[2], g[3])
         end
       end
-      if M.default_maximized_enabled and hl.windowrule then
-        for _, rule in ipairs(M.window_rules) do
-          hl.windowrule(rule)
+      if M.default_maximized_enabled and hl.window_rule then
+        for _, rule in ipairs(M.window_rule) do
+          hl.window_rule(rule)
         end
       end
       return M
@@ -583,6 +587,15 @@ in
     };
 
     tablet = {
+      displayMode = lib.mkOption {
+        type = lib.types.enum [
+          "fullscreen"
+          "windowed"
+        ];
+        default = "fullscreen";
+        description = "Tablet display mode: Android-like fullscreen (no workspace switcher, HomeScreen, auto-maximized apps) or workstation windowed mode (workspace switcher, persistent bottom dock).";
+      };
+
       defaultWindowMode = lib.mkOption {
         type = lib.types.enum [
           "maximized"

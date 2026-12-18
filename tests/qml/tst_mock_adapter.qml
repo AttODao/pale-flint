@@ -115,5 +115,35 @@ Item {
             compare(testTile.color.toString(), Theme.accent.toString());
             compare(testAppIcon.monogram, "Z");
         }
+
+        function test_workspaceSwitchingBlockedInTabletFullscreen() {
+            Config.loadConfigObject({
+                profile: "tablet",
+                tablet: { displayMode: "fullscreen" }
+            });
+            verify(Profile.isTabletFullscreen);
+            verify(!Profile.workspaceSwitchingEnabled);
+            compare(CompositorAdapter.activeWorkspace.id, 1);
+
+            // Blocked in Tablet Fullscreen mode.
+            CompositorAdapter.focusWorkspace(2);
+            compare(CompositorAdapter.activeWorkspace.id, 1);
+            CompositorAdapter.stepWorkspace(1);
+            compare(CompositorAdapter.activeWorkspace.id, 1);
+            CompositorAdapter.moveToplevelToWorkspace("0x1", 2);
+            compare(CompositorAdapter.toplevels[0].workspaceId, 1);
+
+            // Enabled in Tablet Windowed mode.
+            Profile.setTabletDisplayMode("windowed");
+            verify(Profile.isTabletWindowed);
+            verify(Profile.workspaceSwitchingEnabled);
+
+            CompositorAdapter.stepWorkspace(1);
+            compare(CompositorAdapter.activeWorkspace.id, 2);
+            CompositorAdapter.stepWorkspace(-1);
+            compare(CompositorAdapter.activeWorkspace.id, 1);
+            CompositorAdapter.focusWorkspace(2);
+            compare(CompositorAdapter.activeWorkspace.id, 2);
+        }
     }
 }

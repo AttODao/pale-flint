@@ -88,18 +88,21 @@ PanelWindow {
         onTriggered: root._updateClock()
     }
 
-    // Background: transparent on Tablet HomeScreen, tonal solid over apps, soft panel on PC.
+    // Background: transparent on Tablet Fullscreen HomeScreen, tonal solid over apps / Windowed, soft panel on PC.
     Rectangle {
         anchors.fill: parent
         color: {
-            if (Profile.isTablet) {
+            if (Profile.isTabletFullscreen) {
                 return root.isHomeVisible ? "transparent" : Theme.surfaceSolid;
+            }
+            if (Profile.isTabletWindowed) {
+                return Theme.surfaceSolid;
             }
             return Theme.surface;
         }
 
         Rectangle {
-            visible: !(Profile.isTablet && root.isHomeVisible)
+            visible: !(Profile.isTabletFullscreen && root.isHomeVisible)
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
@@ -516,11 +519,11 @@ PanelWindow {
         }
     }
 
-    // ==================== TABLET LAYOUT (iPadOS / Pixel Tablet) ====================
+    // ==================== TABLET FULLSCREEN LAYOUT (Android / iPadOS) ====================
     Item {
         id: tabletLayout
         anchors.fill: parent
-        visible: Profile.isTablet
+        visible: Profile.isTabletFullscreen
 
         // Left tap zone: clock + date + notification indicator dot/bell (opens NotificationShade).
         Item {
@@ -571,49 +574,19 @@ PanelWindow {
             }
         }
 
-        // Center: compact workspace dots (Home + active workspaces).
-        Row {
+        // Center: NO workspace switcher in Tablet Fullscreen mode.
+        // Shows subtle active app title when over an app, empty on HomeScreen.
+        Text {
             anchors.centerIn: parent
-            spacing: 8
-
-            // Home dot.
-            Rectangle {
-                width: root.isHomeVisible ? 18 : 8
-                height: 8
-                radius: 4
-                anchors.verticalCenter: parent.verticalCenter
-                color: root.isHomeVisible ? Theme.inkHi : Theme.inkFaint
-
-                MouseArea {
-                    anchors.fill: parent
-                    anchors.margins: -8
-                    hoverEnabled: false
-                    onClicked: root.homeRequested()
-                }
-            }
-
-            Repeater {
-                model: CompositorAdapter.workspaces
-                delegate: Rectangle {
-                    id: tabWsDot
-                    required property var modelData
-                    readonly property bool isActive: !root.isHomeVisible && !!(CompositorAdapter.activeWorkspace
-                        && CompositorAdapter.activeWorkspace.id === tabWsDot.modelData.id)
-
-                    width: isActive ? 18 : 8
-                    height: 8
-                    radius: 4
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: isActive ? Theme.inkHi : Theme.inkFaint
-
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.margins: -8
-                        hoverEnabled: false
-                        onClicked: CompositorAdapter.focusWorkspace(tabWsDot.modelData.id)
-                    }
-                }
-            }
+            visible: !root.isHomeVisible && !!(CompositorAdapter.activeToplevel && CompositorAdapter.activeToplevel.title)
+            width: Math.min(implicitWidth, parent.width * 0.4)
+            text: CompositorAdapter.activeToplevel ? String(CompositorAdapter.activeToplevel.title || "") : ""
+            color: Theme.inkMuted
+            font.family: Theme.fontSans
+            font.pixelSize: 13
+            font.weight: Font.Medium
+            elide: Text.ElideRight
+            horizontalAlignment: Text.AlignHCenter
         }
 
         // Right: futaba OSK toggle + status cluster (Tailscale, Wi-Fi, BT, Volume, Battery %).
@@ -716,6 +689,271 @@ PanelWindow {
 
                 MouseArea {
                     id: tabStatusArea
+                    anchors.fill: parent
+                    hoverEnabled: false
+                    onClicked: root.quickSettingsRequested()
+                }
+            }
+        }
+    }
+
+    // ==================== TABLET WINDOWED LAYOUT (Workstation Bar) ====================
+    Item {
+        id: tabletWindowedLayout
+        anchors.fill: parent
+        visible: Profile.isTabletWindowed
+
+        // Left: Launcher button + interactive workspace switcher pill dots + active window title.
+        Row {
+            id: winLeftRow
+            anchors.left: parent.left
+            anchors.leftMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 10
+
+            // Launcher icon button.
+            Rectangle {
+                width: 34
+                height: 30
+                radius: Theme.radiusPill
+                color: winLauncherArea.pressed ? Theme.surfacePress : Theme.surfaceTonal
+                anchors.verticalCenter: parent.verticalCenter
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "󰀻"
+                    color: Theme.inkHi
+                    font.family: Theme.fontMono
+                    font.pixelSize: 15
+                }
+
+                MouseArea {
+                    id: winLauncherArea
+                    anchors.fill: parent
+                    hoverEnabled: false
+                    onClicked: root.launcherRequested()
+                }
+            }
+
+            // Interactive workspace switcher pill dots.
+            Rectangle {
+                height: 28
+                width: winWsRow.implicitWidth + 16
+                radius: Theme.radiusPill
+                color: Theme.surfaceTonal
+                anchors.verticalCenter: parent.verticalCenter
+
+                Row {
+                    id: winWsRow
+                    anchors.centerIn: parent
+                    spacing: 8
+
+                    Repeater {
+                        model: CompositorAdapter.workspaces
+                        delegate: Rectangle {
+                            id: winWsDot
+                            required property var modelData
+                            readonly property bool isActive: !!(CompositorAdapter.activeWorkspace
+                                && CompositorAdapter.activeWorkspace.id === winWsDot.modelData.id)
+
+                            width: isActive ? 20 : 8
+                            height: 8
+                            radius: 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: isActive ? Theme.accent : Theme.inkFaint
+
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -8
+                                hoverEnabled: false
+                                onClicked: CompositorAdapter.focusWorkspace(winWsDot.modelData.id)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Active window title.
+            Text {
+                visible: !!(CompositorAdapter.activeToplevel && CompositorAdapter.activeToplevel.title)
+                width: Math.min(implicitWidth, 240)
+                text: CompositorAdapter.activeToplevel ? String(CompositorAdapter.activeToplevel.title || "") : ""
+                color: Theme.inkMuted
+                font.family: Theme.fontSans
+                font.pixelSize: 13
+                font.weight: Font.Medium
+                elide: Text.ElideRight
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+
+        // Center: clock + date button (opens CalendarPopover).
+        Rectangle {
+            anchors.centerIn: parent
+            height: 30
+            width: winClockText.implicitWidth + 20
+            radius: Theme.radiusPill
+            color: winClockArea.pressed ? Theme.surfacePress : "transparent"
+
+            Text {
+                id: winClockText
+                anchors.centerIn: parent
+                text: root.dateClockText
+                color: Theme.inkHi
+                font.family: Theme.fontSans
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
+            }
+
+            MouseArea {
+                id: winClockArea
+                anchors.fill: parent
+                hoverEnabled: false
+                onClicked: root.calendarRequested()
+            }
+        }
+
+        // Right: compact mode toggle pill (returns to Fullscreen) + futaba OSK + status cluster.
+        Row {
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
+
+            // Compact mode toggle pill -> returns to Tablet Fullscreen mode in one tap.
+            Rectangle {
+                height: 28
+                width: modePillRow.implicitWidth + 16
+                radius: Theme.radiusPill
+                color: modePillArea.pressed ? Theme.accent : Theme.surfaceTonal
+                border.width: 1
+                border.color: Theme.hairline
+                anchors.verticalCenter: parent.verticalCenter
+
+                Row {
+                    id: modePillRow
+                    anchors.centerIn: parent
+                    spacing: 5
+
+                    Text {
+                        text: "󰖲"
+                        color: Theme.inkHi
+                        font.family: Theme.fontMono
+                        font.pixelSize: 13
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Text {
+                        text: "Windowed"
+                        color: Theme.inkHi
+                        font.family: Theme.fontSans
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+
+                MouseArea {
+                    id: modePillArea
+                    anchors.fill: parent
+                    hoverEnabled: false
+                    onClicked: Profile.setTabletDisplayMode("fullscreen")
+                }
+            }
+
+            // futaba OSK toggle icon button.
+            Rectangle {
+                width: 36
+                height: 32
+                radius: Theme.radiusPill
+                color: winOskArea.pressed ? Theme.surfacePress : "transparent"
+                anchors.verticalCenter: parent.verticalCenter
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "󰌌"
+                    color: Theme.inkHi
+                    font.family: Theme.fontMono
+                    font.pixelSize: 16
+                }
+
+                MouseArea {
+                    id: winOskArea
+                    anchors.fill: parent
+                    hoverEnabled: false
+                    onClicked: CompositorAdapter.oskCommand("toggle")
+                }
+            }
+
+            // Status cluster tap zone -> opens QuickSettingsShade.
+            Rectangle {
+                height: 32
+                width: winStatusRow.implicitWidth + 16
+                radius: Theme.radiusPill
+                color: winStatusArea.pressed ? Theme.surfacePress : "transparent"
+                anchors.verticalCenter: parent.verticalCenter
+
+                Row {
+                    id: winStatusRow
+                    anchors.centerIn: parent
+                    spacing: 8
+
+                    Text {
+                        visible: root.tailscaleConnected
+                        text: "󰖂"
+                        color: Theme.ok
+                        font.family: Theme.fontMono
+                        font.pixelSize: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Text {
+                        text: "󰤨"
+                        color: Theme.inkHi
+                        font.family: Theme.fontMono
+                        font.pixelSize: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Text {
+                        text: "󰂯"
+                        color: Theme.inkMuted
+                        font.family: Theme.fontMono
+                        font.pixelSize: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Text {
+                        text: (root.audioService && root.audioService.muted) ? "󰝟" : "󰕾"
+                        color: Theme.inkHi
+                        font.family: Theme.fontMono
+                        font.pixelSize: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Row {
+                        spacing: 4
+                        anchors.verticalCenter: parent.verticalCenter
+                        Text {
+                            text: root.powerService ? root.powerService.batteryIcon : "󰁹"
+                            color: Theme.inkHi
+                            font.family: Theme.fontMono
+                            font.pixelSize: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Text {
+                            text: root.powerService ? (root.powerService.percentage + "%") : "100%"
+                            color: Theme.inkHi
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+                }
+
+                MouseArea {
+                    id: winStatusArea
                     anchors.fill: parent
                     hoverEnabled: false
                     onClicked: root.quickSettingsRequested()

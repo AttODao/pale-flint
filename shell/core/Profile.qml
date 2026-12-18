@@ -36,6 +36,17 @@ QtObject {
     // True when the underlying device is a tablet (even if converged to laptop density).
     readonly property bool isTabletDevice: configuredProfile === "tablet"
 
+    readonly property string tabletDisplayMode: {
+        if (isTabletDevice && ((Config.tablet && Config.tablet.displayMode === "windowed")
+                || (autoSwitchEnabled && hardwareInputAttached && convergenceOverride === "auto"))) {
+            return "windowed";
+        }
+        return "fullscreen";
+    }
+    readonly property bool isTabletFullscreen: isTablet && tabletDisplayMode === "fullscreen"
+    readonly property bool isTabletWindowed: isTablet && tabletDisplayMode === "windowed"
+    readonly property bool workspaceSwitchingEnabled: !isTabletFullscreen
+
     readonly property string density: isTablet ? "touch" : (isLaptop ? "comfortable" : "compact")
     readonly property int minTouchTarget: isTablet ? 48 : 32
     readonly property string interactionMode: isTablet ? "touch" : "pointer"
@@ -48,12 +59,12 @@ QtObject {
         return !isTablet && !isTabletDevice;
     }
 
-    readonly property bool homeScreenEnabled: isTablet && (!Config.tablet || Config.tablet.homeScreenEnabled !== false)
+    readonly property bool homeScreenEnabled: isTabletFullscreen && (!Config.tablet || Config.tablet.homeScreenEnabled !== false)
 
     readonly property string navBarMode: String((Config.tablet && Config.tablet.navBarMode) || "gestures")
     readonly property int navBarHeight: Geometry.navBarHeightFor(isTablet, navBarMode)
 
-    readonly property string defaultWindowMode: isTablet
+    readonly property string defaultWindowMode: isTabletFullscreen
         ? String((Config.tablet && Config.tablet.defaultWindowMode) || "maximized")
         : "tiled"
 
@@ -66,6 +77,14 @@ QtObject {
     function setNavBarMode(mode) {
         if (mode === "gestures" || mode === "buttons") {
             Config.setStateValue("tablet.navBarMode", mode);
+        }
+    }
+
+    function setTabletDisplayMode(mode) {
+        if (mode === "toggle") {
+            Config.setStateValue("tablet.displayMode", isTabletWindowed ? "fullscreen" : "windowed");
+        } else if (mode === "fullscreen" || mode === "windowed") {
+            Config.setStateValue("tablet.displayMode", mode);
         }
     }
 }

@@ -228,7 +228,7 @@ PanelWindow {
                                 }
                             }
 
-                            // Bottom 2-icon action bar: Split & Focus/Maximize (no duplicate close)
+                            // Bottom 3-icon action bar: Split, Freeform & Focus/Maximize (no duplicate close)
                             Row {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 spacing: 14
@@ -249,12 +249,28 @@ PanelWindow {
                                 }
 
                                 IconButton {
+                                    iconText: "󰖲"
+                                    variant: "tonal"
+                                    buttonSize: 44
+                                    accessibleLabel: "Freeform window"
+                                    onClicked: {
+                                        if (root.tabletWindowService) {
+                                            root.tabletWindowService.toggleFreeform(cardWrap.winAddress);
+                                        } else {
+                                            CompositorAdapter.focusToplevel(cardWrap.winAddress);
+                                            CompositorAdapter.toggleFloat(cardWrap.winAddress);
+                                        }
+                                        root.close();
+                                    }
+                                }
+
+                                IconButton {
                                     iconText: "󰊓"
                                     variant: "accent"
                                     buttonSize: 44
                                     accessibleLabel: "Focus window"
                                     onClicked: {
-                                        if (root.tabletWindowService && Profile.isTablet) {
+                                        if (root.tabletWindowService && Profile.isTabletFullscreen) {
                                             root.tabletWindowService.maximize(cardWrap.winAddress);
                                         } else {
                                             CompositorAdapter.focusToplevel(cardWrap.winAddress);

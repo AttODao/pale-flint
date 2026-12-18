@@ -1,6 +1,7 @@
 pragma Singleton
 
 import QtQuick
+import "../core"
 
 QtObject {
     id: root
@@ -63,8 +64,26 @@ QtObject {
     }
 
     function isPortrait(mon) { return impl ? impl.isPortrait(mon) : false; }
-    function focusWorkspace(id) { if (impl) impl.focusWorkspace(id); }
-    function moveToplevelToWorkspace(address, workspaceId) { if (impl) impl.moveToplevelToWorkspace(address, workspaceId); }
+    function focusWorkspace(id) {
+        if (!Profile.workspaceSwitchingEnabled) return;
+        if (impl) impl.focusWorkspace(id);
+    }
+    function moveToplevelToWorkspace(address, workspaceId) {
+        if (!Profile.workspaceSwitchingEnabled) return;
+        if (impl) impl.moveToplevelToWorkspace(address, workspaceId);
+    }
+    function stepWorkspace(delta) {
+        if (!Profile.workspaceSwitchingEnabled) return;
+        const step = Number(delta) || 0;
+        if (step === 0) return;
+        if (impl && impl.stepWorkspace) {
+            impl.stepWorkspace(step);
+            return;
+        }
+        const curId = (activeWorkspace && typeof activeWorkspace.id === "number") ? activeWorkspace.id : 1;
+        const nextId = Math.max(1, curId + (step > 0 ? 1 : -1));
+        focusWorkspace(nextId);
+    }
     function focusToplevel(address) { if (impl) impl.focusToplevel(address); }
     function closeToplevel(address) { if (impl) impl.closeToplevel(address); }
     function toggleFloat(address) { if (impl) impl.toggleFloat(address); }

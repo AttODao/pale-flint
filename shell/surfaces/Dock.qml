@@ -23,6 +23,8 @@ Scope {
     property var tabletWindowService: null
     property bool isHomeVisible: false
 
+    signal launcherRequested()
+
     readonly property alias controller: ctrl
     readonly property var dockItems: ctrl.computeItems(CompositorAdapter.toplevels)
 
@@ -75,6 +77,25 @@ Scope {
         } else if (appId && appId.length > 0) {
             CompositorAdapter.execApp(appId);
             CompositorAdapter.layoutCommand("split-left");
+        }
+        ctrl.onAppLaunched();
+    }
+
+    function _freeformApp(appId, address) {
+        if (address && address.length > 0) {
+            if (tabletWindowService) {
+                tabletWindowService.toggleFreeform(address);
+            } else {
+                CompositorAdapter.focusToplevel(address);
+                CompositorAdapter.toggleFloat(address);
+            }
+        } else if (appId && appId.length > 0) {
+            CompositorAdapter.execApp(appId);
+            if (tabletWindowService) {
+                tabletWindowService.toggleFreeform("");
+            } else {
+                CompositorAdapter.toggleFloat("");
+            }
         }
         ctrl.onAppLaunched();
     }
@@ -138,7 +159,7 @@ Scope {
         }
     }
 
-    // Floating 2-icon Split / Maximize pill opened by long-pressing a dock app icon.
+    // Floating 3-icon Split / Freeform / Maximize pill opened by long-pressing a dock app icon.
     PanelWindow {
         id: longPressWindow
         visible: ctrl.longPressVisible
@@ -172,6 +193,14 @@ Scope {
                 }
 
                 IconButton {
+                    iconText: "󰖲"
+                    variant: "tonal"
+                    buttonSize: 44
+                    accessibleLabel: "Freeform"
+                    onClicked: root._freeformApp(ctrl.longPressAppId, ctrl.longPressAddress)
+                }
+
+                IconButton {
                     iconText: "󰊓"
                     variant: "accent"
                     buttonSize: 44
@@ -185,7 +214,7 @@ Scope {
     // Main floating Dock surface.
     PanelWindow {
         id: dockWindow
-        visible: ctrl.isVisible && root.dockItems.length > 0
+        visible: ctrl.isVisible && (Profile.isTabletWindowed || root.dockItems.length > 0)
         anchors {
             bottom: true
         }
@@ -218,6 +247,25 @@ Scope {
                 id: dockRow
                 anchors.centerIn: parent
                 spacing: Profile.isTablet ? 12 : 8
+
+                // Launcher button on Tablet Windowed persistent taskbar.
+                IconButton {
+                    visible: Profile.isTabletWindowed
+                    iconText: "󰀻"
+                    variant: "tonal"
+                    buttonSize: 48
+                    accessibleLabel: "Launcher"
+                    anchors.verticalCenter: parent.verticalCenter
+                    onClicked: root.launcherRequested()
+                }
+
+                Rectangle {
+                    visible: Profile.isTabletWindowed && root.dockItems.length > 0
+                    width: 1
+                    height: 32
+                    color: Theme.hairline
+                    anchors.verticalCenter: parent.verticalCenter
+                }
 
                 Repeater {
                     model: root.dockItems

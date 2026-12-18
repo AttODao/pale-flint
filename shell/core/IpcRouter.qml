@@ -21,6 +21,9 @@ Scope {
     signal oskActionRequested(string action)
     signal profileSetRequested(string mode)
     signal themeActionRequested(string mode)
+    signal windowActionRequested(string action)
+    signal tabletModeRequested(string mode)
+    signal workspaceActionRequested(string action, int workspaceId)
 
     // Convenience methods so internal surfaces can invoke the same IPC contract.
     function homeShow() { root.homeShowRequested(); }
@@ -137,5 +140,27 @@ Scope {
             Theme.setMode("light");
             root.themeActionRequested("light");
         }
+    }
+
+    IpcHandler {
+        target: "window"
+        function float(): void { root.windowActionRequested("float"); }
+        function maximize(): void { root.windowActionRequested("maximize"); }
+        function split(): void { root.windowActionRequested("split"); }
+    }
+
+    IpcHandler {
+        target: "tablet"
+        function mode(mode: string): void {
+            Profile.setTabletDisplayMode(mode);
+            root.tabletModeRequested(Profile.tabletDisplayMode);
+        }
+    }
+
+    IpcHandler {
+        target: "workspace"
+        function focus(id: int): void { root.workspaceActionRequested("focus", id); }
+        function next(): void { root.workspaceActionRequested("next", 0); }
+        function prev(): void { root.workspaceActionRequested("prev", 0); }
     }
 }

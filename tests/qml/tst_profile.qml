@@ -21,6 +21,9 @@ TestCase {
         verify(!Profile.homeScreenEnabled);
         compare(Profile.navBarHeight, 0);
         compare(Profile.defaultWindowMode, "tiled");
+        verify(!Profile.isTabletFullscreen);
+        verify(!Profile.isTabletWindowed);
+        verify(Profile.workspaceSwitchingEnabled);
     }
 
     function test_tabletDefaultsAndNavBarButtons() {
@@ -66,5 +69,36 @@ TestCase {
         Profile.setConvergenceOverride("tablet");
         compare(Profile.activeProfile, "tablet");
         verify(Profile.isTablet);
+    }
+
+    function test_tabletDisplayModeFullscreenVsWindowed() {
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: {
+                displayMode: "fullscreen",
+                defaultWindowMode: "maximized"
+            }
+        });
+        compare(Profile.tabletDisplayMode, "fullscreen");
+        verify(Profile.isTabletFullscreen);
+        verify(!Profile.isTabletWindowed);
+        verify(!Profile.workspaceSwitchingEnabled);
+        verify(Profile.homeScreenEnabled);
+        compare(Profile.defaultWindowMode, "maximized");
+
+        Profile.setTabletDisplayMode("windowed");
+        compare(Profile.tabletDisplayMode, "windowed");
+        verify(!Profile.isTabletFullscreen);
+        verify(Profile.isTabletWindowed);
+        verify(Profile.workspaceSwitchingEnabled);
+        verify(!Profile.homeScreenEnabled);
+        compare(Profile.defaultWindowMode, "tiled");
+        compare(Config.configData.tablet.displayMode, "fullscreen");
+        compare(Config.stateData.tablet.displayMode, "windowed");
+
+        Profile.setTabletDisplayMode("toggle");
+        compare(Profile.tabletDisplayMode, "fullscreen");
+        verify(Profile.isTabletFullscreen);
+        verify(!Profile.workspaceSwitchingEnabled);
     }
 }

@@ -24,6 +24,9 @@ Usage:
   pale-flint-ctl osk <toggle|show|hide|split>
   pale-flint-ctl profile set <tablet|desktop|laptop|auto>
   pale-flint-ctl theme <toggle|dark|light>
+  pale-flint-ctl window <float|maximize|split>
+  pale-flint-ctl tablet mode <fullscreen|windowed|toggle>
+  pale-flint-ctl workspace <focus <id>|next|prev>
 
 Environment:
   PALE_FLINT_QS_CONFIG   Quickshell config name (default: pale-flint)
@@ -60,6 +63,11 @@ case "${target}:${action}" in
   launcher:open)
     if [[ $# -eq 0 ]]; then
       exec qs -c "$CONFIG_NAME" ipc call launcher open "apps"
+    fi
+    ;;
+  tablet:mode)
+    if [[ $# -eq 0 ]]; then
+      exec qs -c "$CONFIG_NAME" ipc call tablet mode "toggle"
     fi
     ;;
 esac

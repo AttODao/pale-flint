@@ -159,4 +159,22 @@ TestCase {
         compare(dec.action, "none");
         compare(dec.reason, "policy-inactive");
     }
+
+    function test_tablet_windowed_mode_does_not_auto_maximize() {
+        Profile.setTabletDisplayMode("windowed");
+        verify(Profile.isTabletWindowed);
+        compare(Profile.defaultWindowMode, "tiled");
+        verify(!svc.active);
+
+        CompositorAdapter.impl.openToplevel({
+            address: "0x601",
+            appId: "firefox",
+            title: "Firefox",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2,
+            focused: true
+        });
+        compare(CompositorAdapter.impl.commandLog.length, 0);
+    }
 }

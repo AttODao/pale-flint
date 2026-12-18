@@ -90,6 +90,12 @@ Scope {
         Hyprland.dispatch("workspace " + workspaceId);
     }
 
+    function stepWorkspace(delta) {
+        const step = Number(delta) || 0;
+        if (step === 0) return;
+        Hyprland.dispatch("workspace " + (step > 0 ? "r+1" : "r-1"));
+    }
+
     function moveToplevelToWorkspace(address, workspaceId) {
         if (address) {
             Hyprland.dispatch("movetoworkspacesilent " + workspaceId + ",address:" + address);

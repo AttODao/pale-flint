@@ -285,6 +285,15 @@ PanelWindow {
 
                         ToggleTile {
                             width: parent.tileWidth
+                            iconText: "󰖲"
+                            title: "ウィンドウモード"
+                            subtitle: Profile.isTabletWindowed ? "Windowed" : "Fullscreen"
+                            checked: Profile.isTabletWindowed
+                            onToggled: Profile.setTabletDisplayMode(Profile.isTabletWindowed ? "fullscreen" : "windowed")
+                        }
+
+                        ToggleTile {
+                            width: parent.tileWidth
                             iconText: Theme.isDark ? "󰖔" : "󰖙"
                             title: Theme.isDark ? "Dark" : "Light"
                             subtitle: Theme.preset

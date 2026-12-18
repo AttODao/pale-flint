@@ -372,6 +372,18 @@ ShellRoot {
         onOskActionRequested: function(action) {
             CompositorAdapter.oskCommand(action);
         }
+
+        onWindowActionRequested: function(action) {
+            if (action === "float") tabletWindowService.toggleFreeform("");
+            else if (action === "maximize") tabletWindowService.maximize("");
+            else if (action === "split") tabletWindowService.enterSplit("", "");
+        }
+
+        onWorkspaceActionRequested: function(action, workspaceId) {
+            if (action === "focus") CompositorAdapter.focusWorkspace(workspaceId);
+            else if (action === "next") CompositorAdapter.stepWorkspace(1);
+            else if (action === "prev") CompositorAdapter.stepWorkspace(-1);
+        }
     }
 
     // ==================== CORE SURFACES ====================
@@ -416,6 +428,7 @@ ShellRoot {
         notificationService: notificationService
         tabletWindowService: tabletWindowService
         isHomeVisible: root.isHomeVisible
+        onLauncherRequested: ipcRouter.launcherOpenRequested("apps")
     }
 
     HomeScreen {

@@ -26,7 +26,7 @@ PanelWindow {
     readonly property bool inSplit: !!(tabletWindowService && tabletWindowService.isSplitActive)
     readonly property bool isPortrait: Profile.isPortrait || CompositorAdapter.isPortrait(null)
 
-    visible: Profile.isTablet && !isHomeVisible && winAddress.length > 0 && (winFloating || inSplit)
+    visible: Profile.isTablet && !isHomeVisible && winAddress.length > 0 && (Profile.isTabletWindowed || winFloating || inSplit)
 
     anchors {
         top: true
@@ -40,7 +40,7 @@ PanelWindow {
     WlrLayershell.namespace: "pale-flint-freeform-header"
     color: "transparent"
 
-    implicitWidth: Math.min(540, headerRow.implicitWidth + 24)
+    implicitWidth: Math.min(600, headerRow.implicitWidth + 24)
     implicitHeight: 54
 
     Surface {
@@ -115,6 +115,21 @@ PanelWindow {
                 accessibleLabel: root.isPortrait ? "Snap bottom" : "Snap right"
                 onClicked: {
                     CompositorAdapter.snapToplevel(root.winAddress, root.isPortrait ? "down" : "right");
+                }
+            }
+
+            // Float / Freeform toggle
+            IconButton {
+                iconText: "󰖲"
+                variant: root.winFloating ? "accent" : "tonal"
+                buttonSize: 44
+                accessibleLabel: "Toggle freeform"
+                onClicked: {
+                    if (root.tabletWindowService) {
+                        root.tabletWindowService.toggleFreeform(root.winAddress);
+                    } else {
+                        CompositorAdapter.toggleFloat(root.winAddress);
+                    }
                 }
             }
 

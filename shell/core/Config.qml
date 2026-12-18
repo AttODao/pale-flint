@@ -48,6 +48,7 @@ QtObject {
                 colorOverrides: {}
             },
             tablet: {
+                displayMode: "fullscreen",
                 defaultWindowMode: "maximized",
                 navBarMode: "gestures",
                 homeScreenEnabled: true,
