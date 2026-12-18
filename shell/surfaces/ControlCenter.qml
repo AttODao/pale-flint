@@ -49,8 +49,20 @@ PanelWindow {
     function open(tab) {
         if (tab === "main" || tab === "calendar" || tab === "system") {
             activeTab = tab;
+            expandedDrawer = "";
+        } else if (tab === "network") {
+            activeTab = "main";
+            expandedDrawer = "wifi";
+            if (networkService) networkService.scan();
+        } else if (tab === "bluetooth") {
+            activeTab = "main";
+            expandedDrawer = "bluetooth";
+        } else if (tab === "audio") {
+            activeTab = "main";
+            expandedDrawer = "";
+        } else {
+            expandedDrawer = "";
         }
-        expandedDrawer = "";
         active = true;
     }
 
