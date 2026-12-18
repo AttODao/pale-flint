@@ -11,16 +11,25 @@ QtObject {
     id: root
 
     property bool isHomeVisible: false
+    property bool hasCoveringWindow: false
     property bool peeking: false
     property bool pointerHovered: false
     property int peekGeneration: 0
+    property int dockHeight: Profile.isTablet ? 74 : 58
 
     // Long-press Split / Maximize floating pill state.
     property bool longPressVisible: false
     property string longPressAppId: ""
     property string longPressAddress: ""
 
+    readonly property bool enabled: !Config.dock || Config.dock.enabled !== false
     readonly property bool autoHide: !!(Config.dock && Config.dock.autoHide === true)
+    readonly property bool smartAutoHide: !!(Config.dock && Config.dock.smartAutoHide === true)
+    readonly property bool reserveSpace: !!(Config.dock && Config.dock.reserveSpace === true)
+    readonly property bool pointerAutoHideActive: enabled
+        && !Profile.isTablet
+        && Profile.interactionMode === "pointer"
+        && (autoHide || (smartAutoHide && hasCoveringWindow))
 
     readonly property int peekTimeoutMs: {
         if (Config.dock && typeof Config.dock.peekTimeoutMs === "number" && Config.dock.peekTimeoutMs > 0) {
@@ -42,22 +51,46 @@ QtObject {
         return [];
     }
 
-    readonly property bool isOverlayPeek: Profile.isTabletFullscreen && !isHomeVisible && peeking
+    readonly property bool isOverlayPeek: enabled && (
+        (Profile.isTabletFullscreen && !isHomeVisible && peeking)
+        || (Profile.isTabletWindowed && smartAutoHide && hasCoveringWindow && peeking)
+    )
     readonly property bool isVisible: {
+        if (!enabled) {
+            return false;
+        }
         if (Profile.isTabletWindowed) {
+            if (smartAutoHide && hasCoveringWindow) {
+                return peeking || longPressVisible;
+            }
             return true;
         }
         if (Profile.isTabletFullscreen) {
+            if (smartAutoHide && !hasCoveringWindow) {
+                return true;
+            }
             return isHomeVisible || peeking;
         }
         if (autoHide && Profile.interactionMode === "pointer") {
             return pointerHovered || peeking || longPressVisible;
         }
+        if (smartAutoHide) {
+            if (!hasCoveringWindow || isHomeVisible) {
+                return true;
+            }
+            if (Profile.interactionMode === "pointer") {
+                return pointerHovered || peeking || longPressVisible;
+            }
+            return peeking || longPressVisible;
+        }
         return true;
     }
 
-    // Tablet dock never claims exclusiveZone (0 while hidden and 0 in overlay peek / home docked).
-    readonly property int exclusiveZone: 0
+    // Reserve space ONLY on persistent desktop/laptop dock when enabled && reserveSpace
+    // && !autoHide && !smartAutoHide && !Profile.isTablet; otherwise 0.
+    readonly property int exclusiveZone: (enabled && reserveSpace && !autoHide && !smartAutoHide && !Profile.isTablet)
+        ? (dockHeight + bottomMargin)
+        : 0
 
     // Bottom offset strictly above Profile.navBarHeight (52px in tablet 3-button mode, 0 otherwise).
     readonly property int bottomMargin: Geometry.bottomInset(
@@ -177,6 +210,66 @@ QtObject {
         longPressVisible = false;
         longPressAppId = "";
         longPressAddress = "";
+    }
+
+    // Determine whether any visible non-special toplevel on the active workspace covers the dock band.
+    function computeHasCoveringWindow(toplevels, activeWorkspaceId, screenRect, dockBandHeight) {
+        if (!Array.isArray(toplevels) || toplevels.length === 0) {
+            return false;
+        }
+        const bandH = (typeof dockBandHeight === "number" && dockBandHeight > 0)
+            ? dockBandHeight
+            : (dockHeight + bottomMargin);
+        const hasScreenRect = !!(screenRect && typeof screenRect.width === "number" && screenRect.width > 0
+            && typeof screenRect.height === "number" && screenRect.height > 0);
+        const scrName = (screenRect && screenRect.name) ? String(screenRect.name) : "";
+        const scrX = (screenRect && typeof screenRect.x === "number") ? screenRect.x : 0;
+        const scrY = (screenRect && typeof screenRect.y === "number") ? screenRect.y : 0;
+        const scrW = hasScreenRect ? screenRect.width : 0;
+        const scrH = hasScreenRect ? screenRect.height : 0;
+        const bandTop = scrY + scrH - bandH;
+        const bandBottom = scrY + scrH;
+
+        for (let i = 0; i < toplevels.length; i++) {
+            const tl = toplevels[i];
+            if (!tl || typeof tl !== "object") continue;
+
+            const wsName = String(tl.workspaceName || (tl.workspace && tl.workspace.name) || "");
+            if (wsName.indexOf("special:") === 0) continue;
+
+            const tlWsId = (typeof tl.workspaceId === "number")
+                ? tl.workspaceId
+                : ((tl.workspace && typeof tl.workspace.id === "number") ? tl.workspace.id : -1);
+            if (tlWsId < 0 && wsName.indexOf("special:") === 0) continue;
+            if (typeof activeWorkspaceId === "number" && activeWorkspaceId > 0 && tlWsId > 0 && tlWsId !== activeWorkspaceId) {
+                continue;
+            }
+
+            const tlMon = String(tl.monitorName || (tl.monitor && tl.monitor.name) || "");
+            if (scrName.length > 0 && tlMon.length > 0 && tlMon !== scrName) {
+                continue;
+            }
+
+            if (tl.fullscreen || tl.maximized) {
+                return true;
+            }
+
+            const w = (typeof tl.width === "number") ? tl.width : 0;
+            const h = (typeof tl.height === "number") ? tl.height : 0;
+            if (w > 0 && h > 0 && hasScreenRect) {
+                const x = (typeof tl.x === "number") ? tl.x : 0;
+                const y = (typeof tl.y === "number") ? tl.y : 0;
+                const overlapsY = (y + h) > bandTop && y < bandBottom;
+                const overlapsX = (x + w) > scrX && x < (scrX + scrW);
+                if (overlapsY && overlapsX) {
+                    return true;
+                }
+            } else {
+                // No geometry available for this window: treat any non-special window on active workspace as covering.
+                return true;
+            }
+        }
+        return false;
     }
 
     function _stripDesktop(s) {

@@ -32,3 +32,4 @@ DisplayModeService 1.0 DisplayModeService.qml
 ChargeLimitService 1.0 ChargeLimitService.qml
 CustomBarModuleService 1.0 CustomBarModuleService.qml
 CustomTileService 1.0 CustomTileService.qml
+SysmonService 1.0 SysmonService.qml

@@ -26,6 +26,7 @@ let
       output = if cfg.output == null then "" else cfg.output;
       defaultUser = if cfg.defaultUser == null then "" else cfg.defaultUser;
       defaultSession = cfg.defaultSession;
+      avatarPath = if cfg.avatarPath == null then "" else cfg.avatarPath;
       stateFile = "${cfg.stateDir}/last-session.json";
       inherit sessionDirs;
     };
@@ -86,6 +87,12 @@ in
       type = lib.types.str;
       default = "Hyprland (pale-flint)";
       description = "Default Wayland session Name= selected when no last-session state exists.";
+    };
+
+    avatarPath = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional path to a user avatar image displayed on the greeter auth card.";
     };
 
     profile = lib.mkOption {

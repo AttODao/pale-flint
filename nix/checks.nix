@@ -297,11 +297,21 @@ let
           ];
           center = [ "clock" ];
           right = [
+            "sysmon"
+            "clipboard"
+            "brightness"
             "custom:cpu"
             "notifications"
             "systemCluster"
             "power"
           ];
+        };
+        sysmon = {
+          intervalMs = 2000;
+          showCpu = true;
+          showMemory = true;
+          showTemp = false;
+          thermalZone = "thermal_zone0";
         };
         customModules.cpu = {
           exec = "echo 12%";
@@ -362,6 +372,15 @@ let
         };
       };
       wallpaper.mode = "external";
+      dock = {
+        enabled = true;
+        smartAutoHide = true;
+        reserveSpace = false;
+      };
+      lockScreen = {
+        avatarPath = "/home/attodao/.face";
+        blurredDesktop = true;
+      };
       nightlight = {
         enabled = true;
         dayTemp = 6500;
@@ -409,6 +428,7 @@ let
       output = "DP-1";
       defaultUser = "attodao";
       defaultSession = "Hyprland (pale-flint)";
+      avatarPath = "/var/lib/AccountsService/icons/attodao";
       cursor = {
         theme = "Adwaita";
         size = 24;
@@ -606,7 +626,20 @@ in
           .theme.density == "compact" and
           .theme.surfaceOpacity == 0.95 and
           .bar.customModules.cpu.format == "CPU {text}" and
+          (.bar.modules.right | index("sysmon") != null) and
+          (.bar.modules.right | index("clipboard") != null) and
+          (.bar.modules.right | index("brightness") != null) and
           (.bar.modules.right | index("custom:cpu") != null) and
+          .bar.sysmon.intervalMs == 2000 and
+          .bar.sysmon.showCpu == true and
+          .bar.sysmon.showMemory == true and
+          .bar.sysmon.showTemp == false and
+          .bar.sysmon.thermalZone == "thermal_zone0" and
+          .dock.enabled == true and
+          .dock.smartAutoHide == true and
+          .dock.reserveSpace == false and
+          .lockScreen.avatarPath == "/home/attodao/.face" and
+          .lockScreen.blurredDesktop == true and
           (.quickSettings.tiles | index("custom:caffeine") != null) and
           .quickSettings.customTiles.caffeine.label == "Caffeine" and
           .bar.hotCorners.topLeft == "launcher" and
@@ -630,6 +663,7 @@ in
         jq -e '
           .profile == "desktop" and
           .greeter.output == "DP-1" and
+          .greeter.avatarPath == "/var/lib/AccountsService/icons/attodao" and
           .greeter.defaultSession == "Hyprland (pale-flint)"
         ' "$greeterCfg" > /dev/null
 

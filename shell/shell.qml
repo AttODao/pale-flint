@@ -5,6 +5,7 @@ import "core"
 import "core/QuickSwitchModel.js" as QuickSwitch
 import "core/GestureBindingsModel.js" as GestureBindings
 import "core/ExtraDimModel.js" as DimModel
+import "core/SysmonModel.js" as SysmonModel
 import "compositor"
 import "components"
 import "services"
@@ -108,6 +109,11 @@ ShellRoot {
 
     PowerService {
         id: powerService
+    }
+
+    SysmonService {
+        id: sysmonService
+        active: !Profile.isTablet && SysmonModel.isSysmonEnabledInBar(Config.bar)
     }
 
     NotificationService {
@@ -732,10 +738,12 @@ ShellRoot {
             required property ShellScreen modelData
             screen: modelData
             audioService: audioService
+            brightnessService: brightnessService
             mprisService: mprisService
             powerService: powerService
             notificationService: notificationService
             customBarModuleService: customBarModuleService
+            sysmonService: sysmonService
             attosJobsCount: attosJobsSvc.count
             attosJobsPreparingForShutdown: attosJobsSvc.preparingForShutdown
             recordingActive: recorderService.recording
@@ -748,6 +756,8 @@ ShellRoot {
             onNotificationsRequested: ipcRouter.panelToggle("notifications")
             onQuickSettingsRequested: ipcRouter.panelToggle("quick-settings")
             onControlCenterRequested: ipcRouter.panelToggle("control-center")
+            onSystemTabRequested: ipcRouter.panelOpen("control-center", "system")
+            onClipboardRequested: ipcRouter.panelToggle("clipboard")
             onSessionMenuRequested: sessionMenu.toggle()
             onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
             onTailscaleRequested: ipcRouter.panelToggle("tailscale")

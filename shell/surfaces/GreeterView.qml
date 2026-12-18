@@ -20,6 +20,9 @@ Item {
     property string hostname: "attos"
     property string outputName: ""
     property string statusHint: ""
+    property string avatarPath: (Config.greeter && Config.greeter.avatarPath)
+        ? String(Config.greeter.avatarPath)
+        : ""
 
     signal sessionSelected(var session)
 
@@ -118,24 +121,11 @@ Item {
                 width: parent.width - 48
                 spacing: 16
 
-                // Avatar circle
-                Rectangle {
+                UserAvatar {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 68
-                    height: 68
-                    radius: 34
-                    color: Theme.accent
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: (root.greetdAuth && root.greetdAuth.username.length > 0)
-                            ? root.greetdAuth.username.charAt(0).toUpperCase()
-                            : "A"
-                        color: Theme.accentFg
-                        font.family: Theme.fontSans
-                        font.pixelSize: 24
-                        font.weight: Font.Medium
-                    }
+                    avatarPath: root.avatarPath
+                    username: root.greetdAuth ? root.greetdAuth.username : ""
+                    avatarSize: 68
                 }
 
                 // Username

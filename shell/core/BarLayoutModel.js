@@ -13,10 +13,15 @@ var KNOWN_BAR_MODULES = [
     "tray",
     "notifications",
     "systemCluster",
+    "sysmon",
+    "clipboard",
+    "brightness",
     "osk",
     "windowedBadge",
     "power"
 ];
+
+var KNOWN_MODULES = KNOWN_BAR_MODULES;
 
 var DEFAULT_LEFT = ["launcher", "workspaces", "windowTitle"];
 var DEFAULT_CENTER = ["clock"];

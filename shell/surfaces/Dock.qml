@@ -42,9 +42,56 @@ Scope {
         root.appRegistry ? root.appRegistry.apps : []
     )
 
+    readonly property var screenRect: {
+        const mons = CompositorAdapter.monitors;
+        if (Array.isArray(mons) && root.outputName.length > 0) {
+            for (let i = 0; i < mons.length; i++) {
+                const m = mons[i];
+                if (m && String(m.name || "") === root.outputName) {
+                    const portrait = CompositorAdapter.isPortrait(m);
+                    return {
+                        name: root.outputName,
+                        x: Number(m.x) || 0,
+                        y: Number(m.y) || 0,
+                        width: portrait ? (Number(m.height) || 0) : (Number(m.width) || 0),
+                        height: portrait ? (Number(m.width) || 0) : (Number(m.height) || 0)
+                    };
+                }
+            }
+        }
+        return {
+            name: root.outputName,
+            x: 0,
+            y: 0,
+            width: (root.targetScreen && root.targetScreen.width) ? root.targetScreen.width : 0,
+            height: (root.targetScreen && root.targetScreen.height) ? root.targetScreen.height : 0
+        };
+    }
+
+    readonly property int activeWorkspaceId: {
+        const mons = CompositorAdapter.monitors;
+        if (Array.isArray(mons) && root.outputName.length > 0) {
+            for (let i = 0; i < mons.length; i++) {
+                const m = mons[i];
+                if (m && String(m.name || "") === root.outputName && m.activeWorkspace && typeof m.activeWorkspace.id === "number") {
+                    return m.activeWorkspace.id;
+                }
+            }
+        }
+        return (CompositorAdapter.activeWorkspace && typeof CompositorAdapter.activeWorkspace.id === "number")
+            ? CompositorAdapter.activeWorkspace.id
+            : -1;
+    }
+
     DockController {
         id: ctrl
         isHomeVisible: root.isHomeVisible
+        hasCoveringWindow: ctrl.computeHasCoveringWindow(
+            CompositorAdapter.toplevels,
+            root.activeWorkspaceId,
+            root.screenRect,
+            ctrl.dockHeight + ctrl.bottomMargin
+        )
 
         onPeekTimerRestartRequested: function(generation, timeoutMs) {
             peekTimer.expectedGeneration = generation;
@@ -200,7 +247,7 @@ Scope {
     PanelWindow {
         id: scrimWindow
         screen: root.targetScreen ? root.targetScreen : null
-        visible: root.monitorLayout.showDock && (ctrl.isOverlayPeek || ctrl.longPressVisible)
+        visible: ctrl.enabled && root.monitorLayout.showDock && (ctrl.isOverlayPeek || ctrl.longPressVisible)
         anchors {
             top: true
             bottom: true
@@ -223,7 +270,7 @@ Scope {
     PanelWindow {
         id: pointerRevealTrigger
         screen: root.targetScreen ? root.targetScreen : null
-        visible: root.monitorLayout.showDock && !Profile.isTablet && Profile.interactionMode === "pointer" && ctrl.autoHide && !ctrl.isVisible
+        visible: ctrl.enabled && root.monitorLayout.showDock && ctrl.pointerAutoHideActive && !ctrl.isVisible
         anchors {
             bottom: true
             left: true
@@ -246,7 +293,7 @@ Scope {
     PanelWindow {
         id: longPressWindow
         screen: root.targetScreen ? root.targetScreen : null
-        visible: root.monitorLayout.showDock && ctrl.longPressVisible
+        visible: ctrl.enabled && root.monitorLayout.showDock && ctrl.longPressVisible
         anchors {
             bottom: true
         }
@@ -308,7 +355,7 @@ Scope {
     PanelWindow {
         id: dockWindow
         screen: root.targetScreen ? root.targetScreen : null
-        visible: root.monitorLayout.showDock && ctrl.isVisible && (Profile.isTabletWindowed || root.dockItems.length > 0)
+        visible: ctrl.enabled && root.monitorLayout.showDock && ctrl.isVisible && (Profile.isTabletWindowed || root.dockItems.length > 0)
         anchors {
             bottom: true
         }
@@ -320,7 +367,7 @@ Scope {
 
         readonly property int itemSize: Profile.isTablet ? 52 : 40
         implicitWidth: dockRow.implicitWidth + (Profile.isTablet ? 28 : 20)
-        implicitHeight: Profile.isTablet ? 74 : 58
+        implicitHeight: ctrl.dockHeight
 
         Surface {
             anchors.fill: parent
@@ -338,8 +385,8 @@ Scope {
             // Desktop/laptop pointer hover watcher ONLY. Disabled on tablet/touch.
             MouseArea {
                 anchors.fill: parent
-                enabled: !Profile.isTablet && Profile.interactionMode === "pointer" && ctrl.autoHide
-                hoverEnabled: !Profile.isTablet && Profile.interactionMode === "pointer" && ctrl.autoHide
+                enabled: ctrl.pointerAutoHideActive
+                hoverEnabled: ctrl.pointerAutoHideActive
                 acceptedButtons: Qt.NoButton
                 onEntered: ctrl.onPointerEnter()
                 onExited: ctrl.onPointerLeave()

@@ -49,7 +49,11 @@ Item {
             verify(BarLayoutModel.KNOWN_BAR_MODULES.indexOf("workspaces") !== -1);
             verify(BarLayoutModel.KNOWN_BAR_MODULES.indexOf("clock") !== -1);
             verify(BarLayoutModel.KNOWN_BAR_MODULES.indexOf("systemCluster") !== -1);
+            verify(BarLayoutModel.KNOWN_BAR_MODULES.indexOf("sysmon") !== -1);
+            verify(BarLayoutModel.KNOWN_BAR_MODULES.indexOf("clipboard") !== -1);
+            verify(BarLayoutModel.KNOWN_BAR_MODULES.indexOf("brightness") !== -1);
             verify(BarLayoutModel.KNOWN_BAR_MODULES.indexOf("power") !== -1);
+            compare(BarLayoutModel.KNOWN_MODULES.length, BarLayoutModel.KNOWN_BAR_MODULES.length);
 
             const fallback = BarLayoutModel.resolveSlotModules([], BarLayoutModel.DEFAULT_LEFT, [], {});
             compare(fallback.length, BarLayoutModel.DEFAULT_LEFT.length);

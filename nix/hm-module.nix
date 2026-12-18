@@ -127,6 +127,15 @@ let
       modules = {
         inherit (cfg.bar.modules) left center right;
       };
+      sysmon = {
+        inherit (cfg.bar.sysmon)
+          intervalMs
+          showCpu
+          showMemory
+          showTemp
+          ;
+        thermalZone = if cfg.bar.sysmon.thermalZone == null then "" else cfg.bar.sysmon.thermalZone;
+      };
     };
 
     quickSettings = {
@@ -143,6 +152,7 @@ let
       inherit (cfg.dock)
         enabled
         autoHide
+        smartAutoHide
         hideMissingPinned
         reserveSpace
         ;
@@ -277,10 +287,11 @@ let
     lockScreen = {
       inherit (cfg.lockScreen)
         pamService
-        avatarPath
         keypadMode
         user
+        blurredDesktop
         ;
+      avatarPath = if cfg.lockScreen.avatarPath == null then "" else cfg.lockScreen.avatarPath;
     };
 
     nightlight = {

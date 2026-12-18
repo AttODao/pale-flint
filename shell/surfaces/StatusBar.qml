@@ -9,6 +9,7 @@ import "../core/PrivacyModel.js" as PrivacyModel
 import "../core/DateFormat.js" as DateFormat
 import "../core/BarLayoutModel.js" as BarLayoutModel
 import "../core/MonitorLayoutModel.js" as MonitorLayout
+import "../core/SysmonModel.js" as SysmonModel
 import "../compositor"
 import "../components"
 import "bar"
@@ -24,10 +25,12 @@ PanelWindow {
     id: root
 
     property var audioService: null
+    property var brightnessService: null
     property var mprisService: null
     property var powerService: null
     property var notificationService: null
     property var customBarModuleService: null
+    property var sysmonService: null
 
     // Wave 5 integration indicators (attos-jobs, recording, Tailscale).
     property int attosJobsCount: 0
@@ -95,6 +98,9 @@ PanelWindow {
         if (modId === "privacy") return modPrivacyComp;
         if (modId === "notifications") return modNotificationsComp;
         if (modId === "systemCluster") return modSystemClusterComp;
+        if (modId === "sysmon") return modSysmonComp;
+        if (modId === "clipboard") return modClipboardComp;
+        if (modId === "brightness") return modBrightnessComp;
         if (modId === "osk") return modOskComp;
         if (modId === "power") return modPowerComp;
         return null;
@@ -105,6 +111,8 @@ PanelWindow {
     signal notificationsRequested()
     signal quickSettingsRequested()
     signal controlCenterRequested()
+    signal systemTabRequested()
+    signal clipboardRequested()
     signal sessionMenuRequested()
     signal attosJobsRequested()
     signal tailscaleRequested()
@@ -694,6 +702,134 @@ PanelWindow {
                 anchors.fill: parent
                 hoverEnabled: true
                 onClicked: root.controlCenterRequested()
+            }
+        }
+    }
+
+    Component {
+        id: modSysmonComp
+        Rectangle {
+            id: sysmonPill
+            readonly property var cfg: (Config.bar && Config.bar.sysmon) ? Config.bar.sysmon : ({})
+            readonly property string pillText: root.sysmonService
+                ? SysmonModel.formatCompactPill(
+                    {
+                        cpuPercent: root.sysmonService.cpuPercent,
+                        memPercent: root.sysmonService.memPercent,
+                        tempCelsius: root.sysmonService.tempCelsius
+                    },
+                    {
+                        showCpu: cfg.showCpu !== false,
+                        showMemory: cfg.showMemory !== false,
+                        showTemp: cfg.showTemp !== false
+                    }
+                )
+                : ""
+            readonly property bool highLoad: !!(root.sysmonService && (
+                (cfg.showCpu !== false && root.sysmonService.cpuPercent >= 85)
+                || (cfg.showMemory !== false && root.sysmonService.memPercent >= 85)
+                || (cfg.showTemp !== false && root.sysmonService.tempCelsius >= 85)
+            ))
+            readonly property bool moduleVisible: root.sysmonService !== null && pillText.length > 0
+
+            height: 24
+            implicitHeight: 24
+            implicitWidth: sysmonLbl.implicitWidth + 16
+            width: implicitWidth
+            radius: Theme.radiusPill
+            color: sysmonArea.pressed
+                ? Theme.surfacePress
+                : (sysmonArea.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal)
+            border.width: 1
+            border.color: highLoad
+                ? Theme.accent
+                : (sysmonArea.containsMouse ? Theme.hairlineTop : Theme.hairline)
+
+            Text {
+                id: sysmonLbl
+                anchors.centerIn: parent
+                text: sysmonPill.pillText
+                color: sysmonPill.highLoad ? "#D97706" : Theme.ink
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.px(11)
+                font.weight: Font.Medium
+            }
+
+            MouseArea {
+                id: sysmonArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.systemTabRequested()
+            }
+        }
+    }
+
+    Component {
+        id: modClipboardComp
+        IconButton {
+            readonly property bool moduleVisible: true
+            iconText: "󰅌"
+            variant: "ghost"
+            buttonSize: 28
+            implicitWidth: 28
+            implicitHeight: 28
+            accessibleLabel: "Clipboard"
+            onClicked: root.clipboardRequested()
+        }
+    }
+
+    Component {
+        id: modBrightnessComp
+        Rectangle {
+            id: brightnessPill
+            readonly property bool moduleVisible: !!(root.brightnessService && root.brightnessService.available)
+            readonly property real level: root.brightnessService ? root.brightnessService.brightness : 0.7
+            readonly property string iconGlyph: level < 0.34 ? "󰃞" : (level < 0.67 ? "󰃟" : "󰃠")
+
+            height: 24
+            implicitHeight: 24
+            implicitWidth: brightRow.implicitWidth + 14
+            width: implicitWidth
+            radius: Theme.radiusPill
+            color: brightArea.pressed
+                ? Theme.surfacePress
+                : (brightArea.containsMouse ? Theme.surfaceTonal : "transparent")
+
+            Row {
+                id: brightRow
+                anchors.centerIn: parent
+                spacing: 4
+
+                Text {
+                    text: brightnessPill.iconGlyph
+                    color: Theme.ink
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.px(13)
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    text: Math.round(brightnessPill.level * 100) + "%"
+                    color: Theme.inkMuted
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.px(11)
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            MouseArea {
+                id: brightArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.controlCenterRequested()
+                onWheel: function(wheel) {
+                    if (root.brightnessService) {
+                        const delta = wheel.angleDelta.y > 0 ? 0.05 : -0.05;
+                        root.brightnessService.stepBrightness(delta);
+                    }
+                }
             }
         }
     }

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
 import "../core"
@@ -13,13 +14,12 @@ Scope {
     id: root
 
     property bool locked: false
-    property string avatarPath: {
-        if (Config.lockScreen && Config.lockScreen.avatarPath) {
-            return String(Config.lockScreen.avatarPath);
-        }
-        const home = Quickshell.env("HOME") || "";
-        return home ? (home + "/.face") : "";
-    }
+    readonly property string avatarPath: (Config.lockScreen && Config.lockScreen.avatarPath)
+        ? String(Config.lockScreen.avatarPath)
+        : ""
+    readonly property bool useBlurredDesktop: !!(Config.lockScreen && Config.lockScreen.blurredDesktop === true)
+        && Profile.blurEnabled
+        && !Profile.isTablet
 
     signal lockEngaged()
     signal lockReleased()
@@ -73,9 +73,34 @@ Scope {
                         }
                     }
 
+                    // Optional PC-only static desktop snapshot + frosted blur backdrop.
+                    ScreencopyView {
+                        id: desktopSnapshot
+                        anchors.fill: parent
+                        captureSource: root.useBlurredDesktop ? lockSurface.screen : null
+                        live: false
+                        visible: false
+                    }
+
+                    MultiEffect {
+                        anchors.fill: parent
+                        source: desktopSnapshot
+                        blurEnabled: true
+                        blur: 0.72
+                        blurMax: 48
+                        visible: root.useBlurredDesktop
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: root.useBlurredDesktop
+                        color: Qt.rgba(14 / 255, 14 / 255, 16 / 255, 0.55)
+                    }
+
                     // Subtle Monochrome + #211E55 horizon wash (matching pale-flint-v2.html)
                     Rectangle {
                         anchors.fill: parent
+                        visible: !root.useBlurredDesktop
                         gradient: Gradient {
                             GradientStop { position: 0.0; color: Theme.canvas }
                             GradientStop { position: 0.65; color: Theme.canvas }
@@ -104,32 +129,12 @@ Scope {
                                 width: parent.width - 48
                                 spacing: 16
 
-                                // User avatar (~/.face with "A" monochrome/accent fallback)
-                                Rectangle {
+                                UserAvatar {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    width: 68
-                                    height: 68
-                                    radius: 34
-                                    color: Theme.accent
-                                    clip: true
-
-                                    Image {
-                                        id: faceImg
-                                        anchors.fill: parent
-                                        source: root.avatarPath ? ("file://" + root.avatarPath) : ""
-                                        fillMode: Image.PreserveAspectCrop
-                                        visible: status === Image.Ready
-                                    }
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        visible: !faceImg.visible
-                                        text: pamAuth.username.length > 0 ? pamAuth.username.charAt(0).toUpperCase() : "A"
-                                        color: Theme.accentFg
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 24
-                                        font.weight: Font.Medium
-                                    }
+                                    avatarPath: root.avatarPath
+                                    username: pamAuth.username
+                                    homeDir: Quickshell.env("HOME") || Config.homeDir
+                                    avatarSize: 68
                                 }
 
                                 Text {

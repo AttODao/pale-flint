@@ -281,6 +281,38 @@ in
         default = { };
         description = "Custom shell-command status bar pills referenced in bar.modules as custom:<name>.";
       };
+
+      sysmon = {
+        intervalMs = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 3000;
+          description = "Polling interval in milliseconds for the native sysmon status bar module (paused when unused).";
+        };
+
+        showCpu = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Display CPU usage percentage in the sysmon status bar module.";
+        };
+
+        showMemory = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Display memory usage percentage in the sysmon status bar module.";
+        };
+
+        showTemp = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Display thermal sensor temperature in Celsius in the sysmon status bar module.";
+        };
+
+        thermalZone = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = "Optional thermal zone name (e.g. thermal_zone0) or sysfs temp file path (null auto-detects).";
+        };
+      };
     };
 
     quickSettings = {
@@ -336,6 +368,12 @@ in
         type = lib.types.bool;
         default = false;
         description = "Whether to auto-hide the dock when windows occupy its area.";
+      };
+
+      smartAutoHide = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Dodge-windows auto-hide: keep the dock visible when the workspace is clear and hide it only when a window covers the dock band.";
       };
 
       hideMissingPinned = lib.mkOption {
@@ -806,9 +844,15 @@ in
       };
 
       avatarPath = lib.mkOption {
-        type = lib.types.str;
-        default = "";
-        description = "Optional path to a user avatar image displayed on the lock screen.";
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Optional path to a user avatar image displayed on the lock screen (null falls back to ~/.face and AccountsService).";
+      };
+
+      blurredDesktop = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Use a static blurred desktop snapshot behind a dark scrim on PC lock screens (always disabled on tablet/Turnip GPU).";
       };
 
       keypadMode = lib.mkOption {

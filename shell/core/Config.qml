@@ -177,6 +177,13 @@ QtObject {
                     center: ["clock"],
                     right: ["attosJobs", "mpris", "recording", "tailscale", "tray", "privacy", "notifications", "systemCluster", "power"]
                 },
+                sysmon: {
+                    intervalMs: 3000,
+                    showCpu: true,
+                    showMemory: true,
+                    showTemp: true,
+                    thermalZone: ""
+                },
                 customModules: {}
             },
             quickSettings: {
@@ -189,6 +196,7 @@ QtObject {
             },
             monitors: {},
             dock: {
+                enabled: true,
                 pinnedApps: [
                     "footclient",
                     "yazi",
@@ -199,6 +207,8 @@ QtObject {
                     "thunderbird"
                 ],
                 autoHide: false,
+                smartAutoHide: false,
+                reserveSpace: false,
                 hideMissingPinned: false,
                 peekTimeoutMs: 4500
             },
@@ -225,13 +235,15 @@ QtObject {
                 pamService: "login",
                 keypadMode: "auto",
                 user: "",
-                avatarPath: ""
+                avatarPath: "",
+                blurredDesktop: false
             },
             greeter: {
                 output: "",
                 defaultUser: "",
                 defaultSession: "Hyprland (pale-flint)",
                 stateFile: "/var/lib/pale-flint-greeter/last-session.json",
+                avatarPath: "",
                 sessionDirs: []
             },
             wallpaper: {
