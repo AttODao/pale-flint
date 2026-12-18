@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../compositor"
 import "../components"
 
 // Top-right clean monochrome notification toast stack (respects DND & fullscreen).
@@ -17,7 +18,78 @@ PanelWindow {
         : []
     readonly property bool suppressed: !!(notificationService && (notificationService.dnd || notificationService.fullscreenSuppress))
 
+    property var _hoveredIds: ({})
+
     visible: toastList.length > 0 && !suppressed
+
+    onToastListChanged: _syncHoverPause()
+    onVisibleChanged: _syncHoverPause()
+
+    function _setCardHovered(notifId, hovered) {
+        const key = String(notifId);
+        const next = Object.assign({}, _hoveredIds);
+        if (hovered && !Profile.isTablet) {
+            next[key] = true;
+        } else {
+            delete next[key];
+        }
+        _hoveredIds = next;
+        _syncHoverPause();
+    }
+
+    function _syncHoverPause() {
+        if (!notificationService) return;
+        if (Profile.isTablet || toastList.length === 0 || !visible) {
+            notificationService.toastExpiryPaused = false;
+            return;
+        }
+        let hovered = false;
+        for (let i = 0; i < toastList.length; i++) {
+            if (_hoveredIds[String(toastList[i].id)]) {
+                hovered = true;
+                break;
+            }
+        }
+        notificationService.toastExpiryPaused = hovered;
+    }
+
+    function _activateToast(notif) {
+        if (!notif) return;
+        const actions = Array.isArray(notif.actions) ? notif.actions : [];
+        for (let i = 0; i < actions.length; i++) {
+            if (actions[i] && actions[i].identifier === "default") {
+                if (notificationService) {
+                    notificationService.invokeAction(notif.id, "default");
+                }
+                return;
+            }
+        }
+
+        const entryKey = String(notif.desktopEntry || "").toLowerCase();
+        const appKey = String(notif.appName || "").toLowerCase();
+        const toplevels = CompositorAdapter.toplevels;
+        if (Array.isArray(toplevels)) {
+            for (let j = 0; j < toplevels.length; j++) {
+                const w = toplevels[j];
+                if (!w || !w.address) continue;
+                const cls = String(w.className || w.appId || "").toLowerCase();
+                const title = String(w.title || "").toLowerCase();
+                const matchesEntry = entryKey.length > 0 && cls.length > 0
+                    && (cls === entryKey || cls.indexOf(entryKey) >= 0 || entryKey.indexOf(cls) >= 0);
+                const matchesApp = appKey.length > 0
+                    && ((cls.length > 0 && (cls === appKey || cls.indexOf(appKey) >= 0))
+                        || title.indexOf(appKey) >= 0);
+                if (matchesEntry || matchesApp) {
+                    CompositorAdapter.focusToplevel(w.address);
+                    break;
+                }
+            }
+        }
+
+        if (notificationService) {
+            notificationService.dismissToast(notif.id);
+        }
+    }
 
     anchors {
         top: true
@@ -39,15 +111,81 @@ PanelWindow {
         spacing: 8
 
         Repeater {
+            id: toastRepeater
             model: root.toastList
             delegate: Surface {
                 id: toastCard
                 required property var modelData
 
+                property real swipeX: 0
+                property bool swiping: false
+                readonly property bool cardHovered: !Profile.isTablet && hoverHandler.hovered
+
+                onCardHoveredChanged: root._setCardHovered(toastCard.modelData.id, cardHovered)
+                Component.onDestruction: root._setCardHovered(toastCard.modelData.id, false)
+
+                x: swipeX
                 width: toastColumn.width
                 implicitHeight: cardContent.implicitHeight + 22
                 radius: Theme.radiusMd
                 elevation: "panel"
+                opacity: Math.max(0.15, 1.0 - Math.max(0, swipeX) / 180.0)
+
+                Behavior on swipeX {
+                    enabled: !toastCard.swiping
+                    NumberAnimation {
+                        duration: Theme.motionFast
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
+                // PC-only hover pause; disabled on tablet/touch.
+                HoverHandler {
+                    id: hoverHandler
+                    enabled: !Profile.isTablet
+                }
+
+                // Body tap-to-focus / default action + right-swipe dismiss (PC & Tablet).
+                MouseArea {
+                    id: bodyArea
+                    anchors.fill: parent
+                    hoverEnabled: false
+
+                    property real startGlobalX: 0
+                    property bool dragged: false
+
+                    onPressed: function(mouse) {
+                        startGlobalX = mapToItem(toastColumn, mouse.x, 0).x;
+                        dragged = false;
+                        toastCard.swiping = true;
+                    }
+                    onPositionChanged: function(mouse) {
+                        if (!pressed) return;
+                        const gx = mapToItem(toastColumn, mouse.x, 0).x;
+                        const dx = gx - startGlobalX;
+                        if (Math.abs(dx) > 6) dragged = true;
+                        toastCard.swipeX = dx > 0 ? dx : 0;
+                    }
+                    onReleased: function(mouse) {
+                        const dx = toastCard.swipeX;
+                        const gx = mapToItem(toastColumn, mouse.x, 0).x;
+                        toastCard.swiping = false;
+                        if (dx >= 80) {
+                            if (root.notificationService) {
+                                root.notificationService.dismissToast(toastCard.modelData.id);
+                            }
+                        } else if (!dragged && Math.abs(gx - startGlobalX) < 10) {
+                            toastCard.swipeX = 0;
+                            root._activateToast(toastCard.modelData);
+                        } else {
+                            toastCard.swipeX = 0;
+                        }
+                    }
+                    onCanceled: {
+                        toastCard.swiping = false;
+                        toastCard.swipeX = 0;
+                    }
+                }
 
                 Column {
                     id: cardContent

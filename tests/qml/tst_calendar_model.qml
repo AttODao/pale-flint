@@ -106,4 +106,46 @@ TestCase {
         compare(evs[0].title, "A");
         compare(evs[1].title, "B");
     }
+
+    function test_stepDay_boundaries() {
+        // Year boundary forward (Dec 31 -> Jan 1)
+        const nextYear = CalendarModel.stepDay(2026, 12, 31, 1);
+        compare(nextYear.year, 2027);
+        compare(nextYear.month, 1);
+        compare(nextYear.day, 1);
+
+        // Year boundary backward (Jan 1 -> Dec 31)
+        const prevYear = CalendarModel.stepDay(2026, 1, 1, -1);
+        compare(prevYear.year, 2025);
+        compare(prevYear.month, 12);
+        compare(prevYear.day, 31);
+
+        // Leap year Feb 28 + 1 -> Feb 29 -> Mar 1
+        const leap29 = CalendarModel.stepDay(2024, 2, 28, 1);
+        compare(leap29.year, 2024);
+        compare(leap29.month, 2);
+        compare(leap29.day, 29);
+
+        const leapMar1 = CalendarModel.stepDay(2024, 2, 29, 1);
+        compare(leapMar1.year, 2024);
+        compare(leapMar1.month, 3);
+        compare(leapMar1.day, 1);
+
+        // Non-leap year Feb 28 + 1 -> Mar 1
+        const nonLeapMar1 = CalendarModel.stepDay(2026, 2, 28, 1);
+        compare(nonLeapMar1.year, 2026);
+        compare(nonLeapMar1.month, 3);
+        compare(nonLeapMar1.day, 1);
+
+        // Week step (+7 / -7) across month boundary
+        const plusWeek = CalendarModel.stepDay(2026, 1, 28, 7);
+        compare(plusWeek.year, 2026);
+        compare(plusWeek.month, 2);
+        compare(plusWeek.day, 4);
+
+        const minusWeek = CalendarModel.stepDay(2026, 3, 3, -7);
+        compare(minusWeek.year, 2026);
+        compare(minusWeek.month, 2);
+        compare(minusWeek.day, 24);
+    }
 }

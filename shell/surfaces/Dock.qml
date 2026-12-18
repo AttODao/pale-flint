@@ -111,6 +111,49 @@ Scope {
     }
 
     property var _pendingLaunchIntent: null
+    property var _hoveredItem: null
+    property real _hoveredCenterX: 0
+    property bool _contextMenuVisible: false
+    property var _contextMenuItem: null
+
+    function _openContextMenu(item) {
+        if (Profile.isTablet || !item) return;
+        _hoveredItem = null;
+        _contextMenuItem = item;
+        _contextMenuVisible = true;
+    }
+
+    function _closeContextMenu() {
+        _contextMenuVisible = false;
+        _contextMenuItem = null;
+        if (ctrl.pointerAutoHideActive && !dockHoverHandler.hovered) {
+            ctrl.onPointerLeave();
+        }
+    }
+
+    function _launchNewWindow(item) {
+        if (!item || !item.appId) return;
+        if (root.appRegistry) {
+            root.appRegistry.launchApp(item.appId);
+        } else {
+            CompositorAdapter.execApp(item.appId);
+        }
+        _closeContextMenu();
+        ctrl.onAppLaunched();
+    }
+
+    function _toggleFloatItem(item) {
+        if (!item || !item.address) return;
+        CompositorAdapter.focusToplevel(item.address);
+        CompositorAdapter.toggleFloat(item.address);
+        _closeContextMenu();
+    }
+
+    function _closeAppWindow(item) {
+        if (!item || !item.address) return;
+        CompositorAdapter.closeToplevel(item.address);
+        _closeContextMenu();
+    }
 
     Timer {
         id: launchIntentTimer
@@ -243,11 +286,11 @@ Scope {
         ctrl.onAppLaunched();
     }
 
-    // Fullscreen touch-safe outside-tap scrim for Tablet Overlay Peek (and long-press pill).
+    // Fullscreen touch-safe outside-tap scrim for Tablet Overlay Peek, long-press pill, and PC context menu.
     PanelWindow {
         id: scrimWindow
         screen: root.targetScreen ? root.targetScreen : null
-        visible: ctrl.enabled && root.monitorLayout.showDock && (ctrl.isOverlayPeek || ctrl.longPressVisible)
+        visible: ctrl.enabled && root.monitorLayout.showDock && (ctrl.isOverlayPeek || ctrl.longPressVisible || root._contextMenuVisible)
         anchors {
             top: true
             bottom: true
@@ -255,14 +298,24 @@ Scope {
             right: true
         }
         WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: root._contextMenuVisible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         WlrLayershell.namespace: "pale-flint-dock-scrim"
         exclusiveZone: 0
         color: "transparent"
 
+        Item {
+            anchors.fill: parent
+            focus: root._contextMenuVisible
+            Keys.onEscapePressed: root._closeContextMenu()
+        }
+
         PopupScrim {
             anchors.fill: parent
             active: scrimWindow.visible
-            onDismissed: ctrl.dismissOutside()
+            onDismissed: {
+                root._closeContextMenu();
+                ctrl.dismissOutside();
+            }
         }
     }
 
@@ -351,17 +404,240 @@ Scope {
         }
     }
 
+    // PC-only hover tooltip pill centered above hovered dock icon (NEVER shown on tablet).
+    PanelWindow {
+        id: tooltipWindow
+        screen: root.targetScreen ? root.targetScreen : null
+        visible: !Profile.isTablet
+            && ctrl.enabled
+            && root.monitorLayout.showDock
+            && ctrl.isVisible
+            && root._hoveredItem !== null
+            && !root._contextMenuVisible
+        anchors {
+            bottom: true
+        }
+        margins.bottom: ctrl.bottomMargin + ctrl.dockHeight + 8
+        implicitWidth: Math.max(240, dockWindow.implicitWidth + 160)
+        implicitHeight: 34
+        exclusiveZone: 0
+        mask: Region {}
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.namespace: "pale-flint-dock-tooltip"
+        color: "transparent"
+
+        Surface {
+            id: tooltipPill
+            readonly property string labelText: {
+                if (!root._hoveredItem) return "";
+                const base = String(root._hoveredItem.label || root._hoveredItem.appId || "");
+                const count = Number(root._hoveredItem.windowCount || 0);
+                return count > 1 ? (base + " · " + count) : base;
+            }
+            readonly property real targetX: (tooltipWindow.width - dockWindow.implicitWidth) / 2
+                + root._hoveredCenterX - width / 2
+
+            x: Math.max(0, Math.min(tooltipWindow.width - width, targetX))
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(260, tooltipText.implicitWidth + 22)
+            height: 28
+            radius: Theme.radiusPill
+            elevation: "high"
+            opacity: (!Profile.isTablet && root._hoveredItem !== null && !root._contextMenuVisible) ? 1.0 : 0.0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.motionFast
+                    easing.type: Easing.OutCubic
+                }
+            }
+
+            Text {
+                id: tooltipText
+                anchors.centerIn: parent
+                width: Math.min(implicitWidth, parent.width - 20)
+                text: tooltipPill.labelText
+                color: Theme.inkHi
+                font.family: Theme.fontSans
+                font.pixelSize: 12
+                font.weight: Font.Medium
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignHCenter
+            }
+        }
+    }
+
+    // PC-only right-click context menu pill (reuses longPressWindow styling cleanly).
+    PanelWindow {
+        id: contextMenuWindow
+        screen: root.targetScreen ? root.targetScreen : null
+        visible: !Profile.isTablet
+            && ctrl.enabled
+            && root.monitorLayout.showDock
+            && root._contextMenuVisible
+            && root._contextMenuItem !== null
+        anchors {
+            bottom: true
+        }
+        margins.bottom: ctrl.longPressBottomMargin
+        implicitWidth: contextRow.implicitWidth + 20
+        implicitHeight: 52
+        exclusiveZone: 0
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        WlrLayershell.namespace: "pale-flint-dock-context"
+        color: "transparent"
+
+        Item {
+            anchors.fill: parent
+            focus: contextMenuWindow.visible
+            Keys.onEscapePressed: root._closeContextMenu()
+        }
+
+        Surface {
+            anchors.fill: parent
+            radius: Theme.radiusPill
+            elevation: "high"
+
+            Row {
+                id: contextRow
+                anchors.centerIn: parent
+                spacing: 8
+
+                Rectangle {
+                    id: newWinBtn
+                    visible: !!(root._contextMenuItem && root._contextMenuItem.appId)
+                    height: 36
+                    width: newWinRow.implicitWidth + 20
+                    radius: Theme.radiusPill
+                    color: newWinMouse.pressed ? Theme.surfacePress : (newWinMouse.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal)
+                    border.width: 1
+                    border.color: Theme.hairline
+
+                    Row {
+                        id: newWinRow
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "󰐕"
+                            color: Theme.inkHi
+                            font.family: Theme.fontMono
+                            font.pixelSize: 14
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "New Window"
+                            color: Theme.inkHi
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
+                    }
+
+                    MouseArea {
+                        id: newWinMouse
+                        anchors.fill: parent
+                        hoverEnabled: !Profile.isTablet
+                        onClicked: root._launchNewWindow(root._contextMenuItem)
+                    }
+                }
+
+                Rectangle {
+                    id: floatBtn
+                    visible: !!(root._contextMenuItem && root._contextMenuItem.running && root._contextMenuItem.address)
+                    height: 36
+                    width: floatRow.implicitWidth + 20
+                    radius: Theme.radiusPill
+                    color: floatMouse.pressed ? Theme.surfacePress : (floatMouse.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal)
+                    border.width: 1
+                    border.color: Theme.hairline
+
+                    Row {
+                        id: floatRow
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "󰖲"
+                            color: Theme.inkHi
+                            font.family: Theme.fontMono
+                            font.pixelSize: 14
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Float / Tile"
+                            color: Theme.inkHi
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
+                    }
+
+                    MouseArea {
+                        id: floatMouse
+                        anchors.fill: parent
+                        hoverEnabled: !Profile.isTablet
+                        onClicked: root._toggleFloatItem(root._contextMenuItem)
+                    }
+                }
+
+                Rectangle {
+                    id: closeBtn
+                    visible: !!(root._contextMenuItem && root._contextMenuItem.running && root._contextMenuItem.address)
+                    height: 36
+                    width: closeRow.implicitWidth + 20
+                    radius: Theme.radiusPill
+                    color: closeMouse.pressed ? Theme.surfacePress : (closeMouse.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal)
+                    border.width: 1
+                    border.color: Theme.hairline
+
+                    Row {
+                        id: closeRow
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "󰅖"
+                            color: Theme.inkHi
+                            font.family: Theme.fontMono
+                            font.pixelSize: 14
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Close"
+                            color: Theme.inkHi
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
+                    }
+
+                    MouseArea {
+                        id: closeMouse
+                        anchors.fill: parent
+                        hoverEnabled: !Profile.isTablet
+                        onClicked: root._closeAppWindow(root._contextMenuItem)
+                    }
+                }
+            }
+        }
+    }
+
     // Main floating Dock surface.
     PanelWindow {
         id: dockWindow
         screen: root.targetScreen ? root.targetScreen : null
-        visible: ctrl.enabled && root.monitorLayout.showDock && ctrl.isVisible && (Profile.isTabletWindowed || root.dockItems.length > 0)
+        visible: ctrl.enabled && root.monitorLayout.showDock && (ctrl.isVisible || root._contextMenuVisible) && (Profile.isTabletWindowed || root.dockItems.length > 0)
         anchors {
             bottom: true
         }
         margins.bottom: ctrl.bottomMargin
         exclusiveZone: visible ? ctrl.exclusiveZone : 0
-        WlrLayershell.layer: (ctrl.isOverlayPeek || ctrl.longPressVisible) ? WlrLayer.Overlay : WlrLayer.Top
+        WlrLayershell.layer: (ctrl.isOverlayPeek || ctrl.longPressVisible || root._contextMenuVisible) ? WlrLayer.Overlay : WlrLayer.Top
         WlrLayershell.namespace: "pale-flint-dock"
         color: "transparent"
 
@@ -370,10 +646,11 @@ Scope {
         implicitHeight: ctrl.dockHeight
 
         Surface {
+            id: dockSurface
             anchors.fill: parent
             radius: Profile.isTablet ? 22 : 18
             elevation: "panel"
-            opacity: (ctrl.isVisible && (Profile.isTabletWindowed || root.dockItems.length > 0)) ? 1.0 : 0.0
+            opacity: ((ctrl.isVisible || root._contextMenuVisible) && (Profile.isTabletWindowed || root.dockItems.length > 0)) ? 1.0 : 0.0
 
             Behavior on opacity {
                 NumberAnimation {
@@ -383,13 +660,18 @@ Scope {
             }
 
             // Desktop/laptop pointer hover watcher ONLY. Disabled on tablet/touch.
-            MouseArea {
-                anchors.fill: parent
+            // Uses HoverHandler so hovering child dock icon MouseAreas never triggers false leave.
+            HoverHandler {
+                id: dockHoverHandler
                 enabled: ctrl.pointerAutoHideActive
-                hoverEnabled: ctrl.pointerAutoHideActive
-                acceptedButtons: Qt.NoButton
-                onEntered: ctrl.onPointerEnter()
-                onExited: ctrl.onPointerLeave()
+                onHoveredChanged: {
+                    if (!ctrl.pointerAutoHideActive) return;
+                    if (hovered) {
+                        ctrl.onPointerEnter();
+                    } else if (!root._contextMenuVisible) {
+                        ctrl.onPointerLeave();
+                    }
+                }
             }
 
             Row {
@@ -436,6 +718,14 @@ Scope {
                             badgeCount: root.notificationService
                                 ? root.notificationService.badgeCountFor(dockItem.modelData.appId)
                                 : 0
+                            scale: iconMouse.pressed ? 0.92 : 1.0
+
+                            Behavior on scale {
+                                NumberAnimation {
+                                    duration: Theme.motionFast
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
                         }
 
                         // Running indicator dot below squircle.
@@ -450,11 +740,35 @@ Scope {
                         }
 
                         MouseArea {
+                            id: iconMouse
                             anchors.fill: parent
-                            hoverEnabled: false
+                            acceptedButtons: Profile.isTablet ? Qt.LeftButton : (Qt.LeftButton | Qt.RightButton)
+                            hoverEnabled: !Profile.isTablet
                             pressAndHoldInterval: 420
-                            onClicked: root._launchOrFocus(dockItem.modelData)
-                            onPressAndHold: ctrl.openLongPressMenu(dockItem.modelData.appId, dockItem.modelData.address)
+                            onEntered: {
+                                if (!Profile.isTablet) {
+                                    root._hoveredItem = dockItem.modelData;
+                                    root._hoveredCenterX = dockItem.mapToItem(dockSurface, dockItem.width / 2, 0).x;
+                                }
+                            }
+                            onExited: {
+                                if (!Profile.isTablet && root._hoveredItem === dockItem.modelData) {
+                                    root._hoveredItem = null;
+                                }
+                            }
+                            onClicked: function(mouse) {
+                                if (!Profile.isTablet && mouse.button === Qt.RightButton) {
+                                    root._openContextMenu(dockItem.modelData);
+                                } else {
+                                    root._closeContextMenu();
+                                    root._launchOrFocus(dockItem.modelData);
+                                }
+                            }
+                            onPressAndHold: function(mouse) {
+                                if (Profile.isTablet || mouse.button === Qt.LeftButton) {
+                                    ctrl.openLongPressMenu(dockItem.modelData.appId, dockItem.modelData.address);
+                                }
+                            }
                         }
                     }
                 }

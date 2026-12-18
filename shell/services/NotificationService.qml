@@ -13,6 +13,7 @@ Scope {
     property alias unreadCount: store.unreadCount
     property alias appBadges: store.appBadges
     property alias fullscreenSuppress: store.fullscreenSuppress
+    property alias toastExpiryPaused: store.toastExpiryPaused
     property alias badgeKeyResolver: store.badgeKeyResolver
     property alias isAndroidResolver: store.isAndroidResolver
 

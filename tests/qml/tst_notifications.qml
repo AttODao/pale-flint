@@ -120,4 +120,27 @@ TestCase {
         compare(store.toasts.length, 0);
         compare(store.badgeCountFor("android.example.chat"), 0);
     }
+
+    function test_toastExpiryPaused_extendsLifetime() {
+        store.pushNotification({
+            appName: "Browser",
+            summary: "Download finished",
+            expireTimeoutMs: 2000
+        }, 1000);
+        compare(store.toasts.length, 1);
+
+        // Pause while hovering on desktop: toast does not expire even past initial 3000ms deadline.
+        store.toastExpiryPaused = true;
+        compare(store.expireToasts(2500), false);
+        compare(store.toasts.length, 1);
+        compare(store.expireToasts(5000), false);
+        compare(store.toasts.length, 1);
+
+        // Resume after pointer leaves: remaining lifetime is preserved (~2000ms from 5000ms -> 7000ms).
+        store.toastExpiryPaused = false;
+        compare(store.expireToasts(6000), false);
+        compare(store.toasts.length, 1);
+        compare(store.expireToasts(7500), true);
+        compare(store.toasts.length, 0);
+    }
 }

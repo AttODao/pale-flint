@@ -10,6 +10,8 @@ QtObject {
     property int maxHistory: 100
     property int maxVisibleToasts: 4
     property bool fullscreenSuppress: false
+    property bool toastExpiryPaused: false
+    property double _lastExpireCheckMs: 0
 
     // Newest-first arrays of plain notification records.
     property var history: []
@@ -134,6 +136,9 @@ QtObject {
                 }
             }
             toasts = nextToasts;
+            if (_lastExpireCheckMs <= 0 || ts > _lastExpireCheckMs) {
+                _lastExpireCheckMs = ts;
+            }
             toastAdded(record);
         }
 
@@ -169,6 +174,8 @@ QtObject {
         toasts = [];
         appBadges = ({});
         unreadCount = 0;
+        toastExpiryPaused = false;
+        _lastExpireCheckMs = 0;
     }
 
     function markAllRead() {
@@ -198,6 +205,21 @@ QtObject {
 
     function expireToasts(nowMs) {
         const ts = (typeof nowMs === "number") ? nowMs : Date.now();
+        if (toastExpiryPaused) {
+            const delta = (_lastExpireCheckMs > 0 && ts > _lastExpireCheckMs) ? (ts - _lastExpireCheckMs) : 0;
+            if (delta > 0 && toasts.length > 0) {
+                const extended = [];
+                for (let k = 0; k < toasts.length; k++) {
+                    const copy = Object.assign({}, toasts[k]);
+                    copy.expiresAtMs = copy.expiresAtMs + delta;
+                    extended.push(copy);
+                }
+                toasts = extended;
+            }
+            _lastExpireCheckMs = ts;
+            return false;
+        }
+        _lastExpireCheckMs = ts;
         const next = [];
         let changed = false;
         for (let i = 0; i < toasts.length; i++) {
@@ -209,6 +231,9 @@ QtObject {
         }
         if (changed) {
             toasts = next;
+        }
+        if (toasts.length === 0) {
+            _lastExpireCheckMs = 0;
         }
         return changed;
     }

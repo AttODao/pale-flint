@@ -45,6 +45,15 @@ function stepMonth(year, month1Based, delta) {
     return { year: nextYear, month: nextMonth };
 }
 
+function stepDay(year, month1Based, day, deltaDays) {
+    var d = new Date(year, month1Based - 1, day + deltaDays);
+    return {
+        year: d.getFullYear(),
+        month: d.getMonth() + 1,
+        day: d.getDate()
+    };
+}
+
 function _eventDateKey(ev) {
     if (!ev) return "";
     if (typeof ev.date === "string" && ev.date.length >= 10) {

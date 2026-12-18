@@ -119,6 +119,7 @@ PanelWindow {
         anchors.fill: parent
         focus: root.active
         Keys.onEscapePressed: root.close()
+        Keys.forwardTo: root.activeTab === "calendar" ? [calendarPopover] : []
 
         Surface {
             id: panel
@@ -603,6 +604,7 @@ PanelWindow {
 
                     // ==================== CALENDAR TAB ====================
                     CalendarPopover {
+                        id: calendarPopover
                         visible: root.activeTab === "calendar"
                         width: parent.width
                         events: root.calendarEvents

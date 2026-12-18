@@ -51,10 +51,50 @@ Item {
         daySelected(nowObj.year, nowObj.month, nowObj.day);
     }
 
+    function refreshToday() {
+        const d = new Date();
+        const nextToday = { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() };
+        const prevToday = todayDate;
+        if (prevToday
+            && prevToday.year === nextToday.year
+            && prevToday.month === nextToday.month
+            && prevToday.day === nextToday.day) {
+            return false;
+        }
+        const wasTrackingToday = !!(selectedDate && prevToday
+            && selectedDate.year === prevToday.year
+            && selectedDate.month === prevToday.month
+            && selectedDate.day === prevToday.day);
+        const wasViewingTodayMonth = !!(prevToday
+            && displayYear === prevToday.year
+            && displayMonth === prevToday.month);
+        todayDate = nextToday;
+        if (wasTrackingToday) {
+            selectedDate = nextToday;
+            if (wasViewingTodayMonth) {
+                displayYear = nextToday.year;
+                displayMonth = nextToday.month;
+            }
+        }
+        return true;
+    }
+
     function stepMonth(delta) {
         const next = CalendarModel.stepMonth(displayYear, displayMonth, delta);
         displayYear = next.year;
         displayMonth = next.month;
+    }
+
+    function stepDay(deltaDays) {
+        const base = selectedDate || todayDate;
+        if (!base) return;
+        const next = CalendarModel.stepDay(base.year, base.month, base.day, deltaDays);
+        selectedDate = next;
+        if (displayYear !== next.year || displayMonth !== next.month) {
+            displayYear = next.year;
+            displayMonth = next.month;
+        }
+        daySelected(next.year, next.month, next.day);
     }
 
     function selectCell(cell) {
@@ -65,6 +105,43 @@ Item {
             displayMonth = cell.month;
         }
         daySelected(cell.year, cell.month, cell.day);
+    }
+
+    Timer {
+        id: midnightTimer
+        interval: 60000
+        repeat: true
+        running: true
+        onTriggered: root.refreshToday()
+    }
+
+    Keys.onLeftPressed: function(event) {
+        root.stepDay(-1);
+        event.accepted = true;
+    }
+    Keys.onRightPressed: function(event) {
+        root.stepDay(1);
+        event.accepted = true;
+    }
+    Keys.onUpPressed: function(event) {
+        root.stepDay(-7);
+        event.accepted = true;
+    }
+    Keys.onDownPressed: function(event) {
+        root.stepDay(7);
+        event.accepted = true;
+    }
+    Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_PageUp) {
+            root.stepMonth(-1);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_PageDown) {
+            root.stepMonth(1);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Home || event.key === Qt.Key_T) {
+            root.goToday();
+            event.accepted = true;
+        }
     }
 
     Column {
@@ -138,10 +215,39 @@ Item {
             }
         }
 
-        // Weekday labels + 6x7 circular day grid
+        // Weekday labels + 6x7 circular day grid (with wheel & horizontal swipe month stepping)
         Column {
+            id: calendarGridArea
             width: parent.width
             spacing: 4
+
+            WheelHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: function(event) {
+                    if (event.angleDelta.y > 0) {
+                        root.stepMonth(-1);
+                    } else if (event.angleDelta.y < 0) {
+                        root.stepMonth(1);
+                    }
+                    event.accepted = true;
+                }
+            }
+
+            DragHandler {
+                target: null
+                xAxis.enabled: true
+                yAxis.enabled: false
+                onActiveChanged: {
+                    if (!active) {
+                        const dx = centroid.position.x - centroid.pressPosition.x;
+                        if (dx <= -60) {
+                            root.stepMonth(1);
+                        } else if (dx >= 60) {
+                            root.stepMonth(-1);
+                        }
+                    }
+                }
+            }
 
             Grid {
                 width: parent.width

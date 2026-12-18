@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../core/NotificationGroupModel.js" as NotificationGroupModel
 import "../components"
 
 // Tablet Left Split Shade: MPRIS media card (#211E55) + grouped Linux/Android notifications
@@ -16,10 +17,41 @@ PanelWindow {
 
     property bool active: false
     property real _swipeStartX: 0
+    property var expandedApps: ({})
+    property double nowMs: Date.now()
+
+    readonly property var groupedNotifications: NotificationGroupModel.groupNotifications(
+        root.notificationService ? root.notificationService.history : [],
+        root.expandedApps
+    )
 
     signal switchToQuickSettings()
 
     visible: active
+
+    Timer {
+        id: relativeTimeTimer
+        interval: 60000
+        repeat: true
+        running: root.active
+        onTriggered: root.nowMs = Date.now()
+    }
+
+    function toggleGroup(appKey) {
+        const key = String(appKey || "");
+        if (!key) return;
+        const next = Object.assign({}, expandedApps);
+        next[key] = !next[key];
+        expandedApps = next;
+    }
+
+    function isAndroidEntry(entry) {
+        if (!entry) return false;
+        return !!entry.isAndroid
+            || String(entry.desktopEntry || "").toLowerCase().indexOf("droidloom") >= 0
+            || String(entry.appName || "").toLowerCase().indexOf("droidloom") >= 0
+            || String(entry.appId || "").indexOf("android.") === 0;
+    }
 
     anchors {
         top: true
@@ -34,6 +66,7 @@ PanelWindow {
     color: "transparent"
 
     function open() {
+        nowMs = Date.now();
         active = true;
         if (notificationService) notificationService.markAllRead();
     }
@@ -259,98 +292,371 @@ PanelWindow {
                         }
                     }
 
-                    // Notifications list (Linux + Android / Droidloom)
+                    // Notifications list (Linux + Android / Droidloom, grouped by app)
                     Column {
+                        id: notifListCol
                         width: parent.width
                         spacing: 10
 
-                        Repeater {
-                            model: root.notificationService ? root.notificationService.history : []
+                        component NotificationRowCard: Rectangle {
+                            id: cardRoot
+                            required property var notifData
 
-                            delegate: Rectangle {
-                                id: notifCard
-                                required property var modelData
-                                readonly property bool isAndroidNotif: !!notifCard.modelData.isAndroid
-                                    || String(notifCard.modelData.desktopEntry || "").toLowerCase().indexOf("droidloom") >= 0
-                                    || String(notifCard.modelData.appName || "").toLowerCase().indexOf("droidloom") >= 0
-                                    || String(notifCard.modelData.appId || "").indexOf("android.") === 0
+                            property real swipeX: 0
+                            property bool swiping: false
 
-                                width: contentCol.width
-                                implicitHeight: notifRow.implicitHeight + 24
-                                height: implicitHeight
-                                radius: 16
-                                color: Theme.surfaceTonal
-                                border.width: 1
-                                border.color: Theme.hairline
+                            readonly property bool isAndroidNotif: root.isAndroidEntry(cardRoot.notifData)
+                            readonly property string relTime: NotificationGroupModel.formatRelativeTime(
+                                cardRoot.notifData ? cardRoot.notifData.timestampMs : 0,
+                                root.nowMs
+                            )
 
-                                Row {
-                                    id: notifRow
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    anchors.leftMargin: 14
-                                    anchors.rightMargin: 10
-                                    spacing: 12
+                            x: swipeX
+                            width: notifListCol.width
+                            implicitHeight: cardRow.implicitHeight + 24
+                            height: implicitHeight
+                            radius: 16
+                            color: Theme.surfaceTonal
+                            border.width: 1
+                            border.color: Theme.hairline
+                            opacity: Math.max(0.15, 1.0 - Math.max(0, swipeX) / 180.0)
 
-                                    AppIcon {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        appId: String(notifCard.modelData.appId || notifCard.modelData.appName || "")
-                                        label: String(notifCard.modelData.appName || "")
-                                        iconSize: 36
-                                        isAndroid: (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false) && notifCard.isAndroidNotif
+                            Behavior on swipeX {
+                                enabled: !cardRoot.swiping
+                                NumberAnimation {
+                                    duration: Theme.motionFast
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
+
+                            // Individual horizontal right-swipe dismiss (preserves vertical Flickable scroll).
+                            MouseArea {
+                                anchors.fill: parent
+                                hoverEnabled: false
+
+                                property real startGlobalX: 0
+                                property real startGlobalY: 0
+                                property bool lockingHorizontal: false
+
+                                onPressed: function(mouse) {
+                                    startGlobalX = mapToItem(contentCol, mouse.x, 0).x;
+                                    startGlobalY = mapToItem(contentCol, 0, mouse.y).y;
+                                    lockingHorizontal = false;
+                                    preventStealing = false;
+                                }
+                                onPositionChanged: function(mouse) {
+                                    if (!pressed) return;
+                                    const gx = mapToItem(contentCol, mouse.x, 0).x;
+                                    const gy = mapToItem(contentCol, 0, mouse.y).y;
+                                    const dx = gx - startGlobalX;
+                                    const dy = gy - startGlobalY;
+                                    if (!lockingHorizontal && dx > 14 && dx > Math.abs(dy) * 1.3) {
+                                        lockingHorizontal = true;
+                                        preventStealing = true;
+                                        cardRoot.swiping = true;
                                     }
-
-                                    Column {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: Math.max(80, parent.width - 96)
-                                        spacing: 3
-
-                                        Row {
-                                            width: parent.width
-                                            spacing: 6
-
-                                            Text {
-                                                text: String(notifCard.modelData.appName || "Notification")
-                                                color: Theme.inkMuted
-                                                font.family: Theme.fontSans
-                                                font.pixelSize: 12
-                                                font.weight: Font.Medium
-                                            }
+                                    if (lockingHorizontal) {
+                                        cardRoot.swipeX = dx > 0 ? dx : 0;
+                                    }
+                                }
+                                onReleased: {
+                                    const shouldDismiss = lockingHorizontal && cardRoot.swipeX >= 80;
+                                    cardRoot.swiping = false;
+                                    lockingHorizontal = false;
+                                    preventStealing = false;
+                                    if (shouldDismiss) {
+                                        if (root.notificationService && cardRoot.notifData) {
+                                            root.notificationService.dismissNotification(cardRoot.notifData.id);
                                         }
+                                    } else {
+                                        cardRoot.swipeX = 0;
+                                    }
+                                }
+                                onCanceled: {
+                                    cardRoot.swiping = false;
+                                    lockingHorizontal = false;
+                                    preventStealing = false;
+                                    cardRoot.swipeX = 0;
+                                }
+                            }
+
+                            Row {
+                                id: cardRow
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 8
+                                spacing: 10
+
+                                AppIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    appId: String((cardRoot.notifData && (cardRoot.notifData.desktopEntry || cardRoot.notifData.appId || cardRoot.notifData.appName)) || "")
+                                    label: String((cardRoot.notifData && cardRoot.notifData.appName) || "")
+                                    iconSize: 36
+                                    isAndroid: (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false) && cardRoot.isAndroidNotif
+                                }
+
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.max(80, parent.width - 96)
+                                    spacing: 3
+
+                                    Row {
+                                        width: parent.width
+                                        spacing: 6
 
                                         Text {
-                                            width: parent.width
-                                            text: String(notifCard.modelData.summary || "")
-                                            color: Theme.inkHi
+                                            text: String((cardRoot.notifData && cardRoot.notifData.appName) || "Notification")
+                                            color: Theme.inkMuted
                                             font.family: Theme.fontSans
-                                            font.pixelSize: 14
+                                            font.pixelSize: 12
                                             font.weight: Font.Medium
                                             elide: Text.ElideRight
                                         }
 
                                         Text {
-                                            visible: text.length > 0
-                                            width: parent.width
-                                            text: String(notifCard.modelData.body || "")
-                                            color: Theme.inkMuted
+                                            text: "· " + cardRoot.relTime
+                                            color: Theme.inkFaint
                                             font.family: Theme.fontSans
-                                            font.pixelSize: 12
-                                            maximumLineCount: 2
-                                            wrapMode: Text.Wrap
-                                            elide: Text.ElideRight
+                                            font.pixelSize: 11
                                         }
                                     }
 
-                                    IconButton {
+                                    Text {
+                                        width: parent.width
+                                        text: String((cardRoot.notifData && cardRoot.notifData.summary) || "")
+                                        color: Theme.inkHi
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 14
+                                        font.weight: Font.Medium
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Text {
+                                        visible: text.length > 0
+                                        width: parent.width
+                                        text: String((cardRoot.notifData && cardRoot.notifData.body) || "")
+                                        color: Theme.inkMuted
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 12
+                                        maximumLineCount: 2
+                                        wrapMode: Text.Wrap
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                IconButton {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    iconText: "✕"
+                                    variant: "ghost"
+                                    buttonSize: 34
+                                    accessibleLabel: "Dismiss notification"
+                                    onClicked: {
+                                        if (root.notificationService && cardRoot.notifData) {
+                                            root.notificationService.dismissNotification(cardRoot.notifData.id);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Repeater {
+                            model: root.groupedNotifications
+
+                            delegate: Column {
+                                id: groupDelegate
+                                required property var modelData
+                                readonly property bool isGrouped: !!groupDelegate.modelData.grouped
+                                readonly property bool isExpanded: !!groupDelegate.modelData.expanded
+
+                                width: notifListCol.width
+                                spacing: 6
+
+                                // Single ungrouped notification card
+                                NotificationRowCard {
+                                    visible: !groupDelegate.isGrouped
+                                    notifData: groupDelegate.modelData.latest
+                                }
+
+                                // Collapsed multi-notification group card
+                                Rectangle {
+                                    visible: groupDelegate.isGrouped && !groupDelegate.isExpanded
+                                    width: notifListCol.width
+                                    implicitHeight: collapsedRow.implicitHeight + 24
+                                    height: implicitHeight
+                                    radius: 16
+                                    color: Theme.surfaceTonal
+                                    border.width: 1
+                                    border.color: Theme.hairline
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        hoverEnabled: false
+                                        onClicked: root.toggleGroup(groupDelegate.modelData.appKey)
+                                    }
+
+                                    Row {
+                                        id: collapsedRow
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
                                         anchors.verticalCenter: parent.verticalCenter
-                                        iconText: "✕"
-                                        variant: "ghost"
-                                        buttonSize: 34
-                                        accessibleLabel: "Dismiss notification"
-                                        onClicked: {
-                                            if (root.notificationService) {
-                                                root.notificationService.dismissNotification(notifCard.modelData.id);
+                                        anchors.leftMargin: 12
+                                        anchors.rightMargin: 12
+                                        spacing: 10
+
+                                        AppIcon {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            appId: String((groupDelegate.modelData.latest && (groupDelegate.modelData.latest.desktopEntry || groupDelegate.modelData.latest.appId || groupDelegate.modelData.latest.appName)) || "")
+                                            label: String(groupDelegate.modelData.appName || "")
+                                            iconSize: 36
+                                            isAndroid: (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false)
+                                                && root.isAndroidEntry(groupDelegate.modelData.latest)
+                                        }
+
+                                        Column {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: Math.max(80, parent.width - 116)
+                                            spacing: 3
+
+                                            Row {
+                                                width: parent.width
+                                                spacing: 6
+
+                                                Text {
+                                                    text: String(groupDelegate.modelData.appName || "Notification")
+                                                    color: Theme.inkMuted
+                                                    font.family: Theme.fontSans
+                                                    font.pixelSize: 12
+                                                    font.weight: Font.Medium
+                                                    elide: Text.ElideRight
+                                                }
+
+                                                Text {
+                                                    text: "· " + NotificationGroupModel.formatRelativeTime(
+                                                        groupDelegate.modelData.latest ? groupDelegate.modelData.latest.timestampMs : 0,
+                                                        root.nowMs
+                                                    )
+                                                    color: Theme.inkFaint
+                                                    font.family: Theme.fontSans
+                                                    font.pixelSize: 11
+                                                }
                                             }
+
+                                            Text {
+                                                width: parent.width
+                                                text: String((groupDelegate.modelData.latest && groupDelegate.modelData.latest.summary) || "")
+                                                color: Theme.inkHi
+                                                font.family: Theme.fontSans
+                                                font.pixelSize: 14
+                                                font.weight: Font.Medium
+                                                elide: Text.ElideRight
+                                            }
+
+                                            Text {
+                                                visible: text.length > 0
+                                                width: parent.width
+                                                text: String((groupDelegate.modelData.latest && groupDelegate.modelData.latest.body) || "")
+                                                color: Theme.inkMuted
+                                                font.family: Theme.fontSans
+                                                font.pixelSize: 12
+                                                maximumLineCount: 2
+                                                wrapMode: Text.Wrap
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+
+                                        // Monochrome N件 count pill
+                                        Rectangle {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            height: 26
+                                            width: collapsedCountText.implicitWidth + 16
+                                            radius: 13
+                                            color: Theme.surfaceHigh
+                                            border.width: 1
+                                            border.color: Theme.hairline
+
+                                            Text {
+                                                id: collapsedCountText
+                                                anchors.centerIn: parent
+                                                text: String(groupDelegate.modelData.count) + "件"
+                                                color: Theme.inkHi
+                                                font.family: Theme.fontSans
+                                                font.pixelSize: 11
+                                                font.weight: Font.DemiBold
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Expanded multi-notification group header + individual cards
+                                Column {
+                                    visible: groupDelegate.isGrouped && groupDelegate.isExpanded
+                                    width: notifListCol.width
+                                    spacing: 6
+
+                                    Item {
+                                        width: parent.width
+                                        height: 30
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            hoverEnabled: false
+                                            onClicked: root.toggleGroup(groupDelegate.modelData.appKey)
+                                        }
+
+                                        Text {
+                                            anchors.left: parent.left
+                                            anchors.leftMargin: 4
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: String(groupDelegate.modelData.appName || "Notification")
+                                            color: Theme.inkMuted
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                        }
+
+                                        Rectangle {
+                                            anchors.right: parent.right
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            height: 24
+                                            width: expandedPillRow.implicitWidth + 14
+                                            radius: 12
+                                            color: Theme.surfaceHigh
+                                            border.width: 1
+                                            border.color: Theme.hairline
+
+                                            Row {
+                                                id: expandedPillRow
+                                                anchors.centerIn: parent
+                                                spacing: 4
+
+                                                Text {
+                                                    text: String(groupDelegate.modelData.count) + "件"
+                                                    color: Theme.inkHi
+                                                    font.family: Theme.fontSans
+                                                    font.pixelSize: 11
+                                                    font.weight: Font.DemiBold
+                                                }
+
+                                                Text {
+                                                    text: "󰅃"
+                                                    color: Theme.inkMuted
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 12
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Repeater {
+                                        model: (groupDelegate.isGrouped && groupDelegate.isExpanded)
+                                            ? groupDelegate.modelData.items
+                                            : []
+
+                                        delegate: NotificationRowCard {
+                                            required property var modelData
+                                            notifData: modelData
                                         }
                                     }
                                 }
