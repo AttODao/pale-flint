@@ -7,6 +7,7 @@
   gnugrep,
   jq,
   wl-clipboard,
+  iio-sensor-proxy,
   bash,
 }:
 
@@ -60,6 +61,17 @@ stdenvNoCC.mkDerivation {
           coreutils
           gnugrep
           jq
+        ]
+      }"
+
+    install -m 0755 helpers/sensor-watch "$out/bin/pale-flint-sensor-watch"
+    substituteInPlace "$out/bin/pale-flint-sensor-watch" \
+      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
+    wrapProgram "$out/bin/pale-flint-sensor-watch" \
+      --prefix PATH : "${
+        lib.makeBinPath [
+          iio-sensor-proxy
+          coreutils
         ]
       }"
 

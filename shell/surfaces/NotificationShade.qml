@@ -262,7 +262,9 @@ PanelWindow {
                             delegate: Rectangle {
                                 id: notifCard
                                 required property var modelData
-                                readonly property bool isAndroidNotif: String(notifCard.modelData.appName || "").toLowerCase().indexOf("droidloom") >= 0
+                                readonly property bool isAndroidNotif: !!notifCard.modelData.isAndroid
+                                    || String(notifCard.modelData.desktopEntry || "").toLowerCase().indexOf("droidloom") >= 0
+                                    || String(notifCard.modelData.appName || "").toLowerCase().indexOf("droidloom") >= 0
                                     || String(notifCard.modelData.appId || "").indexOf("android.") === 0
 
                                 width: contentCol.width

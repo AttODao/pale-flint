@@ -13,6 +13,18 @@ QtObject {
     property var commandLog: []
 
     signal stateUpdated()
+    signal toplevelOpened(var toplevel)
+    signal toplevelClosed(string address)
+
+    function openToplevel(toplevel) {
+        if (!toplevel || !toplevel.address) return;
+        const next = toplevels.slice();
+        next.push(toplevel);
+        toplevels = next;
+        _recomputeFocused();
+        toplevelOpened(toplevel);
+        stateUpdated();
+    }
 
     function loadFixture(path) {
         fixturePath = path || "";
@@ -131,6 +143,7 @@ QtObject {
         }
         toplevels = next;
         _recomputeFocused();
+        toplevelClosed(String(address || ""));
         stateUpdated();
     }
 
@@ -145,11 +158,35 @@ QtObject {
         stateUpdated();
     }
 
+    function setFloating(address, floating) {
+        _record("setFloating", { address: address, floating: !!floating });
+        for (let i = 0; i < toplevels.length; i++) {
+            if (toplevels[i].address === address) {
+                toplevels[i].floating = !!floating;
+                break;
+            }
+        }
+        stateUpdated();
+    }
+
     function toggleFullscreen(address) {
         _record("toggleFullscreen", { address: address });
         for (let i = 0; i < toplevels.length; i++) {
             if (toplevels[i].address === address) {
                 toplevels[i].fullscreen = !toplevels[i].fullscreen;
+                toplevels[i].maximized = toplevels[i].fullscreen;
+                break;
+            }
+        }
+        stateUpdated();
+    }
+
+    function setMaximized(address, maximized) {
+        _record("setMaximized", { address: address, maximized: !!maximized });
+        for (let i = 0; i < toplevels.length; i++) {
+            if (toplevels[i].address === address) {
+                toplevels[i].maximized = !!maximized;
+                toplevels[i].fullscreen = !!maximized;
                 break;
             }
         }

@@ -14,6 +14,58 @@ Scope {
     readonly property var activeToplevel: Hyprland.activeToplevel
 
     signal stateUpdated()
+    signal toplevelOpened(var toplevel)
+    signal toplevelClosed(string address)
+
+    property var _knownAddresses: ({})
+
+    onToplevelsChanged: _diffToplevels()
+
+    Component.onCompleted: _diffToplevels()
+
+    function _diffToplevels() {
+        const list = Array.isArray(toplevels) ? toplevels : [];
+        const nextMap = {};
+        const prevMap = _knownAddresses || {};
+        for (let i = 0; i < list.length; i++) {
+            const win = list[i];
+            if (!win) continue;
+            const addr = String(win.address || "");
+            if (!addr) continue;
+            nextMap[addr] = true;
+            if (!prevMap[addr]) {
+                toplevelOpened({
+                    address: addr,
+                    appId: String(win.appId || (win.lastIpcObject ? (win.lastIpcObject.class || "") : "")),
+                    className: String(win.lastIpcObject ? (win.lastIpcObject.class || "") : (win.appId || "")),
+                    title: String(win.title || ""),
+                    floating: !!(win.lastIpcObject && win.lastIpcObject.floating),
+                    initialFloating: !!(win.lastIpcObject && win.lastIpcObject.floating),
+                    fullscreen: !!(win.lastIpcObject && win.lastIpcObject.fullscreen > 0),
+                    maximized: !!(win.lastIpcObject && win.lastIpcObject.fullscreen === 1),
+                    pinned: !!(win.lastIpcObject && win.lastIpcObject.pinned),
+                    workspaceId: win.workspace ? win.workspace.id : -1
+                });
+            }
+        }
+        const prevKeys = Object.keys(prevMap);
+        for (let j = 0; j < prevKeys.length; j++) {
+            if (!nextMap[prevKeys[j]]) {
+                toplevelClosed(prevKeys[j]);
+            }
+        }
+        _knownAddresses = nextMap;
+    }
+
+    function _findToplevel(address) {
+        const list = Array.isArray(toplevels) ? toplevels : [];
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && String(list[i].address || "") === String(address || "")) {
+                return list[i];
+            }
+        }
+        return null;
+    }
 
     Process {
         id: helperProc
@@ -68,11 +120,28 @@ Scope {
         }
     }
 
+    function setFloating(address, floating) {
+        const win = _findToplevel(address);
+        const isFloat = !!(win && win.lastIpcObject && win.lastIpcObject.floating);
+        if (win && isFloat === !!floating) return;
+        toggleFloat(address);
+    }
+
     function toggleFullscreen(address) {
         if (address) {
             Hyprland.dispatch("focuswindow address:" + address);
         }
         Hyprland.dispatch("fullscreen 1");
+    }
+
+    function setMaximized(address, maximized) {
+        const win = _findToplevel(address);
+        const isMax = !!(win && win.lastIpcObject && win.lastIpcObject.fullscreen > 0);
+        if (win && isMax === !!maximized) return;
+        if (address) {
+            Hyprland.dispatch("focuswindow address:" + address);
+        }
+        Hyprland.dispatch(maximized ? "fullscreenstate 1 0" : "fullscreenstate 0 0");
     }
 
     function snapToplevel(address, edge) {

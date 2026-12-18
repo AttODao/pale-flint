@@ -14,3 +14,5 @@ QuickSettingsShade 1.0 QuickSettingsShade.qml
 RecentsOverview 1.0 RecentsOverview.qml
 WindowSwitcher 1.0 WindowSwitcher.qml
 SettingsPanel 1.0 SettingsPanel.qml
+HomeScreen 1.0 HomeScreen.qml
+FreeformHeader 1.0 FreeformHeader.qml

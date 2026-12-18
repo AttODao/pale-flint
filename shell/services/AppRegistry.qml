@@ -42,6 +42,18 @@ Scope {
             const entryId = String(entry.id || "");
             if (!entryId || seen[entryId]) continue;
             seen[entryId] = true;
+            const execStr = String(entry.execString || "");
+            const cats = Array.isArray(entry.categories) ? entry.categories : [];
+            let droidloomCat = false;
+            for (let c = 0; c < cats.length; c++) {
+                if (String(cats[c] || "").toLowerCase().indexOf("droidloom") >= 0) {
+                    droidloomCat = true;
+                    break;
+                }
+            }
+            const isAndroidEntry = entryId.toLowerCase().indexOf("droidloom-") === 0
+                || droidloomCat
+                || execStr.indexOf("droidloomctl") >= 0;
             result.push({
                 id: entryId,
                 name: String(entry.name || entryId),
@@ -49,10 +61,10 @@ Scope {
                 comment: String(entry.comment || ""),
                 icon: String(entry.icon || ""),
                 iconSource: entry.icon ? Quickshell.iconPath(entry.icon, true) : "",
-                execString: String(entry.execString || ""),
+                execString: execStr,
                 noDisplay: false,
                 pinned: !!pinnedSet[entryId],
-                isAndroid: false,
+                isAndroid: isAndroidEntry,
                 entry: entry
             });
         }
@@ -164,7 +176,9 @@ Scope {
             "exec_s=$(grep -m1 '^Exec=' \"$f\" | cut -d= -f2-); " +
             "icon=$(grep -m1 '^Icon=' \"$f\" | cut -d= -f2-); " +
             "nodisp=$(grep -m1 '^NoDisplay=' \"$f\" | cut -d= -f2-); " +
-            "printf '%s\\t%s\\t%s\\t%s\\t%s\\n' \"$id\" \"$name\" \"$exec_s\" \"$icon\" \"$nodisp\"; " +
+            "cats=$(grep -m1 '^Categories=' \"$f\" | cut -d= -f2-); " +
+            "dm=$(grep -m1 '^X-Droidloom-Managed=' \"$f\" | cut -d= -f2-); " +
+            "printf '%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' \"$id\" \"$name\" \"$exec_s\" \"$icon\" \"$nodisp\" \"$cats\" \"$dm\"; " +
             "done; done",
             "sh"
         ].concat(dirs);
@@ -181,12 +195,19 @@ Scope {
                 const parts = String(line || "").split("\t");
                 if (parts.length < 3 || !parts[0]) return;
                 if (String(parts[4] || "").toLowerCase() === "true") return;
+                const lowerId = String(parts[0]).toLowerCase();
+                const lowerExec = String(parts[2] || "").toLowerCase();
+                const lowerCats = String(parts[5] || "").toLowerCase();
+                const lowerDm = String(parts[6] || "").toLowerCase();
                 root._pendingExtra.push({
                     id: parts[0],
                     name: parts[1] || parts[0],
                     execString: parts[2] || "",
                     icon: parts[3] || "",
-                    isAndroid: parts[0].indexOf("droidloom") >= 0
+                    isAndroid: lowerId.indexOf("droidloom") >= 0
+                        || lowerExec.indexOf("droidloomctl") >= 0
+                        || lowerCats.indexOf("droidloom") >= 0
+                        || lowerDm === "true"
                 });
             }
         }

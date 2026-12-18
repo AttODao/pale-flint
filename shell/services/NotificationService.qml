@@ -14,6 +14,7 @@ Scope {
     property alias appBadges: store.appBadges
     property alias fullscreenSuppress: store.fullscreenSuppress
     property alias badgeKeyResolver: store.badgeKeyResolver
+    property alias isAndroidResolver: store.isAndroidResolver
 
     // Map numeric notification ID -> live Quickshell Notification object for action invocation / dismissal.
     property var _liveObjects: ({})

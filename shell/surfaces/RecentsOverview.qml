@@ -15,6 +15,7 @@ PanelWindow {
     id: root
 
     property var appRegistry: null
+    property var tabletWindowService: null
     property bool active: false
 
     visible: active
@@ -238,7 +239,11 @@ PanelWindow {
                                     buttonSize: 44
                                     accessibleLabel: "Split window"
                                     onClicked: {
-                                        CompositorAdapter.snapToplevel(cardWrap.winAddress, "left");
+                                        if (root.tabletWindowService) {
+                                            root.tabletWindowService.enterSplit(cardWrap.winAddress, "");
+                                        } else {
+                                            CompositorAdapter.snapToplevel(cardWrap.winAddress, "left");
+                                        }
                                         root.close();
                                     }
                                 }
@@ -249,7 +254,11 @@ PanelWindow {
                                     buttonSize: 44
                                     accessibleLabel: "Focus window"
                                     onClicked: {
-                                        CompositorAdapter.focusToplevel(cardWrap.winAddress);
+                                        if (root.tabletWindowService && Profile.isTablet) {
+                                            root.tabletWindowService.maximize(cardWrap.winAddress);
+                                        } else {
+                                            CompositorAdapter.focusToplevel(cardWrap.winAddress);
+                                        }
                                         root.close();
                                     }
                                 }

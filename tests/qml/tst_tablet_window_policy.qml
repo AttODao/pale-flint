@@ -1,0 +1,162 @@
+import QtQuick
+import QtTest
+import "../../shell/core"
+import "../../shell/compositor"
+import "../../shell/services"
+import "../../shell/core/TabletWindowPolicy.js" as Policy
+
+TestCase {
+    id: tc
+    name: "TabletWindowPolicy"
+
+    TabletWindowService {
+        id: svc
+    }
+
+    function init() {
+        Config.resetToDefaults();
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: {
+                defaultWindowMode: "maximized",
+                navBarMode: "buttons",
+                floatingClassPatterns: ["polkit", "xdg-desktop-portal", "pip", "picture-in-picture"]
+            }
+        });
+        Profile.hardwareInputAttached = false;
+        Profile.isPortrait = false;
+        CompositorAdapter.selectBackend("mock");
+        CompositorAdapter.impl.loadFixtureObject({
+            monitors: [{ name: "DSI-1", width: 1600, height: 1068, transform: 0, focused: true, activeWorkspaceId: 2 }],
+            workspaces: [{ id: 1, name: "Home", active: false }, { id: 2, name: "Apps", active: true }],
+            toplevels: []
+        });
+        svc.reset();
+    }
+
+    function test_normal_app_auto_maximizes_on_tablet() {
+        CompositorAdapter.impl.openToplevel({
+            address: "0x101",
+            appId: "firefox",
+            title: "Firefox",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2,
+            focused: true
+        });
+        compare(svc.windowModeFor("0x101"), "maximized");
+        const log = CompositorAdapter.impl.commandLog;
+        verify(log.length >= 1);
+        compare(log[log.length - 1].command, "setMaximized");
+        compare(log[log.length - 1].args.address, "0x101");
+        compare(log[log.length - 1].args.maximized, true);
+    }
+
+    function test_dialog_and_pip_stay_floating() {
+        CompositorAdapter.impl.openToplevel({
+            address: "0x201",
+            appId: "org.freedesktop.impl.portal.desktop.gtk",
+            className: "xdg-desktop-portal",
+            title: "Open File",
+            isDialog: true,
+            floating: true,
+            initialFloating: true,
+            workspaceId: 2
+        });
+        CompositorAdapter.impl.openToplevel({
+            address: "0x202",
+            appId: "firefox",
+            title: "Picture-in-Picture",
+            isPip: true,
+            floating: true,
+            workspaceId: 2
+        });
+        compare(svc.windowModeFor("0x201"), "freeform");
+        compare(svc.windowModeFor("0x202"), "freeform");
+        compare(CompositorAdapter.impl.commandLog.length, 0);
+    }
+
+    function test_split_pair_suppresses_auto_maximize_and_respects_orientation() {
+        CompositorAdapter.impl.openToplevel({
+            address: "0x301",
+            appId: "zed",
+            title: "Zed",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        CompositorAdapter.impl.openToplevel({
+            address: "0x302",
+            appId: "ghostty",
+            title: "Ghostty",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+
+        // Landscape split -> horizontal (left / right)
+        Profile.isPortrait = false;
+        verify(svc.enterSplit("0x301", "0x302"));
+        verify(svc.isSplitActive);
+        compare(svc.splitPair.orientation, "horizontal");
+        compare(svc.windowModeFor("0x301"), "split-primary");
+        compare(svc.windowModeFor("0x302"), "split-secondary");
+
+        // Re-evaluating an in-split window must NOT re-maximize it
+        const dec = Policy.evaluateOpened(svc.policyState, {
+            address: "0x302",
+            appId: "ghostty",
+            floating: false,
+            fullscreen: false
+        }, { isTablet: true, defaultWindowMode: "maximized" });
+        compare(dec.action, "none");
+        compare(dec.reason, "in-split-pair");
+
+        // Portrait split -> vertical (up / down)
+        Profile.isPortrait = true;
+        verify(svc.enterSplit("0x301", "0x302"));
+        compare(svc.splitPair.orientation, "vertical");
+        const snapCmds = CompositorAdapter.impl.commandLog.filter(function(c) { return c.command === "snapToplevel"; });
+        verify(snapCmds.length >= 2);
+        compare(snapCmds[snapCmds.length - 2].args.edge, "up");
+        compare(snapCmds[snapCmds.length - 1].args.edge, "down");
+    }
+
+    function test_freeform_toggle_and_close_cleanup() {
+        CompositorAdapter.impl.openToplevel({
+            address: "0x401",
+            appId: "kitty",
+            title: "Kitty",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        compare(svc.windowModeFor("0x401"), "maximized");
+
+        // Toggle to freeform
+        verify(svc.toggleFreeform("0x401"));
+        compare(svc.windowModeFor("0x401"), "freeform");
+
+        // Toggle back to maximized
+        verify(svc.toggleFreeform("0x401"));
+        compare(svc.windowModeFor("0x401"), "maximized");
+
+        // Enter split then close primary -> split cleared
+        verify(svc.enterSplit("0x401", ""));
+        verify(svc.isSplitActive);
+        CompositorAdapter.closeToplevel("0x401");
+        verify(!svc.isSplitActive);
+    }
+
+    function test_desktop_profile_never_auto_maximizes() {
+        Config.loadConfigObject({ profile: "desktop" });
+        const dec = Policy.evaluateOpened(Policy.createState(), {
+            address: "0x501",
+            appId: "firefox",
+            floating: false,
+            fullscreen: false
+        }, { isTablet: Profile.isTablet, defaultWindowMode: Profile.defaultWindowMode });
+        compare(dec.action, "none");
+        compare(dec.reason, "policy-inactive");
+    }
+}

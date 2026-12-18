@@ -17,6 +17,19 @@ QtObject {
     readonly property var activeToplevel: impl ? impl.activeToplevel : null
 
     signal adapterReady(string backendName)
+    signal toplevelOpened(var toplevel)
+    signal toplevelClosed(string address)
+
+    property Connections _implConn: Connections {
+        target: root.impl
+        ignoreUnknownSignals: true
+        function onToplevelOpened(toplevel) {
+            root.toplevelOpened(toplevel);
+        }
+        function onToplevelClosed(address) {
+            root.toplevelClosed(address);
+        }
+    }
 
     Component.onCompleted: {
         selectBackend(backend);
@@ -55,7 +68,9 @@ QtObject {
     function focusToplevel(address) { if (impl) impl.focusToplevel(address); }
     function closeToplevel(address) { if (impl) impl.closeToplevel(address); }
     function toggleFloat(address) { if (impl) impl.toggleFloat(address); }
+    function setFloating(address, floating) { if (impl && impl.setFloating) impl.setFloating(address, floating); }
     function toggleFullscreen(address) { if (impl) impl.toggleFullscreen(address); }
+    function setMaximized(address, maximized) { if (impl && impl.setMaximized) impl.setMaximized(address, maximized); }
     function snapToplevel(address, edge) { if (impl) impl.snapToplevel(address, edge); }
     function layoutCommand(cmd) { if (impl) impl.layoutCommand(cmd); }
     function setMonitorPower(monitorName, on) { if (impl) impl.setMonitorPower(monitorName, on); }

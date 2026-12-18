@@ -11,3 +11,7 @@ SystemdService 1.0 SystemdService.qml
 NetworkService 1.0 NetworkService.qml
 BluetoothService 1.0 BluetoothService.qml
 ClipboardService 1.0 ClipboardService.qml
+TabletWindowService 1.0 TabletWindowService.qml
+SensorService 1.0 SensorService.qml
+ConvergenceService 1.0 ConvergenceService.qml
+DroidloomService 1.0 DroidloomService.qml

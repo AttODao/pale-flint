@@ -126,6 +126,31 @@ ShellRoot {
         id: clipboardService
     }
 
+    TabletWindowService {
+        id: tabletWindowService
+    }
+
+    SensorService {
+        id: sensorService
+    }
+
+    ConvergenceService {
+        id: convergenceService
+    }
+
+    DroidloomService {
+        id: droidloomService
+        appRegistry: appRegistry
+        notificationService: notificationService
+    }
+
+    Connections {
+        target: CompositorAdapter
+        function onAdapterReady() {
+            Profile.isPortrait = CompositorAdapter.isPortrait(null);
+        }
+    }
+
     function closeAllOverlays(exceptName) {
         if (exceptName !== "launcher") launcher.close();
         if (exceptName !== "control-center") controlCenter.close();
@@ -188,6 +213,8 @@ ShellRoot {
                 root.closeAllOverlays("session");
                 if (wasOpen) sessionMenu.close();
                 else sessionMenu.open();
+            } else if (name === "droidloom") {
+                droidloomService.toggle();
             }
         }
 
@@ -234,7 +261,10 @@ ShellRoot {
         onHomeShowRequested: {
             dock.handleAction("hide");
             root.closeAllOverlays("");
-            CompositorAdapter.focusWorkspace(1);
+            const homeWs = (Config.tablet && typeof Config.tablet.homeWorkspaceId === "number")
+                ? Config.tablet.homeWorkspaceId
+                : 1;
+            CompositorAdapter.focusWorkspace(homeWs);
         }
 
         onSessionActionRequested: function(action) {
@@ -307,6 +337,25 @@ ShellRoot {
     Dock {
         id: dock
         notificationService: notificationService
+        tabletWindowService: tabletWindowService
+        isHomeVisible: root.isHomeVisible
+    }
+
+    HomeScreen {
+        id: homeScreen
+        appRegistry: appRegistry
+        mprisService: mprisService
+        powerService: powerService
+        notificationService: notificationService
+        isHomeVisible: root.isHomeVisible
+        onCalendarRequested: ipcRouter.panelOpen("control-center", "calendar")
+        onNotificationsRequested: ipcRouter.panelToggle("notifications")
+        onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
+    }
+
+    FreeformHeader {
+        id: freeformHeader
+        tabletWindowService: tabletWindowService
         isHomeVisible: root.isHomeVisible
     }
 
@@ -379,6 +428,9 @@ ShellRoot {
         networkService: networkService
         bluetoothService: bluetoothService
         powerService: powerService
+        sensorService: sensorService
+        convergenceService: convergenceService
+        droidloomService: droidloomService
         onSwitchToNotifications: ipcRouter.panelOpen("notifications", "")
         onTailscaleRequested: ipcRouter.panelToggle("tailscale")
         onDroidloomRequested: ipcRouter.panelToggle("droidloom")
@@ -391,6 +443,7 @@ ShellRoot {
     RecentsOverview {
         id: recentsOverview
         appRegistry: appRegistry
+        tabletWindowService: tabletWindowService
     }
 
     WindowSwitcher {

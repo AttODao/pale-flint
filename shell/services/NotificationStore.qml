@@ -18,8 +18,9 @@ QtObject {
     property int unreadCount: 0
     property int _nextId: 1
 
-    // Optional hook for Android / Droidloom package-name -> appId normalization (extended in Wave 4).
+    // Optional hooks for Android / Droidloom normalization and tagging.
     property var badgeKeyResolver: null
+    property var isAndroidResolver: null
 
     // DND persisted in runtime state.json via Config.setStateValue("notifications.dnd", ...).
     readonly property bool dnd: !!(Config.mergedData && Config.mergedData.notifications && Config.mergedData.notifications.dnd)
@@ -89,6 +90,9 @@ QtObject {
             ? entry.expireTimeoutMs
             : (urgency === "critical" ? 10000 : defaultTimeoutMs);
 
+        const isAndroid = !!(entry && entry.isAndroid)
+            || (typeof isAndroidResolver === "function" && !!isAndroidResolver(entry));
+
         const record = {
             id: id,
             appName: String((entry && entry.appName) || "System"),
@@ -99,6 +103,7 @@ QtObject {
             urgency: urgency,
             actions: (entry && Array.isArray(entry.actions)) ? entry.actions : [],
             transient: !!(entry && entry.transient),
+            isAndroid: isAndroid,
             timestampMs: ts,
             expiresAtMs: ts + timeoutMs,
             read: false
@@ -180,6 +185,7 @@ QtObject {
                 urgency: item.urgency,
                 actions: item.actions,
                 transient: item.transient,
+                isAndroid: !!item.isAndroid,
                 timestampMs: item.timestampMs,
                 expiresAtMs: item.expiresAtMs,
                 read: true

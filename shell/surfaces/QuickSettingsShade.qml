@@ -17,6 +17,9 @@ PanelWindow {
     property var networkService: null
     property var bluetoothService: null
     property var powerService: null
+    property var sensorService: null
+    property var convergenceService: null
+    property var droidloomService: null
 
     property bool active: false
     property real _swipeStartX: 0
@@ -44,9 +47,10 @@ PanelWindow {
     color: "transparent"
 
     readonly property bool nightlightEnabled: !!(Config.nightlight && Config.nightlight.enabled)
-    readonly property bool rotationLocked: !!(Config.tablet && Config.tablet.autoRotate === false)
+    readonly property bool rotationLocked: sensorService ? sensorService.rotationLocked : Profile.rotationLocked
     readonly property bool threeButtonNav: Profile.navBarMode === "buttons"
-    readonly property bool convergenceAuto: !Config.convergence || Config.convergence.autoSwitch !== false
+    readonly property bool convergenceAuto: convergenceService ? convergenceService.autoSwitchEnabled : Profile.autoSwitchEnabled
+    readonly property bool droidloomRunning: !!(droidloomService && droidloomService.running)
 
     function open() { active = true; }
     function close() { active = false; }
@@ -213,7 +217,12 @@ PanelWindow {
                             subtitle: root.rotationLocked ? "Locked" : "Auto"
                             checked: root.rotationLocked
                             onToggled: function(next) {
-                                Config.setStateValue("tablet.autoRotate", !next);
+                                if (root.sensorService) {
+                                    root.sensorService.setRotationLocked(next);
+                                } else {
+                                    Config.setStateValue("tablet.rotationLocked", next);
+                                    Config.setStateValue("tablet.autoRotate", !next);
+                                }
                             }
                         }
 
@@ -244,10 +253,16 @@ PanelWindow {
                             width: parent.tileWidth
                             iconText: "󰀲"
                             title: "Droidloom"
-                            subtitle: "Android"
-                            checked: false
+                            subtitle: root.droidloomService ? root.droidloomService.statusText : "Android"
+                            checked: root.droidloomRunning
                             hasExpand: true
-                            onToggled: root.droidloomRequested()
+                            onToggled: {
+                                if (root.droidloomService) {
+                                    root.droidloomService.toggle();
+                                } else {
+                                    root.droidloomRequested();
+                                }
+                            }
                             onExpandClicked: root.droidloomRequested()
                         }
 
@@ -255,10 +270,16 @@ PanelWindow {
                             width: parent.tileWidth
                             iconText: "󰍹"
                             title: "Convergence"
-                            subtitle: root.convergenceAuto ? "Auto" : Profile.convergenceOverride
+                            subtitle: root.convergenceAuto
+                                ? (Profile.hardwareInputAttached ? "Auto · Laptop" : "Auto · Tablet")
+                                : Profile.convergenceOverride
                             checked: root.convergenceAuto
                             onToggled: function(next) {
-                                Config.setStateValue("convergence.autoSwitch", next);
+                                if (root.convergenceService) {
+                                    root.convergenceService.setAutoSwitch(next);
+                                } else {
+                                    Config.setStateValue("convergence.autoSwitch", next);
+                                }
                             }
                         }
 

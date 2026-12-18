@@ -20,6 +20,7 @@ Scope {
     id: root
 
     property var notificationService: null
+    property var tabletWindowService: null
     property bool isHomeVisible: false
 
     readonly property alias controller: ctrl
@@ -62,8 +63,15 @@ Scope {
 
     function _splitApp(appId, address) {
         if (address && address.length > 0) {
-            CompositorAdapter.focusToplevel(address);
-            CompositorAdapter.snapToplevel(address, "left");
+            if (tabletWindowService) {
+                const activeAddr = (CompositorAdapter.activeToplevel && CompositorAdapter.activeToplevel.address !== address)
+                    ? String(CompositorAdapter.activeToplevel.address)
+                    : "";
+                tabletWindowService.enterSplit(address, activeAddr);
+            } else {
+                CompositorAdapter.focusToplevel(address);
+                CompositorAdapter.snapToplevel(address, "left");
+            }
         } else if (appId && appId.length > 0) {
             CompositorAdapter.execApp(appId);
             CompositorAdapter.layoutCommand("split-left");
@@ -73,8 +81,12 @@ Scope {
 
     function _maximizeApp(appId, address) {
         if (address && address.length > 0) {
-            CompositorAdapter.focusToplevel(address);
-            CompositorAdapter.toggleFullscreen(address);
+            if (tabletWindowService) {
+                tabletWindowService.maximize(address);
+            } else {
+                CompositorAdapter.focusToplevel(address);
+                CompositorAdapter.toggleFullscreen(address);
+            }
         } else if (appId && appId.length > 0) {
             CompositorAdapter.execApp(appId);
             CompositorAdapter.layoutCommand("maximize");

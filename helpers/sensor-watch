@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# pale-flint sensor-watch helper
+# Wraps iio-sensor-proxy (`monitor-sensor`) and emits clean JSON lines:
+#   {"orientation":"normal|right-up|bottom-up|left-up"}
+set -euo pipefail
+
+emit_orientation() {
+  local raw="${1:-}"
+  case "$raw" in
+    normal|right-up|bottom-up|left-up)
+      printf '{"orientation":"%s"}\n' "$raw"
+      ;;
+  esac
+}
+
+if ! command -v monitor-sensor >/dev/null 2>&1; then
+  printf '{"error":"monitor-sensor not found"}\n' >&2
+  exit 127
+fi
+
+exec monitor-sensor --accel 2>/dev/null | while IFS= read -r line; do
+  case "$line" in
+    *"Accelerometer orientation changed:"*)
+      val="${line##*: }"
+      val="${val%% *}"
+      emit_orientation "$val"
+      ;;
+    *"Has accelerometer (orientation:"*)
+      val="${line##*orientation: }"
+      val="${val%%)*}"
+      emit_orientation "$val"
+      ;;
+  esac
+done

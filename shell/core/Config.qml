@@ -32,7 +32,8 @@ QtObject {
             profile: "desktop",
             convergence: {
                 autoSwitch: true,
-                override: "auto"
+                override: "auto",
+                keepTabletGestures: true
             },
             theme: {
                 preset: "monochrome",
@@ -46,7 +47,33 @@ QtObject {
                 defaultWindowMode: "maximized",
                 navBarMode: "gestures",
                 homeScreenEnabled: true,
-                autoRotate: true
+                autoRotate: true,
+                rotationLocked: false,
+                homeWorkspaceId: 1,
+                homeWidgets: [
+                    "clock",
+                    "calendar",
+                    "mpris"
+                ],
+                floatingClassPatterns: [
+                    "polkit",
+                    "xdg-desktop-portal",
+                    "nm-connection-editor",
+                    "pinentry",
+                    "pavucontrol",
+                    "blueman",
+                    "picture-in-picture",
+                    "pip"
+                ],
+                droidloom: {
+                    enabled: true,
+                    desktopDir: "",
+                    unitName: "droidloom.service",
+                    notificationAppPatterns: [
+                        "droidloom",
+                        "android"
+                    ]
+                }
             },
             bar: {
                 position: "top",
