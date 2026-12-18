@@ -4,6 +4,7 @@ set -euo pipefail
 # Seatless headless Sway (wlroots headless + pixman) + Quickshell + grim screenshot harness.
 # Usage: bash tests/headless/capture.sh [output.png]
 # Optional env vars:
+#   SHELL_BIN=/path/to/pale-flint            (optional: run wrapped binary directly instead of quickshell -p ENTRY)
 #   ENTRY=shell/shell.qml|shell/greeter.qml  (default: shell/shell.qml)
 #   RESOLUTION=1600x900                      (default: 1600x900)
 #   WAIT_SECS=3                              (default: 3)
@@ -44,16 +45,27 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for cmd in sway quickshell grim; do
+for cmd in sway grim; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     echo "capture.sh: missing required binary: $cmd" >&2
     exit 127
   fi
 done
 
-if [[ ! -f "$ENTRY_PATH" ]]; then
-  echo "capture.sh: entry file not found: $ENTRY_PATH" >&2
-  exit 1
+if [[ -n "${SHELL_BIN:-}" ]]; then
+  if ! command -v "$SHELL_BIN" >/dev/null 2>&1 && [[ ! -x "$SHELL_BIN" ]]; then
+    echo "capture.sh: SHELL_BIN not executable: $SHELL_BIN" >&2
+    exit 127
+  fi
+else
+  if ! command -v quickshell >/dev/null 2>&1; then
+    echo "capture.sh: missing required binary: quickshell" >&2
+    exit 127
+  fi
+  if [[ ! -f "$ENTRY_PATH" ]]; then
+    echo "capture.sh: entry file not found: $ENTRY_PATH" >&2
+    exit 1
+  fi
 fi
 
 cat > "$WORK_DIR/sway.conf" <<EOF
@@ -104,7 +116,11 @@ fi
 export WAYLAND_DISPLAY="$WAYLAND_SOCKET"
 export QT_QPA_PLATFORM=wayland
 
-quickshell -p "$ENTRY_PATH" >"$WORK_DIR/quickshell.log" 2>&1 &
+if [[ -n "${SHELL_BIN:-}" ]]; then
+  "$SHELL_BIN" >"$WORK_DIR/quickshell.log" 2>&1 &
+else
+  quickshell -p "$ENTRY_PATH" >"$WORK_DIR/quickshell.log" 2>&1 &
+fi
 QS_PID=$!
 sleep "$WAIT_SECS"
 
@@ -116,7 +132,7 @@ fi
 
 mkdir -p "$(dirname "$OUT_PNG")"
 grim "$OUT_PNG"
-echo "capture.sh: saved $OUT_PNG ($RESOLUTION, entry=$ENTRY)"
+echo "capture.sh: saved $OUT_PNG ($RESOLUTION, entry=${SHELL_BIN:-$ENTRY})"
 
 if [[ "$FAIL_ON_ERROR" == "1" ]] && grep -q 'ERROR:' "$WORK_DIR/quickshell.log"; then
   echo "capture.sh: quickshell reported ERROR lines:" >&2

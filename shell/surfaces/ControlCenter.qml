@@ -661,11 +661,82 @@ PanelWindow {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: root.powerService
-                                        ? (Math.round(root.powerService.percentage * 100) + "%" + (root.powerService.isCharging ? " · Charging" : ""))
+                                        ? (Math.round(root.powerService.percentage) + "%" + (root.powerService.isCharging ? " · Charging" : ""))
                                         : ""
                                     color: Theme.inkHi
                                     font.family: Theme.fontSans
                                     font.pixelSize: 13
+                                }
+                            }
+                        }
+                    }
+
+                    // Peripheral battery chips (only rendered when UPower reports peripheral batteries)
+                    Surface {
+                        visible: (root.activeTab === "main" || root.activeTab === "system")
+                            && !!(root.powerService && root.powerService.hasPeripheralBatteries)
+                        width: parent.width
+                        implicitHeight: ccPeriphFlow.implicitHeight + 18
+                        elevation: "tonal"
+                        radius: Theme.radiusMd
+
+                        Flow {
+                            id: ccPeriphFlow
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 9
+                            spacing: 6
+
+                            Repeater {
+                                model: (root.powerService && root.powerService.peripheralBatteries)
+                                    ? root.powerService.peripheralBatteries
+                                    : []
+
+                                delegate: Rectangle {
+                                    id: ccPeriphChip
+                                    required property var modelData
+                                    width: Math.min(ccPeriphFlow.width, ccPeriphRow.implicitWidth + 16)
+                                    height: 28
+                                    radius: 14
+                                    color: ccPeriphChip.modelData.low
+                                        ? Theme.dangerBg
+                                        : Theme.surfaceHigh
+                                    border.width: 1
+                                    border.color: ccPeriphChip.modelData.low ? Theme.danger : Theme.hairline
+
+                                    Row {
+                                        id: ccPeriphRow
+                                        anchors.centerIn: parent
+                                        spacing: 5
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: String(ccPeriphChip.modelData.iconText || "󰂯")
+                                            color: ccPeriphChip.modelData.low ? Theme.danger : Theme.inkHi
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 12
+                                        }
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: String(ccPeriphChip.modelData.name || "Peripheral")
+                                            color: Theme.ink
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 12
+                                            elide: Text.ElideRight
+                                            width: Math.min(implicitWidth, 110)
+                                        }
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: String(ccPeriphChip.modelData.percentage) + "%" + (ccPeriphChip.modelData.charging ? "󱐋" : "")
+                                            color: ccPeriphChip.modelData.low ? Theme.danger : Theme.inkHi
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 11
+                                            font.weight: Font.DemiBold
+                                        }
+                                    }
                                 }
                             }
                         }

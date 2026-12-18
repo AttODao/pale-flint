@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Services.UPower
+import "../core/PeripheralBatteryModel.js" as PeripheralBatteryModel
 
 Scope {
     id: root
@@ -15,6 +16,10 @@ Scope {
     readonly property bool isFullyCharged: state === UPowerDeviceState.FullyCharged
     readonly property real timeToEmpty: displayDevice ? displayDevice.timeToEmpty : 0
     readonly property real timeToFull: displayDevice ? displayDevice.timeToFull : 0
+    readonly property var peripheralBatteries: PeripheralBatteryModel.extractPeripheralBatteries(
+        UPower.devices ? UPower.devices.values : []
+    )
+    readonly property bool hasPeripheralBatteries: peripheralBatteries.length > 0
 
     readonly property int powerProfile: PowerProfiles.profile
     readonly property bool hasPerformanceProfile: PowerProfiles.hasPerformanceProfile

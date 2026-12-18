@@ -35,3 +35,6 @@ LauncherCustomModel 1.0 LauncherCustomModel.js
 MonitorLayoutModel 1.0 MonitorLayoutModel.js
 GestureBindingsModel 1.0 GestureBindingsModel.js
 AppLaunchModel 1.0 AppLaunchModel.js
+SysmonModel 1.0 SysmonModel.js
+LockScreenModel 1.0 LockScreenModel.js
+PeripheralBatteryModel 1.0 PeripheralBatteryModel.js

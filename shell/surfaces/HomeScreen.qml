@@ -279,6 +279,57 @@ PanelWindow {
                                         font.weight: Font.Medium
                                     }
                                 }
+
+                                // Compact peripheral battery chips (up to 2, only when peripherals exist)
+                                Row {
+                                    visible: !!(root.powerService && root.powerService.hasPeripheralBatteries)
+                                    anchors.right: parent.right
+                                    spacing: 5
+
+                                    Repeater {
+                                        model: (root.powerService && root.powerService.peripheralBatteries)
+                                            ? root.powerService.peripheralBatteries.slice(0, 2)
+                                            : []
+
+                                        delegate: Rectangle {
+                                            id: homePeriphChip
+                                            required property var modelData
+                                            width: homePeriphRow.implicitWidth + 12
+                                            height: 22
+                                            radius: 11
+                                            color: homePeriphChip.modelData.low
+                                                ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.35)
+                                                : Qt.rgba(1, 1, 1, 0.14)
+                                            border.width: 1
+                                            border.color: homePeriphChip.modelData.low
+                                                ? Theme.danger
+                                                : Qt.rgba(1, 1, 1, 0.18)
+
+                                            Row {
+                                                id: homePeriphRow
+                                                anchors.centerIn: parent
+                                                spacing: 4
+
+                                                Text {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: String(homePeriphChip.modelData.iconText || "󰂯")
+                                                    color: Theme.accentFg
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 11
+                                                }
+
+                                                Text {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: String(homePeriphChip.modelData.percentage) + "%"
+                                                    color: Theme.accentFg
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 11
+                                                    font.weight: Font.DemiBold
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

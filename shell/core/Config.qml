@@ -236,7 +236,10 @@ QtObject {
                 keypadMode: "auto",
                 user: "",
                 avatarPath: "",
-                blurredDesktop: false
+                blurredDesktop: false,
+                showMedia: true,
+                showNotifications: true,
+                hideNotificationContent: true
             },
             greeter: {
                 output: "",

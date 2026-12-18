@@ -337,6 +337,76 @@ PanelWindow {
                         onRecorderToggleRequested: root.recorderToggleRequested()
                     }
 
+                    // Peripheral battery chips (only rendered when UPower reports peripheral batteries)
+                    Surface {
+                        visible: !!(root.powerService && root.powerService.hasPeripheralBatteries)
+                        width: parent.width
+                        implicitHeight: qsPeriphFlow.implicitHeight + 20
+                        elevation: "tonal"
+                        radius: Theme.radiusMd
+
+                        Flow {
+                            id: qsPeriphFlow
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 10
+                            spacing: 8
+
+                            Repeater {
+                                model: (root.powerService && root.powerService.peripheralBatteries)
+                                    ? root.powerService.peripheralBatteries
+                                    : []
+
+                                delegate: Rectangle {
+                                    id: qsPeriphChip
+                                    required property var modelData
+                                    width: Math.min(qsPeriphFlow.width, qsPeriphRow.implicitWidth + 18)
+                                    height: 30
+                                    radius: 15
+                                    color: qsPeriphChip.modelData.low
+                                        ? Theme.dangerBg
+                                        : Theme.surfaceHigh
+                                    border.width: 1
+                                    border.color: qsPeriphChip.modelData.low ? Theme.danger : Theme.hairline
+
+                                    Row {
+                                        id: qsPeriphRow
+                                        anchors.centerIn: parent
+                                        spacing: 6
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: String(qsPeriphChip.modelData.iconText || "󰂯")
+                                            color: qsPeriphChip.modelData.low ? Theme.danger : Theme.inkHi
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 13
+                                        }
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: String(qsPeriphChip.modelData.name || "Peripheral")
+                                            color: Theme.ink
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 12
+                                            elide: Text.ElideRight
+                                            width: Math.min(implicitWidth, 120)
+                                        }
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: String(qsPeriphChip.modelData.percentage) + "%" + (qsPeriphChip.modelData.charging ? "󱐋" : "")
+                                            color: qsPeriphChip.modelData.low ? Theme.danger : Theme.inkHi
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Footer
                     Rectangle {
                         width: parent.width

@@ -290,6 +290,9 @@ let
         keypadMode
         user
         blurredDesktop
+        showMedia
+        showNotifications
+        hideNotificationContent
         ;
       avatarPath = if cfg.lockScreen.avatarPath == null then "" else cfg.lockScreen.avatarPath;
     };

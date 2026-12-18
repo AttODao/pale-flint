@@ -1084,5 +1084,7 @@ ShellRoot {
 
     LockScreen {
         id: lockScreen
+        mprisService: mprisService
+        notificationService: notificationService
     }
 }

@@ -380,6 +380,9 @@ let
       lockScreen = {
         avatarPath = "/home/attodao/.face";
         blurredDesktop = true;
+        showMedia = true;
+        showNotifications = true;
+        hideNotificationContent = false;
       };
       nightlight = {
         enabled = true;
@@ -640,6 +643,9 @@ in
           .dock.reserveSpace == false and
           .lockScreen.avatarPath == "/home/attodao/.face" and
           .lockScreen.blurredDesktop == true and
+          .lockScreen.showMedia == true and
+          .lockScreen.showNotifications == true and
+          .lockScreen.hideNotificationContent == false and
           (.quickSettings.tiles | index("custom:caffeine") != null) and
           .quickSettings.customTiles.caffeine.label == "Caffeine" and
           .bar.hotCorners.topLeft == "launcher" and
@@ -708,6 +714,9 @@ in
           .tablet.gestures.edgeBottom == "dock peek" and
           .theme.mode == "light" and
           .theme.style == "flat-matte" and
+          .lockScreen.showMedia == true and
+          .lockScreen.showNotifications == true and
+          .lockScreen.hideNotificationContent == true and
           .idle.suspendAfterSec == 900 and
           .location.address == "Seoul" and
           .notifications.dnd == true

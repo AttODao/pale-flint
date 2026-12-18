@@ -870,6 +870,24 @@ in
         default = "";
         description = "Optional explicit username for PAM authentication (empty uses current user).";
       };
+
+      showMedia = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Show compact MPRIS media playback controls on the lock screen when a media player is active.";
+      };
+
+      showNotifications = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Show a compact notification summary stack on the lock screen when notifications are present.";
+      };
+
+      hideNotificationContent = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Mask notification summary and body text on the lock screen for privacy, showing only app names and count.";
+      };
     };
 
     nightlight = {
