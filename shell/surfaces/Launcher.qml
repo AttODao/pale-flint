@@ -189,6 +189,14 @@ PanelWindow {
         anchors.verticalCenterOffset: Profile.isTablet ? -Math.round(Profile.navBarHeight / 2) - 24 : -32
         width: Math.min(parent.width - 32, Profile.isTablet ? 720 : 600)
         implicitHeight: Math.min(parent.height - 96 - Profile.navBarHeight, contentCol.implicitHeight + (Profile.isTablet ? 40 : 32))
+        opacity: root.active ? 1.0 : 0.0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.motionStandard
+                easing.type: Easing.OutCubic
+            }
+        }
         height: implicitHeight
         radius: Profile.isTablet ? 26 : 22
         elevation: "panel"

@@ -30,7 +30,9 @@ Scope {
     signal slideOverActionRequested(string action, string arg)
     signal noteActionRequested(string action, string text)
     signal displayHzRequested(string rateSpec)
+    signal displayExtraDimRequested(string action, string arg)
     signal powerChargeLimitRequested(string action, string arg)
+    signal windowPreviewRequested(string zone)
 
     // Convenience methods so internal surfaces can invoke the same IPC contract.
     function homeShow() { root.homeShowRequested(); }
@@ -163,6 +165,7 @@ Scope {
         function snapCorner(corner: string): void { root.windowSnapCornerRequested(corner || "next"); }
         function stash(): void { root.windowActionRequested("stash"); }
         function unstash(): void { root.windowActionRequested("unstash"); }
+        function preview(zone: string): void { root.windowPreviewRequested(zone || "maximize"); }
     }
 
     IpcHandler {
@@ -206,6 +209,7 @@ Scope {
     IpcHandler {
         target: "display"
         function hz(rateSpec: string): void { root.displayHzRequested(rateSpec || "cycle"); }
+        function extraDim(action: string, arg: string): void { root.displayExtraDimRequested(action || "toggle", arg || ""); }
     }
 
     IpcHandler {

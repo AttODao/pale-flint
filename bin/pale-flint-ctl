@@ -24,10 +24,11 @@ Usage:
   pale-flint-ctl osk <toggle|show|hide|split>
   pale-flint-ctl profile set <tablet|desktop|laptop|auto>
   pale-flint-ctl theme <toggle|dark|light>
-  pale-flint-ctl window <float|maximize|split|split-ratio <0.5|0.65|0.35|cycle>|split-swap|snap-corner <tl|tr|bl|br|next>|stash|unstash>
+  pale-flint-ctl window <float|maximize|split|split-ratio <0.5|0.65|0.35|cycle>|split-swap|snap-corner <tl|tr|bl|br|next>|stash|unstash|preview <zone>>
   pale-flint-ctl slideover <toggle|show|hide|attach [addr]|detach [addr]|next|prev|edge [left|right|toggle]>
   pale-flint-ctl note <toggle|open|close|append <text>>
   pale-flint-ctl display hz <rate|cycle>
+  pale-flint-ctl display extra-dim <on|off|toggle|set <0.10-0.75>>
   pale-flint-ctl power charge-limit <on|off|toggle|set <pct>>
   pale-flint-ctl tablet mode <fullscreen|windowed|toggle>
   pale-flint-ctl tablet game-mode <on|off|toggle>
@@ -126,6 +127,21 @@ case "${target}:${action}" in
   display:hz)
     if [[ $# -eq 0 ]]; then
       exec qs -c "$CONFIG_NAME" ipc call display hz "cycle"
+    fi
+    ;;
+  display:extra-dim)
+    action="extraDim"
+    if [[ $# -eq 0 ]]; then
+      exec qs -c "$CONFIG_NAME" ipc call display extraDim "toggle" ""
+    elif [[ $# -eq 1 ]]; then
+      exec qs -c "$CONFIG_NAME" ipc call display extraDim "$1" ""
+    else
+      exec qs -c "$CONFIG_NAME" ipc call display extraDim "$1" "$2"
+    fi
+    ;;
+  window:preview)
+    if [[ $# -eq 0 ]]; then
+      exec qs -c "$CONFIG_NAME" ipc call window preview "maximize"
     fi
     ;;
   power:charge-limit)

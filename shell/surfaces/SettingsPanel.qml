@@ -15,6 +15,7 @@ PanelWindow {
     property var oskAutoService: null
     property var displayModeService: null
     property var chargeLimitService: null
+    property var extraDimOverlay: null
     property bool active: false
 
     visible: active
@@ -436,6 +437,50 @@ PanelWindow {
                         }
                     }
 
+                    // Extra Dim Intensity slider (Feature T1, capped at 0.10..0.75)
+                    Column {
+                        width: parent.width
+                        spacing: 6
+
+                        Row {
+                            width: parent.width
+                            spacing: 8
+
+                            Text {
+                                text: "Extra Dim Intensity"
+                                color: Theme.inkMuted
+                                font.family: Theme.fontSans
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                            }
+
+                            Text {
+                                text: root.extraDimOverlay
+                                    ? (Math.round(root.extraDimOverlay.dimIntensity * 100) + "%")
+                                    : "35%"
+                                color: Theme.inkHi
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                            }
+                        }
+
+                        PillSlider {
+                            width: parent.width
+                            iconText: "󰃞"
+                            value: root.extraDimOverlay
+                                ? Math.max(0.0, Math.min(1.0, (root.extraDimOverlay.dimIntensity - 0.10) / 0.65))
+                                : 0.38
+                            onMoved: function(v) {
+                                const intensity = 0.10 + Math.max(0.0, Math.min(1.0, v)) * 0.65;
+                                if (root.extraDimOverlay) {
+                                    root.extraDimOverlay.setIntensity(intensity);
+                                } else {
+                                    Config.setStateValue("display.extraDim.intensity", Math.round(intensity * 100) / 100);
+                                }
+                            }
+                        }
+                    }
+
                     // Auto-Rotate & DND toggles
                     Grid {
                         width: parent.width
@@ -479,6 +524,16 @@ PanelWindow {
                             onToggled: function(next) {
                                 if (root.oskAutoService) root.oskAutoService.setAutoShow(next);
                                 else Config.setStateValue("tablet.osk.autoShow", next);
+                            }
+                        }
+                        ToggleTile {
+                            width: Math.floor((parent.width - 10) / 2)
+                            iconText: "󰾆"
+                            title: "Reduced Motion"
+                            subtitle: Theme.reducedMotion ? "On" : "Off"
+                            checked: Theme.reducedMotion
+                            onToggled: function(next) {
+                                Theme.setReducedMotion(next);
                             }
                         }
                     }

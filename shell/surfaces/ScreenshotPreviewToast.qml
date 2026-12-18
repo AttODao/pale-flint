@@ -83,6 +83,14 @@ PanelWindow {
         anchors.fill: parent
         radius: 18
         elevation: "panel"
+        opacity: root.isVisible ? 1.0 : 0.0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.motionFast
+                easing.type: Easing.OutCubic
+            }
+        }
 
         transform: Translate {
             x: root._dragOffsetX

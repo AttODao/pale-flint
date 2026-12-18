@@ -55,6 +55,14 @@ Scope {
             height: 44
             radius: Theme.radiusPill
             elevation: "high"
+            opacity: root.isVisible ? 1.0 : 0.0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.motionFast
+                    easing.type: Easing.OutCubic
+                }
+            }
 
             Row {
                 id: pillRow

@@ -20,6 +20,7 @@ QtObject {
     readonly property var theme: mergedData.theme || defaultConfig().theme
     readonly property var tablet: mergedData.tablet || defaultConfig().tablet
     readonly property var bar: mergedData.bar || defaultConfig().bar
+    readonly property var display: mergedData.display || defaultConfig().display
     readonly property var dock: mergedData.dock || defaultConfig().dock
     readonly property var idle: mergedData.idle || defaultConfig().idle
     readonly property var nightlight: mergedData.nightlight || defaultConfig().nightlight
@@ -43,6 +44,7 @@ QtObject {
                 preset: "monochrome",
                 mode: "dark",
                 syncFutaba: true,
+                reducedMotion: false,
                 blur: null,
                 customPalettePath: "",
                 colorOverrides: {}
@@ -127,12 +129,23 @@ QtObject {
                     chargeLimitEnable: true,
                     chargeLimitPercent: 80,
                     sysfsPath: ""
+                },
+                snapPreview: {
+                    enable: true,
+                    durationMs: 420
+                }
+            },
+            display: {
+                extraDim: {
+                    enable: false,
+                    intensity: 0.35
                 }
             },
             bar: {
                 position: "top",
                 height: 36,
                 clockFormat: "HH:mm",
+                privacyIndicator: true,
                 hotCorners: {
                     topLeft: "launcher"
                 }

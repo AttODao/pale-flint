@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Services.SystemTray
 import "../core"
+import "../core/PrivacyModel.js" as PrivacyModel
 import "../compositor"
 import "../components"
 
@@ -52,6 +53,14 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "pale-flint-statusbar"
     color: "transparent"
+
+    readonly property bool privacyIndicatorEnabled: !Config.bar || Config.bar.privacyIndicator !== false
+    readonly property var privacyState: PrivacyModel.evaluatePrivacy(
+        root.audioService ? root.audioService.captureStreams : [],
+        root.recordingActive
+    )
+    readonly property bool showPrivacyDot: privacyIndicatorEnabled && privacyState.active
+    property bool privacyPopoverOpen: false
 
     readonly property int configuredBarHeight: (Config.bar && typeof Config.bar.height === "number" && Config.bar.height > 0)
         ? Config.bar.height
@@ -411,6 +420,28 @@ PanelWindow {
                 }
             }
 
+            // Privacy indicator dot (Mic / Screen Recording active).
+            Item {
+                visible: root.showPrivacyDot
+                width: 28
+                height: 28
+                anchors.verticalCenter: parent.verticalCenter
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 8
+                    height: 8
+                    radius: 4
+                    color: root.privacyState.dotColor || "#D97706"
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: root.privacyPopoverOpen = !root.privacyPopoverOpen
+                }
+            }
+
             // Notification bell + unread count.
             Rectangle {
                 height: 26
@@ -617,6 +648,28 @@ PanelWindow {
                     anchors.fill: parent
                     hoverEnabled: false
                     onClicked: CompositorAdapter.oskCommand("toggle")
+                }
+            }
+
+            // Privacy indicator dot (Mic / Screen Recording active).
+            Item {
+                visible: root.showPrivacyDot
+                width: 40
+                height: 40
+                anchors.verticalCenter: parent.verticalCenter
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 8
+                    height: 8
+                    radius: 4
+                    color: root.privacyState.dotColor || "#D97706"
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: false
+                    onClicked: root.privacyPopoverOpen = !root.privacyPopoverOpen
                 }
             }
 
@@ -885,6 +938,28 @@ PanelWindow {
                 }
             }
 
+            // Privacy indicator dot (Mic / Screen Recording active).
+            Item {
+                visible: root.showPrivacyDot
+                width: 40
+                height: 40
+                anchors.verticalCenter: parent.verticalCenter
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 8
+                    height: 8
+                    radius: 4
+                    color: root.privacyState.dotColor || "#D97706"
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: false
+                    onClicked: root.privacyPopoverOpen = !root.privacyPopoverOpen
+                }
+            }
+
             // Status cluster tap zone -> opens QuickSettingsShade.
             Rectangle {
                 height: 32
@@ -957,6 +1032,173 @@ PanelWindow {
                     anchors.fill: parent
                     hoverEnabled: false
                     onClicked: root.quickSettingsRequested()
+                }
+            }
+        }
+    }
+
+    // Minimal privacy indicator popover listing active mic/recording sources with quick actions.
+    PanelWindow {
+        id: privacyPopover
+        visible: root.privacyPopoverOpen && root.showPrivacyDot
+
+        anchors {
+            top: true
+            bottom: true
+            left: true
+            right: true
+        }
+        exclusiveZone: 0
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        WlrLayershell.namespace: "pale-flint-privacy-popover"
+        color: "transparent"
+
+        PopupScrim {
+            anchors.fill: parent
+            active: privacyPopover.visible
+            onDismissed: root.privacyPopoverOpen = false
+        }
+
+        Item {
+            anchors.fill: parent
+            focus: privacyPopover.visible
+            Keys.onEscapePressed: root.privacyPopoverOpen = false
+
+            Surface {
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.topMargin: root.implicitHeight + 8
+                anchors.rightMargin: 16
+                width: 280
+                height: privacyCol.implicitHeight + 28
+                radius: Theme.radiusLg
+                elevation: "panel"
+
+                Column {
+                    id: privacyCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 14
+                    spacing: 10
+
+                    Row {
+                        spacing: 8
+
+                        Rectangle {
+                            width: 8
+                            height: 8
+                            radius: 4
+                            color: root.privacyState.dotColor || "#D97706"
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Text {
+                            text: root.privacyState.screenActive ? "Recording Active" : "Microphone Active"
+                            color: Theme.inkHi
+                            font.family: Theme.fontSans
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    Repeater {
+                        model: root.privacyState.entries || []
+
+                        delegate: Rectangle {
+                            id: privEntry
+                            required property var modelData
+                            width: privacyCol.width
+                            height: 34
+                            radius: Theme.radiusSm
+                            color: Theme.surfaceTonal
+
+                            Row {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                spacing: 8
+
+                                Text {
+                                    text: privEntry.modelData.kind === "screen" ? "󰑋" : "󰍬"
+                                    color: privEntry.modelData.kind === "screen" ? "#DC2626" : "#D97706"
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 14
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+
+                                Text {
+                                    text: String(privEntry.modelData.label || "")
+                                    color: Theme.ink
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 12
+                                    elide: Text.ElideRight
+                                    width: parent.width - 28
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+                        }
+                    }
+
+                    Row {
+                        width: parent.width
+                        spacing: 8
+
+                        Rectangle {
+                            visible: root.privacyState.micActive && root.audioService !== null
+                            height: 36
+                            width: root.privacyState.screenActive ? Math.floor((parent.width - 8) / 2) : parent.width
+                            radius: Theme.radiusPill
+                            color: muteMicArea.pressed ? Theme.surfacePress : Theme.surfaceTonal
+                            border.width: 1
+                            border.color: Theme.hairline
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: (root.audioService && root.audioService.sourceMuted) ? "Unmute Mic" : "Mute Mic"
+                                color: Theme.inkHi
+                                font.family: Theme.fontSans
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                            }
+
+                            MouseArea {
+                                id: muteMicArea
+                                anchors.fill: parent
+                                onClicked: {
+                                    if (root.audioService) root.audioService.toggleMicMute();
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            visible: root.privacyState.screenActive
+                            height: 36
+                            width: (root.privacyState.micActive && root.audioService !== null) ? Math.floor((parent.width - 8) / 2) : parent.width
+                            radius: Theme.radiusPill
+                            color: stopRecArea.pressed ? Theme.surfacePress : "#DC2626"
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "Stop Recording"
+                                color: "#FFFFFF"
+                                font.family: Theme.fontSans
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                            }
+
+                            MouseArea {
+                                id: stopRecArea
+                                anchors.fill: parent
+                                onClicked: {
+                                    root.privacyPopoverOpen = false;
+                                    root.recorderToggleRequested();
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

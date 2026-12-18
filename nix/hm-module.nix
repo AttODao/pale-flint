@@ -121,6 +121,7 @@ let
         style
         blur
         syncFutaba
+        reducedMotion
         colorOverrides
         ;
       customPalettePath =
@@ -136,7 +137,7 @@ let
     };
 
     bar = {
-      inherit (cfg.bar) position clockFormat;
+      inherit (cfg.bar) position clockFormat privacyIndicator;
       height = if cfg.bar.height == null then 36 else cfg.bar.height;
       hotCorners = {
         inherit (cfg.bar.hotCorners) topLeft delayMs;
@@ -232,6 +233,21 @@ let
           chargeLimitPercent
           ;
         sysfsPath = if cfg.tablet.power.sysfsPath == null then "" else cfg.tablet.power.sysfsPath;
+      };
+      snapPreview = {
+        inherit (cfg.tablet.snapPreview)
+          enable
+          durationMs
+          ;
+      };
+    };
+
+    display = {
+      extraDim = {
+        inherit (cfg.display.extraDim)
+          enable
+          intensity
+          ;
       };
     };
 
@@ -514,6 +530,12 @@ in
         description = "Synchronize theme palette tokens into ~/.config/futaba/colors.conf for the futaba OSK.";
       };
 
+      reducedMotion = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Disable or minimize shell surface transitions and animations for reduced motion preference.";
+      };
+
       customPalettes = lib.mkOption {
         type = lib.types.attrsOf (lib.types.either lib.types.path (lib.types.attrsOf lib.types.anything));
         default = { };
@@ -564,6 +586,12 @@ in
         type = lib.types.str;
         default = "HH:mm";
         description = "Qt date/time format string for the status bar clock.";
+      };
+
+      privacyIndicator = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Show a subtle status bar privacy dot when microphone capture or screen recording is active.";
       };
 
       hotCorners = {
@@ -964,6 +992,36 @@ in
           type = lib.types.nullOr lib.types.str;
           default = null;
           description = "Optional explicit sysfs path for battery charge limit control (null auto-detects).";
+        };
+      };
+
+      snapPreview = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Show a click-through snap/split/slideover landing preview overlay when snapping windows.";
+        };
+
+        durationMs = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 420;
+          description = "Auto-fade duration in milliseconds for the snap landing preview overlay.";
+        };
+      };
+    };
+
+    display = {
+      extraDim = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Enable the click-through Extra Dim screen overlay by default.";
+        };
+
+        intensity = lib.mkOption {
+          type = lib.types.numbers.between 0.10 0.75;
+          default = 0.35;
+          description = "Extra Dim overlay dimming intensity (strictly capped at 0.10..0.75).";
         };
       };
     };

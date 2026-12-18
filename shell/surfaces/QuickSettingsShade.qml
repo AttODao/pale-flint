@@ -24,8 +24,10 @@ PanelWindow {
     property var oskAutoService: null
     property var displayModeService: null
     property var chargeLimitService: null
+    property var extraDimOverlay: null
 
     property bool active: false
+    property bool mixerExpanded: false
     property real _swipeStartX: 0
 
     signal switchToNotifications()
@@ -58,8 +60,14 @@ PanelWindow {
     readonly property bool droidloomRunning: !!(droidloomService && droidloomService.running)
 
     function open() { active = true; }
-    function close() { active = false; }
-    function toggle() { active = !active; }
+    function close() {
+        active = false;
+        mixerExpanded = false;
+    }
+    function toggle() {
+        if (active) close();
+        else open();
+    }
 
     PopupScrim {
         anchors.fill: parent
@@ -82,6 +90,14 @@ PanelWindow {
             height: Math.min(parent.height - 64 - Profile.navBarHeight, contentCol.implicitHeight + 40)
             radius: 26
             elevation: "panel"
+            opacity: root.active ? 1.0 : 0.0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.motionStandard
+                    easing.type: Easing.OutCubic
+                }
+            }
 
             // Horizontal swipe left switches smoothly to NotificationShade
             MouseArea {
@@ -152,13 +168,133 @@ PanelWindow {
                         }
                     }
 
-                    PillSlider {
+                    Row {
                         visible: root.audioService !== null
                         width: parent.width
-                        iconText: (root.audioService && root.audioService.muted) ? "󰝟" : "󰕾"
-                        value: root.audioService ? root.audioService.volume : 0.5
-                        onMoved: function(v) {
-                            if (root.audioService) root.audioService.setVolume(v);
+                        spacing: 8
+
+                        PillSlider {
+                            width: parent.width - 52
+                            iconText: (root.audioService && root.audioService.muted) ? "󰝟" : "󰕾"
+                            value: root.audioService ? root.audioService.volume : 0.5
+                            onMoved: function(v) {
+                                if (root.audioService) root.audioService.setVolume(v);
+                            }
+                        }
+
+                        Rectangle {
+                            width: 44
+                            height: 44
+                            radius: 22
+                            color: qsMixerBtnArea.pressed ? Theme.surfacePress : (root.mixerExpanded ? Theme.accent : Theme.surfaceTonal)
+                            border.width: 1
+                            border.color: Theme.hairline
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: root.mixerExpanded ? "󰅃" : "󰅀"
+                                color: root.mixerExpanded ? Theme.accentFg : Theme.inkHi
+                                font.family: Theme.fontMono
+                                font.pixelSize: 16
+                            }
+
+                            Rectangle {
+                                visible: !!(root.audioService && root.audioService.appStreams && root.audioService.appStreams.length > 0)
+                                anchors.top: parent.top
+                                anchors.right: parent.right
+                                anchors.topMargin: -2
+                                anchors.rightMargin: -2
+                                width: 16
+                                height: 16
+                                radius: 8
+                                color: Theme.accent
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: (root.audioService && root.audioService.appStreams) ? String(root.audioService.appStreams.length) : ""
+                                    color: Theme.accentFg
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                    font.weight: Font.Bold
+                                }
+                            }
+
+                            MouseArea {
+                                id: qsMixerBtnArea
+                                anchors.fill: parent
+                                onClicked: root.mixerExpanded = !root.mixerExpanded
+                            }
+                        }
+                    }
+
+                    // Inline expandable per-app PipeWire volume mixer (Feature S)
+                    Surface {
+                        visible: root.mixerExpanded && root.audioService !== null
+                        width: parent.width
+                        implicitHeight: qsMixerCol.implicitHeight + 20
+                        elevation: "tonal"
+                        radius: Theme.radiusMd
+
+                        Column {
+                            id: qsMixerCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 10
+                            spacing: 8
+
+                            Text {
+                                visible: !(root.audioService && root.audioService.appStreams && root.audioService.appStreams.length > 0)
+                                text: "No active app audio streams"
+                                color: Theme.inkMuted
+                                font.family: Theme.fontSans
+                                font.pixelSize: 12
+                            }
+
+                            Repeater {
+                                model: (root.audioService && root.audioService.appStreams) ? root.audioService.appStreams : []
+
+                                delegate: Column {
+                                    id: qsStreamRow
+                                    required property var modelData
+                                    width: qsMixerCol.width
+                                    spacing: 4
+
+                                    Text {
+                                        text: String(qsStreamRow.modelData.title || "Application")
+                                        color: Theme.inkHi
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                        elide: Text.ElideRight
+                                        width: parent.width
+                                    }
+
+                                    Row {
+                                        width: parent.width
+                                        spacing: 8
+
+                                        PillSlider {
+                                            width: parent.width - 52
+                                            iconText: qsStreamRow.modelData.muted ? "󰝟" : "󰕾"
+                                            value: qsStreamRow.modelData.volume
+                                            onMoved: function(v) {
+                                                if (root.audioService) root.audioService.setStreamVolume(qsStreamRow.modelData.node, v);
+                                            }
+                                        }
+
+                                        IconButton {
+                                            iconText: qsStreamRow.modelData.muted ? "󰝟" : "󰕾"
+                                            variant: qsStreamRow.modelData.muted ? "accent" : "tonal"
+                                            buttonSize: 44
+                                            accessibleLabel: "Toggle stream mute"
+                                            onClicked: {
+                                                if (root.audioService) root.audioService.toggleStreamMute(qsStreamRow.modelData.node);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -373,6 +509,19 @@ PanelWindow {
                             onToggled: {
                                 root.close();
                                 root.quickNoteRequested();
+                            }
+                        }
+
+                        ToggleTile {
+                            width: parent.tileWidth
+                            iconText: "󰃞"
+                            title: "Extra Dim"
+                            subtitle: (root.extraDimOverlay && root.extraDimOverlay.dimEnabled)
+                                ? (Math.round(root.extraDimOverlay.dimIntensity * 100) + "%")
+                                : "Off"
+                            checked: !!(root.extraDimOverlay && root.extraDimOverlay.dimEnabled)
+                            onToggled: {
+                                if (root.extraDimOverlay) root.extraDimOverlay.toggle();
                             }
                         }
 

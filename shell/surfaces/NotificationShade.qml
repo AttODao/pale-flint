@@ -65,6 +65,14 @@ PanelWindow {
             anchors.topMargin: 48
             anchors.leftMargin: 16
             width: Math.min(parent.width - 32, 432)
+            opacity: root.active ? 1.0 : 0.0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.motionStandard
+                    easing.type: Easing.OutCubic
+                }
+            }
             height: Math.min(parent.height - 64 - Profile.navBarHeight, contentCol.implicitHeight + 40)
             radius: 26
             elevation: "panel"

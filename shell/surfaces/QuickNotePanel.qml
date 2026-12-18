@@ -99,6 +99,14 @@ PanelWindow {
             anchors.topMargin: Profile.barHeight + 16
             width: Math.min(parent.width - 32, Profile.isTablet ? 580 : 520)
             height: Math.min(parent.height - Profile.barHeight - Profile.navBarHeight - 32, Profile.isTablet ? 520 : 480)
+            opacity: root.active ? 1.0 : 0.0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.motionStandard
+                    easing.type: Easing.OutCubic
+                }
+            }
             radius: 22
             elevation: "panel"
 

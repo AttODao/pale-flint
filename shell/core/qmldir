@@ -22,3 +22,8 @@ ScreenshotPreviewModel 1.0 ScreenshotPreviewModel.js
 QuickNoteModel 1.0 QuickNoteModel.js
 DisplayModeModel 1.0 DisplayModeModel.js
 ChargeLimitModel 1.0 ChargeLimitModel.js
+SnapPreviewModel 1.0 SnapPreviewModel.js
+AudioMixerModel 1.0 AudioMixerModel.js
+ExtraDimModel 1.0 ExtraDimModel.js
+PrivacyModel 1.0 PrivacyModel.js
+MotionTokens 1.0 MotionTokens.js

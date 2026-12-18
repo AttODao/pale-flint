@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import "ThemePalettes.js" as ThemePalettes
+import "MotionTokens.js" as MotionTokens
 
 QtObject {
     id: root
@@ -11,6 +12,11 @@ QtObject {
     readonly property bool isDark: mode !== "light"
     readonly property bool isLight: mode === "light"
     readonly property bool syncFutaba: !Config.theme || Config.theme.syncFutaba !== false
+    readonly property bool reducedMotion: !!(Config.theme && Config.theme.reducedMotion === true)
+    readonly property var _motion: MotionTokens.resolveMotion(reducedMotion)
+    readonly property int motionFast: _motion.fastMs
+    readonly property int motionStandard: _motion.standardMs
+    readonly property int motionEmphasized: _motion.emphasizeMs
 
     readonly property var palette: ThemePalettes.resolvePalette(
         preset,
@@ -64,6 +70,10 @@ QtObject {
 
     function toggleMode() {
         setMode(isDark ? "light" : "dark");
+    }
+
+    function setReducedMotion(enabled) {
+        Config.setStateValue("theme.reducedMotion", !!enabled);
     }
 
     function futabaColorsConf() {

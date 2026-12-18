@@ -62,6 +62,14 @@ PanelWindow {
         anchors.fill: parent
         radius: Theme.radiusPill
         elevation: "high"
+        opacity: root.active ? 1.0 : 0.0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.motionFast
+                easing.type: Easing.OutCubic
+            }
+        }
 
         Row {
             anchors.fill: parent

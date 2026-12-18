@@ -19,11 +19,13 @@ PanelWindow {
     property var notificationService: null
     property var displayModeService: null
     property var chargeLimitService: null
+    property var extraDimOverlay: null
     property var calendarEvents: []
 
     property bool active: false
     property string activeTab: "main" // "main" | "calendar" | "system"
     property string expandedDrawer: "" // "" | "wifi" | "bluetooth"
+    property bool mixerExpanded: false
 
     signal sessionLockRequested()
     signal sessionMenuRequested()
@@ -72,6 +74,7 @@ PanelWindow {
     function close() {
         active = false;
         expandedDrawer = "";
+        mixerExpanded = false;
     }
 
     function toggle(tab) {
@@ -103,6 +106,14 @@ PanelWindow {
             height: Math.min(parent.height - 64, mainCol.implicitHeight + 36)
             radius: 20
             elevation: "panel"
+            opacity: root.active ? 1.0 : 0.0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.motionStandard
+                    easing.type: Easing.OutCubic
+                }
+            }
 
             Flickable {
                 anchors.fill: parent
@@ -197,13 +208,134 @@ PanelWindow {
                             }
                         }
 
-                        PillSlider {
+                        Row {
                             visible: root.audioService !== null
                             width: parent.width
-                            iconText: (root.audioService && root.audioService.muted) ? "󰝟" : "󰕾"
-                            value: root.audioService ? root.audioService.volume : 0.5
-                            onMoved: function(v) {
-                                if (root.audioService) root.audioService.setVolume(v);
+                            spacing: 8
+
+                            PillSlider {
+                                width: parent.width - 48
+                                iconText: (root.audioService && root.audioService.muted) ? "󰝟" : "󰕾"
+                                value: root.audioService ? root.audioService.volume : 0.5
+                                onMoved: function(v) {
+                                    if (root.audioService) root.audioService.setVolume(v);
+                                }
+                            }
+
+                            // Compact per-app mixer expand/collapse button with stream count badge
+                            Rectangle {
+                                width: 40
+                                height: 44
+                                radius: 22
+                                color: ccMixerBtnArea.pressed ? Theme.surfacePress : (root.mixerExpanded ? Theme.accent : Theme.surfaceTonal)
+                                border.width: 1
+                                border.color: Theme.hairline
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: root.mixerExpanded ? "󰅃" : "󰅀"
+                                    color: root.mixerExpanded ? Theme.accentFg : Theme.inkHi
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 16
+                                }
+
+                                Rectangle {
+                                    visible: !!(root.audioService && root.audioService.appStreams && root.audioService.appStreams.length > 0)
+                                    anchors.top: parent.top
+                                    anchors.right: parent.right
+                                    anchors.topMargin: -2
+                                    anchors.rightMargin: -2
+                                    width: 16
+                                    height: 16
+                                    radius: 8
+                                    color: Theme.accent
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: (root.audioService && root.audioService.appStreams) ? String(root.audioService.appStreams.length) : ""
+                                        color: Theme.accentFg
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 10
+                                        font.weight: Font.Bold
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: ccMixerBtnArea
+                                    anchors.fill: parent
+                                    onClicked: root.mixerExpanded = !root.mixerExpanded
+                                }
+                            }
+                        }
+
+                        // Inline expandable per-app PipeWire volume mixer (Feature S)
+                        Surface {
+                            visible: root.mixerExpanded && root.audioService !== null
+                            width: parent.width
+                            implicitHeight: ccMixerCol.implicitHeight + 20
+                            elevation: "tonal"
+                            radius: Theme.radiusMd
+
+                            Column {
+                                id: ccMixerCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 10
+                                spacing: 8
+
+                                Text {
+                                    visible: !(root.audioService && root.audioService.appStreams && root.audioService.appStreams.length > 0)
+                                    text: "No active app audio streams"
+                                    color: Theme.inkMuted
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 12
+                                }
+
+                                Repeater {
+                                    model: (root.audioService && root.audioService.appStreams) ? root.audioService.appStreams : []
+
+                                    delegate: Column {
+                                        id: ccStreamRow
+                                        required property var modelData
+                                        width: ccMixerCol.width
+                                        spacing: 4
+
+                                        Text {
+                                            text: String(ccStreamRow.modelData.title || "Application")
+                                            color: Theme.inkHi
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                            elide: Text.ElideRight
+                                            width: parent.width
+                                        }
+
+                                        Row {
+                                            width: parent.width
+                                            spacing: 8
+
+                                            PillSlider {
+                                                width: parent.width - 52
+                                                iconText: ccStreamRow.modelData.muted ? "󰝟" : "󰕾"
+                                                value: ccStreamRow.modelData.volume
+                                                onMoved: function(v) {
+                                                    if (root.audioService) root.audioService.setStreamVolume(ccStreamRow.modelData.node, v);
+                                                }
+                                            }
+
+                                            IconButton {
+                                                iconText: ccStreamRow.modelData.muted ? "󰝟" : "󰕾"
+                                                variant: ccStreamRow.modelData.muted ? "accent" : "tonal"
+                                                buttonSize: 44
+                                                accessibleLabel: "Toggle stream mute"
+                                                onClicked: {
+                                                    if (root.audioService) root.audioService.toggleStreamMute(ccStreamRow.modelData.node);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -316,6 +448,19 @@ PanelWindow {
                                     if (root.chargeLimitService) {
                                         root.chargeLimitService.toggle();
                                     }
+                                }
+                            }
+
+                            ToggleTile {
+                                width: Math.floor((parent.width - 10) / 2)
+                                iconText: "󰃞"
+                                title: "Extra Dim"
+                                subtitle: (root.extraDimOverlay && root.extraDimOverlay.dimEnabled)
+                                    ? (Math.round(root.extraDimOverlay.dimIntensity * 100) + "%")
+                                    : "Off"
+                                checked: !!(root.extraDimOverlay && root.extraDimOverlay.dimEnabled)
+                                onToggled: {
+                                    if (root.extraDimOverlay) root.extraDimOverlay.toggle();
                                 }
                             }
 

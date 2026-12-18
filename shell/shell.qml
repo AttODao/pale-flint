@@ -450,9 +450,13 @@ ShellRoot {
         onWindowActionRequested: function(action) {
             if (action === "float") tabletWindowService.toggleFreeform("");
             else if (action === "maximize") tabletWindowService.maximize("");
-            else if (action === "split") tabletWindowService.enterSplit("", "");
-            else if (action === "split-swap") tabletWindowService.swapSplit();
-            else if (action === "stash") tabletWindowService.stashWindow("");
+            else if (action === "split") {
+                tabletWindowService.enterSplit("", "");
+                snapPreviewOverlay.showZone("left", tabletWindowService.splitRatio);
+            } else if (action === "split-swap") {
+                tabletWindowService.swapSplit();
+                snapPreviewOverlay.showZone("right", tabletWindowService.splitRatio);
+            } else if (action === "stash") tabletWindowService.stashWindow("");
             else if (action === "unstash") tabletWindowService.unstashWindow("");
         }
 
@@ -463,10 +467,17 @@ ShellRoot {
             } else {
                 tabletWindowService.setSplitRatio(Number(spec));
             }
+            snapPreviewOverlay.showZone("left", tabletWindowService.splitRatio);
         }
 
         onWindowSnapCornerRequested: function(cornerSpec) {
-            tabletWindowService.snapCorner("", cornerSpec || "next");
+            const targetCorner = cornerSpec || "next";
+            tabletWindowService.snapCorner("", targetCorner);
+            snapPreviewOverlay.showZone(targetCorner === "next" ? "top-right" : targetCorner);
+        }
+
+        onWindowPreviewRequested: function(zone) {
+            snapPreviewOverlay.showZone(zone || "maximize", tabletWindowService.splitRatio);
         }
 
         onTabletGameModeRequested: function(mode) {
@@ -490,6 +501,7 @@ ShellRoot {
                 slideOverService.hide();
             } else if (action === "attach") {
                 slideOverService.attach(arg || "");
+                snapPreviewOverlay.showZone("slideover-" + slideOverService.edge);
             } else if (action === "detach") {
                 slideOverService.detach(arg || "");
             } else if (action === "next") {
@@ -499,6 +511,7 @@ ShellRoot {
             } else if (action === "edge") {
                 if (!arg || arg === "toggle") slideOverService.toggleEdge();
                 else slideOverService.setEdge(arg);
+                snapPreviewOverlay.showZone("slideover-" + slideOverService.edge);
             }
         }
 
@@ -528,6 +541,10 @@ ShellRoot {
                 const hz = Number(spec);
                 if (!isNaN(hz) && hz > 0) displayModeService.setRefreshRate(hz);
             }
+        }
+
+        onDisplayExtraDimRequested: function(action, arg) {
+            extraDimOverlay.handleIpc(action, arg);
         }
 
         onPowerChargeLimitRequested: function(action, arg) {
@@ -643,6 +660,14 @@ ShellRoot {
         id: osdOverlay
     }
 
+    SnapPreviewOverlay {
+        id: snapPreviewOverlay
+    }
+
+    ExtraDimOverlay {
+        id: extraDimOverlay
+    }
+
     PolkitDialog {
         id: polkitDialog
         polkitService: polkitService
@@ -671,6 +696,7 @@ ShellRoot {
         notificationService: notificationService
         displayModeService: displayModeService
         chargeLimitService: chargeLimitService
+        extraDimOverlay: extraDimOverlay
         calendarEvents: calDavService.events
         onSessionLockRequested: ipcRouter.sessionLock()
         onSessionMenuRequested: ipcRouter.panelOpen("session", "")
@@ -712,6 +738,7 @@ ShellRoot {
         oskAutoService: oskAutoService
         displayModeService: displayModeService
         chargeLimitService: chargeLimitService
+        extraDimOverlay: extraDimOverlay
         onSwitchToNotifications: ipcRouter.panelOpen("notifications", "")
         onTailscaleRequested: ipcRouter.panelToggle("tailscale")
         onDroidloomRequested: ipcRouter.panelToggle("droidloom")
@@ -740,6 +767,7 @@ ShellRoot {
         oskAutoService: oskAutoService
         displayModeService: displayModeService
         chargeLimitService: chargeLimitService
+        extraDimOverlay: extraDimOverlay
     }
 
     // ==================== WAVE 5 SURFACES ====================

@@ -90,6 +90,7 @@ let
         style = "soft-glass";
         blur = false;
         syncFutaba = true;
+        reducedMotion = true;
         colorOverrides = {
           accent = "#211E55";
         };
@@ -165,6 +166,19 @@ let
           chargeLimitPercent = 80;
           sysfsPath = null;
         };
+        snapPreview = {
+          enable = true;
+          durationMs = 420;
+        };
+      };
+      display = {
+        extraDim = {
+          enable = true;
+          intensity = 0.4;
+        };
+      };
+      bar = {
+        privacyIndicator = true;
       };
       integrations = {
         screenshot = {
@@ -361,6 +375,12 @@ in
           .tablet.power.chargeLimitEnable == true and
           .tablet.power.chargeLimitPercent == 80 and
           .tablet.power.sysfsPath == "" and
+          .tablet.snapPreview.enable == true and
+          .tablet.snapPreview.durationMs == 420 and
+          .display.extraDim.enable == true and
+          .display.extraDim.intensity == 0.4 and
+          .bar.privacyIndicator == true and
+          .theme.reducedMotion == true and
           .integrations.screenshot.previewToast == true and
           .integrations.screenshot.previewAutoHideMs == 6000 and
           .integrations.quickNote.enable == true and

@@ -1,0 +1,78 @@
+import QtQuick
+import QtTest
+import "../../shell/core/SnapPreviewModel.js" as SnapPreview
+
+TestCase {
+    name: "SnapPreview"
+
+    function test_normalize_and_labels() {
+        compare(SnapPreview.normalizeZone("left"), "left");
+        compare(SnapPreview.normalizeZone("TL"), "top-left");
+        compare(SnapPreview.normalizeZone("tr"), "top-right");
+        compare(SnapPreview.normalizeZone("bl"), "bottom-left");
+        compare(SnapPreview.normalizeZone("br"), "bottom-right");
+        compare(SnapPreview.normalizeZone("max"), "maximize");
+        compare(SnapPreview.normalizeZone("fullscreen"), "maximize");
+        compare(SnapPreview.normalizeZone("slideover-right"), "slideover-right");
+        compare(SnapPreview.normalizeZone("invalid-zone"), "");
+        compare(SnapPreview.zoneLabel("left"), "Split Left");
+        compare(SnapPreview.zoneLabel("slideover-left"), "Slide Over Left");
+        compare(SnapPreview.zoneLabel("unknown"), "");
+        compare(SnapPreview.computeZoneRect("unknown", 1600, 1068, 40, 52, {}), null);
+    }
+
+    function test_all_zones_strictly_bounded_by_40px_topbar_and_52px_navbar() {
+        const vw = 1600;
+        const vh = 1068;
+        const topH = 40;
+        const navH = 52;
+        const margin = 12;
+
+        const zones = SnapPreview.VALID_ZONES;
+        verify(zones.length >= 11);
+
+        for (let i = 0; i < zones.length; i++) {
+            const r = SnapPreview.computeZoneRect(zones[i], vw, vh, topH, navH, {
+                margin: margin,
+                splitRatio: 0.5
+            });
+            verify(r !== null);
+            compare(r.zone, zones[i]);
+            verify(r.label.length > 0);
+            verify(r.x >= margin);
+            verify(r.y >= topH + margin);
+            verify(r.x + r.width <= vw - margin);
+            verify(r.y + r.height <= vh - navH - margin);
+            verify(r.width >= 60);
+            verify(r.height >= 60);
+        }
+    }
+
+    function test_split_ratios_and_clamping() {
+        const left50 = SnapPreview.computeZoneRect("left", 1600, 1068, 40, 52, { splitRatio: 0.5, margin: 12 });
+        const right50 = SnapPreview.computeZoneRect("right", 1600, 1068, 40, 52, { splitRatio: 0.5, margin: 12 });
+        verify(left50.x + left50.width < right50.x);
+
+        const left70 = SnapPreview.computeZoneRect("left", 1600, 1068, 40, 52, { splitRatio: 0.7, margin: 12 });
+        const right70 = SnapPreview.computeZoneRect("right", 1600, 1068, 40, 52, { splitRatio: 0.7, margin: 12 });
+        verify(left70.width > left50.width);
+        verify(right70.width < right50.width);
+        verify(left70.x + left70.width < right70.x);
+
+        // Extreme ratios should clamp cleanly inside [0.2, 0.8]
+        const leftExtreme = SnapPreview.computeZoneRect("left", 1600, 1068, 40, 52, { splitRatio: 0.05, margin: 12 });
+        const leftMin = SnapPreview.computeZoneRect("left", 1600, 1068, 40, 52, { splitRatio: 0.2, margin: 12 });
+        compare(leftExtreme.width, leftMin.width);
+    }
+
+    function test_slideover_zones() {
+        const soL = SnapPreview.computeZoneRect("slideover-left", 1600, 1068, 40, 52, { margin: 12 });
+        const soR = SnapPreview.computeZoneRect("slideover-right", 1600, 1068, 40, 52, { margin: 12 });
+        compare(soL.x, 12);
+        compare(soL.width, 440);
+        compare(soR.x, 1600 - 12 - 440);
+        compare(soR.width, 440);
+        compare(soL.y, 40 + 12);
+        compare(soL.y + soL.height, 1068 - 52 - 12);
+    }
+}

@@ -251,6 +251,14 @@ Scope {
             anchors.fill: parent
             radius: Profile.isTablet ? 22 : 18
             elevation: "panel"
+            opacity: (ctrl.isVisible && (Profile.isTabletWindowed || root.dockItems.length > 0)) ? 1.0 : 0.0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.motionFast
+                    easing.type: Easing.OutCubic
+                }
+            }
 
             // Desktop/laptop pointer hover watcher ONLY. Disabled on tablet/touch.
             MouseArea {

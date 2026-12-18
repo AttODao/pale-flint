@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Services.Pipewire
+import "../core/AudioMixerModel.js" as MixerModel
 
 Scope {
     id: root
@@ -8,10 +9,35 @@ Scope {
     readonly property var defaultSink: Pipewire.defaultAudioSink
     readonly property var defaultSource: Pipewire.defaultAudioSource
 
-    // Track default sink and source so their .audio properties stay live-bound.
-    PwObjectTracker {
-        objects: [Pipewire.defaultAudioSink, Pipewire.defaultAudioSource].filter(function(o) { return !!o; })
+    readonly property var _allNodes: (Pipewire.nodes && Pipewire.nodes.values) ? Pipewire.nodes.values : []
+    readonly property var _streamNodes: {
+        const out = [];
+        const vals = _allNodes;
+        for (let i = 0; i < vals.length; i++) {
+            const node = vals[i];
+            if (node && node.isStream) {
+                out.push(node);
+            }
+        }
+        return out;
     }
+
+    // Track default sink/source and active stream nodes so their .audio properties stay live-bound.
+    PwObjectTracker {
+        objects: {
+            const list = [];
+            if (Pipewire.defaultAudioSink) list.push(Pipewire.defaultAudioSink);
+            if (Pipewire.defaultAudioSource) list.push(Pipewire.defaultAudioSource);
+            const streams = root._streamNodes;
+            for (let i = 0; i < streams.length; i++) {
+                list.push(streams[i]);
+            }
+            return list;
+        }
+    }
+
+    readonly property var appStreams: MixerModel.extractStreams(_allNodes, "playback")
+    readonly property var captureStreams: MixerModel.extractStreams(_allNodes, "capture")
 
     readonly property real volume: (defaultSink && defaultSink.audio && !isNaN(defaultSink.audio.volume))
         ? Math.max(0, Math.min(1.5, defaultSink.audio.volume))
@@ -83,6 +109,22 @@ Scope {
     function setDefaultSink(node) {
         if (node) {
             Pipewire.preferredDefaultAudioSink = node;
+        }
+    }
+
+    function setStreamVolume(node, value) {
+        const clamped = MixerModel.clampStreamVolume(value);
+        if (node && node.audio) {
+            node.audio.volume = clamped;
+            if (node.audio.muted && clamped > 0) {
+                node.audio.muted = false;
+            }
+        }
+    }
+
+    function toggleStreamMute(node) {
+        if (node && node.audio) {
+            node.audio.muted = !node.audio.muted;
         }
     }
 

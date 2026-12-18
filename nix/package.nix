@@ -14,8 +14,21 @@
   libnotify,
   dbus,
   bash,
+  nerd-fonts,
+  writeText,
 }:
 
+let
+  fontconfigFile = writeText "pale-flint-fonts.conf" ''
+    <?xml version="1.0"?>
+    <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+    <fontconfig>
+      <include ignore_missing="yes">/etc/fonts/fonts.conf</include>
+      <include ignore_missing="yes">~/.config/fontconfig/fonts.conf</include>
+      <dir>${nerd-fonts.symbols-only}/share/fonts</dir>
+    </fontconfig>
+  '';
+in
 stdenvNoCC.mkDerivation {
   pname = "pale-flint";
   version = "0.1.0";
@@ -43,6 +56,7 @@ stdenvNoCC.mkDerivation {
 
     mkdir -p "$out/share/pale-flint" "$out/bin"
     cp -r shell "$out/share/pale-flint/shell"
+    install -m 0644 "${fontconfigFile}" "$out/share/pale-flint/fonts.conf"
 
     install -m 0755 bin/pale-flint-ctl "$out/bin/pale-flint-ctl"
     substituteInPlace "$out/bin/pale-flint-ctl" \
@@ -131,6 +145,7 @@ stdenvNoCC.mkDerivation {
     makeWrapper "${quickshell}/bin/quickshell" "$out/bin/pale-flint" \
       --set-default QML_XHR_ALLOW_FILE_READ 1 \
       --set-default QML_XHR_ALLOW_FILE_WRITE 1 \
+      --set-default FONTCONFIG_FILE "$out/share/pale-flint/fonts.conf" \
       --add-flags "-p" \
       --add-flags "$out/share/pale-flint/shell/shell.qml" \
       --prefix PATH : "$out/bin:${
@@ -146,6 +161,7 @@ stdenvNoCC.mkDerivation {
     makeWrapper "${quickshell}/bin/quickshell" "$out/bin/pale-flint-greeter" \
       --set-default QML_XHR_ALLOW_FILE_READ 1 \
       --set-default QML_XHR_ALLOW_FILE_WRITE 1 \
+      --set-default FONTCONFIG_FILE "$out/share/pale-flint/fonts.conf" \
       --add-flags "-p" \
       --add-flags "$out/share/pale-flint/shell/greeter.qml" \
       --prefix PATH : "$out/bin:${
