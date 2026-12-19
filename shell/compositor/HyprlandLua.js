@@ -149,6 +149,13 @@ function fullscreenState(internalState, clientState) {
     ]) + ")";
 }
 
+function maximizeState(maximized, trueFullscreen) {
+    if (!maximized) {
+        return fullscreenState(0, 0);
+    }
+    return fullscreenState(trueFullscreen ? 2 : 1, 0);
+}
+
 function moveDirection(direction) {
     var dir = (direction === null || direction === undefined) ? "" : String(direction);
     if (!_isDirection(dir)) return "";

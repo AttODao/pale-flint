@@ -586,6 +586,7 @@ in
           .tablet.gestures.swipe3Up == "panel toggle recents" and
           .tablet.gestures.swipe4Up == "exec:footclient" and
           .tablet.gestures.edgeLeft == "notifications" and
+          .tablet.gestures.edgeTop == "bar peek" and
           .tablet.gestures.edgeBottom == "dock" and
           .tablet.gestures.bottomRightCorner == "note" and
           .shell.launchAppsAsSystemdServices == "auto"
@@ -611,6 +612,7 @@ in
         grep -q 'Picture-in-Picture|ピクチャーインピクチャー' "$hyprLuaPath"
         grep -q 'pattern = { kind = "edge", origin = "left", direction = "right" }, cmd = M.ctl .. " panel toggle notifications"' "$hyprLuaPath"
         grep -q 'pattern = { kind = "edge", origin = "right", direction = "left" }, cmd = M.ctl .. " panel toggle quick-settings"' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "edge", origin = "up", direction = "down" }, cmd = M.ctl .. " bar peek"' "$hyprLuaPath"
         grep -q 'pattern = { kind = "edge", origin = "down", direction = "up" }, cmd = M.ctl .. " dock peek"' "$hyprLuaPath"
         grep -q 'pattern = { kind = "swipe", fingers = 3, direction = "left" }, cmd = M.ctl .. " workspace next"' "$hyprLuaPath"
         grep -q 'pattern = { kind = "swipe", fingers = 3, direction = "right" }, cmd = M.ctl .. " workspace prev"' "$hyprLuaPath"
@@ -745,7 +747,8 @@ in
           .bar.modules.left == ["launcher", "workspaces", "windowTitle"] and
           .bar.modules.center == ["clock"] and
           .bar.modules.right == ["attosJobs", "mpris", "recording", "tailscale", "tray", "privacy", "notifications", "systemCluster", "power"] and
-          .tablet.gestures.edgeBottom == "dock peek" and
+          .tablet.gestures.edgeTop == "bar peek" and
+          .tablet.gestures.edgeBottom == "home show" and
           .theme.mode == "light" and
           .theme.style == "flat-matte" and
           .lockScreen.showMedia == true and

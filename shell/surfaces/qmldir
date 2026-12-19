@@ -1,4 +1,5 @@
 StatusBar 1.0 StatusBar.qml
+StatusBarPeekTrigger 1.0 StatusBarPeekTrigger.qml
 Dock 1.0 Dock.qml
 NavBar 1.0 NavBar.qml
 NotificationToasts 1.0 NotificationToasts.qml

@@ -15,6 +15,9 @@ TestCase {
         const tg = GestureBindings.resolveTabletGestures({ swipe4Up: "exec:footclient" });
         compare(tg.swipe3Up, "panel toggle recents");
         compare(tg.swipe4Up, "exec:footclient");
+        compare(tg.swipe4Down, "dock peek");
+        compare(tg.edgeTop, "bar peek");
+        compare(tg.edgeBottom, "home show");
         compare(tg.bottomRightCorner, "note toggle");
     }
 
@@ -40,5 +43,10 @@ TestCase {
         compare(shorthand.kind, "ipc");
         compare(shorthand.target, "launcher");
         compare(GestureBindings.toHyprgrassCommand("launcher"), "pale-flint-ctl launcher open apps");
+
+        const barShorthand = GestureBindings.resolveAction("bar");
+        compare(barShorthand.kind, "ipc");
+        compare(barShorthand.target, "bar");
+        compare(GestureBindings.toHyprgrassCommand("bar"), "pale-flint-ctl bar peek");
     }
 }

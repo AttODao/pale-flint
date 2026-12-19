@@ -50,6 +50,8 @@ TestCase {
         compare(log[log.length - 1].command, "setMaximized");
         compare(log[log.length - 1].args.address, "0x101");
         compare(log[log.length - 1].args.maximized, true);
+        compare(log[log.length - 1].args.trueFullscreen, true);
+        compare(log[log.length - 1].args.internalMode, 2);
     }
 
     function test_dialog_and_pip_stay_floating() {
@@ -229,5 +231,40 @@ TestCase {
         compare(swapCmds.length, 1);
         compare(swapCmds[0].args.primary, "0x801");
         compare(swapCmds[0].args.secondary, "0x802");
+    }
+
+    function test_unmaximize_and_non_fullscreen_profiles() {
+        // Tablet Fullscreen unmaximize (via enterSplit) uses internalMode 0.
+        CompositorAdapter.impl.openToplevel({
+            address: "0x901",
+            appId: "floorp",
+            title: "Floorp",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        verify(svc.enterSplit("0x901", ""));
+        const unmaxCmds = CompositorAdapter.impl.commandLog.filter(function(c) {
+            return c.command === "setMaximized" && c.args.maximized === false;
+        });
+        verify(unmaxCmds.length >= 1);
+        compare(unmaxCmds[unmaxCmds.length - 1].args.trueFullscreen, false);
+        compare(unmaxCmds[unmaxCmds.length - 1].args.internalMode, 0);
+
+        // Tablet Windowed explicit setMaximized uses internalMode 1 (not true fullscreen).
+        Profile.setTabletDisplayMode("windowed");
+        CompositorAdapter.setMaximized("0x901", true);
+        let last = CompositorAdapter.impl.commandLog[CompositorAdapter.impl.commandLog.length - 1];
+        compare(last.command, "setMaximized");
+        compare(last.args.trueFullscreen, false);
+        compare(last.args.internalMode, 1);
+
+        // Desktop profile explicit setMaximized uses internalMode 1.
+        Config.loadConfigObject({ profile: "desktop" });
+        CompositorAdapter.setMaximized("0x901", true);
+        last = CompositorAdapter.impl.commandLog[CompositorAdapter.impl.commandLog.length - 1];
+        compare(last.command, "setMaximized");
+        compare(last.args.trueFullscreen, false);
+        compare(last.args.internalMode, 1);
     }
 }

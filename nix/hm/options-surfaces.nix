@@ -774,9 +774,15 @@ in
           description = "Action binding for right edge swipe (from right to left).";
         };
 
+        edgeTop = lib.mkOption {
+          type = lib.types.str;
+          default = "bar peek";
+          description = "Action binding for top edge swipe (from top to bottom).";
+        };
+
         edgeBottom = lib.mkOption {
           type = lib.types.str;
-          default = "dock peek";
+          default = "home show";
           description = "Action binding for bottom edge swipe (from bottom to top).";
         };
 

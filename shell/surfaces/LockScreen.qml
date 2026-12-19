@@ -52,7 +52,6 @@ Scope {
         if (!locked) return;
         locked = false;
         pamAuth.endSession();
-        sessionLock.unlock();
         lockReleased();
     }
 

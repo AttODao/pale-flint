@@ -41,6 +41,8 @@ PanelWindow {
     property string recordingElapsedText: ""
     property bool tailscaleConnected: false
     property bool isHomeVisible: false
+    property bool tabletPeekActive: false
+    property bool anyShadeOpen: false
 
     readonly property var customModuleNames: (Config.bar && Config.bar.customModules && typeof Config.bar.customModules === "object")
         ? Object.keys(Config.bar.customModules)
@@ -131,7 +133,16 @@ PanelWindow {
         right: true
     }
 
-    WlrLayershell.layer: WlrLayer.Top
+    readonly property var barState: BarLayoutModel.computeStatusBarState({
+        showBar: monitorLayout.showBar,
+        isTabletFullscreen: Profile.isTabletFullscreen,
+        isHomeVisible: root.isHomeVisible,
+        tabletPeekActive: root.tabletPeekActive,
+        anyShadeOpen: root.anyShadeOpen,
+        barHeight: root.implicitHeight
+    })
+
+    WlrLayershell.layer: root.barState.overlayLayer ? WlrLayer.Overlay : WlrLayer.Top
     WlrLayershell.namespace: "pale-flint-statusbar"
     color: "transparent"
 
@@ -147,7 +158,7 @@ PanelWindow {
         root.monitorLayout.workspaceFilter
     )
 
-    visible: monitorLayout.showBar
+    visible: root.barState.visible
 
     readonly property bool privacyIndicatorEnabled: !Config.bar || Config.bar.privacyIndicator !== false
     readonly property var privacyState: PrivacyModel.evaluatePrivacy(
@@ -163,7 +174,76 @@ PanelWindow {
     implicitHeight: Profile.isTablet
         ? 40
         : (monitorLayout.compactBar ? Math.max(28, configuredBarHeight - 8) : configuredBarHeight)
-    exclusiveZone: visible ? implicitHeight : 0
+    exclusiveZone: root.barState.exclusiveZone
+
+    Timer {
+        id: tabletPeekTimer
+        interval: 4000
+        repeat: false
+        onTriggered: {
+            if (!root.anyShadeOpen) {
+                root.tabletPeekActive = false;
+            }
+        }
+    }
+
+    onAnyShadeOpenChanged: {
+        if (anyShadeOpen) {
+            tabletPeekTimer.stop();
+        } else if (tabletPeekActive && Profile.isTabletFullscreen && !isHomeVisible) {
+            tabletPeekTimer.restart();
+        }
+    }
+
+    onIsHomeVisibleChanged: {
+        if (isHomeVisible) {
+            hideBar();
+        }
+    }
+
+    Connections {
+        target: Profile
+        function onIsTabletFullscreenChanged() {
+            if (!Profile.isTabletFullscreen) {
+                root.hideBar();
+            }
+        }
+    }
+
+    function peekBar() {
+        if (!Profile.isTabletFullscreen || root.isHomeVisible) return;
+        root.tabletPeekActive = true;
+        if (!root.anyShadeOpen) {
+            tabletPeekTimer.restart();
+        } else {
+            tabletPeekTimer.stop();
+        }
+    }
+
+    function hideBar() {
+        tabletPeekTimer.stop();
+        root.tabletPeekActive = false;
+    }
+
+    function togglePeek() {
+        if (!Profile.isTabletFullscreen || root.isHomeVisible) return;
+        if (root.tabletPeekActive) {
+            hideBar();
+        } else {
+            peekBar();
+        }
+    }
+
+    function handleAction(action) {
+        const act = String(action || "toggle").trim().toLowerCase();
+        if (act === "peek" || act === "show") {
+            peekBar();
+        } else if (act === "hide") {
+            hideBar();
+        } else if (act === "toggle") {
+            togglePeek();
+        }
+    }
 
     readonly property bool hideClockOnHome: !Config.bar || Config.bar.hideClockOnHome !== false
     readonly property bool showTabletHomeClock: !(Profile.isTabletFullscreen && root.isHomeVisible && hideClockOnHome)

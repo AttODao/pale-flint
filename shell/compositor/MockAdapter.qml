@@ -1,4 +1,5 @@
 import QtQuick
+import "../core"
 import "ToplevelModel.js" as ToplevelModel
 
 QtObject {
@@ -161,6 +162,7 @@ QtObject {
                 break;
             }
         }
+        toplevels = toplevels.slice();
         stateUpdated();
     }
 
@@ -222,7 +224,14 @@ QtObject {
     }
 
     function setMaximized(address, maximized) {
-        _record("setMaximized", { address: address, maximized: !!maximized });
+        const trueFs = !!(maximized && Profile.isTabletFullscreen);
+        const internalMode = maximized ? (trueFs ? 2 : 1) : 0;
+        _record("setMaximized", {
+            address: address,
+            maximized: !!maximized,
+            trueFullscreen: trueFs,
+            internalMode: internalMode
+        });
         for (let i = 0; i < toplevels.length; i++) {
             if (toplevels[i].address === address) {
                 toplevels[i].maximized = !!maximized;

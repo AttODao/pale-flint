@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import "../core"
 import "ToplevelModel.js" as ToplevelModel
 import "HyprlandLua.js" as HyprlandLua
 
@@ -148,7 +149,7 @@ Scope {
 
     function setMaximized(address, maximized) {
         _dispatch(HyprlandLua.focusToplevel(address));
-        _dispatch(HyprlandLua.fullscreenState(maximized ? 1 : 0, 0));
+        _dispatch(HyprlandLua.maximizeState(maximized, Profile.isTabletFullscreen));
     }
 
     function snapToplevel(address, edge) {

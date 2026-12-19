@@ -107,7 +107,13 @@ TestCase {
         compare(HyprlandLua.fullscreen("maximized"), "hl.dsp.window.fullscreen({ mode = \"maximized\" })");
         compare(HyprlandLua.fullscreen("fullscreen"), "hl.dsp.window.fullscreen({ mode = \"fullscreen\" })");
         compare(HyprlandLua.fullscreenState(1, 0), "hl.dsp.window.fullscreen_state({ internal = 1, client = 0 })");
+        compare(HyprlandLua.fullscreenState(2, 0), "hl.dsp.window.fullscreen_state({ internal = 2, client = 0 })");
         compare(HyprlandLua.fullscreenState(0, 0), "hl.dsp.window.fullscreen_state({ internal = 0, client = 0 })");
+
+        compare(HyprlandLua.maximizeState(true, true), "hl.dsp.window.fullscreen_state({ internal = 2, client = 0 })");
+        compare(HyprlandLua.maximizeState(true, false), "hl.dsp.window.fullscreen_state({ internal = 1, client = 0 })");
+        compare(HyprlandLua.maximizeState(false, true), "hl.dsp.window.fullscreen_state({ internal = 0, client = 0 })");
+        compare(HyprlandLua.maximizeState(false, false), "hl.dsp.window.fullscreen_state({ internal = 0, client = 0 })");
 
         compare(HyprlandLua.moveDirection("left"), "hl.dsp.window.move({ direction = \"left\" })");
         compare(HyprlandLua.moveDirection("right"), "hl.dsp.window.move({ direction = \"right\" })");

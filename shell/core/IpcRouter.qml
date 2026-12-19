@@ -10,6 +10,7 @@ Scope {
     signal panelCloseRequested(string name)
     signal launcherOpenRequested(string mode)
     signal dockActionRequested(string action)
+    signal barActionRequested(string action)
     signal homeShowRequested()
     signal sessionActionRequested(string action)
     signal monitorsActionRequested(string action)
@@ -39,6 +40,7 @@ Scope {
     function homeShow() { root.homeShowRequested(); }
     function sessionLock() { root.sessionActionRequested("lock"); }
     function dockAction(action) { root.dockActionRequested(action); }
+    function barAction(action) { root.barActionRequested(action); }
     function panelToggle(name) { root.panelToggleRequested(name); }
     function panelOpen(name, tab) { root.panelOpenRequested(name, tab || ""); }
     function panelClose(name) { root.panelCloseRequested(name || ""); }
@@ -63,6 +65,13 @@ Scope {
         function show(): void { root.dockActionRequested("show"); }
         function hide(): void { root.dockActionRequested("hide"); }
         function toggle(): void { root.dockActionRequested("toggle"); }
+    }
+
+    IpcHandler {
+        target: "bar"
+        function peek(): void { root.barActionRequested("peek"); }
+        function hide(): void { root.barActionRequested("hide"); }
+        function toggle(): void { root.barActionRequested("toggle"); }
     }
 
     IpcHandler {

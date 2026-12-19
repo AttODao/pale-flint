@@ -78,8 +78,8 @@ QtObject {
             impl.focusWorkspace(id);
         }
     }
-    function moveToplevelToWorkspace(address, workspaceId) {
-        if (!Profile.workspaceSwitchingEnabled) return;
+    function moveToplevelToWorkspace(address, workspaceId, bypassGuard) {
+        if (!bypassGuard && !Profile.workspaceSwitchingEnabled) return;
         if (impl) impl.moveToplevelToWorkspace(address, workspaceId);
     }
     function stepWorkspace(delta) {

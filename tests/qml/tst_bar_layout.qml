@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../../shell/core"
 import "../../shell/core/BarLayoutModel.js" as BarLayoutModel
 import "../../shell/core/DateFormat.js" as DateFormat
 import "../../shell/surfaces/bar"
@@ -38,6 +39,16 @@ Item {
         id: staticSlot
         moduleId: "clock"
         moduleComponent: staticModComp
+    }
+
+    IpcRouter {
+        id: ipcRouter
+    }
+
+    SignalSpy {
+        id: barActionSpy
+        target: ipcRouter
+        signalName: "barActionRequested"
     }
 
     TestCase {
@@ -124,6 +135,105 @@ Item {
             const sample = new Date(2026, 11, 19, 7, 5, 9); // 2026-12-19 07:05:09 (Sat)
             compare(DateFormat.formatWithPattern(sample, "yyyy/MM/dd HH:mm"), "2026/12/19 07:05");
             compare(DateFormat.formatWithPattern(sample, "%H:%M:%S"), "07:05:09");
+        }
+
+        function test_compute_status_bar_state() {
+            // Tablet Fullscreen Home: visible, exclusiveZone 0, Top layer, trigger hidden.
+            const home = BarLayoutModel.computeStatusBarState({
+                showBar: true,
+                isTabletFullscreen: true,
+                isHomeVisible: true,
+                tabletPeekActive: false,
+                anyShadeOpen: false,
+                barHeight: 40
+            });
+            compare(home.autoHidden, false);
+            compare(home.visible, true);
+            compare(home.exclusiveZone, 0);
+            compare(home.overlayLayer, false);
+            compare(home.triggerVisible, false);
+
+            // Tablet Fullscreen over app (idle): auto-hidden, exclusiveZone 0, trigger visible.
+            const appIdle = BarLayoutModel.computeStatusBarState({
+                showBar: true,
+                isTabletFullscreen: true,
+                isHomeVisible: false,
+                tabletPeekActive: false,
+                anyShadeOpen: false,
+                barHeight: 40
+            });
+            compare(appIdle.autoHidden, true);
+            compare(appIdle.visible, false);
+            compare(appIdle.exclusiveZone, 0);
+            compare(appIdle.overlayLayer, false);
+            compare(appIdle.triggerVisible, true);
+
+            // Tablet Fullscreen peeked: visible on Overlay, exclusiveZone 0, trigger hidden.
+            const peeked = BarLayoutModel.computeStatusBarState({
+                showBar: true,
+                isTabletFullscreen: true,
+                isHomeVisible: false,
+                tabletPeekActive: true,
+                anyShadeOpen: false,
+                barHeight: 40
+            });
+            compare(peeked.autoHidden, false);
+            compare(peeked.visible, true);
+            compare(peeked.exclusiveZone, 0);
+            compare(peeked.overlayLayer, true);
+            compare(peeked.triggerVisible, false);
+
+            // Tablet Fullscreen shade open: visible on Overlay, exclusiveZone 0, trigger hidden.
+            const shadeOpen = BarLayoutModel.computeStatusBarState({
+                showBar: true,
+                isTabletFullscreen: true,
+                isHomeVisible: false,
+                tabletPeekActive: false,
+                anyShadeOpen: true,
+                barHeight: 40
+            });
+            compare(shadeOpen.autoHidden, false);
+            compare(shadeOpen.visible, true);
+            compare(shadeOpen.exclusiveZone, 0);
+            compare(shadeOpen.overlayLayer, true);
+            compare(shadeOpen.triggerVisible, false);
+
+            // PC / Windowed: visible on Top, exclusiveZone == barHeight, trigger hidden.
+            const desktop = BarLayoutModel.computeStatusBarState({
+                showBar: true,
+                isTabletFullscreen: false,
+                isHomeVisible: false,
+                tabletPeekActive: false,
+                anyShadeOpen: false,
+                barHeight: 36
+            });
+            compare(desktop.autoHidden, false);
+            compare(desktop.visible, true);
+            compare(desktop.exclusiveZone, 36);
+            compare(desktop.overlayLayer, false);
+            compare(desktop.triggerVisible, false);
+        }
+
+        function test_ipc_bar_actions() {
+            barActionSpy.clear();
+            ipcRouter.barAction("peek");
+            ipcRouter.barAction("hide");
+            ipcRouter.barAction("toggle");
+            compare(barActionSpy.count, 3);
+            compare(barActionSpy.signalArguments[0][0], "peek");
+            compare(barActionSpy.signalArguments[1][0], "hide");
+            compare(barActionSpy.signalArguments[2][0], "toggle");
+
+            // Confirm IpcHandler target "bar" exists on IpcRouter.
+            let foundBarHandler = false;
+            const kids = ipcRouter.data;
+            for (let i = 0; i < kids.length; i++) {
+                if (kids[i] && kids[i].target === "bar") {
+                    foundBarHandler = true;
+                    break;
+                }
+            }
+            verify(foundBarHandler);
         }
     }
 }

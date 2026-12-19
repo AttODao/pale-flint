@@ -6,6 +6,7 @@ import "core/QuickSwitchModel.js" as QuickSwitch
 import "core/GestureBindingsModel.js" as GestureBindings
 import "core/ExtraDimModel.js" as DimModel
 import "core/SysmonModel.js" as SysmonModel
+import "core/HomeWorkspaceModel.js" as HomeWorkspaceModel
 import "compositor"
 import "components"
 import "services"
@@ -427,6 +428,11 @@ ShellRoot {
             root.dispatchDockAction(action);
         }
 
+        onBarActionRequested: function(action) {
+            if (action === "peek" && !gameModeService.checkEdgeGesture("bar:peek")) return;
+            root.dispatchBarAction(action);
+        }
+
         onHomeShowRequested: {
             if (!gameModeService.checkEdgeGesture("home:show")) return;
             root.dispatchDockAction("hide");
@@ -434,7 +440,13 @@ ShellRoot {
             const homeWs = (Config.tablet && typeof Config.tablet.homeWorkspaceId === "number")
                 ? Config.tablet.homeWorkspaceId
                 : 1;
-            CompositorAdapter.focusHomeWorkspace(homeWs);
+            const plan = HomeWorkspaceModel.planHomeReturn(homeWs, CompositorAdapter.toplevels);
+            for (let i = 0; i < plan.moveCommands.length; i++) {
+                const cmd = plan.moveCommands[i];
+                CompositorAdapter.moveToplevelToWorkspace(cmd.address, cmd.workspaceId, true);
+            }
+            CompositorAdapter.focusHomeWorkspace(plan.focusWorkspace);
+            root.dispatchBarAction("hide");
         }
 
         onSessionActionRequested: function(action) {
@@ -625,6 +637,36 @@ ShellRoot {
         id: wallpaperLayer
     }
 
+    readonly property bool anyShadeOpen: !!(notificationShade.active
+        || quickSettingsShade.active
+        || controlCenter.active)
+    property bool anyStatusBarPeekActive: false
+
+    function _syncStatusBarPeekState() {
+        const list = statusBarVariants.instances;
+        let any = false;
+        if (list) {
+            for (let i = 0; i < list.length; i++) {
+                if (list[i] && list[i].tabletPeekActive) {
+                    any = true;
+                    break;
+                }
+            }
+        }
+        root.anyStatusBarPeekActive = any;
+    }
+
+    function dispatchBarAction(action) {
+        const list = statusBarVariants.instances;
+        if (!list) return;
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && list[i].handleAction) {
+                list[i].handleAction(action);
+            }
+        }
+        root._syncStatusBarPeekState();
+    }
+
     function dispatchDockAction(action) {
         const list = dockVariants.instances;
         for (let i = 0; i < list.length; i++) {
@@ -656,6 +698,8 @@ ShellRoot {
             ipcRouter.homeShow();
         } else if (target === "dock") {
             ipcRouter.dockAction(args[0] || "toggle");
+        } else if (target === "bar") {
+            ipcRouter.barAction(args[0] || "toggle");
         } else if (target === "note") {
             ipcRouter.noteActionRequested(args[0] || "toggle", args.slice(1).join(" "));
         } else if (target === "workspace") {
@@ -752,6 +796,8 @@ ShellRoot {
             recordingElapsedText: recorderService.elapsedText
             tailscaleConnected: tailscaleSvc.connected
             isHomeVisible: root.isHomeVisible
+            anyShadeOpen: root.anyShadeOpen
+            onTabletPeekActiveChanged: root._syncStatusBarPeekState()
 
             onLauncherRequested: ipcRouter.launcherOpenRequested("apps")
             onCalendarRequested: ipcRouter.panelOpen("control-center", "calendar")
@@ -768,6 +814,20 @@ ShellRoot {
             onHotCornerTriggered: function(action) {
                 root.dispatchBinding(action);
             }
+        }
+    }
+
+    Variants {
+        id: statusBarTriggerVariants
+        model: Quickshell.screens
+
+        StatusBarPeekTrigger {
+            required property ShellScreen modelData
+            screen: modelData
+            isHomeVisible: root.isHomeVisible
+            anyShadeOpen: root.anyShadeOpen
+            tabletPeekActive: root.anyStatusBarPeekActive
+            onPeekRequested: root.dispatchBarAction("peek")
         }
     }
 

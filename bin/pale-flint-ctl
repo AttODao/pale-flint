@@ -21,6 +21,7 @@ Usage:
   pale-flint-ctl panel close <name>
   pale-flint-ctl launcher open [apps|emoji|svc|calc]
   pale-flint-ctl dock <peek|show|hide|toggle>
+  pale-flint-ctl bar <peek|hide|toggle>
   pale-flint-ctl home show
   pale-flint-ctl session lock
   pale-flint-ctl monitors <on|off|toggle>

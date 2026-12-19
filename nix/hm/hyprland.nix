@@ -33,6 +33,7 @@ let
     "clipboard" = "panel toggle clipboard";
     "home" = "home show";
     "dock" = "dock peek";
+    "bar" = "bar peek";
     "note" = "note toggle";
     "quick-note" = "note toggle";
     "settings" = "panel toggle settings";
@@ -64,6 +65,10 @@ let
     {
       pattern = "{ kind = \"edge\", origin = \"right\", direction = \"left\" }";
       cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeRight;
+    }
+    {
+      pattern = "{ kind = \"edge\", origin = \"up\", direction = \"down\" }";
+      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeTop;
     }
     {
       pattern = "{ kind = \"edge\", origin = \"down\", direction = \"up\" }";

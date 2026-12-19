@@ -141,3 +141,27 @@ function formatCustomOutput(rawText, formatStr, maxLen) {
     }
     return result;
 }
+
+function computeStatusBarState(opts) {
+    var o = (opts && typeof opts === "object") ? opts : {};
+    var showBar = o.showBar !== false;
+    var isTabletFullscreen = !!o.isTabletFullscreen;
+    var isHomeVisible = !!o.isHomeVisible;
+    var tabletPeekActive = !!o.tabletPeekActive;
+    var anyShadeOpen = !!o.anyShadeOpen;
+    var barHeight = (typeof o.barHeight === "number" && o.barHeight > 0) ? o.barHeight : 40;
+
+    var autoHidden = isTabletFullscreen && !isHomeVisible && !tabletPeekActive && !anyShadeOpen;
+    var visible = showBar && !autoHidden;
+    var exclusiveZone = isTabletFullscreen ? 0 : (visible ? barHeight : 0);
+    var overlayLayer = isTabletFullscreen && (tabletPeekActive || anyShadeOpen);
+    var triggerVisible = showBar && isTabletFullscreen && !isHomeVisible && !tabletPeekActive && !anyShadeOpen;
+
+    return {
+        autoHidden: autoHidden,
+        visible: visible,
+        exclusiveZone: exclusiveZone,
+        overlayLayer: overlayLayer,
+        triggerVisible: triggerVisible
+    };
+}

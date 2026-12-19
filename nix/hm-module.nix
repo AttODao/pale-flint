@@ -258,6 +258,7 @@ let
           swipe4Down
           edgeLeft
           edgeRight
+          edgeTop
           edgeBottom
           bottomLeftCorner
           bottomRightCorner
