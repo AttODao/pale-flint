@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import "ToplevelModel.js" as ToplevelModel
+import "HyprlandLua.js" as HyprlandLua
 
 Scope {
     id: root
@@ -66,6 +67,12 @@ Scope {
         id: helperProc
     }
 
+    function _dispatch(expr) {
+        if (expr) {
+            Hyprland.dispatch(expr);
+        }
+    }
+
     function _runCmd(argv) {
         helperProc.command = argv;
         helperProc.running = true;
@@ -82,48 +89,34 @@ Scope {
     }
 
     function focusWorkspace(workspaceId) {
-        Hyprland.dispatch("workspace " + workspaceId);
+        _dispatch(HyprlandLua.focusWorkspace(workspaceId));
     }
 
     function focusHomeWorkspace(workspaceId) {
-        Hyprland.dispatch("workspace " + workspaceId);
+        _dispatch(HyprlandLua.focusWorkspace(workspaceId));
     }
 
     function stepWorkspace(delta) {
-        const step = Number(delta) || 0;
-        if (step === 0) return;
-        Hyprland.dispatch("workspace " + (step > 0 ? "r+1" : "r-1"));
+        _dispatch(HyprlandLua.stepWorkspace(delta));
     }
 
     function moveToplevelToWorkspace(address, workspaceId) {
-        if (address) {
-            Hyprland.dispatch("movetoworkspacesilent " + workspaceId + ",address:" + address);
-        } else {
-            Hyprland.dispatch("movetoworkspacesilent " + workspaceId);
-        }
+        _dispatch(HyprlandLua.moveToplevelToWorkspace(address, workspaceId));
     }
 
     function focusToplevel(address) {
-        if (address) {
-            Hyprland.dispatch("focuswindow address:" + address);
-        }
+        _dispatch(HyprlandLua.focusToplevel(address));
     }
 
     function closeToplevel(address) {
-        if (address) {
-            Hyprland.dispatch("closewindow address:" + address);
-        } else {
-            Hyprland.dispatch("killactive");
-        }
+        _dispatch(HyprlandLua.closeToplevel(address));
     }
 
     function toggleFloat(address) {
         if (address) {
             delete _floatingMirror[String(address)];
-            Hyprland.dispatch("togglefloating address:" + address);
-        } else {
-            Hyprland.dispatch("togglefloating");
         }
+        _dispatch(HyprlandLua.toggleFloat(address));
     }
 
     function setFloating(address, floating, force) {
@@ -142,74 +135,51 @@ Scope {
                 }
             }
         }
+        _dispatch(HyprlandLua.toggleFloat(addr));
         if (addr) {
-            Hyprland.dispatch("togglefloating address:" + addr);
             _floatingMirror[addr] = target;
-        } else {
-            Hyprland.dispatch("togglefloating");
         }
     }
 
     function toggleFullscreen(address) {
-        if (address) {
-            Hyprland.dispatch("focuswindow address:" + address);
-        }
-        Hyprland.dispatch("fullscreen 1");
+        _dispatch(HyprlandLua.focusToplevel(address));
+        _dispatch(HyprlandLua.fullscreen("maximized"));
     }
 
     function setMaximized(address, maximized) {
-        if (address) {
-            Hyprland.dispatch("focuswindow address:" + address);
-        }
-        Hyprland.dispatch(maximized ? "fullscreenstate 1 0" : "fullscreenstate 0 0");
+        _dispatch(HyprlandLua.focusToplevel(address));
+        _dispatch(HyprlandLua.fullscreenState(maximized ? 1 : 0, 0));
     }
 
     function snapToplevel(address, edge) {
-        if (address) {
-            Hyprland.dispatch("focuswindow address:" + address);
-        }
-        if (edge === "left" || edge === "right" || edge === "up" || edge === "down") {
-            Hyprland.dispatch("movewindow " + edge.charAt(0));
-        }
+        _dispatch(HyprlandLua.focusToplevel(address));
+        _dispatch(HyprlandLua.moveDirection(edge));
     }
 
     function setSplitRatio(address, ratio) {
-        var r = Number(ratio);
-        if (!isFinite(r) || r <= 0) r = 0.5;
-        r = Math.max(0.2, Math.min(0.8, Math.round(r * 100) / 100));
-        if (address) {
-            Hyprland.dispatch("focuswindow address:" + address);
-        }
-        Hyprland.dispatch("splitratio exact " + r);
-        Hyprland.dispatch("layoutmsg colresize " + r);
+        _dispatch(HyprlandLua.focusToplevel(address));
+        _dispatch(HyprlandLua.splitRatio(ratio));
     }
 
     function swapSplit(primary, secondary, orientation) {
-        if (primary) {
-            Hyprland.dispatch("focuswindow address:" + primary);
-        }
-        var dir = (String(orientation || "horizontal") === "vertical") ? "d" : "r";
-        Hyprland.dispatch("swapwindow " + dir);
-        if (dir === "r") {
-            Hyprland.dispatch("layoutmsg swapcol r");
+        _dispatch(HyprlandLua.focusToplevel(primary));
+        var dir = (String(orientation || "horizontal") === "vertical") ? "down" : "right";
+        _dispatch(HyprlandLua.swapDirection(dir));
+        if (dir === "right") {
+            _dispatch(HyprlandLua.layoutCommand("swapcol r"));
         }
     }
 
     function moveResizeFloating(address, x, y, w, h) {
-        var rx = Math.round(Number(x || 0));
-        var ry = Math.round(Number(y || 0));
-        var rw = Math.max(100, Math.round(Number(w || 400)));
-        var rh = Math.max(100, Math.round(Number(h || 300)));
-        var suffix = address ? (",address:" + address) : "";
-        Hyprland.dispatch("resizewindowpixel exact " + rw + " " + rh + suffix);
-        Hyprland.dispatch("movewindowpixel exact " + rx + " " + ry + suffix);
+        _dispatch(HyprlandLua.resizeWindow(address, w, h));
+        _dispatch(HyprlandLua.moveWindow(address, x, y));
     }
 
     function stashFloating(address, stash, workspaceId, rect) {
         if (!address) return;
         moveToSpecialWorkspace(address, "pf-stash", !stash, workspaceId);
         if (!stash) {
-            Hyprland.dispatch("focuswindow address:" + address);
+            _dispatch(HyprlandLua.focusToplevel(address));
             if (rect && typeof rect.width === "number" && typeof rect.height === "number") {
                 moveResizeFloating(address, rect.x, rect.y, rect.width, rect.height);
             }
@@ -233,21 +203,16 @@ Scope {
                 }
             }
         }
-        Hyprland.dispatch("pin address:" + addr);
+        _dispatch(HyprlandLua.pinWindow(addr));
         _pinnedMirror[addr] = target;
     }
 
     function moveToSpecialWorkspace(address, specialName, restore, workspaceId) {
         if (!address) return;
-        const name = String(specialName || "pf-stash");
-        if (!restore) {
-            Hyprland.dispatch("movetoworkspacesilent special:" + name + ",address:" + address);
-            return;
-        }
         const targetWs = (typeof workspaceId === "number" && workspaceId > 0)
             ? workspaceId
             : (activeWorkspace && typeof activeWorkspace.id === "number" ? activeWorkspace.id : 1);
-        Hyprland.dispatch("movetoworkspacesilent " + targetWs + ",address:" + address);
+        _dispatch(HyprlandLua.moveToSpecialWorkspace(address, specialName, restore, targetWs));
     }
 
     function setSlideOverHidden(address, hidden, workspaceId) {
@@ -261,26 +226,19 @@ Scope {
     }
 
     function layoutCommand(cmd) {
-        if (cmd) {
-            Hyprland.dispatch(cmd);
-        }
+        _dispatch(HyprlandLua.layoutCommand(cmd));
     }
 
     function setMonitorPower(monitorName, on) {
-        var state = on ? "on" : "off";
-        if (monitorName) {
-            Hyprland.dispatch("dpms " + state + " " + monitorName);
-        } else {
-            Hyprland.dispatch("dpms " + state);
-        }
+        _dispatch(HyprlandLua.dpms(on ? "on" : "off", monitorName));
     }
 
     function toggleMonitorsPower() {
-        Hyprland.dispatch("dpms toggle");
+        _dispatch(HyprlandLua.dpms("toggle"));
     }
 
     function sendBack() {
-        Hyprland.dispatch("sendshortcut ,XF86Back,");
+        _dispatch(HyprlandLua.sendShortcut("", "XF86Back"));
     }
 
     function setMonitorTransform(monitorName, transform) {
@@ -314,8 +272,6 @@ Scope {
     }
 
     function execApp(command) {
-        if (command) {
-            Hyprland.dispatch("exec " + command);
-        }
+        _dispatch(HyprlandLua.execCmd(command));
     }
 }
