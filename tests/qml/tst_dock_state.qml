@@ -80,15 +80,16 @@ TestCase {
             tablet: { navBarMode: "gestures" }
         });
         compare(Profile.navBarHeight, 0);
+        compare(dockCtrl.dockHeight, 86);
         compare(dockCtrl.bottomMargin, 16);
-        compare(dockCtrl.longPressBottomMargin, 96);
+        compare(dockCtrl.longPressBottomMargin, 112);
         compare(dockCtrl.exclusiveZone, 0);
 
         // Switching to 3-button nav bar shifts dock & long-press pill up by exactly 52px.
         Profile.setNavBarMode("buttons");
         compare(Profile.navBarHeight, 52);
         compare(dockCtrl.bottomMargin, 68);
-        compare(dockCtrl.longPressBottomMargin, 148);
+        compare(dockCtrl.longPressBottomMargin, 164);
         compare(dockCtrl.exclusiveZone, 0);
 
         // Desktop profile always has navBarHeight = 0.
@@ -97,6 +98,7 @@ TestCase {
             tablet: { navBarMode: "buttons" }
         });
         compare(Profile.navBarHeight, 0);
+        compare(dockCtrl.dockHeight, 58);
         compare(dockCtrl.bottomMargin, 12);
         compare(dockCtrl.longPressBottomMargin, 96);
     }

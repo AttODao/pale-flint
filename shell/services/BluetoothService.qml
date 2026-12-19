@@ -19,6 +19,12 @@ Scope {
     property string _pendingPairAddress: ""
     property string _activePairFallbackAddr: ""
     property bool _runningPairHelper: false
+    property string _activeConnectFallbackAddr: ""
+    property bool _runningConnectFallback: false
+
+    function _isValidMac(addr) {
+        return /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/.test(String(addr || ""));
+    }
 
     readonly property var devices: {
         const src = (adapter && adapter.devices && adapter.devices.values)
@@ -113,6 +119,7 @@ Scope {
         const nextCmd = _btQueue[0];
         _btQueue = _btQueue.slice(1);
         _btProc._errText = "";
+        _btProc._outText = "";
         _btProc.command = nextCmd;
         _btProc.running = true;
     }
@@ -133,11 +140,13 @@ Scope {
         const addr = String(dev.address || "");
         lastError = "";
         busyAddress = addr;
-        if (typeof dev.connect === "function") {
+        if (_isValidMac(addr)) {
+            _activeConnectFallbackAddr = (typeof dev.connect === "function") ? addr : "";
+            _runningConnectFallback = true;
+            _enqueueBtCommands([["bluetoothctl", "connect", addr]], addr);
+        } else if (typeof dev.connect === "function") {
             dev.connect();
             _busyClearTimer.restart();
-        } else if (addr) {
-            _enqueueBtCommands([["bluetoothctl", "connect", addr]], addr);
         } else {
             busyAddress = "";
         }
@@ -170,20 +179,23 @@ Scope {
             } catch (e) {
                 // Ignore read-only or unavailable property errors and rely on connect / fallback.
             }
-            if (typeof dev.connect === "function") {
-                dev.connect();
-                _busyClearTimer.restart();
-            } else if (addr) {
+            if (_isValidMac(addr)) {
+                _activeConnectFallbackAddr = (typeof dev.connect === "function") ? addr : "";
+                _runningConnectFallback = true;
                 _enqueueBtCommands([
                     ["bluetoothctl", "trust", addr],
                     ["bluetoothctl", "connect", addr]
                 ], addr);
+            } else if (typeof dev.connect === "function") {
+                dev.connect();
+                _busyClearTimer.restart();
+            } else {
+                busyAddress = "";
             }
             return;
         }
 
-        const macRe = /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/;
-        if (addr && macRe.test(addr)) {
+        if (_isValidMac(addr)) {
             _activePairFallbackAddr = (typeof dev.pair === "function") ? addr : "";
             _runningPairHelper = true;
             _enqueueBtCommands([[
@@ -256,6 +268,12 @@ Scope {
     property Process _btProc: Process {
         id: btProc
         property string _errText: ""
+        property string _outText: ""
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root._btProc._outText = String(text || "").trim();
+            }
+        }
         stderr: StdioCollector {
             onStreamFinished: {
                 root._btProc._errText = String(text || "").trim();
@@ -264,13 +282,18 @@ Scope {
         onExited: function(exitCode) {
             const wasPairHelper = root._runningPairHelper;
             const fallbackAddr = root._activePairFallbackAddr;
+            const wasConnectFallback = root._runningConnectFallback;
+            const connectFallbackAddr = root._activeConnectFallbackAddr;
             root._runningPairHelper = false;
             root._activePairFallbackAddr = "";
 
             if (exitCode === 127 && wasPairHelper && fallbackAddr.length > 0) {
+                root._runningConnectFallback = false;
+                root._activeConnectFallbackAddr = "";
                 const dev = root._findDeviceByAddress(fallbackAddr);
                 if (dev && typeof dev.pair === "function") {
                     root._btProc._errText = "";
+                    root._btProc._outText = "";
                     root._btQueue = [];
                     root._pendingPairAddress = fallbackAddr;
                     dev.pair();
@@ -282,16 +305,40 @@ Scope {
                 }
             }
 
+            if (exitCode === 127 && wasConnectFallback && connectFallbackAddr.length > 0) {
+                root._runningConnectFallback = false;
+                root._activeConnectFallbackAddr = "";
+                const dev = root._findDeviceByAddress(connectFallbackAddr);
+                if (dev && typeof dev.connect === "function") {
+                    root._btProc._errText = "";
+                    root._btProc._outText = "";
+                    root._btQueue = [];
+                    dev.connect();
+                    root._busyClearTimer.restart();
+                    return;
+                }
+            }
+
+            const errText = root._btProc._errText.length > 0
+                ? root._btProc._errText
+                : root._btProc._outText;
+            root._btProc._errText = "";
+            root._btProc._outText = "";
+
             if (exitCode !== 0) {
-                root.lastError = root._btProc._errText.length > 0
-                    ? root._btProc._errText
+                root._runningConnectFallback = false;
+                root._activeConnectFallbackAddr = "";
+                root.lastError = errText.length > 0
+                    ? errText
                     : "Bluetooth command failed";
                 root._btQueue = [];
                 root.busyAddress = "";
-                root._btProc._errText = "";
                 return;
             }
-            root._btProc._errText = "";
+            if (root._btQueue.length === 0) {
+                root._runningConnectFallback = false;
+                root._activeConnectFallbackAddr = "";
+            }
             root._runNextBtCommand();
         }
     }

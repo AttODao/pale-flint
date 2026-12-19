@@ -40,6 +40,20 @@ Surface {
         }
     }
 
+    Connections {
+        target: root.networkService
+        ignoreUnknownSignals: true
+        function onAuthRequired(ssid) {
+            const targetSsid = String(ssid || "");
+            if (!targetSsid) return;
+            root.passwordPromptSsid = targetSsid;
+            root.showPassword = false;
+            pwInput.text = "";
+            pwInput.forceActiveFocus();
+            root._syncInputFocus();
+        }
+    }
+
     readonly property var entries: (networkService && Array.isArray(networkService.wifiEntries))
         ? networkService.wifiEntries
         : []
@@ -85,6 +99,7 @@ Surface {
                 root.showPassword = false;
                 pwInput.text = "";
                 pwInput.forceActiveFocus();
+                root._syncInputFocus();
             }
             return;
         }
@@ -388,86 +403,132 @@ Surface {
                             spacing: 0
 
                             Item {
-                                id: netRowHit
-                                objectName: "wifiRow_" + netCard.index
                                 width: parent.width
                                 height: root.rowHeight
 
-                                Row {
+                                Item {
+                                    id: netRowHit
+                                    objectName: "wifiRow_" + netCard.index
                                     anchors.left: parent.left
-                                    anchors.leftMargin: 10
-                                    anchors.right: badgesRow.left
-                                    anchors.rightMargin: 8
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 8
+                                    anchors.top: parent.top
+                                    anchors.bottom: parent.bottom
+                                    anchors.right: (netCard.isSaved && !netCard.isActive) ? forgetSavedBtn.left : parent.right
 
-                                    Text {
+                                    Row {
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 10
+                                        anchors.right: badgesRow.left
+                                        anchors.rightMargin: 8
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: NetworkListModel.signalIcon(netCard.sigPct)
-                                        color: netCard.isActive ? Theme.accentFg : Theme.inkMuted
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 16
-                                    }
-
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: Math.max(40, parent.width - 54)
-                                        text: netCard.ssid
-                                        color: netCard.isActive ? Theme.accentFg : Theme.inkHi
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 13
-                                        font.weight: netCard.isActive ? Font.DemiBold : Font.Normal
-                                        elide: Text.ElideRight
-                                    }
-                                }
-
-                                Row {
-                                    id: badgesRow
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 10
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 6
-
-                                    Text {
-                                        visible: netCard.isSecured
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "󰌾"
-                                        color: netCard.isActive ? Theme.accentFg : Theme.inkMuted
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 13
-                                    }
-
-                                    Rectangle {
-                                        visible: netCard.isActive || netCard.isSaved
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        height: 20
-                                        width: badgeText.implicitWidth + 12
-                                        radius: 10
-                                        color: netCard.isActive
-                                            ? Qt.rgba(Theme.accentFg.r, Theme.accentFg.g, Theme.accentFg.b, 0.2)
-                                            : Theme.surfaceHigh
+                                        spacing: 8
 
                                         Text {
-                                            id: badgeText
-                                            anchors.centerIn: parent
-                                            text: netCard.isActive ? "接続済み" : "保存済み"
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: NetworkListModel.signalIcon(netCard.sigPct)
                                             color: netCard.isActive ? Theme.accentFg : Theme.inkMuted
-                                            font.family: Theme.fontSans
-                                            font.pixelSize: 10
-                                            font.weight: Font.Medium
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 16
                                         }
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: Math.max(40, parent.width - 54)
+                                            text: netCard.ssid
+                                            color: netCard.isActive ? Theme.accentFg : Theme.inkHi
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 13
+                                            font.weight: netCard.isActive ? Font.DemiBold : Font.Normal
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    Row {
+                                        id: badgesRow
+                                        anchors.right: parent.right
+                                        anchors.rightMargin: 10
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 6
+
+                                        Text {
+                                            visible: netCard.isSecured
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "󰌾"
+                                            color: netCard.isActive ? Theme.accentFg : Theme.inkMuted
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 13
+                                        }
+
+                                        Rectangle {
+                                            visible: netCard.isActive || netCard.isSaved
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            height: 20
+                                            width: badgeText.implicitWidth + 12
+                                            radius: 10
+                                            color: netCard.isActive
+                                                ? Qt.rgba(Theme.accentFg.r, Theme.accentFg.g, Theme.accentFg.b, 0.2)
+                                                : Theme.surfaceHigh
+
+                                            Text {
+                                                id: badgeText
+                                                anchors.centerIn: parent
+                                                text: netCard.isActive ? "接続済み" : "保存済み"
+                                                color: netCard.isActive ? Theme.accentFg : Theme.inkMuted
+                                                font.family: Theme.fontSans
+                                                font.pixelSize: 10
+                                                font.weight: Font.Medium
+                                            }
+                                        }
+                                    }
+
+                                    HoverHandler {
+                                        id: rowHover
+                                        enabled: !Profile.isTablet
+                                    }
+
+                                    TapHandler {
+                                        id: rowTap
+                                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                                        onTapped: root._handleRowTap(netCard.modelData)
                                     }
                                 }
 
-                                HoverHandler {
-                                    id: rowHover
-                                    enabled: !Profile.isTablet
-                                }
+                                Rectangle {
+                                    id: forgetSavedBtn
+                                    objectName: "wifiForgetSavedBtn_" + netCard.index
+                                    visible: netCard.isSaved && !netCard.isActive
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Profile.isTablet ? 48 : 38
+                                    height: parent.height
+                                    topRightRadius: Theme.radiusSm
+                                    bottomRightRadius: Theme.radiusSm
+                                    color: forgetSavedTap.pressed
+                                        ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.24)
+                                        : "transparent"
 
-                                TapHandler {
-                                    id: rowTap
-                                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                                    onTapped: root._handleRowTap(netCard.modelData)
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰆴"
+                                        color: Theme.inkMuted
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 15
+                                    }
+
+                                    TapHandler {
+                                        id: forgetSavedTap
+                                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                                        onTapped: {
+                                            if (root.passwordPromptSsid === netCard.ssid) {
+                                                root.passwordPromptSsid = "";
+                                                pwInput.text = "";
+                                                root.showPassword = false;
+                                            }
+                                            if (root.networkService) {
+                                                root.networkService.forgetNetwork(netCard.ssid);
+                                            }
+                                            root.forgetRequested(netCard.ssid);
+                                        }
+                                    }
                                 }
                             }
 

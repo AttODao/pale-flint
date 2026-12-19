@@ -72,6 +72,27 @@ TestCase {
         compare(Profile.isTablet, true);
     }
 
+    function test_ignores_bluez_mcs_mcp_and_avrcp_virtual_keyboards() {
+        const devices = {
+            keyboards: [
+                { name: "attopad-(mcs)", main: true },
+                { name: "attopad (MCS)" },
+                { name: "Nothing Headphone (AVRCP)" },
+                { name: "Audio Device (MCP)" },
+                { name: "Bluetooth Media Control" }
+            ],
+            mice: []
+        };
+        const info = ConvergenceModel.classifyDevices(devices);
+        compare(info.physicalKeyboardCount, 0);
+        compare(info.physicalPointerCount, 0);
+        compare(info.hardwareInputAttached, false);
+
+        Profile.hardwareInputAttached = info.hardwareInputAttached;
+        compare(Profile.activeProfile, "tablet");
+        compare(Profile.isTablet, true);
+    }
+
     function test_switches_on_physical_keyboard_attach_keeping_tablet_gestures() {
         const devices = {
             keyboards: [

@@ -24,10 +24,11 @@ fi
 
 timeout_sec="${PALE_FLINT_BT_PAIR_TIMEOUT_SEC:-25}"
 agent_wait_sec="${PALE_FLINT_BT_AGENT_WAIT_SEC:-2}"
+scan_wait_sec="${PALE_FLINT_BT_SCAN_WAIT_SEC:-4}"
 pair_wait_sec="${PALE_FLINT_BT_PAIR_WAIT_SEC:-12}"
 connect_wait_sec="${PALE_FLINT_BT_CONNECT_WAIT_SEC:-10}"
 
-for v in timeout_sec agent_wait_sec pair_wait_sec connect_wait_sec; do
+for v in timeout_sec agent_wait_sec scan_wait_sec pair_wait_sec connect_wait_sec; do
   if [[ ! "${!v}" =~ ^[0-9]+$ ]] || ((${!v} < 1)); then
     echo "pale-flint-bt-pair: invalid timeout setting for $v" >&2
     exit 2
@@ -54,7 +55,12 @@ trap cleanup EXIT
 mkfifo "$in_fifo"
 : > "$out_log"
 
-timeout "${timeout_sec}s" bluetoothctl <"$in_fifo" >"$out_log" 2>&1 &
+bt_cmd=(bluetoothctl --agent NoInputNoOutput)
+if command -v stdbuf >/dev/null 2>&1; then
+  bt_cmd=(stdbuf -oL -eL "${bt_cmd[@]}")
+fi
+
+timeout "${timeout_sec}s" "${bt_cmd[@]}" <"$in_fifo" >"$out_log" 2>&1 &
 bt_pid=$!
 
 exec 3>"$in_fifo"
@@ -103,13 +109,21 @@ check_agent() {
   [[ "$text" == *"Default agent request successful"* || "$text" == *"Agent registered"* ]]
 }
 
-send_cmd "agent NoInputNoOutput" || true
+check_device_seen() {
+  local text="$1"
+  printf '%s\n' "$text" | grep -qiE "\[(NEW|CHG)\][[:space:]]+Device[[:space:]]+${mac}"
+}
+
 send_cmd "default-agent" || true
+send_cmd "pairable on" || true
 poll_for "$agent_wait_sec" check_agent || true
 
 paired=0
 pair_failed=0
 answered_yes=0
+retried_after_scan=0
+scan_started=0
+na_count_before=0
 
 send_cmd "pair $mac" || pair_failed=1
 
@@ -126,6 +140,28 @@ if ((pair_failed == 0)); then
       paired=1
       break
     fi
+    na_count="$(printf '%s\n' "$text" | grep -ciE "Device[[:space:]]+${mac}[[:space:]]+not available" || true)"
+    if ((retried_after_scan == 0 && na_count > 0)); then
+      retried_after_scan=1
+      scan_started=1
+      na_count_before="$na_count"
+      send_cmd "scan on" || true
+      poll_for "$scan_wait_sec" check_device_seen || true
+      if ! kill -0 "$bt_pid" 2>/dev/null; then
+        break
+      fi
+      if ! send_cmd "pair $mac"; then
+        pair_failed=1
+        break
+      fi
+      answered_yes=0
+      i=0
+      continue
+    fi
+    if ((retried_after_scan == 1 && na_count > na_count_before)); then
+      pair_failed=1
+      break
+    fi
     if [[ "$text" == *"Failed to pair"* ]]; then
       pair_failed=1
       break
@@ -136,6 +172,11 @@ if ((pair_failed == 0)); then
     sleep 0.1
     i=$((i + 1))
   done
+fi
+
+if ((scan_started == 1)); then
+  send_cmd "scan off" || true
+  scan_started=0
 fi
 
 connected=0
@@ -155,7 +196,7 @@ if ((paired == 1)); then
     i=0
     while ((i < conn_ticks)); do
       text="$(clean_log)"
-      if [[ "$text" == *"Connection successful"* ]]; then
+      if [[ "$text" == *"Connection successful"* || "$text" == *"Connected: yes"* ]]; then
         connected=1
         break
       fi
@@ -182,7 +223,7 @@ if ((paired == 1 && connected == 1)); then
 fi
 
 if ((paired == 0)); then
-  msg="$(extract_error 'Failed to pair|org\.bluez\.Error\.[A-Za-z0-9_]+' "Pairing failed for $mac")"
+  msg="$(extract_error 'Failed to pair|not available|org\.bluez\.Error\.[A-Za-z0-9_]+' "Pairing failed for $mac")"
   printf '%s\n' "$msg" >&2
   exit 1
 fi

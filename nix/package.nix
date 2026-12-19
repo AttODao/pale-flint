@@ -5,6 +5,7 @@
   quickshell,
   coreutils,
   gnugrep,
+  gnused,
   jq,
   wl-clipboard,
   iio-sensor-proxy,
@@ -166,6 +167,7 @@ stdenvNoCC.mkDerivation {
           bluez
           coreutils
           gnugrep
+          gnused
         ]
       }"
 

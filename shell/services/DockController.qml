@@ -15,7 +15,7 @@ QtObject {
     property bool peeking: false
     property bool pointerHovered: false
     property int peekGeneration: 0
-    property int dockHeight: Profile.isTablet ? 74 : 58
+    property int dockHeight: Profile.isTablet ? 86 : 58
 
     // Long-press Split / Maximize floating pill state.
     property bool longPressVisible: false
@@ -103,7 +103,7 @@ QtObject {
     readonly property int longPressBottomMargin: Geometry.bottomInset(
         Profile.isTablet,
         Profile.navBarMode,
-        96
+        Profile.isTablet ? 112 : 96
     )
 
     signal peekTimerRestartRequested(int generation, int timeoutMs)

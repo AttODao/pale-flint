@@ -1180,6 +1180,7 @@ in
           pkgs.bash
           pkgs.coreutils
           pkgs.gnugrep
+          pkgs.gnused
         ];
       }
       ''
@@ -1188,20 +1189,43 @@ in
 
         cat > "$TMPDIR/mocks/bluetoothctl" <<'EOF'
         #!/bin/sh
+        if [ "''${1:-}" != "--agent" ] || [ "''${2:-}" != "NoInputNoOutput" ]; then
+          echo "unexpected bluetoothctl args: $*" >&2
+          exit 99
+        fi
+        echo "Agent registered"
         while IFS= read -r cmd; do
           printf '%s\n' "$cmd" >> "$MOCK_BT_LOG"
           case "$cmd" in
-            "agent NoInputNoOutput")
-              echo "Agent registered"
-              ;;
             "default-agent")
               echo "Default agent request successful"
+              ;;
+            "pairable on")
+              echo "Changing pairable on succeeded"
+              ;;
+            "scan on")
+              echo "Discovery started"
+              if [ -n "''${MOCK_SCAN_MAC:-}" ]; then
+                echo "[NEW] Device ''${MOCK_SCAN_MAC} Nothing Headphone"
+              fi
+              ;;
+            "scan off")
+              echo "Discovery stopped"
               ;;
             "pair "*)
               case "''${MOCK_PAIR_MODE:-ok}" in
                 ok) echo "Pairing successful" ;;
                 exists) echo "Failed to pair: org.bluez.Error.AlreadyExists" ;;
                 fail) echo "Failed to pair: org.bluez.Error.AuthenticationFailed" ;;
+                not_avail_then_ok)
+                  if [ ! -e "$MOCK_PAIR_STAMP" ]; then
+                    : > "$MOCK_PAIR_STAMP"
+                    target="''${cmd#pair }"
+                    echo "Device $target not available"
+                  else
+                    echo "Pairing successful"
+                  fi
+                  ;;
               esac
               ;;
             "trust "*)
@@ -1210,6 +1234,7 @@ in
             "connect "*)
               case "''${MOCK_CONN_MODE:-ok}" in
                 ok) echo "Connection successful" ;;
+                connected_yes) echo "Connected: yes" ;;
                 fail) echo "Failed to connect: org.bluez.Error.Failed" ;;
               esac
               ;;
@@ -1244,7 +1269,7 @@ in
         export MOCK_BT_LOG="$TMPDIR/bt1.log"
         : > "$MOCK_BT_LOG"
         MOCK_PAIR_MODE=ok MOCK_CONN_MODE=ok bash "$bin" "$mac"
-        expected_bt="$(printf 'agent NoInputNoOutput\ndefault-agent\npair %s\ntrust %s\nconnect %s\nquit' "$mac" "$mac" "$mac")"
+        expected_bt="$(printf 'default-agent\npairable on\npair %s\ntrust %s\nconnect %s\nquit' "$mac" "$mac" "$mac")"
         actual_bt="$(cat "$MOCK_BT_LOG")"
         if [ "$actual_bt" != "$expected_bt" ]; then
           echo "FAIL [bt-happy]: expected:" >&2
@@ -1254,12 +1279,28 @@ in
           exit 1
         fi
 
-        # 3. AlreadyExists + Connection successful -> exit 0
+        # 3. AlreadyExists + Connected: yes -> exit 0
         export MOCK_BT_LOG="$TMPDIR/bt2.log"
         : > "$MOCK_BT_LOG"
-        MOCK_PAIR_MODE=exists MOCK_CONN_MODE=ok bash "$bin" "$mac"
+        MOCK_PAIR_MODE=exists MOCK_CONN_MODE=connected_yes bash "$bin" "$mac"
 
-        # 4. Pair failure -> exit 1 with stderr error
+        # 4. Device not available -> scan on -> [NEW] Device -> retry pair -> scan off -> trust -> connect -> quit
+        export MOCK_BT_LOG="$TMPDIR/bt_scan.log"
+        export MOCK_PAIR_STAMP="$TMPDIR/bt_scan.stamp"
+        : > "$MOCK_BT_LOG"
+        rm -f "$MOCK_PAIR_STAMP"
+        MOCK_PAIR_MODE=not_avail_then_ok MOCK_SCAN_MAC="$mac" MOCK_CONN_MODE=ok bash "$bin" "$mac"
+        expected_scan="$(printf 'default-agent\npairable on\npair %s\nscan on\npair %s\nscan off\ntrust %s\nconnect %s\nquit' "$mac" "$mac" "$mac" "$mac")"
+        actual_scan="$(cat "$MOCK_BT_LOG")"
+        if [ "$actual_scan" != "$expected_scan" ]; then
+          echo "FAIL [bt-scan-retry]: expected:" >&2
+          printf '%s\n' "$expected_scan" >&2
+          echo "actual:" >&2
+          printf '%s\n' "$actual_scan" >&2
+          exit 1
+        fi
+
+        # 5. Pair failure -> exit 1 with stderr error
         export MOCK_BT_LOG="$TMPDIR/bt3.log"
         : > "$MOCK_BT_LOG"
         if MOCK_PAIR_MODE=fail MOCK_CONN_MODE=ok bash "$bin" "$mac" 2>"$TMPDIR/bt3.err"; then
@@ -1268,7 +1309,7 @@ in
         fi
         grep -q 'AuthenticationFailed' "$TMPDIR/bt3.err"
 
-        # 5. Connect failure -> exit 1 with stderr error
+        # 6. Connect failure -> exit 1 with stderr error
         export MOCK_BT_LOG="$TMPDIR/bt4.log"
         : > "$MOCK_BT_LOG"
         if MOCK_PAIR_MODE=ok MOCK_CONN_MODE=fail bash "$bin" "$mac" 2>"$TMPDIR/bt4.err"; then

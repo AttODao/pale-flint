@@ -12,12 +12,16 @@ Scope {
     readonly property bool wifiEnabled: Networking.wifiEnabled
     readonly property bool wifiHardwareEnabled: Networking.wifiHardwareEnabled
 
+    signal authRequired(string ssid)
+
     property string connectingSsid: ""
     property bool scanning: false
     property string lastError: ""
     property var _nmcliWifiList: []
     property var _savedMap: ({})
     property bool _actionInFlight: false
+    property string _lastAttemptSsid: ""
+    property bool _lastAttemptHadPassword: false
 
     Component.onCompleted: {
         refreshWifiList();
@@ -178,7 +182,11 @@ Scope {
         if (argv.length === 0) return;
         lastError = "";
         connectingSsid = name;
+        _lastAttemptSsid = name;
+        _lastAttemptHadPassword = String(password || "").length > 0;
         _actionInFlight = true;
+        _actionProc._errText = "";
+        _actionProc._outText = "";
         _actionProc.command = argv;
         _actionProc.running = true;
     }
@@ -190,7 +198,11 @@ Scope {
         if (argv.length === 0) return;
         lastError = "";
         connectingSsid = name;
+        _lastAttemptSsid = "";
+        _lastAttemptHadPassword = false;
         _actionInFlight = true;
+        _actionProc._errText = "";
+        _actionProc._outText = "";
         _actionProc.command = argv;
         _actionProc.running = true;
     }
@@ -202,7 +214,11 @@ Scope {
         if (argv.length === 0) return;
         lastError = "";
         connectingSsid = name;
+        _lastAttemptSsid = "";
+        _lastAttemptHadPassword = false;
         _actionInFlight = true;
+        _actionProc._errText = "";
+        _actionProc._outText = "";
         _actionProc.command = argv;
         _actionProc.running = true;
     }
@@ -248,22 +264,39 @@ Scope {
     property Process _actionProc: Process {
         id: actionProc
         property string _errText: ""
+        property string _outText: ""
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root._actionProc._outText = String(text || "").trim();
+            }
+        }
         stderr: StdioCollector {
             onStreamFinished: {
                 root._actionProc._errText = String(text || "").trim();
             }
         }
         onExited: function(exitCode) {
+            const failedSsid = root._lastAttemptSsid;
+            const hadPassword = root._lastAttemptHadPassword;
+            root._lastAttemptSsid = "";
+            root._lastAttemptHadPassword = false;
             root._actionInFlight = false;
             root.connectingSsid = "";
+            const errText = root._actionProc._errText.length > 0
+                ? root._actionProc._errText
+                : root._actionProc._outText;
+            root._actionProc._errText = "";
+            root._actionProc._outText = "";
             if (exitCode !== 0) {
-                root.lastError = root._actionProc._errText.length > 0
-                    ? root._actionProc._errText
+                root.lastError = errText.length > 0
+                    ? errText
                     : "Wi-Fi command failed";
+                if (failedSsid.length > 0 && NetworkListModel.isAuthFailure(hadPassword, errText)) {
+                    root.authRequired(failedSsid);
+                }
             } else {
                 root.lastError = "";
             }
-            root._actionProc._errText = "";
             root.refreshWifiList();
         }
     }

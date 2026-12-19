@@ -10,6 +10,7 @@ Item {
 
     QtObject {
         id: mockNet
+        signal authRequired(string ssid)
         property bool scanning: false
         property string connectingSsid: ""
         property string lastError: ""
@@ -187,6 +188,42 @@ Item {
             mouseClick(forgetBtn);
             compare(mockNet.forgetCalls.length, 1);
             compare(mockNet.forgetCalls[0], "HomeNet");
+        }
+
+        function test_wifi_auth_required_auto_opens_password_prompt_and_saved_forget() {
+            const pwInput = _findByObjectName(wifiDrawer, "wifiPasswordInput");
+            const connectBtn = _findByObjectName(wifiDrawer, "wifiConnectBtn");
+            verify(pwInput !== null && connectBtn !== null);
+
+            mockNet.authRequired("SavedOffice");
+            wait(20);
+            waitForItemPolished(wifiDrawer);
+            compare(wifiDrawer.passwordPromptSsid, "SavedOffice");
+            compare(wifiDrawer.showPassword, false);
+            compare(pwInput.text, "");
+            compare(pwInput.activeFocus, true);
+            verify(mockOsk.focusCalls.length >= 1);
+            compare(mockOsk.focusCalls[mockOsk.focusCalls.length - 1].focused, true);
+            compare(mockOsk.focusCalls[mockOsk.focusCalls.length - 1].source, "wifi-drawer");
+
+            pwInput.text = "updatedpass";
+            mouseClick(connectBtn);
+            wait(10);
+            compare(mockNet.connectCalls.length, 1);
+            compare(mockNet.connectCalls[0].ssid, "SavedOffice");
+            compare(mockNet.connectCalls[0].password, "updatedpass");
+            compare(wifiDrawer.passwordPromptSsid, "");
+            compare(mockOsk.focusCalls[mockOsk.focusCalls.length - 1].focused, false);
+            compare(mockOsk.focusCalls[mockOsk.focusCalls.length - 1].source, "wifi-drawer");
+
+            const savedForgetBtn = _findByObjectName(wifiDrawer, "wifiForgetSavedBtn_1");
+            verify(savedForgetBtn !== null);
+            compare(savedForgetBtn.visible, true);
+            mouseClick(savedForgetBtn);
+            wait(10);
+            compare(mockNet.forgetCalls.length, 1);
+            compare(mockNet.forgetCalls[0], "SavedOffice");
+            compare(mockNet.connectCalls.length, 1);
         }
 
         function test_bluetooth_scan_pair_disconnect_and_forget() {

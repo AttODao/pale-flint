@@ -641,14 +641,14 @@ Scope {
         WlrLayershell.namespace: "pale-flint-dock"
         color: "transparent"
 
-        readonly property int itemSize: Profile.isTablet ? 52 : 40
-        implicitWidth: dockRow.implicitWidth + (Profile.isTablet ? 28 : 20)
+        readonly property int itemSize: Profile.isTablet ? 60 : 40
+        implicitWidth: dockRow.implicitWidth + (Profile.isTablet ? 32 : 20)
         implicitHeight: ctrl.dockHeight
 
         Surface {
             id: dockSurface
             anchors.fill: parent
-            radius: Profile.isTablet ? 22 : 18
+            radius: Profile.isTablet ? 26 : 18
             elevation: "panel"
             opacity: ((ctrl.isVisible || root._contextMenuVisible) && (Profile.isTabletWindowed || root.dockItems.length > 0)) ? 1.0 : 0.0
 
@@ -677,7 +677,7 @@ Scope {
             Row {
                 id: dockRow
                 anchors.centerIn: parent
-                spacing: Profile.isTablet ? 12 : 8
+                spacing: Profile.isTablet ? 14 : 8
 
                 // Launcher button on Tablet Windowed persistent taskbar.
                 IconButton {
@@ -714,7 +714,7 @@ Scope {
                             label: dockItem.modelData.label
                             iconSource: String(dockItem.modelData.iconSource || "")
                             iconSize: dockWindow.itemSize
-                            isAndroid: !!dockItem.modelData.isAndroid
+                            isAndroid: (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false) && !!dockItem.modelData.isAndroid
                             badgeCount: root.notificationService
                                 ? root.notificationService.badgeCountFor(dockItem.modelData.appId)
                                 : 0

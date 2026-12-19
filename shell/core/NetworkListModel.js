@@ -203,12 +203,27 @@ function buildConnectArgv(ssid, password, isSaved) {
     if (!name) return [];
     var pw = String(password || "");
     if (pw.length > 0) {
+        if (isSaved) {
+            return [
+                "sh",
+                "-c",
+                "nmcli connection delete \"$1\" >/dev/null 2>&1 || true; exec nmcli device wifi connect \"$1\" password \"$2\"",
+                "sh",
+                name,
+                pw
+            ];
+        }
         return ["nmcli", "device", "wifi", "connect", name, "password", pw];
     }
     if (isSaved) {
         return ["nmcli", "connection", "up", name];
     }
     return ["nmcli", "device", "wifi", "connect", name];
+}
+
+function isAuthFailure(hadPassword, errorText) {
+    if (!hadPassword) return true;
+    return /secret|password|key|psk|agent|4-way|auth/i.test(String(errorText || ""));
 }
 
 function buildDisconnectArgv(ssid) {

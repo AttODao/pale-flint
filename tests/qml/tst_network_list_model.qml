@@ -96,6 +96,17 @@ TestCase {
             ["nmcli", "device", "wifi", "connect", "Office;rm -rf /", "password", "p@ss word"]
         );
         compare(
+            NetworkListModel.buildConnectArgv("AttO's LAN", "p$ss;1", true),
+            [
+                "sh",
+                "-c",
+                "nmcli connection delete \"$1\" >/dev/null 2>&1 || true; exec nmcli device wifi connect \"$1\" password \"$2\"",
+                "sh",
+                "AttO's LAN",
+                "p$ss;1"
+            ]
+        );
+        compare(
             NetworkListModel.buildConnectArgv("Home:5GHz", "", true),
             ["nmcli", "connection", "up", "Home:5GHz"]
         );
@@ -111,5 +122,13 @@ TestCase {
             NetworkListModel.buildForgetArgv("Home:5GHz"),
             ["nmcli", "connection", "delete", "Home:5GHz"]
         );
+    }
+
+    function test_is_auth_failure() {
+        compare(NetworkListModel.isAuthFailure(false, "Activation failed"), true);
+        compare(NetworkListModel.isAuthFailure(true, "Secrets were required"), true);
+        compare(NetworkListModel.isAuthFailure(true, "4-Way Handshake failed"), true);
+        compare(NetworkListModel.isAuthFailure(true, "No agents were available"), true);
+        compare(NetworkListModel.isAuthFailure(true, "Device 'wlan0' not found"), false);
     }
 }
