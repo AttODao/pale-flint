@@ -393,10 +393,11 @@ in
         Description = "pale-flint Wayland desktop shell";
         PartOf = [ "graphical-session.target" ];
         After = [ "graphical-session.target" ];
+        StartLimitIntervalSec = 30;
+        StartLimitBurst = 5;
       };
       Service = {
         ExecStart = "${cfg.package}/bin/pale-flint";
-        KillMode = "process";
         Restart = "on-failure";
         RestartSec = 2;
       };

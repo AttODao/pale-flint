@@ -21,8 +21,10 @@ Column {
     signal inputEdited(string text)
     signal modeToggled()
 
+    readonly property int keySize: Profile.isTablet ? 72 : 68
+
     spacing: 16
-    width: keypadVisible ? 232 : 320
+    width: keypadVisible ? (keySize * 3 + 14 * 2) : 320
 
     onInputTextChanged: {
         if (passField.text !== root.inputText) {
@@ -39,10 +41,11 @@ Column {
         height: 16
 
         Repeater {
-            model: Math.max(root.pinDotCount, root.inputText.length)
+            model: root.pinDotCount
 
             Rectangle {
                 required property int index
+                objectName: "pinDot"
                 readonly property bool filled: index < root.inputText.length
                 width: 10
                 height: 10
@@ -75,18 +78,19 @@ Column {
                 required property string modelData
                 readonly property bool isGo: modelData === "go"
                 readonly property bool isDel: modelData === "del"
+                objectName: "pinKey_" + modelData
 
-                width: 68
-                height: 68
-                radius: 34
+                width: root.keySize
+                height: root.keySize
+                radius: root.keySize / 2
                 color: {
-                    if (isGo) return keyArea.pressed ? Theme.accentHover : Theme.accent;
-                    if (keyArea.pressed) return Theme.surfacePress;
-                    if (keyArea.containsMouse) return Theme.surfaceHigh;
+                    if (isGo) return keyTap.pressed ? Theme.accentHover : Theme.accent;
+                    if (keyTap.pressed) return Theme.surfacePress;
+                    if (!Profile.isTablet && keyHover.hovered) return Theme.surfaceHigh;
                     return Theme.surfaceTonal;
                 }
                 opacity: root.busy ? 0.55 : 1.0
-                scale: keyArea.pressed ? 0.95 : 1.0
+                scale: keyTap.pressed ? 0.95 : 1.0
 
                 Behavior on color {
                     ColorAnimation { duration: Theme.motionFast }
@@ -108,12 +112,16 @@ Column {
                     font.weight: Font.Medium
                 }
 
-                MouseArea {
-                    id: keyArea
-                    anchors.fill: parent
-                    hoverEnabled: !Profile.isTablet
+                HoverHandler {
+                    id: keyHover
+                    enabled: !Profile.isTablet
+                }
+
+                TapHandler {
+                    id: keyTap
                     enabled: !root.busy
-                    onClicked: {
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                    onTapped: {
                         if (keyBtn.isDel) {
                             root.backspacePressed();
                         } else if (keyBtn.isGo) {
@@ -170,13 +178,14 @@ Column {
 
         Rectangle {
             id: submitBtn
+            objectName: "pinSubmitPill"
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             anchors.rightMargin: 6
             width: 32
             height: 32
             radius: 16
-            color: submitArea.pressed ? Theme.accentHover : Theme.accent
+            color: submitTap.pressed ? Theme.accentHover : Theme.accent
             opacity: root.busy ? 0.55 : 1.0
 
             Text {
@@ -188,22 +197,23 @@ Column {
                 font.weight: Font.Medium
             }
 
-            MouseArea {
-                id: submitArea
-                anchors.fill: parent
+            TapHandler {
+                id: submitTap
                 enabled: !root.busy
-                onClicked: root.submitPressed()
+                gesturePolicy: TapHandler.ReleaseWithinBounds
+                onTapped: root.submitPressed()
             }
         }
     }
 
     // Compact mode toggle pill (PIN pad <-> Keyboard/Password)
     Rectangle {
+        objectName: "pinModeToggle"
         anchors.horizontalCenter: parent.horizontalCenter
         height: 32
         width: modeLbl.implicitWidth + 28
         radius: 16
-        color: modeArea.pressed ? Theme.surfacePress : (modeArea.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal)
+        color: modeTap.pressed ? Theme.surfacePress : ((!Profile.isTablet && modeHover.hovered) ? Theme.surfaceHigh : Theme.surfaceTonal)
         border.width: 1
         border.color: Theme.hairline
 
@@ -221,11 +231,15 @@ Column {
             font.weight: Font.Medium
         }
 
-        MouseArea {
-            id: modeArea
-            anchors.fill: parent
-            hoverEnabled: !Profile.isTablet
-            onClicked: root.modeToggled()
+        HoverHandler {
+            id: modeHover
+            enabled: !Profile.isTablet
+        }
+
+        TapHandler {
+            id: modeTap
+            gesturePolicy: TapHandler.ReleaseWithinBounds
+            onTapped: root.modeToggled()
         }
     }
 }

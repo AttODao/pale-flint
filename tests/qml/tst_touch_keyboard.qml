@@ -186,5 +186,97 @@ Item {
         compare(kb.keyboardLayer, "lower");
         compare(kb.symbolPage, 0);
     }
+
+    function _collectByObjectName(item, name, out) {
+        if (!item) return;
+        if (item.objectName === name) {
+            out.push(item);
+        }
+        const kids = item.children || [];
+        for (let i = 0; i < kids.length; i++) {
+            _collectByObjectName(kids[i], name, out);
+        }
+    }
+
+    function _findLabelText(item) {
+        if (!item) return "";
+        const kids = item.children || [];
+        for (let i = 0; i < kids.length; i++) {
+            if (typeof kids[i].text === "string") {
+                return kids[i].text;
+            }
+        }
+        return "";
+    }
+
+    function _findKeyButtonByLabel(rows, label) {
+        for (let r = 0; r < rows.length; r++) {
+            const keys = [];
+            _collectByObjectName(rows[r], "kbKey", keys);
+            for (let k = 0; k < keys.length; k++) {
+                if (_findLabelText(keys[k]) === label) {
+                    return keys[k];
+                }
+            }
+        }
+        return null;
+    }
+
+    function _assertRenderedRows(expectedCounts, expectedTotal) {
+        const rows = [];
+        _collectByObjectName(kb, "kbRow", rows);
+        compare(rows.length, expectedCounts.length);
+        let total = 0;
+        for (let r = 0; r < rows.length; r++) {
+            const keys = [];
+            _collectByObjectName(rows[r], "kbKey", keys);
+            compare(keys.length, expectedCounts[r], "Row " + r + " key count mismatch");
+            total += keys.length;
+            for (let k = 0; k < keys.length; k++) {
+                const cap = keys[k];
+                verify(cap.visible, "Row " + r + " key " + k + " not visible");
+                verify(cap.width >= 30, "Row " + r + " key " + k + " width=" + cap.width);
+                verify(cap.height >= 36, "Row " + r + " key " + k + " height=" + cap.height);
+                const lbl = _findLabelText(cap);
+                verify(lbl.length > 0, "Row " + r + " key " + k + " empty label");
+            }
+        }
+        compare(total, expectedTotal);
+        return rows;
+    }
+
+    function test_rendered_delegates_and_tap_handler_in_lower_and_symbols_layers() {
+        Config.loadConfigObject({ profile: "tablet" });
+        kb.width = 760;
+        kb.visible = true;
+        kb.resetLayer();
+        wait(20);
+
+        const lowerRows = _assertRenderedRows([10, 9, 9, 5], 33);
+
+        // Tap 'q' via mouseClick (exercises TapHandler)
+        const qBtn = _findKeyButtonByLabel(lowerRows, "q");
+        verify(qBtn !== null);
+        mouseClick(qBtn);
+        compare(keySpy.count, 1);
+        compare(keySpy.signalArguments[0][0], "q");
+
+        // Switch to symbols layer (?123) by tapping the rendered button
+        const symBtn = _findKeyButtonByLabel(lowerRows, "?123");
+        verify(symBtn !== null);
+        mouseClick(symBtn);
+        wait(20);
+        compare(kb.keyboardLayer, "symbols");
+        compare(kb.symbolPage, 0);
+
+        const symRows = _assertRenderedRows([10, 10, 7, 5], 32);
+
+        // Tap '1' in symbols layer
+        const oneBtn = _findKeyButtonByLabel(symRows, "1");
+        verify(oneBtn !== null);
+        mouseClick(oneBtn);
+        compare(keySpy.count, 2);
+        compare(keySpy.signalArguments[1][0], "1");
+    }
     }
 }

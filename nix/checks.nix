@@ -478,6 +478,14 @@ let
     };
   };
 
+  noSuspendGreeterNixos = evalNixos system {
+    services.pale-flint-greeter = {
+      enable = true;
+      profile = "tablet";
+      powerButtonSuspend = false;
+    };
+  };
+
   providedSessionsOf =
     nixosCfg:
     lib.concatLists (
@@ -491,7 +499,14 @@ in
     assert tabletNixos.config.hardware.sensor.iio.enable;
     assert lib.elem "pale-flint" (providedSessionsOf tabletNixos.config);
     assert tabletHm.config.systemd.user.services ? pale-flint;
-    assert tabletHm.config.systemd.user.services.pale-flint.Service.KillMode == "process";
+    assert !(tabletHm.config.systemd.user.services.pale-flint.Service ? KillMode);
+    assert tabletHm.config.systemd.user.services.pale-flint.Unit.StartLimitIntervalSec == 30;
+    assert tabletHm.config.systemd.user.services.pale-flint.Unit.StartLimitBurst == 5;
+    assert
+      tabletNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_POWER_SUSPEND == "1";
+    assert
+      noSuspendGreeterNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_POWER_SUSPEND
+      == "0";
     assert
       tabletNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_STATE
       == "/var/lib/pale-flint-greeter/ui-state.json";
@@ -613,6 +628,11 @@ in
     assert desktopNixos.config.systemd.services.greetd.restartIfChanged == false;
     assert desktopNixos.config.programs.gpu-screen-recorder.enable;
     assert lib.elem "pale-flint" (providedSessionsOf desktopNixos.config);
+    assert !(desktopHm.config.systemd.user.services.pale-flint.Service ? KillMode);
+    assert desktopHm.config.systemd.user.services.pale-flint.Unit.StartLimitIntervalSec == 30;
+    assert desktopHm.config.systemd.user.services.pale-flint.Unit.StartLimitBurst == 5;
+    assert
+      desktopNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_POWER_SUSPEND == "1";
     pkgs.runCommand "pale-flint-module-eval-desktop"
       {
         nativeBuildInputs = [ pkgs.jq ];
@@ -697,7 +717,11 @@ in
     assert laptopNixos.config.services.greetd.enable;
     assert laptopNixos.config.systemd.services.greetd.restartIfChanged == false;
     assert lib.elem "pale-flint" (providedSessionsOf laptopNixos.config);
-    assert laptopHm.config.systemd.user.services.pale-flint.Service.KillMode == "process";
+    assert !(laptopHm.config.systemd.user.services.pale-flint.Service ? KillMode);
+    assert laptopHm.config.systemd.user.services.pale-flint.Unit.StartLimitIntervalSec == 30;
+    assert laptopHm.config.systemd.user.services.pale-flint.Unit.StartLimitBurst == 5;
+    assert
+      laptopNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_POWER_SUSPEND == "1";
     assert
       laptopNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_STATE
       == "/var/lib/pale-flint-greeter/ui-state.json";
@@ -773,6 +797,7 @@ in
 
         check_cfg() {
           local label="$1"
+          local power_cmd="''${2:-pale-flint-power-toggle --suspend}"
           local cfg="$TMPDIR/hyprland-$label.lua"
           cat > "$cfg"
           luac -p "$cfg"
@@ -784,8 +809,8 @@ in
           grep -q 'hl\.on("hyprland\.start"' "$cfg"
           grep -q 'hl\.exec_cmd(' "$cfg"
           grep -q 'hl\.dsp\.exec_cmd(' "$cfg"
-          grep -qF 'hl.bind("XF86PowerOff", hl.dsp.exec_cmd("pale-flint-power-toggle --suspend"), { locked = true })' "$cfg"
-          grep -qF 'hl.bind("XF86Sleep", hl.dsp.exec_cmd("pale-flint-power-toggle --suspend"), { locked = true })' "$cfg"
+          grep -qF "hl.bind(\"XF86PowerOff\", hl.dsp.exec_cmd(\"$power_cmd\"), { locked = true })" "$cfg"
+          grep -qF "hl.bind(\"XF86Sleep\", hl.dsp.exec_cmd(\"$power_cmd\"), { locked = true })" "$cfg"
           grep -qF 'hl.bind("switch:on:Lid Switch", hl.dsp.dpms("off"), { locked = true })' "$cfg"
           grep -qF 'hl.bind("switch:off:Lid Switch", hl.dsp.dpms("on"), { locked = true })' "$cfg"
           grep -qF "hl.exec_cmd(\"pale-flint-greeter-ui; hyprctl dispatch 'hl.dsp.exit()'\")" "$cfg"
@@ -822,6 +847,16 @@ in
         grep -q 'output = "DP-1", mode = "preferred", position = "auto", scale = 1.5, transform = 1' "$TMPDIR/raw-explicit.lua"
         grep -q 'output = "", mode = "preferred", position = "auto", scale = "auto"' "$TMPDIR/raw-explicit.lua"
         grep -qF 'hl.env("XCURSOR_THEME", "my \"quoted\"\\theme")' "$TMPDIR/raw-explicit.lua"
+
+        PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_POWER_SUSPEND=0 \
+          "$greeterBin" > "$TMPDIR/raw-nosuspend.lua"
+        check_cfg nosuspend "pale-flint-power-toggle" < "$TMPDIR/raw-nosuspend.lua"
+        ! grep -q -- '--suspend' "$TMPDIR/raw-nosuspend.lua"
+
+        if PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_POWER_SUSPEND=maybe "$greeterBin" >/dev/null 2>&1; then
+          echo "ERROR: expected invalid PALE_FLINT_GREETER_POWER_SUSPEND=maybe to fail" >&2
+          exit 1
+        fi
 
         if PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_TRANSFORM=9 "$greeterBin" >/dev/null 2>&1; then
           echo "ERROR: expected invalid PALE_FLINT_GREETER_TRANSFORM=9 to fail" >&2
@@ -886,12 +921,13 @@ in
         fi
       }
 
-      # 1. Screen ON -> --lock --suspend with systemctl suspend failing leaves screen OFF
+      # 1. Screen ON -> --lock --suspend with systemctl suspend failing re-asserts DPMS off and leaves screen OFF
       export MOCK_LOG="$TMPDIR/log1"
       export PALE_FLINT_POWER_STAMP_FILE="$TMPDIR/stamp1"
       : > "$MOCK_LOG"
       MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=1 "$bin" --lock --suspend
-      assert_log "on-lock-suspend-fail" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms("off")\nsystemctl suspend')"
+      assert_log "on-lock-suspend-fail" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms("off")\nsystemctl suspend\nhyprctl dispatch hl.dsp.dpms("off")')"
+      ! grep -q 'dpms("on")' "$MOCK_LOG"
       test ! -e "$PALE_FLINT_POWER_STAMP_FILE"
 
       # 2. Screen ON -> --suspend with systemctl suspend succeeding writes stamp and wakes DPMS

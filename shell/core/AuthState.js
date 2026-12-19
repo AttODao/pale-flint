@@ -7,7 +7,7 @@ function createState(opts) {
     const o = opts || {};
     return {
         input: "",
-        maxPinLength: typeof o.maxPinLength === "number" ? o.maxPinLength : 16,
+        maxPinLength: typeof o.maxPinLength === "number" ? o.maxPinLength : 6,
         mode: o.mode === "password" ? "password" : "pin",
         busy: false,
         errorMessage: "",
@@ -23,7 +23,7 @@ function createState(opts) {
 function _clone(state) {
     return {
         input: state.input || "",
-        maxPinLength: state.maxPinLength || 16,
+        maxPinLength: typeof state.maxPinLength === "number" ? state.maxPinLength : 6,
         mode: state.mode || "pin",
         busy: !!state.busy,
         errorMessage: state.errorMessage || "",

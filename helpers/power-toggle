@@ -58,6 +58,10 @@ if hyprctl monitors -j 2>/dev/null | jq -e 'type == "array" and any(.[]; .dpmsSt
       mkdir -p "$stamp_dir" 2>/dev/null || true
       date +%s >"$stamp_file" 2>/dev/null || true
       hyprctl dispatch 'hl.dsp.dpms("on")' || true
+    else
+      # Suspend-abort DRM resume can re-enable the panel; keep it dark.
+      sleep 0.3
+      hyprctl dispatch 'hl.dsp.dpms("off")' || true
     fi
   fi
 else

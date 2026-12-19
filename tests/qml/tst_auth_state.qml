@@ -74,4 +74,21 @@ TestCase {
         s = AuthState.toggleMode(s);
         compare(s.mode, "pin");
     }
+
+    function test_default_pin_length_capped_at_6_and_password_uncapped() {
+        let pin = AuthState.createState({ mode: "pin" });
+        compare(pin.maxPinLength, 6);
+        const digits = ["1", "2", "3", "4", "5", "6", "7", "8"];
+        for (let i = 0; i < digits.length; i++) {
+            pin = AuthState.appendChar(pin, digits[i]);
+        }
+        compare(pin.input, "123456");
+        compare(pin.input.length, 6);
+
+        let pw = AuthState.createState({ mode: "password" });
+        for (let j = 0; j < 24; j++) {
+            pw = AuthState.appendChar(pw, "a");
+        }
+        compare(pw.input.length, 24);
+    }
 }

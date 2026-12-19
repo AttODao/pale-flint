@@ -190,9 +190,11 @@ Item {
 
                 delegate: Item {
                     id: rowWrap
-                    required property var modelData
-                    readonly property var keys: Array.isArray(modelData.keys) ? modelData.keys : []
-                    readonly property bool centered: !!modelData.centered
+                    objectName: "kbRow"
+                    required property int index
+                    readonly property var rowObj: (index >= 0 && index < root.currentRows.length) ? root.currentRows[index] : null
+                    readonly property var keys: (rowObj && rowObj.keys && typeof rowObj.keys.length === "number") ? rowObj.keys : []
+                    readonly property bool centered: !!(rowObj && rowObj.centered)
                     readonly property real weightSum: root._weightSum(keys)
                     readonly property real availableWidth: Math.max(0, root.contentWidth - Math.max(0, keys.length - 1) * root.keyGap)
 
@@ -209,13 +211,16 @@ Item {
 
                             delegate: Rectangle {
                                 id: keyCap
+                                objectName: "kbKey"
+                                required property int index
                                 required property var modelData
-                                readonly property string kind: String(modelData.kind || "char")
+                                readonly property var keySpec: (index >= 0 && index < rowWrap.keys.length) ? rowWrap.keys[index] : modelData
+                                readonly property string kind: String((keySpec && keySpec.kind) ? keySpec.kind : "char")
                                 readonly property bool isSubmit: kind === "submit"
                                 readonly property bool isShiftActive: kind === "shift" && root.keyboardLayer === "upper"
                                 readonly property bool isSpecial: kind !== "char"
-                                readonly property bool isSpace: kind === "char" && modelData.value === " "
-                                readonly property real keyWeight: Number(modelData.weight || 1.0)
+                                readonly property bool isSpace: kind === "char" && !!(keySpec && keySpec.value === " ")
+                                readonly property real keyWeight: Number((keySpec && keySpec.weight) ? keySpec.weight : 1.0)
 
                                 width: rowWrap.centered
                                     ? Math.floor(root.unitKeyWidth * keyWeight)
@@ -223,16 +228,16 @@ Item {
                                 height: root.keyHeight
                                 radius: Theme.radiusSm
                                 color: {
-                                    if (isSubmit) return keyArea.pressed ? Theme.accentHover : Theme.accent;
-                                    if (isShiftActive) return keyArea.pressed ? Theme.accentHover : Theme.accent;
-                                    if (keyArea.pressed) return Theme.surfacePress;
-                                    if (keyArea.containsMouse) return isSpecial ? Theme.surfaceHigh : Theme.surfacePress;
+                                    if (isSubmit) return keyTap.pressed ? Theme.accentHover : Theme.accent;
+                                    if (isShiftActive) return keyTap.pressed ? Theme.accentHover : Theme.accent;
+                                    if (keyTap.pressed) return Theme.surfacePress;
+                                    if (!Profile.isTablet && keyHover.hovered) return isSpecial ? Theme.surfaceHigh : Theme.surfacePress;
                                     return isSpecial ? Theme.surfaceTonal : Theme.surfaceHigh;
                                 }
                                 border.width: 1
                                 border.color: (isSubmit || isShiftActive) ? "transparent" : Theme.hairline
                                 opacity: root.busy ? 0.55 : 1.0
-                                scale: keyArea.pressed ? 0.96 : 1.0
+                                scale: keyTap.pressed ? 0.96 : 1.0
 
                                 Behavior on color {
                                     ColorAnimation { duration: Theme.motionFast }
@@ -247,7 +252,7 @@ Item {
 
                                 Text {
                                     anchors.centerIn: parent
-                                    text: String(keyCap.modelData.label || "")
+                                    text: String((keyCap.keySpec && keyCap.keySpec.label !== undefined) ? keyCap.keySpec.label : "")
                                     color: {
                                         if (keyCap.isSubmit || keyCap.isShiftActive) return Theme.accentFg;
                                         if (keyCap.isSpace) return Theme.inkMuted;
@@ -265,12 +270,16 @@ Item {
                                         : Font.Normal
                                 }
 
-                                MouseArea {
-                                    id: keyArea
-                                    anchors.fill: parent
-                                    hoverEnabled: !Profile.isTablet
+                                HoverHandler {
+                                    id: keyHover
+                                    enabled: !Profile.isTablet
+                                }
+
+                                TapHandler {
+                                    id: keyTap
                                     enabled: !root.busy
-                                    onClicked: root.pressKey(keyCap.modelData)
+                                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                                    onTapped: root.pressKey(keyCap.keySpec)
                                 }
                             }
                         }

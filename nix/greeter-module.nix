@@ -48,6 +48,7 @@ let
   greeterEnv = {
     PALE_FLINT_GREETER_CONFIG = "/etc/pale-flint/greeter.json";
     PALE_FLINT_GREETER_STATE = "${cfg.stateDir}/ui-state.json";
+    PALE_FLINT_GREETER_POWER_SUSPEND = if cfg.powerButtonSuspend then "1" else "0";
     XCURSOR_SIZE = toString cfg.cursor.size;
     HYPRCURSOR_SIZE = toString cfg.cursor.size;
   }
@@ -177,6 +178,12 @@ in
         example = 120;
         description = "Seconds of inactivity before attempting suspend from the greeter (null uses profile default: 120 on tablet, 0 otherwise; 0 disables).";
       };
+    };
+
+    powerButtonSuspend = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Whether the greeter power/sleep hardware buttons invoke systemctl suspend after turning DPMS off.";
     };
 
     extraEnvironment = lib.mkOption {

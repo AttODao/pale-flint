@@ -53,9 +53,15 @@ PanelWindow {
         notificationService.toastExpiryPaused = hovered;
     }
 
+    function _actionsList(actions) {
+        return (actions && typeof actions !== "string" && typeof actions.length === "number")
+            ? actions
+            : [];
+    }
+
     function _activateToast(notif) {
         if (!notif) return;
-        const actions = Array.isArray(notif.actions) ? notif.actions : [];
+        const actions = _actionsList(notif.actions);
         for (let i = 0; i < actions.length; i++) {
             if (actions[i] && actions[i].identifier === "default") {
                 if (notificationService) {
@@ -259,11 +265,11 @@ PanelWindow {
 
                     // Action buttons (if notification provides actions).
                     Row {
-                        visible: Array.isArray(toastCard.modelData.actions) && toastCard.modelData.actions.length > 0
+                        visible: root._actionsList(toastCard.modelData.actions).length > 0
                         spacing: 6
 
                         Repeater {
-                            model: Array.isArray(toastCard.modelData.actions) ? toastCard.modelData.actions : []
+                            model: root._actionsList(toastCard.modelData.actions)
                             delegate: Rectangle {
                                 id: actBtn
                                 required property var modelData
