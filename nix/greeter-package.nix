@@ -35,45 +35,85 @@ stdenvNoCC.mkDerivation {
     conf_dir="$(mktemp -d "$runtime_dir/pale-flint-greeter.XXXXXX")"
     trap 'rm -rf "$conf_dir"' EXIT
 
-    conf_file="$conf_dir/hyprland.conf"
+    conf_file="$conf_dir/hyprland.lua"
     output_name="''${PALE_FLINT_GREETER_OUTPUT:-}"
     output_scale="''${PALE_FLINT_GREETER_SCALE:-auto}"
     output_transform="''${PALE_FLINT_GREETER_TRANSFORM:-0}"
     cursor_theme="''${XCURSOR_THEME:-}"
     cursor_size="''${XCURSOR_SIZE:-24}"
 
-    {
-      echo "misc {"
-      echo "  disable_hyprland_logo = true"
-      echo "  disable_splash_rendering = true"
-      echo "  force_default_wallpaper = 0"
-      echo "  background_color = 0x0e0e10"
-      echo "}"
-      echo "animations {"
-      echo "  enabled = false"
-      echo "}"
-      echo "input {"
-      echo "  follow_mouse = 1"
-      echo "  touchdevice {"
-      echo "    enabled = true"
-      echo "  }"
-      echo "}"
-      if [[ -n "$output_name" ]]; then
-        echo "monitor = $output_name, preferred, auto, $output_scale, transform, $output_transform"
-        echo "monitor = , preferred, auto, auto"
+    if [[ ! "$output_transform" =~ ^[0-7]$ ]]; then
+      echo "pale-flint-greeter: invalid PALE_FLINT_GREETER_TRANSFORM '$output_transform' (expected 0-7)" >&2
+      exit 1
+    fi
+
+    lua_quote() {
+      local s="$1"
+      s="''${s//\\/\\\\}"
+      s="''${s//\"/\\\"}"
+      s="''${s//$'\n'/\\n}"
+      s="''${s//$'\r'/\\r}"
+      s="''${s//$'\t'/\\t}"
+      printf '"%s"' "$s"
+    }
+
+    lua_scale() {
+      local s="$1"
+      if [[ "$s" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+        printf '%s' "$s"
       else
-        echo "monitor = , preferred, auto, $output_scale, transform, $output_transform"
+        lua_quote "$s"
+      fi
+    }
+
+    {
+      cat <<'LUA_CFG'
+    hl.config({
+      misc = {
+        disable_hyprland_logo = true,
+        disable_splash_rendering = true,
+        force_default_wallpaper = 0,
+        background_color = "0xff0e0e10",
+      },
+      animations = {
+        enabled = false,
+      },
+      input = {
+        follow_mouse = 1,
+        touchdevice = {
+          enabled = true,
+        },
+      },
+    })
+    LUA_CFG
+      if [[ -n "$output_name" ]]; then
+        printf 'hl.monitor({ output = %s, mode = "preferred", position = "auto", scale = %s, transform = %s })\n' \
+          "$(lua_quote "$output_name")" "$(lua_scale "$output_scale")" "$output_transform"
+        printf 'hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })\n'
+      else
+        printf 'hl.monitor({ output = "", mode = "preferred", position = "auto", scale = %s, transform = %s })\n' \
+          "$(lua_scale "$output_scale")" "$output_transform"
       fi
       if [[ -n "$cursor_theme" ]]; then
-        echo "env = XCURSOR_THEME,$cursor_theme"
-        echo "env = HYPRCURSOR_THEME,$cursor_theme"
+        printf 'hl.env("XCURSOR_THEME", %s)\n' "$(lua_quote "$cursor_theme")"
+        printf 'hl.env("HYPRCURSOR_THEME", %s)\n' "$(lua_quote "$cursor_theme")"
       fi
       if [[ -n "$cursor_size" ]]; then
-        echo "env = XCURSOR_SIZE,$cursor_size"
-        echo "env = HYPRCURSOR_SIZE,$cursor_size"
+        printf 'hl.env("XCURSOR_SIZE", %s)\n' "$(lua_quote "$cursor_size")"
+        printf 'hl.env("HYPRCURSOR_SIZE", %s)\n' "$(lua_quote "$cursor_size")"
       fi
-      echo "exec-once = pale-flint-greeter-ui; hyprctl dispatch exit"
+      cat <<'LUA_RUN'
+    hl.bind("XF86PowerOff", hl.dsp.exec_cmd("systemctl suspend"), { locked = true })
+    hl.on("hyprland.start", function()
+      hl.exec_cmd("pale-flint-greeter-ui; hyprctl dispatch exit")
+    end)
+    LUA_RUN
     } > "$conf_file"
+
+    if [[ "''${PALE_FLINT_GREETER_PRINT_CONFIG:-0}" == "1" ]]; then
+      cat "$conf_file"
+      exit 0
+    fi
 
     exec Hyprland -c "$conf_file"
     EOF

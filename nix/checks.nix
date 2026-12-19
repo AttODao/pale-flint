@@ -731,4 +731,81 @@ in
 
         touch "$out"
       '';
+
+  greeter-hyprland-lua =
+    let
+      greeterPkg = self.packages.${system}.greeter;
+    in
+    pkgs.runCommand "pale-flint-greeter-hyprland-lua"
+      {
+        nativeBuildInputs = [
+          pkgs.lua5_5
+          pkgs.hyprland
+        ];
+      }
+      ''
+        set -euo pipefail
+        export HOME="$TMPDIR/home"
+        export XDG_CONFIG_HOME="$TMPDIR/config"
+        export XDG_CACHE_HOME="$TMPDIR/cache"
+        export XDG_DATA_HOME="$TMPDIR/data"
+        export XDG_STATE_HOME="$TMPDIR/state"
+        export XDG_RUNTIME_DIR="$TMPDIR/run"
+        mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
+        chmod 0700 "$XDG_RUNTIME_DIR"
+
+        greeterBin="${greeterPkg}/bin/pale-flint-greeter"
+        grep -rq 'hyprland\.lua' "${greeterPkg}/bin"
+        ! grep -rq 'hyprland\.conf' "${greeterPkg}/bin"
+        ! grep -rq 'exec-once' "${greeterPkg}/bin"
+
+        check_cfg() {
+          local label="$1"
+          local cfg="$TMPDIR/hyprland-$label.lua"
+          cat > "$cfg"
+          luac -p "$cfg"
+          Hyprland --verify-config -c "$cfg"
+          grep -q 'hl\.config(' "$cfg"
+          grep -q 'hl\.monitor(' "$cfg"
+          grep -q 'hl\.env(' "$cfg"
+          grep -q 'hl\.bind(' "$cfg"
+          grep -q 'hl\.on("hyprland\.start"' "$cfg"
+          grep -q 'hl\.exec_cmd(' "$cfg"
+          grep -q 'hl\.dsp\.exec_cmd(' "$cfg"
+          ! grep -qE 'misc[[:space:]]*\{|animations[[:space:]]*\{|input[[:space:]]*\{|exec-once[[:space:]]*=|^[[:space:]]*monitor[[:space:]]*=|^[[:space:]]*env[[:space:]]*=' "$cfg"
+        }
+
+        PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_SCALE=auto \
+          "$greeterBin" > "$TMPDIR/raw-auto.lua"
+        check_cfg auto < "$TMPDIR/raw-auto.lua"
+        grep -q 'scale = "auto", transform = 0' "$TMPDIR/raw-auto.lua"
+        grep -q 'hl\.env("XCURSOR_SIZE", "24")' "$TMPDIR/raw-auto.lua"
+        grep -q 'hl\.env("HYPRCURSOR_SIZE", "24")' "$TMPDIR/raw-auto.lua"
+
+        PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_SCALE=2 \
+          XCURSOR_THEME="yanfei-cursors" XCURSOR_SIZE=32 \
+          "$greeterBin" > "$TMPDIR/raw-scale2.lua"
+        check_cfg scale2 < "$TMPDIR/raw-scale2.lua"
+        grep -q 'scale = 2, transform = 0' "$TMPDIR/raw-scale2.lua"
+        grep -q 'hl\.env("XCURSOR_THEME", "yanfei-cursors")' "$TMPDIR/raw-scale2.lua"
+        grep -q 'hl\.env("HYPRCURSOR_THEME", "yanfei-cursors")' "$TMPDIR/raw-scale2.lua"
+        grep -q 'hl\.env("XCURSOR_SIZE", "32")' "$TMPDIR/raw-scale2.lua"
+        grep -q 'hl\.env("HYPRCURSOR_SIZE", "32")' "$TMPDIR/raw-scale2.lua"
+
+        PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_OUTPUT="DP-1" \
+          PALE_FLINT_GREETER_SCALE=1.5 PALE_FLINT_GREETER_TRANSFORM=1 \
+          XCURSOR_THEME='my "quoted"\theme' \
+          "$greeterBin" > "$TMPDIR/raw-explicit.lua"
+        check_cfg explicit < "$TMPDIR/raw-explicit.lua"
+        grep -q 'output = "DP-1", mode = "preferred", position = "auto", scale = 1.5, transform = 1' "$TMPDIR/raw-explicit.lua"
+        grep -q 'output = "", mode = "preferred", position = "auto", scale = "auto"' "$TMPDIR/raw-explicit.lua"
+        grep -qF 'hl.env("XCURSOR_THEME", "my \"quoted\"\\theme")' "$TMPDIR/raw-explicit.lua"
+
+        if PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_TRANSFORM=9 "$greeterBin" >/dev/null 2>&1; then
+          echo "ERROR: expected invalid PALE_FLINT_GREETER_TRANSFORM=9 to fail" >&2
+          exit 1
+        fi
+
+        touch "$out"
+      '';
 }
