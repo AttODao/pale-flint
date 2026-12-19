@@ -245,6 +245,42 @@ let
     };
   };
 
+  tabletGestureHm = evalHm system {
+    programs.pale-flint = {
+      enable = true;
+      profile = "tablet";
+      tablet = {
+        navBarMode = "gesture";
+        gestures = {
+          edgeLeft = "notifications";
+          edgeRight = "quick-settings";
+          edgeTop = "bar peek";
+          edgeBottom = "home";
+          bottomLeftCorner = "launcher";
+          bottomRightCorner = "note";
+          swipe3Up = "panel toggle recents";
+        };
+      };
+      hyprland.enable = true;
+    };
+  };
+
+  tabletGesturesPluralHm = evalHm system {
+    programs.pale-flint = {
+      enable = true;
+      profile = "tablet";
+      tablet = {
+        navBarMode = "gestures";
+        gestures = {
+          edgeBottom = "home";
+          bottomLeftCorner = "launcher";
+          bottomRightCorner = "note";
+        };
+      };
+      hyprland.enable = true;
+    };
+  };
+
   tabletNixos = evalNixos system {
     services.pale-flint = {
       enable = true;
@@ -512,11 +548,19 @@ in
       == "/var/lib/pale-flint-greeter/ui-state.json";
     assert lib.any (r: lib.hasInfix "greeter greeter" r) tabletNixos.config.systemd.tmpfiles.rules;
     assert !(tabletNixos.config.systemd.services.greetd.serviceConfig or { } ? StateDirectory);
+    assert
+      !(lib.hasInfix "origin = \"down\""
+        tabletGesturesPluralHm.config.xdg.configFile."pale-flint/hyprland.lua".text
+      );
     pkgs.runCommand "pale-flint-module-eval-tablet"
       {
         nativeBuildInputs = [ pkgs.jq ];
         hyprLua = tabletHm.config.xdg.configFile."pale-flint/hyprland.lua".text;
-        passAsFile = [ "hyprLua" ];
+        hyprGestureLua = tabletGestureHm.config.xdg.configFile."pale-flint/hyprland.lua".text;
+        passAsFile = [
+          "hyprLua"
+          "hyprGestureLua"
+        ];
       }
       ''
         set -euo pipefail
@@ -621,6 +665,13 @@ in
         ! grep -q 'origin = "down", direction = "left"' "$hyprLuaPath"
         ! grep -qE 'from = "[lrud]"|to = "[lrud]"' "$hyprLuaPath"
         ! grep -q 'maximize, floating:0' "$hyprLuaPath"
+
+        grep -q 'M.tablet_gestures_enabled = true' "$hyprGestureLuaPath"
+        grep -q 'pattern = { kind = "edge", origin = "left", direction = "right" }' "$hyprGestureLuaPath"
+        grep -q 'pattern = { kind = "edge", origin = "right", direction = "left" }' "$hyprGestureLuaPath"
+        grep -q 'pattern = { kind = "edge", origin = "up", direction = "down" }' "$hyprGestureLuaPath"
+        grep -q 'pattern = { kind = "swipe", fingers = 3, direction = "up" }' "$hyprGestureLuaPath"
+        ! grep -q 'origin = "down"' "$hyprGestureLuaPath"
 
         touch "$out"
       '';

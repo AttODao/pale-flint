@@ -15,6 +15,7 @@ SessionDiscovery 1.0 SessionDiscovery.js
 AuthState 1.0 AuthState.js
 AttosJobsModel 1.0 AttosJobsModel.js
 QuickSwitchModel 1.0 QuickSwitchModel.js
+BottomGestureModel 1.0 BottomGestureModel.js
 GameModePolicy 1.0 GameModePolicy.js
 FreeformStashModel 1.0 FreeformStashModel.js
 OskAutoPolicy 1.0 OskAutoPolicy.js

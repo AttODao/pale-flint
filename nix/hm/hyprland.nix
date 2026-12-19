@@ -57,56 +57,62 @@ let
     else
       "M.ctl .. " + builtins.toJSON (" " + trimmed);
 
-  hyprgrassBindingsList = lib.filter (x: x.cmd != null) [
-    {
-      pattern = "{ kind = \"edge\", origin = \"left\", direction = \"right\" }";
-      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeLeft;
-    }
-    {
-      pattern = "{ kind = \"edge\", origin = \"right\", direction = \"left\" }";
-      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeRight;
-    }
-    {
-      pattern = "{ kind = \"edge\", origin = \"up\", direction = \"down\" }";
-      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeTop;
-    }
-    {
-      pattern = "{ kind = \"edge\", origin = \"down\", direction = \"up\" }";
-      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeBottom;
-    }
-    {
-      pattern = "{ kind = \"swipe\", fingers = 3, direction = \"up\" }";
-      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe3Up;
-    }
-    {
-      pattern = "{ kind = \"swipe\", fingers = 3, direction = \"down\" }";
-      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe3Down;
-    }
-    {
-      pattern = "{ kind = \"swipe\", fingers = 3, direction = \"left\" }";
-      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe3Left;
-    }
-    {
-      pattern = "{ kind = \"swipe\", fingers = 3, direction = \"right\" }";
-      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe3Right;
-    }
-    {
-      pattern = "{ kind = \"swipe\", fingers = 4, direction = \"up\" }";
-      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe4Up;
-    }
-    {
-      pattern = "{ kind = \"swipe\", fingers = 4, direction = \"down\" }";
-      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe4Down;
-    }
-    {
-      pattern = "{ kind = \"edge\", origin = \"down\", direction = \"left\" }";
-      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.bottomLeftCorner;
-    }
-    {
-      pattern = "{ kind = \"edge\", origin = \"down\", direction = \"right\" }";
-      cmd = toHyprgrassLuaCmd cfg.tablet.gestures.bottomRightCorner;
-    }
-  ];
+  includeHyprgrassBottomEdge = cfg.tablet.navBarMode == "buttons";
+
+  hyprgrassBindingsList = lib.filter (x: x.cmd != null) (
+    [
+      {
+        pattern = "{ kind = \"edge\", origin = \"left\", direction = \"right\" }";
+        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeLeft;
+      }
+      {
+        pattern = "{ kind = \"edge\", origin = \"right\", direction = \"left\" }";
+        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeRight;
+      }
+      {
+        pattern = "{ kind = \"edge\", origin = \"up\", direction = \"down\" }";
+        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeTop;
+      }
+      {
+        pattern = "{ kind = \"swipe\", fingers = 3, direction = \"up\" }";
+        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe3Up;
+      }
+      {
+        pattern = "{ kind = \"swipe\", fingers = 3, direction = \"down\" }";
+        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe3Down;
+      }
+      {
+        pattern = "{ kind = \"swipe\", fingers = 3, direction = \"left\" }";
+        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe3Left;
+      }
+      {
+        pattern = "{ kind = \"swipe\", fingers = 3, direction = \"right\" }";
+        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe3Right;
+      }
+      {
+        pattern = "{ kind = \"swipe\", fingers = 4, direction = \"up\" }";
+        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe4Up;
+      }
+      {
+        pattern = "{ kind = \"swipe\", fingers = 4, direction = \"down\" }";
+        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe4Down;
+      }
+    ]
+    ++ lib.optionals includeHyprgrassBottomEdge [
+      {
+        pattern = "{ kind = \"edge\", origin = \"down\", direction = \"up\" }";
+        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeBottom;
+      }
+      {
+        pattern = "{ kind = \"edge\", origin = \"down\", direction = \"left\" }";
+        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.bottomLeftCorner;
+      }
+      {
+        pattern = "{ kind = \"edge\", origin = \"down\", direction = \"right\" }";
+        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.bottomRightCorner;
+      }
+    ]
+  );
 
   hyprgrassBindingsLua = lib.concatMapStringsSep "\n" (
     b: "      { pattern = ${b.pattern}, cmd = ${b.cmd} },"
