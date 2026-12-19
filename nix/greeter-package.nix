@@ -11,7 +11,7 @@
 
 stdenvNoCC.mkDerivation {
   pname = "pale-flint-greeter";
-  version = pale-flint.version or "0.1.0";
+  version = pale-flint.version or "0.0.1";
 
   dontUnpack = true;
   dontBuild = true;
