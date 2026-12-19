@@ -3,11 +3,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Wayland
 import "../core"
+import "../core/RecentsLayoutModel.js" as RecentsLayoutModel
 import "../compositor"
 import "../components"
 
 // Inner content of RecentsOverview, decoupled from PanelWindow/WlrLayershell so
-// qmltestrunner can interactively verify touch close, swipe-up, and auto-close.
+// qmltestrunner can interactively verify grid layout, swipe-up physics, slow-app
+// dismissal, and overlay transitions.
 Item {
     id: root
 
@@ -22,13 +24,66 @@ Item {
     signal closeRequested()
     signal homeReturnRequested()
 
+    property bool _closingOverlay: false
+    readonly property bool keepVisible: active || _closingOverlay
+
     property var _closingAddresses: ({})
+    property var _dismissedAddresses: ({})
+    property var _pendingDismissals: ({})
+    property var _windowByAddress: ({})
     property bool _closeEmittedForSession: false
     property int _prevWindowCount: 0
 
+    readonly property var displayWindows: RecentsLayoutModel.filterVisibleWindows(
+        root.windows,
+        root._dismissedAddresses
+    )
+
+    readonly property var gridMetrics: RecentsLayoutModel.computeGridMetrics(
+        gridHost.width > 0
+            ? gridHost.width
+            : Math.max(320, (root.width > 0 ? root.width : (root.isPortrait ? 1068 : 1600)) - (root.isPortrait ? 48 : 72)),
+        gridHost.height > 0
+            ? gridHost.height
+            : Math.max(320, (root.height > 0 ? root.height : (root.isPortrait ? 1600 : 1068)) - (120 + Profile.navBarHeight)),
+        Math.max(cardsModel.count, displayWindows.length),
+        root.isPortrait
+    )
+
+    function _cloneMap(obj) {
+        const out = {};
+        if (!obj || typeof obj !== "object") return out;
+        for (let k in obj) {
+            if (Object.prototype.hasOwnProperty.call(obj, k)) {
+                out[k] = obj[k];
+            }
+        }
+        return out;
+    }
+
+    function _windowForAddress(addr) {
+        const key = RecentsLayoutModel.normalizeAddress(addr);
+        if (!key) return null;
+        return _windowByAddress[key] || null;
+    }
+
     function isAddressClosing(addr) {
-        const key = String(addr || "");
+        const key = RecentsLayoutModel.normalizeAddress(addr);
         return key.length > 0 && Boolean(_closingAddresses[key]);
+    }
+
+    function isAddressDismissed(addr) {
+        const key = RecentsLayoutModel.normalizeAddress(addr);
+        return key.length > 0 && Boolean(_dismissedAddresses[key]);
+    }
+
+    function _hasPendingDismissals() {
+        for (let k in _pendingDismissals) {
+            if (Object.prototype.hasOwnProperty.call(_pendingDismissals, k)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     function remainingWindowCount() {
@@ -36,34 +91,202 @@ Item {
         let remaining = 0;
         for (let i = 0; i < list.length; i++) {
             const w = list[i];
-            const addr = w ? String(w.address || "") : "";
-            if (!addr || !isAddressClosing(addr)) {
+            const addr = w ? RecentsLayoutModel.normalizeAddress(w.address) : "";
+            if (!addr || (!isAddressClosing(addr) && !isAddressDismissed(addr))) {
                 remaining++;
             }
         }
         return remaining;
     }
 
-    function _pruneClosingAddresses() {
+    function _scheduleNextDismissTimer() {
+        let earliest = -1;
+        for (let k in _pendingDismissals) {
+            if (!Object.prototype.hasOwnProperty.call(_pendingDismissals, k)) continue;
+            const due = Number(_pendingDismissals[k]);
+            if (earliest < 0 || due < earliest) {
+                earliest = due;
+            }
+        }
+        if (earliest < 0) {
+            dismissFinishTimer.stop();
+            return;
+        }
+        if (Theme.reducedMotion) {
+            dismissFinishTimer.interval = 0;
+            dismissFinishTimer.restart();
+            return;
+        }
+        const remainingMs = Math.max(1, Math.ceil(earliest - Date.now()));
+        dismissFinishTimer.interval = remainingMs;
+        dismissFinishTimer.restart();
+    }
+
+    function _processPendingDismissals() {
+        const now = Date.now();
+        const ready = [];
+        const nextPending = {};
+        for (let k in _pendingDismissals) {
+            if (!Object.prototype.hasOwnProperty.call(_pendingDismissals, k)) continue;
+            if (Theme.reducedMotion || Number(_pendingDismissals[k]) <= now + 5) {
+                ready.push(k);
+            } else {
+                nextPending[k] = _pendingDismissals[k];
+            }
+        }
+
+        if (ready.length > 0) {
+            const nextClosing = _cloneMap(_closingAddresses);
+            const nextDismissed = _cloneMap(_dismissedAddresses);
+            for (let i = 0; i < ready.length; i++) {
+                const key = ready[i];
+                delete nextClosing[key];
+                nextDismissed[key] = true;
+            }
+            _pendingDismissals = nextPending;
+            _closingAddresses = nextClosing;
+            _dismissedAddresses = nextDismissed;
+            _syncCardsModel();
+
+            if (active && remainingWindowCount() === 0 && !_hasPendingDismissals()) {
+                _emitCloseAndHome();
+            }
+        } else {
+            _pendingDismissals = nextPending;
+        }
+        _scheduleNextDismissTimer();
+    }
+
+    function _pruneMaps() {
         const current = {};
         const list = Array.isArray(windows) ? windows : [];
         for (let i = 0; i < list.length; i++) {
-            const addr = list[i] ? String(list[i].address || "") : "";
+            const addr = list[i] ? RecentsLayoutModel.normalizeAddress(list[i].address) : "";
             if (addr) current[addr] = true;
         }
-        const next = {};
-        let changed = false;
-        for (let key in _closingAddresses) {
-            if (!Object.prototype.hasOwnProperty.call(_closingAddresses, key)) continue;
-            if (current[key]) {
-                next[key] = _closingAddresses[key];
+
+        const nextDismissed = {};
+        let dismissedChanged = false;
+        for (let dk in _dismissedAddresses) {
+            if (!Object.prototype.hasOwnProperty.call(_dismissedAddresses, dk)) continue;
+            if (current[dk]) {
+                nextDismissed[dk] = _dismissedAddresses[dk];
             } else {
-                changed = true;
+                dismissedChanged = true;
             }
         }
-        if (changed) {
-            _closingAddresses = next;
+        if (dismissedChanged) {
+            _dismissedAddresses = nextDismissed;
         }
+
+        const nextClosing = {};
+        let closingChanged = false;
+        for (let ck in _closingAddresses) {
+            if (!Object.prototype.hasOwnProperty.call(_closingAddresses, ck)) continue;
+            if (current[ck] || Object.prototype.hasOwnProperty.call(_pendingDismissals, ck)) {
+                nextClosing[ck] = _closingAddresses[ck];
+            } else {
+                closingChanged = true;
+            }
+        }
+        if (closingChanged) {
+            _closingAddresses = nextClosing;
+        }
+    }
+
+    function _syncCardsModel() {
+        const visibleList = RecentsLayoutModel.filterVisibleWindows(
+            root.windows,
+            root._dismissedAddresses
+        );
+
+        const nextCache = {};
+        const visibleByAddr = {};
+        const desired = [];
+        const desiredSet = {};
+
+        for (let i = 0; i < visibleList.length; i++) {
+            const w = visibleList[i];
+            if (!w) continue;
+            const addr = RecentsLayoutModel.normalizeAddress(w.address);
+            const appId = String(w.className || w["class"] || w.appId || "");
+            const title = String(w.title || appId || "Window");
+            if (addr) {
+                nextCache[addr] = w;
+                visibleByAddr[addr] = true;
+                desiredSet[addr] = true;
+            }
+            desired.push({
+                address: addr,
+                appId: appId,
+                title: title
+            });
+        }
+
+        // Preserve any fast-exiting card in its relative slot while its fly-away runs
+        for (let c = 0; c < cardsModel.count; c++) {
+            const item = cardsModel.get(c);
+            const cAddr = RecentsLayoutModel.normalizeAddress(item.address);
+            if (!cAddr || desiredSet[cAddr]) continue;
+            if (_closingAddresses[cAddr] && !_dismissedAddresses[cAddr]) {
+                const insertAt = Math.min(c, desired.length);
+                desired.splice(insertAt, 0, {
+                    address: cAddr,
+                    appId: String(item.appId || ""),
+                    title: String(item.title || "Window")
+                });
+                desiredSet[cAddr] = true;
+                if (_windowByAddress[cAddr]) {
+                    nextCache[cAddr] = _windowByAddress[cAddr];
+                }
+            }
+        }
+
+        _windowByAddress = nextCache;
+
+        // Remove cards no longer desired (triggers GridView.displaced glide)
+        for (let r = cardsModel.count - 1; r >= 0; r--) {
+            const rAddr = RecentsLayoutModel.normalizeAddress(cardsModel.get(r).address);
+            if (!rAddr || !desiredSet[rAddr]) {
+                cardsModel.remove(r, 1);
+            }
+        }
+
+        // Insert / reorder / update entries without recreating untouched delegates
+        for (let j = 0; j < desired.length; j++) {
+            const target = desired[j];
+            let foundIdx = -1;
+            for (let s = j; s < cardsModel.count; s++) {
+                if (cardsModel.get(s).address === target.address) {
+                    foundIdx = s;
+                    break;
+                }
+            }
+            if (foundIdx >= 0) {
+                if (foundIdx !== j) {
+                    cardsModel.move(foundIdx, j, 1);
+                }
+                const cur = cardsModel.get(j);
+                if (cur.appId !== target.appId) {
+                    cardsModel.setProperty(j, "appId", target.appId);
+                }
+                if (cur.title !== target.title) {
+                    cardsModel.setProperty(j, "title", target.title);
+                }
+            } else {
+                cardsModel.insert(j, target);
+            }
+        }
+    }
+
+    function _resetSessionState() {
+        dismissFinishTimer.stop();
+        _closingAddresses = ({});
+        _dismissedAddresses = ({});
+        _pendingDismissals = ({});
+        _closeEmittedForSession = false;
+        _prevWindowCount = Array.isArray(windows) ? windows.length : 0;
+        _syncCardsModel();
     }
 
     function _emitCloseAndHome() {
@@ -74,42 +297,145 @@ Item {
     }
 
     function _requestCloseCard(addr) {
-        const key = String(addr || "");
-        if (!key || _closingAddresses[key]) return;
-        const next = {};
-        for (let k in _closingAddresses) {
-            if (Object.prototype.hasOwnProperty.call(_closingAddresses, k)) {
-                next[k] = _closingAddresses[k];
-            }
-        }
-        next[key] = true;
-        _closingAddresses = next;
+        const key = RecentsLayoutModel.normalizeAddress(addr);
+        if (!key || _closingAddresses[key] || _dismissedAddresses[key]) return;
+
+        const nextClosing = _cloneMap(_closingAddresses);
+        nextClosing[key] = true;
+        _closingAddresses = nextClosing;
+
+        const nextPending = _cloneMap(_pendingDismissals);
+        nextPending[key] = Date.now() + (Theme.reducedMotion ? 0 : 210);
+        _pendingDismissals = nextPending;
+        _scheduleNextDismissTimer();
+
         CompositorAdapter.closeToplevel(key);
-        if (active && remainingWindowCount() === 0) {
-            _emitCloseAndHome();
-        }
     }
 
     onActiveChanged: {
-        _closingAddresses = ({});
-        _closeEmittedForSession = false;
-        _prevWindowCount = Array.isArray(windows) ? windows.length : 0;
+        if (active) {
+            closeOverlayAnim.stop();
+            closeTransitionTimer.stop();
+            _closingOverlay = false;
+            _resetSessionState();
+            if (Theme.reducedMotion) {
+                gridHost.opacity = 1.0;
+                gridHost.scale = 1.0;
+            } else {
+                openOverlayAnim.restart();
+            }
+        } else {
+            openOverlayAnim.stop();
+            if (Theme.reducedMotion) {
+                closeOverlayAnim.stop();
+                closeTransitionTimer.stop();
+                _closingOverlay = false;
+                gridHost.opacity = 0.0;
+                gridHost.scale = 0.94;
+                _resetSessionState();
+            } else {
+                _closingOverlay = true;
+                closeOverlayAnim.restart();
+                closeTransitionTimer.restart();
+            }
+        }
     }
 
     onWindowsChanged: {
-        _pruneClosingAddresses();
+        _pruneMaps();
+        _syncCardsModel();
         const count = Array.isArray(windows) ? windows.length : 0;
         const remaining = remainingWindowCount();
-        if (active && _prevWindowCount > 0 && remaining === 0) {
+        if (active && _prevWindowCount > 0 && remaining === 0 && !_hasPendingDismissals()) {
             _emitCloseAndHome();
         }
         _prevWindowCount = count;
     }
 
-    PopupScrim {
+    Component.onCompleted: {
+        gridHost.opacity = root.active ? 1.0 : 0.0;
+        gridHost.scale = 1.0;
+        _prevWindowCount = Array.isArray(windows) ? windows.length : 0;
+        _syncCardsModel();
+    }
+
+    ListModel {
+        id: cardsModel
+    }
+
+    Timer {
+        id: dismissFinishTimer
+        repeat: false
+        onTriggered: root._processPendingDismissals()
+    }
+
+    Timer {
+        id: closeTransitionTimer
+        interval: Theme.reducedMotion ? 0 : 190
+        repeat: false
+        onTriggered: {
+            root._closingOverlay = false;
+            root._resetSessionState();
+        }
+    }
+
+    ParallelAnimation {
+        id: openOverlayAnim
+        NumberAnimation {
+            target: gridHost
+            property: "opacity"
+            from: 0.0
+            to: 1.0
+            duration: Theme.reducedMotion ? 0 : 200
+            easing.type: Easing.OutQuint
+        }
+        NumberAnimation {
+            target: gridHost
+            property: "scale"
+            from: 1.05
+            to: 1.0
+            duration: Theme.reducedMotion ? 0 : 200
+            easing.type: Easing.OutQuint
+        }
+    }
+
+    ParallelAnimation {
+        id: closeOverlayAnim
+        NumberAnimation {
+            target: gridHost
+            property: "opacity"
+            to: 0.0
+            duration: Theme.reducedMotion ? 0 : 200
+            easing.type: Easing.OutQuint
+        }
+        NumberAnimation {
+            target: gridHost
+            property: "scale"
+            to: 0.94
+            duration: Theme.reducedMotion ? 0 : 200
+            easing.type: Easing.OutQuint
+        }
+    }
+
+    Rectangle {
+        id: backdropScrim
+        objectName: "recentsScrim"
         anchors.fill: parent
-        active: root.active
-        onDismissed: root.closeRequested()
+        color: Theme.scrim
+        opacity: root.active ? 1.0 : 0.0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.reducedMotion ? 0 : 200
+                easing.type: Easing.OutQuint
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            enabled: root.active
+            onClicked: root.closeRequested()
+        }
     }
 
     Item {
@@ -118,116 +444,148 @@ Item {
         Keys.onEscapePressed: root.closeRequested()
 
         Item {
+            id: gridHost
+            objectName: "recentsGridHost"
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.topMargin: 56
-            anchors.leftMargin: 32
-            anchors.rightMargin: 32
-            anchors.bottomMargin: 76 + Profile.navBarHeight
+            anchors.leftMargin: root.isPortrait ? 24 : 36
+            anchors.rightMargin: root.isPortrait ? 24 : 36
+            anchors.bottomMargin: 64 + Profile.navBarHeight
+            transformOrigin: Item.Center
 
-            ListView {
-                id: carousel
-                objectName: "recentsCarousel"
-                anchors.centerIn: parent
-                width: Math.min(parent.width, contentWidth)
-                height: root.isPortrait ? 436 : 484
-                orientation: ListView.Horizontal
-                spacing: 22
-                clip: false
-                model: root.windows
+            GridView {
+                id: recentsGrid
+                objectName: "recentsGrid"
+                cellWidth: root.gridMetrics.cardWidth + root.gridMetrics.spacingX
+                cellHeight: root.gridMetrics.cardHeight + root.gridMetrics.spacingY
+                readonly property int usedCols: Math.max(1, Math.min(root.gridMetrics.columns, Math.max(1, cardsModel.count)))
+                width: usedCols * cellWidth
+                height: Math.min(
+                    parent.height,
+                    contentHeight > 0
+                        ? contentHeight
+                        : (root.gridMetrics.gridHeight + root.gridMetrics.spacingY)
+                )
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: Math.max(0, Math.round((parent.height - height) / 2))
+                interactive: contentHeight > height
+                boundsBehavior: Flickable.StopAtBounds
+                clip: contentHeight > height
+                model: cardsModel
+
+                displaced: Transition {
+                    NumberAnimation {
+                        properties: "x,y"
+                        duration: Theme.reducedMotion ? 0 : 220
+                        easing.type: Easing.OutCubic
+                    }
+                }
 
                 delegate: Item {
                     id: cardWrap
                     objectName: "recentsCard_" + cardWrap.index
-                    required property var modelData
                     required property int index
+                    required property string address
+                    required property string appId
+                    required property string title
 
-                    readonly property string winAddress: String(cardWrap.modelData.address || "")
-                    readonly property string winAppId: String(cardWrap.modelData.className || cardWrap.modelData.class || cardWrap.modelData.appId || "")
-                    readonly property string winTitle: String(cardWrap.modelData.title || winAppId || "Window")
-                    readonly property var waylandSource: root.waylandToplevelLookup ? root.waylandToplevelLookup(cardWrap.modelData) : null
-                    readonly property var appInfo: root.appRegistry ? root.appRegistry.byId(winAppId) : null
+                    width: recentsGrid.cellWidth
+                    height: recentsGrid.cellHeight
 
-                    readonly property bool isClosing: root.isAddressClosing(cardWrap.winAddress)
+                    readonly property var windowObj: root._windowForAddress(cardWrap.address)
+                    readonly property var waylandSource: (root.waylandToplevelLookup && cardWrap.windowObj)
+                        ? root.waylandToplevelLookup(cardWrap.windowObj)
+                        : null
+                    readonly property var appInfo: root.appRegistry ? root.appRegistry.byId(cardWrap.appId) : null
+                    readonly property bool isClosing: root.isAddressClosing(cardWrap.address)
 
                     property real dragOffsetY: 0
                     property bool _dragCanceled: false
                     property bool _dragActiveSincePress: false
 
-                    width: root.isPortrait ? 308 : 376
-                    height: root.isPortrait ? 420 : 468
+                    Item {
+                        id: cardSlot
+                        anchors.centerIn: parent
+                        width: root.gridMetrics.cardWidth
+                        height: root.gridMetrics.cardHeight
 
-                    Surface {
-                        id: cardSurface
-                        objectName: "recentsCardSurface_" + cardWrap.index
-                        enabled: !cardWrap.isClosing
-                        x: 0
-                        y: cardWrap.isClosing ? -220 : cardWrap.dragOffsetY
-                        width: parent.width
-                        height: parent.height
-                        scale: cardWrap.isClosing ? 0.92 : 1.0
-                        opacity: cardWrap.isClosing ? 0.0 : Math.max(0.25, 1.0 - Math.max(0, -cardWrap.dragOffsetY) / 220)
-                        radius: 24
-                        elevation: "panel"
+                        Item {
+                            id: cardSurface
+                            objectName: "recentsCardSurface_" + cardWrap.index
+                            enabled: !cardWrap.isClosing
+                            x: 0
+                            width: parent.width
+                            height: parent.height
+                            y: cardWrap.isClosing
+                                ? -(root.gridMetrics.cardHeight + 90)
+                                : cardWrap.dragOffsetY
+                            scale: cardWrap.isClosing
+                                ? 0.84
+                                : (1.0 - Math.min(0.10, Math.max(0, -cardWrap.dragOffsetY) / 1200))
+                            opacity: cardWrap.isClosing
+                                ? 0.0
+                                : Math.max(0.2, 1.0 - Math.max(0, -cardWrap.dragOffsetY) / 240)
+                            transformOrigin: Item.Center
 
-                        Behavior on y {
-                            enabled: !swipeCloseDrag.active
-                            NumberAnimation {
-                                duration: Theme.reducedMotion ? 0 : 200
-                                easing.type: Easing.OutCubic
+                            Behavior on y {
+                                enabled: !swipeCloseDrag.active
+                                NumberAnimation {
+                                    duration: Theme.reducedMotion ? 0 : (cardWrap.isClosing ? 200 : 220)
+                                    easing.type: cardWrap.isClosing ? Easing.OutCubic : Easing.OutBack
+                                    easing.overshoot: 1.15
+                                }
                             }
-                        }
 
-                        Behavior on scale {
-                            NumberAnimation {
-                                duration: Theme.reducedMotion ? 0 : 200
-                                easing.type: Easing.OutCubic
+                            Behavior on scale {
+                                enabled: !swipeCloseDrag.active
+                                NumberAnimation {
+                                    duration: Theme.reducedMotion ? 0 : (cardWrap.isClosing ? 200 : 220)
+                                    easing.type: Easing.OutCubic
+                                }
                             }
-                        }
 
-                        Behavior on opacity {
-                            enabled: !swipeCloseDrag.active
-                            NumberAnimation {
-                                duration: Theme.reducedMotion ? 0 : 200
-                                easing.type: Easing.OutCubic
+                            Behavior on opacity {
+                                enabled: !swipeCloseDrag.active
+                                NumberAnimation {
+                                    duration: Theme.reducedMotion ? 0 : 200
+                                    easing.type: Easing.OutCubic
+                                }
                             }
-                        }
 
-                        Column {
-                            anchors.fill: parent
-                            anchors.margins: 14
-                            spacing: 12
-
-                            // Header: AppIcon + Title + Single Close '×' button
+                            // Compact iPadOS card header directly above the rounded preview
                             Item {
                                 id: cardHeader
-                                width: parent.width
-                                height: Math.max(40, Profile.minTouchTarget)
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                height: 40
 
                                 Row {
                                     anchors.left: parent.left
+                                    anchors.leftMargin: 4
                                     anchors.right: closeBtn.left
                                     anchors.rightMargin: 8
                                     anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 10
+                                    spacing: 8
 
                                     AppIcon {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        appId: cardWrap.winAppId
-                                        label: cardWrap.winTitle
+                                        appId: cardWrap.appId
+                                        label: cardWrap.title
                                         iconSource: cardWrap.appInfo ? (cardWrap.appInfo.iconSource || "") : ""
-                                        iconSize: 32
+                                        iconSize: 26
                                     }
 
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        width: Math.max(60, parent.width - 42)
-                                        text: cardWrap.winTitle
+                                        width: Math.max(40, parent.width - 34)
+                                        text: cardWrap.title
                                         color: Theme.inkHi
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 14
+                                        font.pixelSize: 13
                                         font.weight: Font.Medium
                                         elide: Text.ElideRight
                                     }
@@ -238,30 +596,33 @@ Item {
                                     objectName: "recentsCloseBtn_" + cardWrap.index
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
+                                    width: 38
+                                    height: 38
+                                    buttonSize: 38
                                     iconText: "✕"
                                     variant: "tonal"
-                                    buttonSize: 36
                                     accessibleLabel: "Close window"
-                                    onClicked: root._requestCloseCard(cardWrap.winAddress)
+                                    onClicked: root._requestCloseCard(cardWrap.address)
                                 }
                             }
 
-                            // Live ScreencopyView preview with AppIcon fallback + swipe-up to close
-                            Rectangle {
+                            // Rounded live preview card with floating bottom-right glass action pill
+                            Surface {
                                 id: previewBox
                                 objectName: "recentsPreview_" + cardWrap.index
-                                width: parent.width
-                                height: Math.max(120, parent.height - cardHeader.height - cardActions.height - 24)
-                                radius: 14
-                                color: Theme.surfaceSolid
-                                border.width: 1
-                                border.color: Theme.hairline
+                                anchors.top: cardHeader.bottom
+                                anchors.topMargin: 8
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                radius: 20
+                                elevation: "panel"
                                 clip: true
 
                                 ScreencopyView {
                                     id: screencopy
                                     anchors.fill: parent
-                                    captureSource: root.active ? cardWrap.waylandSource : null
+                                    captureSource: root.keepVisible ? cardWrap.waylandSource : null
                                     live: root.active && cardWrap.waylandSource !== null
                                     visible: hasContent
                                 }
@@ -273,136 +634,161 @@ Item {
 
                                     AppIcon {
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        appId: cardWrap.winAppId
-                                        label: cardWrap.winTitle
+                                        appId: cardWrap.appId
+                                        label: cardWrap.title
                                         iconSource: cardWrap.appInfo ? (cardWrap.appInfo.iconSource || "") : ""
                                         iconSize: 64
                                     }
 
                                     Text {
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        text: cardWrap.winAppId || cardWrap.winTitle
+                                        width: Math.max(80, previewBox.width - 48)
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: cardWrap.appId || cardWrap.title
                                         color: Theme.inkMuted
                                         font.family: Theme.fontMono
                                         font.pixelSize: 12
+                                        elide: Text.ElideRight
                                     }
                                 }
 
-                                DragHandler {
-                                    id: swipeCloseDrag
-                                    target: null
-                                    xAxis.enabled: false
-                                    yAxis.enabled: true
-                                    onActiveChanged: {
-                                        if (active) {
-                                            cardWrap._dragCanceled = false;
-                                            cardWrap._dragActiveSincePress = true;
-                                            const dy = centroid.scenePosition.y - centroid.scenePressPosition.y;
-                                            cardWrap.dragOffsetY = Math.min(0, dy);
-                                        } else {
-                                            const shouldClose = !cardWrap._dragCanceled && cardWrap.dragOffsetY <= -80;
-                                            cardWrap._dragCanceled = false;
-                                            if (shouldClose) {
-                                                root._requestCloseCard(cardWrap.winAddress);
+                                Item {
+                                    id: previewGestureLayer
+                                    anchors.fill: parent
+
+                                    DragHandler {
+                                        id: swipeCloseDrag
+                                        target: null
+                                        xAxis.enabled: false
+                                        yAxis.enabled: true
+                                        dragThreshold: 6
+                                        onActiveChanged: {
+                                            if (active) {
+                                                cardWrap._dragCanceled = false;
+                                                cardWrap._dragActiveSincePress = true;
+                                                const dy = centroid.scenePosition.y - centroid.scenePressPosition.y;
+                                                cardWrap.dragOffsetY = Math.min(0, dy);
                                             } else {
-                                                cardWrap.dragOffsetY = 0;
+                                                const shouldClose = !cardWrap._dragCanceled && cardWrap.dragOffsetY <= -72;
+                                                cardWrap._dragCanceled = false;
+                                                if (shouldClose) {
+                                                    root._requestCloseCard(cardWrap.address);
+                                                } else {
+                                                    cardWrap.dragOffsetY = 0;
+                                                }
                                             }
                                         }
-                                    }
-                                    onActiveTranslationChanged: {
-                                        if (active) {
-                                            const dy = centroid.scenePosition.y - centroid.scenePressPosition.y;
-                                            cardWrap.dragOffsetY = Math.min(0, dy);
+                                        onActiveTranslationChanged: {
+                                            if (active) {
+                                                const dy = centroid.scenePosition.y - centroid.scenePressPosition.y;
+                                                cardWrap.dragOffsetY = Math.min(0, dy);
+                                            }
+                                        }
+                                        onCanceled: {
+                                            cardWrap._dragCanceled = true;
+                                            cardWrap.dragOffsetY = 0;
                                         }
                                     }
-                                    onCanceled: {
-                                        cardWrap._dragCanceled = true;
-                                        cardWrap.dragOffsetY = 0;
+
+                                    TapHandler {
+                                        id: previewTap
+                                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                                        onPressedChanged: {
+                                            if (pressed) {
+                                                cardWrap._dragActiveSincePress = false;
+                                            }
+                                        }
+                                        onTapped: {
+                                            if (cardWrap._dragActiveSincePress || swipeCloseDrag.active || cardWrap.isClosing) {
+                                                cardWrap._dragActiveSincePress = false;
+                                                return;
+                                            }
+                                            if (root.tabletWindowService && Profile.isTabletFullscreen && !root.tabletWindowService.isSplitActive) {
+                                                root.tabletWindowService.maximize(cardWrap.address);
+                                            } else {
+                                                CompositorAdapter.focusToplevel(cardWrap.address);
+                                            }
+                                            root.closeRequested();
+                                        }
                                     }
                                 }
 
-                                TapHandler {
-                                    id: previewTap
-                                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                                    onPressedChanged: {
-                                        if (pressed) {
-                                            cardWrap._dragActiveSincePress = false;
-                                        }
-                                    }
-                                    onTapped: {
-                                        if (cardWrap._dragActiveSincePress || swipeCloseDrag.active) {
-                                            cardWrap._dragActiveSincePress = false;
-                                            return;
-                                        }
-                                        CompositorAdapter.focusToplevel(cardWrap.winAddress);
-                                        root.closeRequested();
-                                    }
-                                }
-                            }
+                                // Subtle floating glass pill overlay in bottom-right corner
+                                Surface {
+                                    id: actionPill
+                                    objectName: "recentsActionPill_" + cardWrap.index
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    anchors.margins: 10
+                                    width: actionRow.implicitWidth + 12
+                                    height: 46
+                                    radius: 23
+                                    elevation: "high"
+                                    opacity: 0.94
 
-                            // Bottom 3-icon action bar: Split, Freeform & Focus/Maximize (no duplicate close)
-                            Row {
-                                id: cardActions
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                spacing: 14
-
-                                IconButton {
-                                    iconText: "󰤼"
-                                    variant: "tonal"
-                                    buttonSize: 44
-                                    accessibleLabel: "Split window"
-                                    onClicked: {
-                                        if (root.tabletWindowService) {
-                                            root.tabletWindowService.enterSplit(cardWrap.winAddress, "");
-                                        } else {
-                                            CompositorAdapter.snapToplevel(cardWrap.winAddress, "left");
-                                        }
-                                        root.closeRequested();
+                                    // Block background pill taps from falling through to previewTap
+                                    MouseArea {
+                                        anchors.fill: parent
                                     }
-                                }
 
-                                IconButton {
-                                    iconText: "󰖲"
-                                    variant: "tonal"
-                                    buttonSize: 44
-                                    accessibleLabel: "Freeform window"
-                                    onClicked: {
-                                        if (root.tabletWindowService) {
-                                            root.tabletWindowService.toggleFreeform(cardWrap.winAddress);
-                                        } else {
-                                            CompositorAdapter.focusToplevel(cardWrap.winAddress);
-                                            CompositorAdapter.toggleFloat(cardWrap.winAddress);
-                                        }
-                                        root.closeRequested();
-                                    }
-                                }
+                                    Row {
+                                        id: actionRow
+                                        anchors.centerIn: parent
+                                        spacing: 4
 
-                                IconButton {
-                                    visible: root.slideOverService !== null && root.slideOverService.enabled
-                                    iconText: "󰯌"
-                                    variant: "tonal"
-                                    buttonSize: 44
-                                    accessibleLabel: "Slide Over window"
-                                    onClicked: {
-                                        if (root.slideOverService) {
-                                            root.slideOverService.attach(cardWrap.winAddress);
+                                        IconButton {
+                                            objectName: "recentsSplitBtn_" + cardWrap.index
+                                            width: 38
+                                            height: 38
+                                            buttonSize: 38
+                                            iconText: "󰤼"
+                                            variant: "ghost"
+                                            accessibleLabel: "Split window"
+                                            onClicked: {
+                                                if (root.tabletWindowService) {
+                                                    root.tabletWindowService.enterSplit(cardWrap.address, "");
+                                                } else {
+                                                    CompositorAdapter.snapToplevel(cardWrap.address, "left");
+                                                }
+                                                root.closeRequested();
+                                            }
                                         }
-                                        root.closeRequested();
-                                    }
-                                }
 
-                                IconButton {
-                                    iconText: "󰊓"
-                                    variant: "accent"
-                                    buttonSize: 44
-                                    accessibleLabel: "Focus window"
-                                    onClicked: {
-                                        if (root.tabletWindowService && Profile.isTabletFullscreen) {
-                                            root.tabletWindowService.maximize(cardWrap.winAddress);
-                                        } else {
-                                            CompositorAdapter.focusToplevel(cardWrap.winAddress);
+                                        IconButton {
+                                            objectName: "recentsFreeformBtn_" + cardWrap.index
+                                            width: 38
+                                            height: 38
+                                            buttonSize: 38
+                                            iconText: "󰖲"
+                                            variant: "ghost"
+                                            accessibleLabel: "Freeform window"
+                                            onClicked: {
+                                                if (root.tabletWindowService) {
+                                                    root.tabletWindowService.toggleFreeform(cardWrap.address);
+                                                } else {
+                                                    CompositorAdapter.focusToplevel(cardWrap.address);
+                                                    CompositorAdapter.toggleFloat(cardWrap.address);
+                                                }
+                                                root.closeRequested();
+                                            }
                                         }
-                                        root.closeRequested();
+
+                                        IconButton {
+                                            objectName: "recentsSlideOverBtn_" + cardWrap.index
+                                            visible: root.slideOverService !== null && root.slideOverService.enabled
+                                            width: 38
+                                            height: 38
+                                            buttonSize: 38
+                                            iconText: "󰯌"
+                                            variant: "ghost"
+                                            accessibleLabel: "Slide Over window"
+                                            onClicked: {
+                                                if (root.slideOverService) {
+                                                    root.slideOverService.attach(cardWrap.address);
+                                                }
+                                                root.closeRequested();
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -412,7 +798,7 @@ Item {
             }
 
             Text {
-                visible: root.windows.length === 0
+                visible: cardsModel.count === 0 && !root._hasPendingDismissals() && !root._closeEmittedForSession
                 anchors.centerIn: parent
                 text: "No open windows"
                 color: Theme.inkHi

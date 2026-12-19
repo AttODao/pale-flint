@@ -8,9 +8,9 @@ import "../compositor"
 import "../compositor/ToplevelModel.js" as ToplevelModel
 import "../components"
 
-// Tablet Recents Overview: full-screen scrim + horizontal carousel of live window cards
+// Tablet Recents Overview: iPadOS-style responsive App Switcher grid of live window cards
 // using ScreencopyView (graceful fallback to AppIcon card on MockAdapter or no screencopy).
-// Single close '×' button in card header, swipe-up to close, bottom action bar.
+// Smooth open/close overlay transition, swipe-up-to-dismiss physics, floating glass action pill.
 // Respects Profile.navBarHeight.
 PanelWindow {
     id: root
@@ -22,7 +22,7 @@ PanelWindow {
 
     signal homeReturnRequested()
 
-    visible: active
+    visible: root.active || recentsContent.keepVisible
 
     anchors {
         top: true
@@ -72,6 +72,7 @@ PanelWindow {
     }
 
     RecentsOverviewContent {
+        id: recentsContent
         anchors.fill: parent
         active: root.active
         appRegistry: root.appRegistry

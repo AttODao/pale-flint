@@ -80,7 +80,13 @@ PanelWindow {
         }
     }
 
-    visible: Profile.homeScreenEnabled && isHomeVisible
+    onIsHomeVisibleChanged: {
+        if (!isHomeVisible) {
+            activeFolder = null;
+        }
+    }
+
+    visible: Profile.homeScreenEnabled
 
     anchors {
         top: true
@@ -90,7 +96,7 @@ PanelWindow {
     }
     exclusiveZone: 0
     WlrLayershell.layer: WlrLayer.Bottom
-    WlrLayershell.keyboardFocus: activeFolder ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (root.isHomeVisible && activeFolder) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     WlrLayershell.namespace: "pale-flint-home"
     color: "transparent"
 
