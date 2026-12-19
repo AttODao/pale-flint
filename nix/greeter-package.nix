@@ -103,7 +103,10 @@ stdenvNoCC.mkDerivation {
         printf 'hl.env("HYPRCURSOR_SIZE", %s)\n' "$(lua_quote "$cursor_size")"
       fi
       cat <<'LUA_RUN'
-    hl.bind("XF86PowerOff", hl.dsp.exec_cmd("systemctl suspend"), { locked = true })
+    hl.bind("XF86PowerOff", hl.dsp.exec_cmd("pale-flint-power-toggle --suspend"), { locked = true })
+    hl.bind("XF86Sleep", hl.dsp.exec_cmd("pale-flint-power-toggle --suspend"), { locked = true })
+    hl.bind("switch:on:Lid Switch", hl.dsp.exec_cmd("hyprctl dispatch dpms off"), { locked = true })
+    hl.bind("switch:off:Lid Switch", hl.dsp.exec_cmd("hyprctl dispatch dpms on"), { locked = true })
     hl.on("hyprland.start", function()
       hl.exec_cmd("pale-flint-greeter-ui; hyprctl dispatch exit")
     end)
@@ -122,7 +125,15 @@ stdenvNoCC.mkDerivation {
     substituteInPlace "$out/bin/pale-flint-greeter" \
       --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
 
-    makeWrapper "${pale-flint}/bin/pale-flint-greeter-ui" "$out/bin/pale-flint-greeter-ui"
+    makeWrapper "${pale-flint}/bin/pale-flint-greeter-ui" "$out/bin/pale-flint-greeter-ui" \
+      --prefix PATH : "${
+        lib.makeBinPath [
+          hyprland
+          pale-flint
+          coreutils
+          jq
+        ]
+      }"
 
     wrapProgram "$out/bin/pale-flint-greeter" \
       --prefix PATH : "$out/bin:${

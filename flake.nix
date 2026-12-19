@@ -119,6 +119,7 @@
                 if [ -d "${pkgs.quickshell}/lib/qt-6/qml" ]; then
                   IMPORT_ARGS+=("-import" "${pkgs.quickshell}/lib/qt-6/qml")
                 fi
+                IMPORT_ARGS+=("-import" "${self}/tests/qml/stubs")
                 qmltestrunner -input "${self}/tests/qml" "''${IMPORT_ARGS[@]}"
                 touch "$out"
               '';

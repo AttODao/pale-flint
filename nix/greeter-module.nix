@@ -28,6 +28,8 @@ let
       defaultSession = cfg.defaultSession;
       avatarPath = if cfg.avatarPath == null then "" else cfg.avatarPath;
       stateFile = "${cfg.stateDir}/last-session.json";
+      screenOffAfterSec = cfg.idle.screenOffAfterSec;
+      suspendAfterSec = cfg.idle.suspendAfterSec;
       inherit sessionDirs;
     };
   };
@@ -159,6 +161,22 @@ in
       type = lib.types.listOf lib.types.str;
       default = [ ];
       description = "Additional directories scanned for Wayland session .desktop files.";
+    };
+
+    idle = {
+      screenOffAfterSec = lib.mkOption {
+        type = lib.types.nullOr lib.types.ints.unsigned;
+        default = null;
+        example = 60;
+        description = "Seconds of inactivity before turning greeter displays off via DPMS (null uses profile default: 60 on tablet, 300 otherwise; 0 disables).";
+      };
+
+      suspendAfterSec = lib.mkOption {
+        type = lib.types.nullOr lib.types.ints.unsigned;
+        default = null;
+        example = 120;
+        description = "Seconds of inactivity before attempting suspend from the greeter (null uses profile default: 120 on tablet, 0 otherwise; 0 disables).";
+      };
     };
 
     extraEnvironment = lib.mkOption {

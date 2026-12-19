@@ -6,6 +6,7 @@ PopupScrim 1.0 PopupScrim.qml
 AppIcon 1.0 AppIcon.qml
 ClockHero 1.0 ClockHero.qml
 PinKeypad 1.0 PinKeypad.qml
+TouchKeyboard 1.0 TouchKeyboard.qml
 PowerActions 1.0 PowerActions.qml
 QuickSettingsTileGrid 1.0 QuickSettingsTileGrid.qml
 UserAvatar 1.0 UserAvatar.qml

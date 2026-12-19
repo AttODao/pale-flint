@@ -88,6 +88,8 @@ Scope {
         onIsIdleChanged: {
             if (isIdle && !root.inhibited) {
                 root.lockRequested();
+                CompositorAdapter.setMonitorPower("", false);
+                root.dpmsChanged(false);
                 suspendProc.running = true;
             }
         }
@@ -96,5 +98,11 @@ Scope {
     Process {
         id: suspendProc
         command: ["systemctl", "suspend"]
+        onExited: function(exitCode) {
+            if (exitCode === 0) {
+                CompositorAdapter.setMonitorPower("", true);
+                root.dpmsChanged(true);
+            }
+        }
     }
 }

@@ -71,8 +71,22 @@ Scope {
                 color: Theme.canvas
 
                 Item {
+                    id: lockRootItem
                     anchors.fill: parent
                     focus: true
+
+                    readonly property bool showTouchKeyboard: Profile.isTablet && pamAuth.mode !== "pin"
+                    readonly property int touchKeyboardBottomMargin: 16 + Profile.navBarHeight
+                    readonly property real keyboardReserve: lockRootItem.showTouchKeyboard
+                        ? (lockTouchKeyboard.height + lockRootItem.touchKeyboardBottomMargin + 16)
+                        : 0
+                    readonly property real authVerticalOffset: {
+                        if (!lockRootItem.showTouchKeyboard) return 0;
+                        const halfShift = -Math.round(lockRootItem.keyboardReserve / 2);
+                        const maxBottom = lockRootItem.height - lockRootItem.keyboardReserve;
+                        const clampedForBottom = maxBottom - (lockRootItem.height / 2 + lockAuthColumn.height / 2);
+                        return Math.min(halfShift, clampedForBottom);
+                    }
 
                     Keys.onPressed: function(event) {
                         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -126,7 +140,11 @@ Scope {
                     }
 
                     Column {
-                        anchors.centerIn: parent
+                        id: lockAuthColumn
+                        objectName: "authColumn"
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: lockRootItem.authVerticalOffset
                         spacing: 24
 
                         ClockHero {
@@ -490,11 +508,27 @@ Scope {
                         }
                     }
 
+                    TouchKeyboard {
+                        id: lockTouchKeyboard
+                        objectName: "touchKeyboard"
+                        visible: lockRootItem.showTouchKeyboard
+                        busy: pamAuth.busy
+                        width: Math.min(lockTouchKeyboard.maxBoardWidth, Math.max(300, parent.width - 32))
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: lockRootItem.touchKeyboardBottomMargin
+                        onKeyPressed: function(ch) { pamAuth.appendChar(ch); }
+                        onBackspacePressed: pamAuth.backspace()
+                        onSubmitPressed: pamAuth.submit()
+                    }
+
                     PowerActions {
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
                         anchors.rightMargin: 24
-                        anchors.bottomMargin: 22 + Profile.navBarHeight
+                        anchors.bottomMargin: (lockRootItem.showTouchKeyboard && lockRootItem.width < 1160)
+                            ? (lockTouchKeyboard.height + lockRootItem.touchKeyboardBottomMargin + 14)
+                            : (22 + Profile.navBarHeight)
                     }
                 }
             }

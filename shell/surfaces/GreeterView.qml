@@ -23,6 +23,19 @@ Item {
     property string avatarPath: (Config.greeter && Config.greeter.avatarPath)
         ? String(Config.greeter.avatarPath)
         : ""
+    readonly property bool keypadVisible: root.greetdAuth ? (root.greetdAuth.mode === "pin") : Profile.isTablet
+    readonly property bool showTouchKeyboard: root.isPrimary && Profile.isTablet && !root.keypadVisible
+    readonly property int touchKeyboardBottomMargin: 16 + Profile.navBarHeight
+    readonly property real keyboardReserve: root.showTouchKeyboard
+        ? (touchKeyboard.height + root.touchKeyboardBottomMargin + 16)
+        : 0
+    readonly property real authVerticalOffset: {
+        if (!root.showTouchKeyboard) return 0;
+        const halfShift = -Math.round(root.keyboardReserve / 2);
+        const maxBottom = root.height - root.keyboardReserve;
+        const clampedForBottom = maxBottom - (root.height / 2 + authColumn.height / 2);
+        return Math.min(halfShift, clampedForBottom);
+    }
 
     signal sessionSelected(var session)
 
@@ -100,8 +113,12 @@ Item {
 
     // Center ClockHero + interactive User Card (primary monitor)
     Column {
+        id: authColumn
+        objectName: "authColumn"
         visible: root.isPrimary
-        anchors.centerIn: parent
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: root.authVerticalOffset
         spacing: 26
 
         ClockHero {
@@ -142,7 +159,7 @@ Item {
                 PinKeypad {
                     anchors.horizontalCenter: parent.horizontalCenter
                     inputText: root.greetdAuth ? root.greetdAuth.inputText : ""
-                    keypadVisible: root.greetdAuth ? (root.greetdAuth.mode === "pin") : Profile.isTablet
+                    keypadVisible: root.keypadVisible
                     passwordVisible: root.greetdAuth ? root.greetdAuth.responseVisible : false
                     busy: root.greetdAuth ? root.greetdAuth.busy : false
                     placeholderText: (root.greetdAuth && root.greetdAuth.promptMessage)
@@ -250,12 +267,29 @@ Item {
         }
     }
 
-    // Bottom-right PowerActions (primary monitor only, offset by navBarHeight)
+    // Built-in touch QWERTY keyboard for tablet password mode
+    TouchKeyboard {
+        id: touchKeyboard
+        objectName: "touchKeyboard"
+        visible: root.showTouchKeyboard
+        busy: root.greetdAuth ? root.greetdAuth.busy : false
+        width: Math.min(touchKeyboard.maxBoardWidth, Math.max(300, parent.width - 32))
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: root.touchKeyboardBottomMargin
+        onKeyPressed: function(ch) { if (root.greetdAuth) root.greetdAuth.appendChar(ch); }
+        onBackspacePressed: { if (root.greetdAuth) root.greetdAuth.backspace(); }
+        onSubmitPressed: { if (root.greetdAuth) root.greetdAuth.submit(); }
+    }
+
+    // Bottom-right PowerActions (primary monitor only, lifted above keyboard on narrow portrait tablet)
     PowerActions {
         visible: root.isPrimary
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.rightMargin: 24
-        anchors.bottomMargin: 22 + Profile.navBarHeight
+        anchors.bottomMargin: (root.showTouchKeyboard && root.width < 1160)
+            ? (touchKeyboard.height + root.touchKeyboardBottomMargin + 14)
+            : (22 + Profile.navBarHeight)
     }
 }

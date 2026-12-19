@@ -24,6 +24,13 @@ Column {
     spacing: 16
     width: keypadVisible ? 232 : 320
 
+    onInputTextChanged: {
+        if (passField.text !== root.inputText) {
+            passField.text = root.inputText;
+            passField.cursorPosition = passField.text.length;
+        }
+    }
+
     // PIN dots indicator (shown in PIN pad mode)
     Row {
         visible: root.keypadVisible
@@ -142,10 +149,14 @@ Column {
             font.pixelSize: 14
             echoMode: root.passwordVisible ? TextInput.Normal : TextInput.Password
             enabled: !root.busy
-            text: root.inputText
             onTextEdited: root.inputEdited(text)
             Keys.onReturnPressed: root.submitPressed()
             Keys.onEnterPressed: root.submitPressed()
+            Component.onCompleted: {
+                if (text !== root.inputText) {
+                    text = root.inputText;
+                }
+            }
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter

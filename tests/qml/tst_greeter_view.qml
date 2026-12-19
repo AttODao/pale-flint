@@ -1,0 +1,190 @@
+import QtQuick
+import QtTest
+import "../../shell/core"
+import "../../shell/surfaces"
+
+Item {
+    id: root
+    width: 1600
+    height: 1068
+
+    QtObject {
+        id: mockAuth
+        property string username: "attodao"
+        property string inputText: ""
+        property string mode: "pin"
+        property bool responseVisible: false
+        property bool busy: false
+        property string promptMessage: ""
+        property string errorMessage: ""
+        property int submitCount: 0
+
+        function appendChar(ch) {
+            if (busy || !ch) return;
+            inputText = inputText + String(ch);
+        }
+
+        function backspace() {
+            if (busy || inputText.length === 0) return;
+            inputText = inputText.slice(0, inputText.length - 1);
+        }
+
+        function setInput(t) {
+            if (busy) return;
+            inputText = String(t || "");
+        }
+
+        function toggleMode() {
+            mode = (mode === "pin") ? "password" : "pin";
+        }
+
+        function submit() {
+            if (busy) return;
+            submitCount = submitCount + 1;
+            inputText = "";
+        }
+    }
+
+    GreeterView {
+        id: view
+        width: 1600
+        height: 1068
+        greetdAuth: mockAuth
+        isPrimary: true
+        sessions: [
+            { name: "Hyprland (pale-flint)" },
+            { name: "Shell (TTY)" }
+        ]
+        selectedSession: { name: "Hyprland (pale-flint)" }
+    }
+
+    TestCase {
+        id: tc
+        name: "GreeterViewTests"
+        when: windowShown
+
+        function _findByObjectName(rootItem, targetName) {
+        if (!rootItem) return null;
+        if (rootItem.objectName === targetName) return rootItem;
+        const kids = rootItem.children || [];
+        for (let i = 0; i < kids.length; i++) {
+            const found = _findByObjectName(kids[i], targetName);
+            if (found) return found;
+        }
+        return null;
+    }
+
+    function _findTextInput(rootItem) {
+        if (!rootItem) return null;
+        if (typeof rootItem.echoMode === "number" && typeof rootItem.cursorPosition === "number") {
+            return rootItem;
+        }
+        const kids = rootItem.children || [];
+        for (let i = 0; i < kids.length; i++) {
+            const found = _findTextInput(kids[i]);
+            if (found) return found;
+        }
+        return null;
+    }
+
+    function init() {
+        Config.resetToDefaults();
+        Profile.hardwareInputAttached = false;
+        mockAuth.inputText = "";
+        mockAuth.mode = "pin";
+        mockAuth.busy = false;
+        mockAuth.errorMessage = "";
+        mockAuth.submitCount = 0;
+        view.isPrimary = true;
+        view.width = 1600;
+        view.height = 1068;
+        wait(10);
+    }
+
+    function test_keyboard_visibility_by_profile_mode_and_primary() {
+        const kb = _findByObjectName(view, "touchKeyboard");
+        verify(kb !== null);
+
+        // Tablet + PIN mode -> hidden
+        Config.loadConfigObject({ profile: "tablet" });
+        mockAuth.mode = "pin";
+        wait(10);
+        verify(!kb.visible);
+
+        // Tablet + password mode -> visible
+        mockAuth.mode = "password";
+        wait(10);
+        verify(kb.visible);
+
+        // Tablet + password mode on secondary monitor -> hidden
+        view.isPrimary = false;
+        wait(10);
+        verify(!kb.visible);
+
+        // Back to primary, switch to desktop profile -> hidden even in password mode
+        view.isPrimary = true;
+        Config.loadConfigObject({ profile: "desktop" });
+        wait(10);
+        verify(!kb.visible);
+    }
+
+    function test_no_overlap_in_landscape_and_portrait_with_buttons_navbar() {
+        const kb = _findByObjectName(view, "touchKeyboard");
+        const authCol = _findByObjectName(view, "authColumn");
+        verify(kb !== null);
+        verify(authCol !== null);
+
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: { navBarMode: "buttons" }
+        });
+        mockAuth.mode = "password";
+
+        // Landscape 1600x1068
+        view.width = 1600;
+        view.height = 1068;
+        wait(20);
+        verify(kb.visible);
+        verify(authCol.y + authCol.height <= kb.y,
+               "Landscape overlap: auth bottom=" + (authCol.y + authCol.height) + " kb top=" + kb.y);
+        verify(authCol.y >= 42,
+               "Landscape auth overlaps top bar: auth top=" + authCol.y);
+
+        // Portrait 1068x1600
+        view.width = 1068;
+        view.height = 1600;
+        wait(20);
+        verify(kb.visible);
+        verify(authCol.y + authCol.height <= kb.y,
+               "Portrait overlap: auth bottom=" + (authCol.y + authCol.height) + " kb top=" + kb.y);
+        verify(authCol.y >= 42,
+               "Portrait auth overlaps top bar: auth top=" + authCol.y);
+    }
+
+    function test_touch_keyboard_syncs_pin_keypad_text_input() {
+        const kb = _findByObjectName(view, "touchKeyboard");
+        const field = _findTextInput(view);
+        verify(kb !== null);
+        verify(field !== null);
+
+        Config.loadConfigObject({ profile: "tablet" });
+        mockAuth.mode = "password";
+        wait(10);
+
+        kb.keyPressed("P");
+        kb.keyPressed("a");
+        kb.keyPressed("!");
+        compare(mockAuth.inputText, "Pa!");
+        compare(field.text, "Pa!");
+
+        kb.backspacePressed();
+        compare(mockAuth.inputText, "Pa");
+        compare(field.text, "Pa");
+
+        kb.submitPressed();
+        compare(mockAuth.submitCount, 1);
+        compare(mockAuth.inputText, "");
+        compare(field.text, "");
+    }
+    }
+}

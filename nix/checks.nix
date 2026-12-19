@@ -432,6 +432,10 @@ let
       defaultUser = "attodao";
       defaultSession = "Hyprland (pale-flint)";
       avatarPath = "/var/lib/AccountsService/icons/attodao";
+      idle = {
+        screenOffAfterSec = 45;
+        suspendAfterSec = 180;
+      };
       cursor = {
         theme = "Adwaita";
         size = 24;
@@ -577,6 +581,8 @@ in
           .profile == "tablet" and
           .greeter.defaultSession == "Hyprland (pale-flint)" and
           .greeter.stateFile == "/var/lib/pale-flint-greeter/last-session.json" and
+          .greeter.screenOffAfterSec == null and
+          .greeter.suspendAfterSec == null and
           .theme.colorOverrides.accent == "#211E55"
         ' "$greeterCfg" > /dev/null
 
@@ -670,7 +676,9 @@ in
           .profile == "desktop" and
           .greeter.output == "DP-1" and
           .greeter.avatarPath == "/var/lib/AccountsService/icons/attodao" and
-          .greeter.defaultSession == "Hyprland (pale-flint)"
+          .greeter.defaultSession == "Hyprland (pale-flint)" and
+          .greeter.screenOffAfterSec == 45 and
+          .greeter.suspendAfterSec == 180
         ' "$greeterCfg" > /dev/null
 
         grep -q 'M.tablet_gestures_enabled = false' "$hyprLuaPath"
@@ -772,8 +780,15 @@ in
           grep -q 'hl\.on("hyprland\.start"' "$cfg"
           grep -q 'hl\.exec_cmd(' "$cfg"
           grep -q 'hl\.dsp\.exec_cmd(' "$cfg"
+          grep -qF 'hl.bind("XF86PowerOff", hl.dsp.exec_cmd("pale-flint-power-toggle --suspend"), { locked = true })' "$cfg"
+          grep -qF 'hl.bind("XF86Sleep", hl.dsp.exec_cmd("pale-flint-power-toggle --suspend"), { locked = true })' "$cfg"
+          grep -qF 'hl.bind("switch:on:Lid Switch", hl.dsp.exec_cmd("hyprctl dispatch dpms off"), { locked = true })' "$cfg"
+          grep -qF 'hl.bind("switch:off:Lid Switch", hl.dsp.exec_cmd("hyprctl dispatch dpms on"), { locked = true })' "$cfg"
+          ! grep -q 'key_press_enables_dpms' "$cfg"
           ! grep -qE 'misc[[:space:]]*\{|animations[[:space:]]*\{|input[[:space:]]*\{|exec-once[[:space:]]*=|^[[:space:]]*monitor[[:space:]]*=|^[[:space:]]*env[[:space:]]*=' "$cfg"
         }
+
+        [ -x "${self.packages.${system}.default}/bin/pale-flint-power-toggle" ]
 
         PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_SCALE=auto \
           "$greeterBin" > "$TMPDIR/raw-auto.lua"
@@ -808,4 +823,92 @@ in
 
         touch "$out"
       '';
+
+  power-toggle =
+    let
+      pkg = self.packages.${system}.default;
+    in
+    pkgs.runCommand "pale-flint-power-toggle-test" { } ''
+      set -euo pipefail
+      export HOME="$TMPDIR/home"
+      export XDG_RUNTIME_DIR="$TMPDIR/run"
+      mkdir -p "$HOME" "$XDG_RUNTIME_DIR" "$TMPDIR/mocks"
+      chmod 0700 "$XDG_RUNTIME_DIR"
+
+      cat > "$TMPDIR/mocks/hyprctl" <<'EOF'
+      #!/bin/sh
+      if [ "''${1:-}" = "monitors" ] && [ "''${2:-}" = "-j" ]; then
+        if [ "''${MOCK_DPMS_STATE:-on}" = "on" ]; then
+          printf '[{"name":"DSI-1","dpmsStatus":true}]\n'
+        else
+          printf '[{"name":"DSI-1","dpmsStatus":false}]\n'
+        fi
+        exit 0
+      fi
+      printf 'hyprctl %s\n' "$*" >> "$MOCK_LOG"
+      exit 0
+      EOF
+
+      cat > "$TMPDIR/mocks/systemctl" <<'EOF'
+      #!/bin/sh
+      printf 'systemctl %s\n' "$*" >> "$MOCK_LOG"
+      exit "''${MOCK_SUSPEND_RC:-0}"
+      EOF
+
+      cat > "$TMPDIR/mocks/pale-flint-ctl" <<'EOF'
+      #!/bin/sh
+      printf 'pale-flint-ctl %s\n' "$*" >> "$MOCK_LOG"
+      exit 0
+      EOF
+
+      chmod 0755 "$TMPDIR/mocks/hyprctl" "$TMPDIR/mocks/systemctl" "$TMPDIR/mocks/pale-flint-ctl"
+      export PATH="$TMPDIR/mocks:$PATH"
+      bin="${pkg}/bin/pale-flint-power-toggle"
+
+      assert_log() {
+        local label="$1"
+        local expected="$2"
+        local actual
+        actual="$(cat "$MOCK_LOG")"
+        if [ "$actual" != "$expected" ]; then
+          echo "FAIL [$label]: expected:" >&2
+          printf '%s\n' "$expected" >&2
+          echo "actual:" >&2
+          printf '%s\n' "$actual" >&2
+          exit 1
+        fi
+      }
+
+      # 1. Screen ON -> --lock --suspend with systemctl suspend failing leaves screen OFF
+      export MOCK_LOG="$TMPDIR/log1"
+      export PALE_FLINT_POWER_STAMP_FILE="$TMPDIR/stamp1"
+      : > "$MOCK_LOG"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=1 "$bin" --lock --suspend
+      assert_log "on-lock-suspend-fail" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch dpms off\nsystemctl suspend')"
+      test ! -e "$PALE_FLINT_POWER_STAMP_FILE"
+
+      # 2. Screen ON -> --suspend with systemctl suspend succeeding writes stamp and wakes DPMS
+      export MOCK_LOG="$TMPDIR/log2"
+      export PALE_FLINT_POWER_STAMP_FILE="$TMPDIR/stamp2"
+      : > "$MOCK_LOG"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --suspend
+      assert_log "on-suspend-ok" "$(printf 'hyprctl dispatch dpms off\nsystemctl suspend\nhyprctl dispatch dpms on')"
+      test -f "$PALE_FLINT_POWER_STAMP_FILE"
+      grep -qE '^[0-9]+$' "$PALE_FLINT_POWER_STAMP_FILE"
+
+      # 3. Immediate repeat call within debounce window is ignored
+      export MOCK_LOG="$TMPDIR/log3"
+      : > "$MOCK_LOG"
+      PALE_FLINT_POWER_DEBOUNCE_SEC=60 MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --suspend
+      assert_log "debounce-ignore" ""
+
+      # 4. Screen OFF -> turns DPMS on and does not lock or suspend
+      export MOCK_LOG="$TMPDIR/log4"
+      export PALE_FLINT_POWER_STAMP_FILE="$TMPDIR/stamp4"
+      : > "$MOCK_LOG"
+      MOCK_DPMS_STATE=off MOCK_SUSPEND_RC=0 "$bin" --lock --suspend
+      assert_log "off-wake" "hyprctl dispatch dpms on"
+
+      touch "$out"
+    '';
 }

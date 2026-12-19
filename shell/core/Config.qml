@@ -247,7 +247,9 @@ QtObject {
                 defaultSession: "Hyprland (pale-flint)",
                 stateFile: "/var/lib/pale-flint-greeter/last-session.json",
                 avatarPath: "",
-                sessionDirs: []
+                sessionDirs: [],
+                screenOffAfterSec: null,
+                suspendAfterSec: null
             },
             wallpaper: {
                 mode: "external",

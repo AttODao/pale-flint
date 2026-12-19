@@ -20,6 +20,14 @@ ShellRoot {
     readonly property string configuredOutput: (Config.greeter && Config.greeter.output)
         ? String(Config.greeter.output)
         : ""
+    readonly property int screenOffAfterSec: (Config.greeter && typeof Config.greeter.screenOffAfterSec === "number")
+        ? Config.greeter.screenOffAfterSec
+        : (Profile.isTablet ? 60 : 300)
+    readonly property int suspendAfterSec: (Config.greeter && typeof Config.greeter.suspendAfterSec === "number")
+        ? Config.greeter.suspendAfterSec
+        : (Profile.isTablet ? 120 : 0)
+    readonly property string powerResumeStampFile: Quickshell.env("PALE_FLINT_POWER_STAMP_FILE")
+        || ((Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/pale-flint-power-resume-ts")
 
     Component.onCompleted: {
         const cfgPath = Quickshell.env("PALE_FLINT_GREETER_CONFIG")
@@ -79,6 +87,63 @@ ShellRoot {
             onStreamFinished: {
                 const h = text.trim();
                 if (h.length > 0) root.hostname = h;
+            }
+        }
+    }
+
+    Process {
+        id: dpmsOffProc
+        command: ["hyprctl", "dispatch", "dpms", "off"]
+    }
+
+    Process {
+        id: dpmsOnProc
+        command: ["hyprctl", "dispatch", "dpms", "on"]
+    }
+
+    Process {
+        id: resumeStampProc
+    }
+
+    Process {
+        id: suspendProc
+        command: ["sh", "-c", "hyprctl dispatch dpms off || true; exec systemctl suspend"]
+        onExited: function(exitCode) {
+            if (exitCode === 0) {
+                resumeStampProc.command = [
+                    "sh", "-c",
+                    "mkdir -p \"$(dirname \"$1\")\" && date +%s > \"$1\"",
+                    "sh", root.powerResumeStampFile
+                ];
+                resumeStampProc.running = true;
+                dpmsOnProc.running = true;
+            }
+            // If systemctl suspend fails (e.g. -EBUSY from dwc3), leave DPMS off.
+        }
+    }
+
+    IdleMonitor {
+        id: screenOffMonitor
+        enabled: root.screenOffAfterSec > 0
+        timeout: Math.max(1, root.screenOffAfterSec)
+        respectInhibitors: false
+        onIsIdleChanged: {
+            if (isIdle) {
+                dpmsOffProc.running = true;
+            } else {
+                dpmsOnProc.running = true;
+            }
+        }
+    }
+
+    IdleMonitor {
+        id: suspendMonitor
+        enabled: root.suspendAfterSec > 0
+        timeout: Math.max(1, root.suspendAfterSec)
+        respectInhibitors: false
+        onIsIdleChanged: {
+            if (isIdle) {
+                suspendProc.running = true;
             }
         }
     }

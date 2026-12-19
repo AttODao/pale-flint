@@ -143,6 +143,18 @@ stdenvNoCC.mkDerivation {
         ]
       }"
 
+    install -m 0755 helpers/power-toggle "$out/bin/pale-flint-power-toggle"
+    substituteInPlace "$out/bin/pale-flint-power-toggle" \
+      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
+    wrapProgram "$out/bin/pale-flint-power-toggle" \
+      --prefix PATH : "${
+        lib.makeBinPath [
+          bash
+          coreutils
+          jq
+        ]
+      }"
+
     makeWrapper "${quickshell}/bin/quickshell" "$out/bin/pale-flint" \
       --set-default QML_XHR_ALLOW_FILE_READ 1 \
       --set-default QML_XHR_ALLOW_FILE_WRITE 1 \
