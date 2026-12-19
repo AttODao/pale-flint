@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Bluetooth
 import Quickshell.Io
+import "../core/BluetoothDeviceModel.js" as BluetoothDeviceModel
 
 // Bluetooth adapter & device service powered by Quickshell.Bluetooth with
 // strict-argv bluetoothctl fallbacks for pairing, trusting, connecting, and removal.
@@ -13,6 +14,7 @@ Scope {
     readonly property bool enabled: adapter ? !!adapter.enabled : false
     readonly property bool discovering: adapter ? !!adapter.discovering : false
 
+    property bool showUnnamedDevices: false
     property string busyAddress: ""
     property string lastError: ""
     property var _btQueue: []
@@ -26,23 +28,18 @@ Scope {
         return /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/.test(String(addr || ""));
     }
 
-    readonly property var devices: {
-        const src = (adapter && adapter.devices && adapter.devices.values)
-            ? adapter.devices.values
-            : ((Bluetooth.devices && Bluetooth.devices.values) ? Bluetooth.devices.values : []);
-        const list = [];
-        for (let i = 0; i < src.length; i++) {
-            if (src[i]) list.push(src[i]);
-        }
-        list.sort(function(a, b) {
-            if (!!b.connected !== !!a.connected) return b.connected ? 1 : -1;
-            if (!!b.paired !== !!a.paired) return b.paired ? 1 : -1;
-            const na = String(a.name || a.address || "").toLowerCase();
-            const nb = String(b.name || b.address || "").toLowerCase();
-            return na < nb ? -1 : (na > nb ? 1 : 0);
-        });
-        return list;
-    }
+    readonly property var _rawDevices: (adapter && adapter.devices && adapter.devices.values)
+        ? adapter.devices.values
+        : ((Bluetooth.devices && Bluetooth.devices.values) ? Bluetooth.devices.values : [])
+
+    readonly property var devices: BluetoothDeviceModel.filterAndSortDevices(
+        _rawDevices,
+        showUnnamedDevices
+    )
+
+    readonly property int hiddenUnnamedCount: showUnnamedDevices
+        ? 0
+        : BluetoothDeviceModel.countHiddenUnnamed(_rawDevices)
 
     readonly property var connectedDevices: {
         const out = [];
@@ -127,9 +124,11 @@ Scope {
     function _findDeviceByAddress(addr) {
         const key = String(addr || "");
         if (!key) return null;
-        for (let i = 0; i < devices.length; i++) {
-            if (devices[i] && String(devices[i].address || "") === key) {
-                return devices[i];
+        const pool = BluetoothDeviceModel.toList(_rawDevices);
+        const searchList = pool.length > 0 ? pool : devices;
+        for (let i = 0; i < searchList.length; i++) {
+            if (searchList[i] && String(searchList[i].address || "") === key) {
+                return searchList[i];
             }
         }
         return null;

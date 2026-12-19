@@ -42,6 +42,8 @@ Item {
     QtObject {
         id: mockBt
         property bool discovering: false
+        property bool showUnnamedDevices: false
+        property int hiddenUnnamedCount: 0
         property string busyAddress: ""
         property string lastError: ""
         property var devices: [
@@ -69,8 +71,14 @@ Item {
             disconnectCalls = [];
             forgetCalls = [];
             discovering = false;
+            showUnnamedDevices = false;
+            hiddenUnnamedCount = 0;
             busyAddress = "";
             lastError = "";
+            devices = [
+                { name: "Headphones", address: "AA:BB:CC:00:00:01", connected: true, paired: true },
+                { name: "Keyboard", address: "AA:BB:CC:00:00:02", connected: false, paired: false }
+            ];
         }
     }
 
@@ -257,6 +265,53 @@ Item {
             mouseClick(unpairedRow);
             compare(mockBt.pairCalls.length, 1);
             compare(mockBt.pairCalls[0], "AA:BB:CC:00:00:02");
+        }
+
+        function test_bluetooth_peripheral_icons_and_unnamed_toggle() {
+            mockBt.devices = [
+                { name: "Nothing Headphone (1)", address: "AA:BB:CC:00:00:10", connected: true, paired: true, icon: "audio-headphones" },
+                { name: "Keychron K2", address: "AA:BB:CC:00:00:11", connected: false, paired: true, icon: "input-keyboard" },
+                { name: "MX Master", address: "AA:BB:CC:00:00:12", connected: false, paired: false, icon: "input-mouse" },
+                { name: "DualSense", address: "AA:BB:CC:00:00:13", connected: false, paired: false, icon: "input-gaming" },
+                { name: "Pixel 9", address: "AA:BB:CC:00:00:14", connected: false, paired: false, icon: "phone" },
+                { name: "Mystery Device", address: "AA:BB:CC:00:00:15", connected: false, paired: false, icon: "" }
+            ];
+            wait(20);
+            waitForItemPolished(btDrawer);
+
+            compare(_findByObjectName(btDrawer, "btIcon_0").text, "󰋋");
+            compare(_findByObjectName(btDrawer, "btIcon_1").text, "󰌌");
+            compare(_findByObjectName(btDrawer, "btIcon_2").text, "󰍽");
+            compare(_findByObjectName(btDrawer, "btIcon_3").text, "󰊴");
+            compare(_findByObjectName(btDrawer, "btIcon_4").text, "󰏲");
+            compare(_findByObjectName(btDrawer, "btIcon_5").text, "󰂯");
+
+            const toggleBtn = _findByObjectName(btDrawer, "btToggleUnnamedBtn");
+            const toggleLabel = _findByObjectName(btDrawer, "btToggleUnnamedLabel");
+            verify(toggleBtn !== null && toggleLabel !== null);
+            compare(toggleBtn.visible, false);
+
+            mockBt.hiddenUnnamedCount = 3;
+            wait(20);
+            waitForItemPolished(btDrawer);
+            compare(toggleBtn.visible, true);
+            compare(toggleLabel.text, "名前なしを表示 (+3)");
+
+            mouseClick(toggleBtn);
+            wait(20);
+            compare(mockBt.showUnnamedDevices, true);
+            compare(toggleLabel.text, "名前なしを隠す");
+
+            // Remains visible while showUnnamedDevices is true even if hiddenUnnamedCount drops to 0
+            mockBt.hiddenUnnamedCount = 0;
+            wait(20);
+            compare(toggleBtn.visible, true);
+            compare(toggleLabel.text, "名前なしを隠す");
+
+            mouseClick(toggleBtn);
+            wait(20);
+            compare(mockBt.showUnnamedDevices, false);
+            compare(toggleBtn.visible, false);
         }
     }
 }

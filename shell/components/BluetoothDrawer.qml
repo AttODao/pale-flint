@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../core"
+import "../core/BluetoothDeviceModel.js" as BluetoothDeviceModel
 
 // Touch-friendly inline Bluetooth drawer shared by QuickSettingsShade and ControlCenter.
 // Uses Qt6 TapHandler (ReleaseWithinBounds) with >=48px touch targets on tablet.
@@ -15,9 +16,13 @@ Surface {
     signal disconnectRequested(var device)
     signal forgetRequested(var device)
 
-    readonly property var devices: (bluetoothService && Array.isArray(bluetoothService.devices))
-        ? bluetoothService.devices
-        : []
+    readonly property var devices: BluetoothDeviceModel.toList(
+        bluetoothService ? bluetoothService.devices : null
+    )
+    readonly property int hiddenUnnamedCount: (bluetoothService && typeof bluetoothService.hiddenUnnamedCount === "number")
+        ? Math.max(0, Math.round(bluetoothService.hiddenUnnamedCount))
+        : 0
+    readonly property bool showUnnamedDevices: !!(bluetoothService && bluetoothService.showUnnamedDevices)
     readonly property bool discovering: !!(bluetoothService && bluetoothService.discovering)
     readonly property string busyAddress: (bluetoothService && bluetoothService.busyAddress)
         ? String(bluetoothService.busyAddress)
@@ -155,7 +160,8 @@ Surface {
                         required property var modelData
                         required property int index
 
-                        readonly property string devName: String(modelData.name || modelData.address || "Unknown")
+                        readonly property string devName: String(modelData.name || modelData.deviceName || modelData.address || "Unknown")
+                        readonly property string devIcon: BluetoothDeviceModel.deviceIcon(modelData)
                         readonly property bool isConnected: !!modelData.connected
                         readonly property bool isPaired: !!modelData.paired
                         readonly property string badgeText: isConnected ? "接続済み" : (isPaired ? "ペア済み" : "未ペア")
@@ -188,8 +194,9 @@ Surface {
                                 spacing: 8
 
                                 Text {
+                                    objectName: "btIcon_" + btCard.index
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "󰂯"
+                                    text: btCard.devIcon
                                     color: btCard.isConnected ? Theme.accentFg : Theme.inkMuted
                                     font.family: Theme.fontMono
                                     font.pixelSize: 16
@@ -286,6 +293,49 @@ Surface {
             color: Theme.inkMuted
             font.family: Theme.fontSans
             font.pixelSize: 12
+        }
+
+        Item {
+            visible: !!root.bluetoothService && (root.hiddenUnnamedCount > 0 || root.showUnnamedDevices)
+            width: parent.width
+            height: unnamedToggleBtn.height
+
+            Rectangle {
+                id: unnamedToggleBtn
+                objectName: "btToggleUnnamedBtn"
+                anchors.left: parent.left
+                height: Profile.isTablet ? 36 : 28
+                width: Math.min(parent.width, unnamedToggleLabel.implicitWidth + 24)
+                radius: Math.round(height / 2)
+                color: unnamedToggleTap.pressed
+                    ? Theme.surfacePress
+                    : (root.showUnnamedDevices ? Theme.surfaceHigh : Theme.surfaceSolid)
+                border.width: 1
+                border.color: Theme.hairline
+
+                Text {
+                    id: unnamedToggleLabel
+                    objectName: "btToggleUnnamedLabel"
+                    anchors.centerIn: parent
+                    text: root.showUnnamedDevices
+                        ? "名前なしを隠す"
+                        : ("名前なしを表示 (+" + root.hiddenUnnamedCount + ")")
+                    color: Theme.inkMuted
+                    font.family: Theme.fontSans
+                    font.pixelSize: 11
+                    font.weight: Font.Medium
+                }
+
+                TapHandler {
+                    id: unnamedToggleTap
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                    onTapped: {
+                        if (root.bluetoothService) {
+                            root.bluetoothService.showUnnamedDevices = !root.bluetoothService.showUnnamedDevices;
+                        }
+                    }
+                }
+            }
         }
     }
 }
