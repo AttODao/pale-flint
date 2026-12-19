@@ -114,5 +114,6 @@ QtObject {
     function sendBack() { if (impl && impl.sendBack) impl.sendBack(); }
     function setMonitorTransform(monitorName, transform) { if (impl) impl.setMonitorTransform(monitorName, transform); }
     function oskCommand(action) { if (impl) impl.oskCommand(action); }
+    function setTabletGaplessStyle(gapless) { if (impl && impl.setTabletGaplessStyle) impl.setTabletGaplessStyle(!!gapless); }
     function execApp(command) { if (impl) impl.execApp(command); }
 }

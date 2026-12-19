@@ -26,6 +26,11 @@ function normalizeSplitRatio(ratio) {
     return Math.round(r * 100) / 100;
 }
 
+function normalizeComplementRatio(ratio) {
+    var r = normalizeSplitRatio(ratio);
+    return Math.round((1 - r) * 100) / 100;
+}
+
 function formatSplitRatioLabel(ratio) {
     var r = normalizeSplitRatio(ratio);
     var p = Math.round(r * 100);
@@ -119,11 +124,7 @@ function evaluateOpened(state, toplevel, options) {
     var opts = options || {};
     var next = {
         modes: _cloneModes(st.modes),
-        splitPair: st.splitPair ? {
-            primary: st.splitPair.primary,
-            secondary: st.splitPair.secondary,
-            orientation: st.splitPair.orientation
-        } : null
+        splitPair: _cloneSplitPair(st.splitPair)
     };
 
     var isTablet = !!opts.isTablet;
@@ -173,11 +174,7 @@ function transitionMaximize(state, address) {
     var st = state || createState();
     var next = {
         modes: _cloneModes(st.modes),
-        splitPair: st.splitPair ? {
-            primary: st.splitPair.primary,
-            secondary: st.splitPair.secondary,
-            orientation: st.splitPair.orientation
-        } : null
+        splitPair: _cloneSplitPair(st.splitPair)
     };
     var addr = String(address || "");
     if (!addr) return { commands: [], state: next };
@@ -195,7 +192,7 @@ function transitionMaximize(state, address) {
     };
 }
 
-function transitionEnterSplit(state, addrA, addrB, isPortrait) {
+function transitionEnterSplit(state, addrA, addrB, isPortrait, preferredRatio) {
     var st = state || createState();
     var next = {
         modes: _cloneModes(st.modes),
@@ -204,9 +201,16 @@ function transitionEnterSplit(state, addrA, addrB, isPortrait) {
     var primary = String(addrA || "");
     var secondary = String(addrB || "");
     if (!primary) return { commands: [], state: next };
+    if (secondary === primary) {
+        secondary = "";
+    }
 
     var edges = splitEdges(!!isPortrait);
-    var defaultRatio = normalizeSplitRatio((st.splitPair && st.splitPair.splitRatio !== undefined) ? st.splitPair.splitRatio : 0.5);
+    var defaultRatio = normalizeSplitRatio(
+        (preferredRatio !== undefined && preferredRatio !== null)
+            ? preferredRatio
+            : ((st.splitPair && st.splitPair.splitRatio !== undefined) ? st.splitPair.splitRatio : 0.5)
+    );
     next.splitPair = {
         primary: primary,
         secondary: secondary,
@@ -223,10 +227,12 @@ function transitionEnterSplit(state, addrA, addrB, isPortrait) {
         { type: "unfloatIfFloating", address: primary },
         { type: "snap", address: primary, edge: edges.primary }
     ];
-    if (secondary && secondary !== primary) {
+    if (secondary) {
         commands.push({ type: "unmaximizeIfMaximized", address: secondary });
         commands.push({ type: "unfloatIfFloating", address: secondary });
         commands.push({ type: "snap", address: secondary, edge: edges.secondary });
+        commands.push({ type: "splitRatio", address: primary, ratio: defaultRatio });
+        commands.push({ type: "splitRatio", address: secondary, ratio: normalizeComplementRatio(defaultRatio) });
     }
     return { commands: commands, state: next, orientation: edges.orientation };
 }
@@ -235,11 +241,7 @@ function transitionToggleFreeform(state, address, currentlyFloating) {
     var st = state || createState();
     var next = {
         modes: _cloneModes(st.modes),
-        splitPair: st.splitPair ? {
-            primary: st.splitPair.primary,
-            secondary: st.splitPair.secondary,
-            orientation: st.splitPair.orientation
-        } : null
+        splitPair: _cloneSplitPair(st.splitPair)
     };
     var addr = String(address || "");
     if (!addr) return { commands: [], state: next, mode: "maximized" };
@@ -274,7 +276,7 @@ function transitionToggleFreeform(state, address, currentlyFloating) {
     };
 }
 
-function onWindowClosed(state, address) {
+function transitionWindowClosed(state, address, autoMaximizeSurvivor) {
     var st = state || createState();
     var next = {
         modes: _cloneModes(st.modes),
@@ -284,10 +286,29 @@ function onWindowClosed(state, address) {
     if (addr && next.modes[addr] !== undefined) {
         delete next.modes[addr];
     }
+    var survivor = "";
+    var commands = [];
     if (next.splitPair && (next.splitPair.primary === addr || next.splitPair.secondary === addr)) {
+        var other = (next.splitPair.primary === addr) ? next.splitPair.secondary : next.splitPair.primary;
+        if (other && other !== addr) {
+            survivor = other;
+        }
         next.splitPair = null;
+        if (survivor && autoMaximizeSurvivor) {
+            next.modes[survivor] = "maximized";
+            commands.push({ type: "unfloatIfFloating", address: survivor });
+            commands.push({ type: "maximize", address: survivor });
+        }
     }
-    return next;
+    return {
+        state: next,
+        commands: commands,
+        survivor: survivor
+    };
+}
+
+function onWindowClosed(state, address) {
+    return transitionWindowClosed(state, address, false).state;
 }
 
 function transitionSetSplitRatio(state, ratio) {
@@ -301,10 +322,18 @@ function transitionSetSplitRatio(state, ratio) {
         return { commands: [], state: next, ratio: r };
     }
     next.splitPair.splitRatio = r;
+    var commands = [
+        { type: "splitRatio", address: next.splitPair.primary, ratio: r }
+    ];
+    if (next.splitPair.secondary && next.splitPair.secondary !== next.splitPair.primary) {
+        commands.push({
+            type: "splitRatio",
+            address: next.splitPair.secondary,
+            ratio: normalizeComplementRatio(r)
+        });
+    }
     return {
-        commands: [
-            { type: "splitRatio", address: next.splitPair.primary, ratio: r }
-        ],
+        commands: commands,
         state: next,
         ratio: r
     };

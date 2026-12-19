@@ -168,6 +168,13 @@ TestCase {
         compare(Profile.defaultWindowMode, "tiled");
         verify(!svc.active);
 
+        const styleCmds = CompositorAdapter.impl.commandLog.filter(function(c) {
+            return c.command === "setTabletGaplessStyle";
+        });
+        verify(styleCmds.length >= 1);
+        compare(styleCmds[styleCmds.length - 1].args.gapless, false);
+
+        const beforeOpen = CompositorAdapter.impl.commandLog.length;
         CompositorAdapter.impl.openToplevel({
             address: "0x601",
             appId: "firefox",
@@ -177,7 +184,10 @@ TestCase {
             workspaceId: 2,
             focused: true
         });
-        compare(CompositorAdapter.impl.commandLog.length, 0);
+        const afterOpenMax = CompositorAdapter.impl.commandLog.slice(beforeOpen).filter(function(c) {
+            return c.command === "setMaximized";
+        });
+        compare(afterOpenMax.length, 0);
     }
 
     function test_split_ratio_presets_and_swap() {
@@ -215,10 +225,23 @@ TestCase {
         compare(svc.splitRatioLabel, "50:50");
 
         const ratioCmds = CompositorAdapter.impl.commandLog.filter(function(c) { return c.command === "setSplitRatio"; });
-        compare(ratioCmds.length, 3);
-        compare(ratioCmds[0].args.ratio, 0.65);
-        compare(ratioCmds[1].args.ratio, 0.35);
-        compare(ratioCmds[2].args.ratio, 0.5);
+        compare(ratioCmds.length, 8);
+        compare(ratioCmds[0].args.address, "0x801");
+        compare(ratioCmds[0].args.ratio, 0.5);
+        compare(ratioCmds[1].args.address, "0x802");
+        compare(ratioCmds[1].args.ratio, 0.5);
+        compare(ratioCmds[2].args.address, "0x801");
+        compare(ratioCmds[2].args.ratio, 0.65);
+        compare(ratioCmds[3].args.address, "0x802");
+        compare(ratioCmds[3].args.ratio, 0.35);
+        compare(ratioCmds[4].args.address, "0x801");
+        compare(ratioCmds[4].args.ratio, 0.35);
+        compare(ratioCmds[5].args.address, "0x802");
+        compare(ratioCmds[5].args.ratio, 0.65);
+        compare(ratioCmds[6].args.address, "0x801");
+        compare(ratioCmds[6].args.ratio, 0.5);
+        compare(ratioCmds[7].args.address, "0x802");
+        compare(ratioCmds[7].args.ratio, 0.5);
 
         // Swap primary <-> secondary
         verify(svc.swapSplit());
@@ -266,5 +289,244 @@ TestCase {
         compare(last.command, "setMaximized");
         compare(last.args.trueFullscreen, false);
         compare(last.args.internalMode, 1);
+    }
+
+    function test_tablet_gapless_style_and_pc_isolation() {
+        CompositorAdapter.impl.openToplevel({
+            address: "0x701",
+            appId: "firefox",
+            title: "Firefox",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2,
+            focused: true
+        });
+        verify(CompositorAdapter.activeToplevel.fullscreen);
+
+        // Switching Tablet Fullscreen -> Windowed applies gapped style and exits true fullscreen.
+        const beforeWin = CompositorAdapter.impl.commandLog.length;
+        Profile.setTabletDisplayMode("windowed");
+        const winLog = CompositorAdapter.impl.commandLog.slice(beforeWin);
+        const winStyle = winLog.filter(function(c) { return c.command === "setTabletGaplessStyle"; });
+        verify(winStyle.length >= 1);
+        compare(winStyle[winStyle.length - 1].args.gapless, false);
+        const winUnmax = winLog.filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0x701" && c.args.maximized === false;
+        });
+        verify(winUnmax.length >= 1);
+        compare(winUnmax[winUnmax.length - 1].args.internalMode, 0);
+
+        // Switching Tablet Windowed -> Fullscreen applies gapless style.
+        const beforeFs = CompositorAdapter.impl.commandLog.length;
+        Profile.setTabletDisplayMode("fullscreen");
+        const fsStyle = CompositorAdapter.impl.commandLog.slice(beforeFs).filter(function(c) {
+            return c.command === "setTabletGaplessStyle";
+        });
+        verify(fsStyle.length >= 1);
+        compare(fsStyle[fsStyle.length - 1].args.gapless, true);
+
+        // Desktop and laptop profiles must never emit setTabletGaplessStyle.
+        const profiles = ["desktop", "laptop"];
+        for (let i = 0; i < profiles.length; i++) {
+            Config.loadConfigObject({ profile: profiles[i] });
+            CompositorAdapter.impl.loadFixtureObject({
+                monitors: [{ name: "DP-1", width: 2560, height: 1440, transform: 0, focused: true, activeWorkspaceId: 1 }],
+                workspaces: [{ id: 1, name: "1", active: true }],
+                toplevels: []
+            });
+            const tempSvc = Qt.createQmlObject(
+                'import "../../shell/services"; TabletWindowService {}',
+                tc,
+                "tempPcSvc"
+            );
+            CompositorAdapter.adapterReady("mock");
+            tempSvc.destroy();
+            const pcStyle = CompositorAdapter.impl.commandLog.filter(function(c) {
+                return c.command === "setTabletGaplessStyle";
+            });
+            compare(pcStyle.length, 0);
+        }
+    }
+
+    function test_enter_split_colocates_partner_workspace() {
+        CompositorAdapter.impl.loadFixtureObject({
+            monitors: [{ name: "DSI-1", width: 1600, height: 1068, transform: 0, focused: true, activeWorkspaceId: 2 }],
+            workspaces: [
+                { id: 1, name: "Home", active: false },
+                { id: 2, name: "Apps", active: true },
+                { id: 3, name: "Other", active: false }
+            ],
+            toplevels: []
+        });
+        verify(!Profile.workspaceSwitchingEnabled);
+
+        CompositorAdapter.impl.openToplevel({
+            address: "0xa01",
+            appId: "zed",
+            title: "Zed",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2,
+            focused: true
+        });
+        CompositorAdapter.impl.openToplevel({
+            address: "0xa02",
+            appId: "footclient",
+            title: "Foot",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 3,
+            focused: false
+        });
+
+        const startIdx = CompositorAdapter.impl.commandLog.length;
+        verify(svc.enterSplit("0xa01", "0xa02"));
+        const splitLog = CompositorAdapter.impl.commandLog.slice(startIdx);
+
+        let moveIdx = -1;
+        let firstSnapIdx = -1;
+        let firstRatioIdx = -1;
+        for (let i = 0; i < splitLog.length; i++) {
+            const c = splitLog[i];
+            if (moveIdx === -1 && c.command === "moveToplevelToWorkspace"
+                    && c.args.address === "0xa02" && c.args.workspaceId === 2) {
+                moveIdx = i;
+            }
+            if (firstSnapIdx === -1 && c.command === "snapToplevel") {
+                firstSnapIdx = i;
+            }
+            if (firstRatioIdx === -1 && c.command === "setSplitRatio") {
+                firstRatioIdx = i;
+            }
+        }
+        verify(moveIdx >= 0);
+        verify(firstSnapIdx > moveIdx);
+        verify(firstRatioIdx > moveIdx);
+
+        let secWin = null;
+        for (let j = 0; j < CompositorAdapter.toplevels.length; j++) {
+            if (CompositorAdapter.toplevels[j].address === "0xa02") {
+                secWin = CompositorAdapter.toplevels[j];
+                break;
+            }
+        }
+        verify(secWin !== null);
+        compare(secWin.workspaceId, 2);
+
+        const ratioCmds = splitLog.filter(function(c) { return c.command === "setSplitRatio"; });
+        compare(ratioCmds.length, 2);
+        compare(ratioCmds[0].args.address, "0xa01");
+        compare(ratioCmds[0].args.ratio, 0.5);
+        compare(ratioCmds[1].args.address, "0xa02");
+        compare(ratioCmds[1].args.ratio, 0.5);
+    }
+
+    function test_joined_split_pair_applies_complementary_ratios() {
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: {
+                defaultWindowMode: "maximized",
+                split: { defaultRatio: 0.65 }
+            }
+        });
+        CompositorAdapter.impl.openToplevel({
+            address: "0xb01",
+            appId: "zed",
+            title: "Zed",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2,
+            focused: true
+        });
+        verify(svc.enterSplit("0xb01", ""));
+        compare(svc.splitRatio, 0.65);
+
+        const beforeJoin = CompositorAdapter.impl.commandLog.length;
+        CompositorAdapter.impl.openToplevel({
+            address: "0xb02",
+            appId: "footclient",
+            title: "Foot",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2,
+            focused: true
+        });
+
+        compare(svc.splitPair.secondary, "0xb02");
+        compare(svc.splitRatio, 0.65);
+        compare(svc.windowModeFor("0xb02"), "split-secondary");
+
+        const joinRatioCmds = CompositorAdapter.impl.commandLog.slice(beforeJoin).filter(function(c) {
+            return c.command === "setSplitRatio";
+        });
+        compare(joinRatioCmds.length, 2);
+        compare(joinRatioCmds[0].args.address, "0xb01");
+        compare(joinRatioCmds[0].args.ratio, 0.65);
+        compare(joinRatioCmds[1].args.address, "0xb02");
+        compare(joinRatioCmds[1].args.ratio, 0.35);
+    }
+
+    function test_closing_split_partner_auto_maximizes_survivor() {
+        // Closing primary auto-maximizes secondary to true fullscreen (internalMode 2).
+        CompositorAdapter.impl.openToplevel({
+            address: "0xc01",
+            appId: "zed",
+            title: "Zed",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        CompositorAdapter.impl.openToplevel({
+            address: "0xc02",
+            appId: "footclient",
+            title: "Foot",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        verify(svc.enterSplit("0xc01", "0xc02"));
+        verify(svc.isSplitActive);
+
+        let beforeClose = CompositorAdapter.impl.commandLog.length;
+        CompositorAdapter.closeToplevel("0xc01");
+        verify(!svc.isSplitActive);
+        compare(svc.windowModeFor("0xc02"), "maximized");
+        let maxCmds = CompositorAdapter.impl.commandLog.slice(beforeClose).filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xc02" && c.args.maximized === true;
+        });
+        compare(maxCmds.length, 1);
+        compare(maxCmds[0].args.trueFullscreen, true);
+        compare(maxCmds[0].args.internalMode, 2);
+
+        // Closing secondary auto-maximizes primary to true fullscreen (internalMode 2).
+        CompositorAdapter.impl.openToplevel({
+            address: "0xc03",
+            appId: "zed",
+            title: "Zed",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        CompositorAdapter.impl.openToplevel({
+            address: "0xc04",
+            appId: "footclient",
+            title: "Foot",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        verify(svc.enterSplit("0xc03", "0xc04"));
+        verify(svc.isSplitActive);
+
+        beforeClose = CompositorAdapter.impl.commandLog.length;
+        CompositorAdapter.closeToplevel("0xc04");
+        verify(!svc.isSplitActive);
+        compare(svc.windowModeFor("0xc03"), "maximized");
+        maxCmds = CompositorAdapter.impl.commandLog.slice(beforeClose).filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xc03" && c.args.maximized === true;
+        });
+        compare(maxCmds.length, 1);
+        compare(maxCmds[0].args.trueFullscreen, true);
+        compare(maxCmds[0].args.internalMode, 2);
     }
 }

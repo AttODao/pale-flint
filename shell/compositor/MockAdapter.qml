@@ -13,6 +13,7 @@ QtObject {
     property var activeWorkspace: null
     property var activeToplevel: null
     property var commandLog: []
+    property bool tabletGaplessStyle: false
 
     signal stateUpdated()
     signal toplevelOpened(var toplevel)
@@ -397,6 +398,12 @@ QtObject {
         var valid = (action === "toggle" || action === "show" || action === "hide" || action === "toggle_split" || action === "reset");
         var normalized = (action === "split") ? "toggle_split" : (valid ? action : "toggle");
         _record("oskCommand", { action: normalized });
+    }
+
+    function setTabletGaplessStyle(gapless) {
+        tabletGaplessStyle = !!gapless;
+        _record("setTabletGaplessStyle", { gapless: !!gapless });
+        stateUpdated();
     }
 
     function execApp(command) {

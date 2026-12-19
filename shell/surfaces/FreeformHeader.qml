@@ -32,7 +32,7 @@ PanelWindow {
         top: true
     }
     margins {
-        top: 44
+        top: Profile.isTabletFullscreen ? 8 : 44
     }
     exclusiveZone: 0
     WlrLayershell.layer: WlrLayer.Top

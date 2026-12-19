@@ -68,6 +68,10 @@ Scope {
         id: helperProc
     }
 
+    Process {
+        id: styleProc
+    }
+
     function _dispatch(expr) {
         if (expr) {
             Hyprland.dispatch(expr);
@@ -270,6 +274,14 @@ Scope {
             normalized = "toggle";
         }
         _runCmd(["hyprctl", "eval", "hl.plugin.futaba." + normalized + "()"]);
+    }
+
+    function setTabletGaplessStyle(gapless) {
+        var expr = HyprlandLua.tabletLayoutStyle(!!gapless);
+        if (!expr) return;
+        styleProc.running = false;
+        styleProc.command = ["hyprctl", "eval", expr];
+        styleProc.running = true;
     }
 
     function execApp(command) {

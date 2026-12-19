@@ -32,8 +32,15 @@ QtObject {
     signal splitChanged(var pair)
     signal stashChanged(var stashed)
 
+    Component.onCompleted: {
+        _syncTabletLayoutStyle();
+    }
+
     property Connections _compConn: Connections {
         target: CompositorAdapter
+        function onAdapterReady(backendName) {
+            root._syncTabletLayoutStyle();
+        }
         function onToplevelOpened(toplevel) {
             root.handleToplevelOpened(toplevel);
         }
@@ -45,15 +52,42 @@ QtObject {
     property Connections _profileConn: Connections {
         target: Profile
         function onActiveProfileChanged() {
-            if (!Profile.isTablet) {
+            if (Profile.activeProfile !== "tablet") {
                 root._cleanupTransientState();
             }
+            root._syncTabletLayoutStyle();
         }
         function onTabletDisplayModeChanged() {
-            if (!Profile.isTabletFullscreen && root.isSplitActive) {
-                root.policyState = Policy.createState();
-                root.splitChanged(null);
+            if (!root._isTabletFullscreenNow()) {
+                if (root.isSplitActive) {
+                    root.policyState = Policy.createState();
+                    root.splitChanged(null);
+                }
+                root._unfullscreenActiveOnWindowed();
             }
+            root._syncTabletLayoutStyle();
+        }
+    }
+
+    function _isTabletDeviceNow() {
+        return Profile.configuredProfile === "tablet";
+    }
+
+    function _isTabletFullscreenNow() {
+        return Profile.activeProfile === "tablet" && Profile.tabletDisplayMode === "fullscreen";
+    }
+
+    function _syncTabletLayoutStyle() {
+        if (!_isTabletDeviceNow()) return;
+        CompositorAdapter.setTabletGaplessStyle(_isTabletFullscreenNow());
+    }
+
+    function _unfullscreenActiveOnWindowed() {
+        if (!_isTabletDeviceNow()) return;
+        const win = CompositorAdapter.activeToplevel;
+        if (!win || !win.address) return;
+        if (win.fullscreen === true || win.maximized === true) {
+            CompositorAdapter.setMaximized(String(win.address), false);
         }
     }
 
@@ -167,21 +201,54 @@ QtObject {
         if (decision.action === "maximize" && toplevel && toplevel.address) {
             CompositorAdapter.setMaximized(String(toplevel.address), true);
             windowModeChanged(String(toplevel.address), "maximized");
+        } else if (decision.reason === "joined-split-pair") {
+            const pair = policyState ? policyState.splitPair : null;
+            if (pair && pair.primary && pair.secondary) {
+                const priWin = _findToplevel(pair.primary);
+                const secWin = _findToplevel(pair.secondary);
+                if (priWin && secWin
+                        && typeof priWin.workspaceId === "number" && priWin.workspaceId > 0
+                        && secWin.workspaceId !== priWin.workspaceId) {
+                    CompositorAdapter.moveToplevelToWorkspace(pair.secondary, priWin.workspaceId, true);
+                }
+                const r = Policy.normalizeSplitRatio(pair.splitRatio);
+                const comp = Policy.normalizeComplementRatio(r);
+                CompositorAdapter.setSplitRatio(pair.primary, r);
+                CompositorAdapter.setSplitRatio(pair.secondary, comp);
+                windowModeChanged(pair.secondary, "split-secondary");
+                splitChanged(pair);
+            }
         }
         return decision;
     }
 
     function handleToplevelClosed(address) {
+        const addr = String(address || "");
         const prevSplit = policyState ? policyState.splitPair : null;
-        policyState = Policy.onWindowClosed(policyState, address);
+        let candidateSurvivor = "";
+        if (prevSplit && (prevSplit.primary === addr || prevSplit.secondary === addr)) {
+            const other = (prevSplit.primary === addr) ? prevSplit.secondary : prevSplit.primary;
+            if (other && other !== addr) {
+                candidateSurvivor = String(other);
+            }
+        }
+        const shouldMaximizeSurvivor = !!(Profile.isTabletFullscreen && candidateSurvivor.length > 0 && _findToplevel(candidateSurvivor) !== null);
+        const res = Policy.transitionWindowClosed(policyState, addr, shouldMaximizeSurvivor);
+        policyState = res.state;
+        if (res.commands.length > 0) {
+            _executeCommands(res.commands);
+            if (res.survivor) {
+                windowModeChanged(res.survivor, "maximized");
+            }
+        }
         if (prevSplit && !policyState.splitPair) {
             splitChanged(null);
         }
-        if (Stash.isStashed(stashState, address)) {
-            stashState = Stash.removeWindow(stashState, address);
+        if (Stash.isStashed(stashState, addr)) {
+            stashState = Stash.removeWindow(stashState, addr);
             stashChanged(stashedWindows);
         } else {
-            stashState = Stash.removeWindow(stashState, address);
+            stashState = Stash.removeWindow(stashState, addr);
         }
     }
 
@@ -199,17 +266,27 @@ QtObject {
     function enterSplit(addrA, addrB) {
         const primary = String(addrA || (CompositorAdapter.activeToplevel ? CompositorAdapter.activeToplevel.address : ""));
         if (!primary) return false;
-        const secondary = String(addrB || "");
+        let secondary = String(addrB || "");
+        if (secondary === primary) {
+            secondary = "";
+        }
+        if (secondary) {
+            const priWin = _findToplevel(primary);
+            const secWin = _findToplevel(secondary);
+            if (priWin && secWin
+                    && typeof priWin.workspaceId === "number" && priWin.workspaceId > 0
+                    && secWin.workspaceId !== priWin.workspaceId) {
+                CompositorAdapter.moveToplevelToWorkspace(secondary, priWin.workspaceId, true);
+            }
+        }
+        const preferredRatio = (policyState && policyState.splitPair && policyState.splitPair.splitRatio !== undefined)
+            ? policyState.splitPair.splitRatio
+            : _defaultSplitRatio();
         const portrait = Profile.isPortrait || CompositorAdapter.isPortrait(null);
-        const res = Policy.transitionEnterSplit(policyState, primary, secondary, portrait);
+        const res = Policy.transitionEnterSplit(policyState, primary, secondary, portrait, preferredRatio);
         policyState = res.state;
         _executeCommands(res.commands);
-        const defRatio = _defaultSplitRatio();
-        if (Math.abs(defRatio - 0.5) >= 0.02) {
-            setSplitRatio(defRatio);
-        } else {
-            splitChanged(policyState.splitPair);
-        }
+        splitChanged(policyState.splitPair);
         windowModeChanged(primary, "split-primary");
         if (secondary) {
             windowModeChanged(secondary, "split-secondary");

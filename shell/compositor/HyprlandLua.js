@@ -258,3 +258,10 @@ function execCmd(command) {
     if (!cmd) return "";
     return "hl.dsp.exec_cmd(" + luaQuote(cmd) + ")";
 }
+
+function tabletLayoutStyle(gapless) {
+    if (gapless) {
+        return "hl.config({ general = { gaps_in = 0, gaps_out = 0, border_size = 0 }, decoration = { rounding = 0 } })";
+    }
+    return "hl.config({ general = { gaps_in = 4, gaps_out = 8, border_size = 2 }, decoration = { rounding = 10 } })";
+}

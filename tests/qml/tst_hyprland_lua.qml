@@ -158,4 +158,15 @@ TestCase {
         compare(HyprlandLua.execCmd(""), "");
         _assertLuaExpr(execExpr);
     }
+
+    function test_tablet_layout_style() {
+        compare(
+            HyprlandLua.tabletLayoutStyle(true),
+            "hl.config({ general = { gaps_in = 0, gaps_out = 0, border_size = 0 }, decoration = { rounding = 0 } })"
+        );
+        compare(
+            HyprlandLua.tabletLayoutStyle(false),
+            "hl.config({ general = { gaps_in = 4, gaps_out = 8, border_size = 2 }, decoration = { rounding = 10 } })"
+        );
+    }
 }
