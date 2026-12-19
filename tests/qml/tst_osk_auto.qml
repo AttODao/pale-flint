@@ -88,4 +88,26 @@ TestCase {
         compare(res.state.manualOverride, "");
         verify(res.state.visible);
     }
+
+    function test_on_suppressed_resets_state_and_requests_hide() {
+        const opts = {
+            enabled: true,
+            isTabletDevice: true,
+            hideOnPhysicalKbd: true,
+            hardwareInputAttached: false
+        };
+
+        let st = Policy.createState();
+        st = Policy.onFocusEvent(st, true, 1000, opts).state;
+        st = Policy.onFocusEvent(st, false, 1200, opts).state;
+        verify(st.pendingHide);
+        verify(st.visible);
+
+        const sup = Policy.onSuppressed(st);
+        compare(sup.action, "hide");
+        verify(!sup.state.focused);
+        verify(!sup.state.visible);
+        verify(!sup.state.pendingHide);
+        compare(sup.state.manualOverride, "");
+    }
 }

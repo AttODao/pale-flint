@@ -49,6 +49,8 @@ let
     PALE_FLINT_GREETER_CONFIG = "/etc/pale-flint/greeter.json";
     PALE_FLINT_GREETER_STATE = "${cfg.stateDir}/ui-state.json";
     PALE_FLINT_GREETER_POWER_SUSPEND = if cfg.powerButtonSuspend then "1" else "0";
+    PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE = if cfg.profile == "tablet" then "1" else "0";
+    PALE_FLINT_GREETER_LID_SWITCH = if cfg.lidSwitch.enable then "1" else "0";
     XCURSOR_SIZE = toString cfg.cursor.size;
     HYPRCURSOR_SIZE = toString cfg.cursor.size;
   }
@@ -184,6 +186,14 @@ in
       type = lib.types.bool;
       default = true;
       description = "Whether the greeter power/sleep hardware buttons invoke systemctl suspend after turning DPMS off.";
+    };
+
+    lidSwitch = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Whether the greeter Hyprland config binds Lid Switch events to DPMS off/on. Set false when an external lid helper owns lid sleep.";
+      };
     };
 
     extraEnvironment = lib.mkOption {

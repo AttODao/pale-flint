@@ -10,6 +10,7 @@ Surface {
     id: root
 
     property var networkService: null
+    property var oskAutoService: null
     property string passwordPromptSsid: ""
     property bool showPassword: false
 
@@ -17,6 +18,27 @@ Surface {
     signal connectRequested(string ssid, string password)
     signal disconnectRequested(string ssid)
     signal forgetRequested(string ssid)
+    signal inputFocusChanged(bool focused)
+
+    function _syncInputFocus() {
+        const focused = !!(pwInput.activeFocus && root.visible && root.passwordPromptSsid.length > 0);
+        root.inputFocusChanged(focused);
+        if (root.oskAutoService) {
+            root.oskAutoService.setShellInputFocused(focused, "wifi-drawer");
+        }
+    }
+
+    onVisibleChanged: {
+        if (!visible) {
+            root._syncInputFocus();
+        }
+    }
+
+    onPasswordPromptSsidChanged: {
+        if (passwordPromptSsid.length === 0) {
+            root._syncInputFocus();
+        }
+    }
 
     readonly property var entries: (networkService && Array.isArray(networkService.wifiEntries))
         ? networkService.wifiEntries
@@ -214,6 +236,7 @@ Surface {
                             font.family: Theme.fontSans
                             font.pixelSize: 13
                             echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
+                            onActiveFocusChanged: root._syncInputFocus()
                             onAccepted: root._submitPassword()
                             Keys.onEscapePressed: {
                                 pwInput.text = "";

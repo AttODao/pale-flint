@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+# pale-flint bt-pair helper
+# Non-interactive Bluetooth pairing/trust/connect session using bluetoothctl with
+# `agent NoInputNoOutput` + `default-agent` so SSP devices do not fail with
+# org.bluez.Error.NoAgent.
+# Usage: pale-flint-bt-pair <XX:XX:XX:XX:XX:XX>
+set -euo pipefail
+
+if (($# != 1)); then
+  echo "Usage: pale-flint-bt-pair <XX:XX:XX:XX:XX:XX>" >&2
+  exit 2
+fi
+
+mac="$1"
+if [[ ! "$mac" =~ ^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$ ]]; then
+  echo "pale-flint-bt-pair: invalid Bluetooth MAC address '$mac'" >&2
+  exit 2
+fi
+
+if ! command -v bluetoothctl >/dev/null 2>&1; then
+  echo "pale-flint-bt-pair: bluetoothctl not found" >&2
+  exit 127
+fi
+
+timeout_sec="${PALE_FLINT_BT_PAIR_TIMEOUT_SEC:-25}"
+agent_wait_sec="${PALE_FLINT_BT_AGENT_WAIT_SEC:-2}"
+pair_wait_sec="${PALE_FLINT_BT_PAIR_WAIT_SEC:-12}"
+connect_wait_sec="${PALE_FLINT_BT_CONNECT_WAIT_SEC:-10}"
+
+for v in timeout_sec agent_wait_sec pair_wait_sec connect_wait_sec; do
+  if [[ ! "${!v}" =~ ^[0-9]+$ ]] || ((${!v} < 1)); then
+    echo "pale-flint-bt-pair: invalid timeout setting for $v" >&2
+    exit 2
+  fi
+done
+
+tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/pale-flint-bt-pair.XXXXXX")"
+in_fifo="$tmp_dir/in.fifo"
+out_log="$tmp_dir/out.log"
+bt_pid=""
+
+cleanup() {
+  local rc=$?
+  exec 3>&- || true
+  if [[ -n "$bt_pid" ]]; then
+    kill "$bt_pid" 2>/dev/null || true
+    wait "$bt_pid" 2>/dev/null || true
+  fi
+  rm -rf "$tmp_dir"
+  exit "$rc"
+}
+trap cleanup EXIT
+
+mkfifo "$in_fifo"
+: > "$out_log"
+
+timeout "${timeout_sec}s" bluetoothctl <"$in_fifo" >"$out_log" 2>&1 &
+bt_pid=$!
+
+exec 3>"$in_fifo"
+
+send_cmd() {
+  printf '%s\n' "$1" >&3 2>/dev/null || return 1
+}
+
+clean_log() {
+  sed -r 's/\x1B\[[0-9;]*[A-Za-z]//g; s/\r//g' "$out_log" 2>/dev/null || true
+}
+
+extract_error() {
+  local pattern="$1"
+  local fallback="$2"
+  local line
+  line="$(clean_log | grep -E "$pattern" | tail -n 1 | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' || true)"
+  if [[ -n "$line" ]]; then
+    printf '%s\n' "$line"
+  else
+    printf '%s\n' "$fallback"
+  fi
+}
+
+poll_for() {
+  local max_sec="$1"
+  local ticks=$((max_sec * 10))
+  local i=0
+  local text=""
+  while ((i < ticks)); do
+    text="$(clean_log)"
+    if "$2" "$text"; then
+      return 0
+    fi
+    if ! kill -0 "$bt_pid" 2>/dev/null; then
+      return 1
+    fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+check_agent() {
+  local text="$1"
+  [[ "$text" == *"Default agent request successful"* || "$text" == *"Agent registered"* ]]
+}
+
+send_cmd "agent NoInputNoOutput" || true
+send_cmd "default-agent" || true
+poll_for "$agent_wait_sec" check_agent || true
+
+paired=0
+pair_failed=0
+answered_yes=0
+
+send_cmd "pair $mac" || pair_failed=1
+
+if ((pair_failed == 0)); then
+  pair_ticks=$((pair_wait_sec * 10))
+  i=0
+  while ((i < pair_ticks)); do
+    text="$(clean_log)"
+    if ((answered_yes == 0)) && [[ "$text" == *"(yes/no)"* ]]; then
+      send_cmd "yes" || true
+      answered_yes=1
+    fi
+    if [[ "$text" == *"Pairing successful"* || "$text" == *"Already Exists"* || "$text" == *"AlreadyExists"* ]]; then
+      paired=1
+      break
+    fi
+    if [[ "$text" == *"Failed to pair"* ]]; then
+      pair_failed=1
+      break
+    fi
+    if ! kill -0 "$bt_pid" 2>/dev/null; then
+      break
+    fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+fi
+
+connected=0
+connect_failed=0
+
+if ((paired == 1)); then
+  send_cmd "trust $mac" || true
+  check_trust() {
+    local text="$1"
+    [[ "$text" == *"trust succeeded"* || "$text" == *"Changing $mac trust succeeded"* ]]
+  }
+  poll_for 2 check_trust || true
+
+  send_cmd "connect $mac" || connect_failed=1
+  if ((connect_failed == 0)); then
+    conn_ticks=$((connect_wait_sec * 10))
+    i=0
+    while ((i < conn_ticks)); do
+      text="$(clean_log)"
+      if [[ "$text" == *"Connection successful"* ]]; then
+        connected=1
+        break
+      fi
+      if [[ "$text" == *"Failed to connect"* ]]; then
+        connect_failed=1
+        break
+      fi
+      if ! kill -0 "$bt_pid" 2>/dev/null; then
+        break
+      fi
+      sleep 0.1
+      i=$((i + 1))
+    done
+  fi
+fi
+
+send_cmd "quit" || true
+exec 3>&- || true
+wait "$bt_pid" 2>/dev/null || true
+bt_pid=""
+
+if ((paired == 1 && connected == 1)); then
+  exit 0
+fi
+
+if ((paired == 0)); then
+  msg="$(extract_error 'Failed to pair|org\.bluez\.Error\.[A-Za-z0-9_]+' "Pairing failed for $mac")"
+  printf '%s\n' "$msg" >&2
+  exit 1
+fi
+
+msg="$(extract_error 'Failed to connect|org\.bluez\.Error\.[A-Za-z0-9_]+' "Connection failed for $mac")"
+printf '%s\n' "$msg" >&2
+exit 1

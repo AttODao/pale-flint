@@ -17,6 +17,8 @@ Scope {
     property string lastError: ""
     property var _btQueue: []
     property string _pendingPairAddress: ""
+    property string _activePairFallbackAddr: ""
+    property bool _runningPairHelper: false
 
     readonly property var devices: {
         const src = (adapter && adapter.devices && adapter.devices.values)
@@ -180,7 +182,18 @@ Scope {
             return;
         }
 
-        if (typeof dev.pair === "function") {
+        const macRe = /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/;
+        if (addr && macRe.test(addr)) {
+            _activePairFallbackAddr = (typeof dev.pair === "function") ? addr : "";
+            _runningPairHelper = true;
+            _enqueueBtCommands([[
+                "sh", "-c",
+                "if command -v pale-flint-bt-pair >/dev/null 2>&1; then exec pale-flint-bt-pair \"$1\"; " +
+                "elif [ -x ./helpers/bt-pair ]; then exec ./helpers/bt-pair \"$1\"; " +
+                "else exit 127; fi",
+                "sh", addr
+            ]], addr);
+        } else if (typeof dev.pair === "function") {
             _pendingPairAddress = addr;
             dev.pair();
             try {
@@ -189,13 +202,8 @@ Scope {
                 // Fall through; timer handles follow-up connect.
             }
             _pairFollowupTimer.restart();
-        } else if (addr) {
-            _enqueueBtCommands([
-                ["bluetoothctl", "pair", addr],
-                ["bluetoothctl", "trust", addr],
-                ["bluetoothctl", "connect", addr]
-            ], addr);
         } else {
+            lastError = "Invalid Bluetooth address";
             busyAddress = "";
         }
     }
@@ -254,6 +262,26 @@ Scope {
             }
         }
         onExited: function(exitCode) {
+            const wasPairHelper = root._runningPairHelper;
+            const fallbackAddr = root._activePairFallbackAddr;
+            root._runningPairHelper = false;
+            root._activePairFallbackAddr = "";
+
+            if (exitCode === 127 && wasPairHelper && fallbackAddr.length > 0) {
+                const dev = root._findDeviceByAddress(fallbackAddr);
+                if (dev && typeof dev.pair === "function") {
+                    root._btProc._errText = "";
+                    root._btQueue = [];
+                    root._pendingPairAddress = fallbackAddr;
+                    dev.pair();
+                    try {
+                        if ("trusted" in dev) dev.trusted = true;
+                    } catch (e) {}
+                    root._pairFollowupTimer.restart();
+                    return;
+                }
+            }
+
             if (exitCode !== 0) {
                 root.lastError = root._btProc._errText.length > 0
                     ? root._btProc._errText

@@ -42,6 +42,8 @@ stdenvNoCC.mkDerivation {
     cursor_theme="''${XCURSOR_THEME:-}"
     cursor_size="''${XCURSOR_SIZE:-24}"
     power_suspend="''${PALE_FLINT_GREETER_POWER_SUSPEND:-1}"
+    disable_input_dpms_wake="''${PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE:-0}"
+    lid_switch="''${PALE_FLINT_GREETER_LID_SWITCH:-1}"
 
     if [[ ! "$output_transform" =~ ^[0-7]$ ]]; then
       echo "pale-flint-greeter: invalid PALE_FLINT_GREETER_TRANSFORM '$output_transform' (expected 0-7)" >&2
@@ -54,6 +56,16 @@ stdenvNoCC.mkDerivation {
       power_cmd="pale-flint-power-toggle"
     else
       echo "pale-flint-greeter: invalid PALE_FLINT_GREETER_POWER_SUSPEND '$power_suspend' (expected 0 or 1)" >&2
+      exit 1
+    fi
+
+    if [[ "$disable_input_dpms_wake" != "0" && "$disable_input_dpms_wake" != "1" ]]; then
+      echo "pale-flint-greeter: invalid PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE '$disable_input_dpms_wake' (expected 0 or 1)" >&2
+      exit 1
+    fi
+
+    if [[ "$lid_switch" != "0" && "$lid_switch" != "1" ]]; then
+      echo "pale-flint-greeter: invalid PALE_FLINT_GREETER_LID_SWITCH '$lid_switch' (expected 0 or 1)" >&2
       exit 1
     fi
 
@@ -77,13 +89,21 @@ stdenvNoCC.mkDerivation {
     }
 
     {
-      cat <<'LUA_CFG'
+      cat <<'LUA_CFG_HEAD'
     hl.config({
       misc = {
         disable_hyprland_logo = true,
         disable_splash_rendering = true,
         force_default_wallpaper = 0,
         background_color = "0xff0e0e10",
+    LUA_CFG_HEAD
+      if [[ "$disable_input_dpms_wake" == "1" ]]; then
+        cat <<'LUA_CFG_NO_WAKE'
+        mouse_move_enables_dpms = false,
+        key_press_enables_dpms = false,
+    LUA_CFG_NO_WAKE
+      fi
+      cat <<'LUA_CFG_TAIL'
       },
       animations = {
         enabled = false,
@@ -95,7 +115,7 @@ stdenvNoCC.mkDerivation {
         },
       },
     })
-    LUA_CFG
+    LUA_CFG_TAIL
       if [[ -n "$output_name" ]]; then
         printf 'hl.monitor({ output = %s, mode = "preferred", position = "auto", scale = %s, transform = %s })\n' \
           "$(lua_quote "$output_name")" "$(lua_scale "$output_scale")" "$output_transform"
@@ -114,9 +134,13 @@ stdenvNoCC.mkDerivation {
       fi
       printf 'hl.bind("XF86PowerOff", hl.dsp.exec_cmd(%s), { locked = true })\n' "$(lua_quote "$power_cmd")"
       printf 'hl.bind("XF86Sleep", hl.dsp.exec_cmd(%s), { locked = true })\n' "$(lua_quote "$power_cmd")"
+      if [[ "$lid_switch" == "1" ]]; then
+        cat <<'LUA_LID'
+    hl.bind("switch:on:Lid Switch", hl.dsp.dpms({ action = "off" }), { locked = true })
+    hl.bind("switch:off:Lid Switch", hl.dsp.dpms({ action = "on" }), { locked = true })
+    LUA_LID
+      fi
       cat <<'LUA_RUN'
-    hl.bind("switch:on:Lid Switch", hl.dsp.dpms("off"), { locked = true })
-    hl.bind("switch:off:Lid Switch", hl.dsp.dpms("on"), { locked = true })
     hl.on("hyprland.start", function()
       hl.exec_cmd("pale-flint-greeter-ui; hyprctl dispatch 'hl.dsp.exit()'")
     end)

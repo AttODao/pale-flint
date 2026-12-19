@@ -22,6 +22,7 @@ PanelWindow {
     property var chargeLimitService: null
     property var extraDimOverlay: null
     property var customTileService: null
+    property var oskAutoService: null
     property var calendarEvents: []
     property bool tailscaleConnected: false
     property bool recordingActive: false
@@ -420,6 +421,7 @@ PanelWindow {
                             visible: root.expandedDrawer === "wifi" && root.networkService !== null
                             width: parent.width
                             networkService: root.networkService
+                            oskAutoService: root.oskAutoService
                         }
 
                         // Inline Bluetooth devices drawer

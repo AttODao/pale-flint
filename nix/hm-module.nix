@@ -282,7 +282,7 @@ let
       lockSeconds = if cfg.idle.lockAfterSec == null then 0 else cfg.idle.lockAfterSec;
       dpmsSeconds = if cfg.idle.screenOffAfterSec == null then 0 else cfg.idle.screenOffAfterSec;
       suspendSeconds = if cfg.idle.suspendAfterSec == null then 0 else cfg.idle.suspendAfterSec;
-      inherit (cfg.idle) respectInhibitors;
+      inherit (cfg.idle) lockScreenOffAfterSec respectInhibitors;
     };
 
     lockScreen = {

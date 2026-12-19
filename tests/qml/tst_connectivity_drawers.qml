@@ -82,12 +82,24 @@ Item {
             id: wifiDrawer
             width: parent.width
             networkService: mockNet
+            oskAutoService: mockOsk
         }
 
         BluetoothDrawer {
             id: btDrawer
             width: parent.width
             bluetoothService: mockBt
+        }
+    }
+
+    QtObject {
+        id: mockOsk
+        property var focusCalls: []
+        function setShellInputFocused(focused, source) {
+            focusCalls.push({ focused: !!focused, source: String(source || "") });
+        }
+        function reset() {
+            focusCalls = [];
         }
     }
 
@@ -112,6 +124,7 @@ Item {
             Profile.hardwareInputAttached = false;
             mockNet.reset();
             mockBt.reset();
+            mockOsk.reset();
             wifiDrawer.passwordPromptSsid = "";
             wifiDrawer.showPassword = false;
             wait(15);
@@ -133,13 +146,16 @@ Item {
             compare(mockNet.connectCalls[0].ssid, "SavedOffice");
             compare(mockNet.connectCalls[0].password, "");
 
-            // Unsaved secured network opens inline WPA password box
+            // Unsaved secured network opens inline WPA password box and notifies OSK
             const newRow = _findByObjectName(wifiDrawer, "wifiRow_2");
             verify(newRow !== null);
             mouseClick(newRow);
             wait(20);
             compare(wifiDrawer.passwordPromptSsid, "NewSecured");
             waitForItemPolished(wifiDrawer);
+            verify(mockOsk.focusCalls.length >= 1);
+            compare(mockOsk.focusCalls[mockOsk.focusCalls.length - 1].focused, true);
+            compare(mockOsk.focusCalls[mockOsk.focusCalls.length - 1].source, "wifi-drawer");
 
             const pwInput = _findByObjectName(wifiDrawer, "wifiPasswordInput");
             const showPwBtn = _findByObjectName(wifiDrawer, "wifiShowPwBtn");
@@ -158,6 +174,8 @@ Item {
             compare(mockNet.connectCalls[1].ssid, "NewSecured");
             compare(mockNet.connectCalls[1].password, "secretpass123");
             compare(wifiDrawer.passwordPromptSsid, "");
+            compare(mockOsk.focusCalls[mockOsk.focusCalls.length - 1].focused, false);
+            compare(mockOsk.focusCalls[mockOsk.focusCalls.length - 1].source, "wifi-drawer");
 
             // Active network Disconnect & Forget buttons
             const discBtn = _findByObjectName(wifiDrawer, "wifiDisconnectBtn_0");

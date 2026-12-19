@@ -18,10 +18,16 @@ PanelWindow {
     property var systemdService: null
     property var clipboardService: null
     property var tabletWindowService: null
+    property var oskAutoService: null
 
     property var _pendingLaunchIntent: null
 
     property bool active: false
+    onActiveChanged: {
+        if (!active && root.oskAutoService) {
+            root.oskAutoService.setShellInputFocused(false, "launcher");
+        }
+    }
     property string activeMode: "apps" // "apps" | "emoji" | "svc" | "calc" | "snippets"
     property string queryText: ""
     property int selectedIndex: 0
@@ -419,6 +425,11 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width - 64
                         text: root.queryText
+                        onActiveFocusChanged: {
+                            if (root.oskAutoService) {
+                                root.oskAutoService.setShellInputFocused(activeFocus && root.active, "launcher");
+                            }
+                        }
                         onTextChanged: {
                             root.queryText = text;
                             root.selectedIndex = 0;

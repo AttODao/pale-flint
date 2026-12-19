@@ -491,6 +491,7 @@ let
       idle = {
         lockAfterSec = 300;
         screenOffAfterSec = 360;
+        lockScreenOffAfterSec = 30;
         suspendAfterSec = 900;
       };
       location.address = "Seoul";
@@ -519,6 +520,7 @@ let
       enable = true;
       profile = "tablet";
       powerButtonSuspend = false;
+      lidSwitch.enable = false;
     };
   };
 
@@ -541,7 +543,14 @@ in
     assert
       tabletNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_POWER_SUSPEND == "1";
     assert
+      tabletNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE
+      == "1";
+    assert tabletNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_LID_SWITCH == "1";
+    assert
       noSuspendGreeterNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_POWER_SUSPEND
+      == "0";
+    assert
+      noSuspendGreeterNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_LID_SWITCH
       == "0";
     assert
       tabletNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_STATE
@@ -633,6 +642,7 @@ in
           .tablet.gestures.edgeTop == "bar peek" and
           .tablet.gestures.edgeBottom == "dock" and
           .tablet.gestures.bottomRightCorner == "note" and
+          .idle.lockScreenOffAfterSec == null and
           .shell.launchAppsAsSystemdServices == "auto"
         ' "$cfg" > /dev/null
 
@@ -686,6 +696,10 @@ in
     assert desktopHm.config.systemd.user.services.pale-flint.Unit.StartLimitBurst == 5;
     assert
       desktopNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_POWER_SUSPEND == "1";
+    assert
+      desktopNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE
+      == "0";
+    assert desktopNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_LID_SWITCH == "1";
     pkgs.runCommand "pale-flint-module-eval-desktop"
       {
         nativeBuildInputs = [ pkgs.jq ];
@@ -776,6 +790,10 @@ in
     assert
       laptopNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_POWER_SUSPEND == "1";
     assert
+      laptopNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE
+      == "0";
+    assert laptopNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_LID_SWITCH == "1";
+    assert
       laptopNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_STATE
       == "/var/lib/pale-flint-greeter/ui-state.json";
     assert lib.any (r: lib.hasInfix "greeter greeter" r) laptopNixos.config.systemd.tmpfiles.rules;
@@ -805,6 +823,7 @@ in
           .lockScreen.showMedia == true and
           .lockScreen.showNotifications == true and
           .lockScreen.hideNotificationContent == true and
+          .idle.lockScreenOffAfterSec == 30 and
           .idle.suspendAfterSec == 900 and
           .location.address == "Seoul" and
           .notifications.dnd == true
@@ -852,6 +871,8 @@ in
         check_cfg() {
           local label="$1"
           local power_cmd="''${2:-pale-flint-power-toggle --suspend}"
+          local expect_no_wake="''${3:-0}"
+          local expect_lid="''${4:-1}"
           local cfg="$TMPDIR/hyprland-$label.lua"
           cat > "$cfg"
           luac -p "$cfg"
@@ -865,12 +886,24 @@ in
           grep -q 'hl\.dsp\.exec_cmd(' "$cfg"
           grep -qF "hl.bind(\"XF86PowerOff\", hl.dsp.exec_cmd(\"$power_cmd\"), { locked = true })" "$cfg"
           grep -qF "hl.bind(\"XF86Sleep\", hl.dsp.exec_cmd(\"$power_cmd\"), { locked = true })" "$cfg"
-          grep -qF 'hl.bind("switch:on:Lid Switch", hl.dsp.dpms("off"), { locked = true })' "$cfg"
-          grep -qF 'hl.bind("switch:off:Lid Switch", hl.dsp.dpms("on"), { locked = true })' "$cfg"
+          if [ "$expect_lid" = "1" ]; then
+            grep -qF 'hl.bind("switch:on:Lid Switch", hl.dsp.dpms({ action = "off" }), { locked = true })' "$cfg"
+            grep -qF 'hl.bind("switch:off:Lid Switch", hl.dsp.dpms({ action = "on" }), { locked = true })' "$cfg"
+          else
+            ! grep -q 'switch:on:Lid Switch' "$cfg"
+            ! grep -q 'switch:off:Lid Switch' "$cfg"
+          fi
           grep -qF "hl.exec_cmd(\"pale-flint-greeter-ui; hyprctl dispatch 'hl.dsp.exit()'\")" "$cfg"
           ! grep -q 'hyprctl dispatch dpms' "$cfg"
           ! grep -q 'hyprctl dispatch exit' "$cfg"
-          ! grep -q 'key_press_enables_dpms' "$cfg"
+          ! grep -q 'hl\.dsp\.dpms("' "$cfg"
+          if [ "$expect_no_wake" = "1" ]; then
+            grep -qF 'mouse_move_enables_dpms = false,' "$cfg"
+            grep -qF 'key_press_enables_dpms = false,' "$cfg"
+          else
+            ! grep -q 'mouse_move_enables_dpms' "$cfg"
+            ! grep -q 'key_press_enables_dpms' "$cfg"
+          fi
           ! grep -qE 'misc[[:space:]]*\{|animations[[:space:]]*\{|input[[:space:]]*\{|exec-once[[:space:]]*=|^[[:space:]]*monitor[[:space:]]*=|^[[:space:]]*env[[:space:]]*=' "$cfg"
         }
 
@@ -907,8 +940,24 @@ in
         check_cfg nosuspend "pale-flint-power-toggle" < "$TMPDIR/raw-nosuspend.lua"
         ! grep -q -- '--suspend' "$TMPDIR/raw-nosuspend.lua"
 
+        PALE_FLINT_GREETER_PRINT_CONFIG=1 \
+          PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE=1 \
+          PALE_FLINT_GREETER_LID_SWITCH=0 \
+          "$greeterBin" > "$TMPDIR/raw-tablet-nolid.lua"
+        check_cfg tablet-nolid "pale-flint-power-toggle --suspend" 1 0 < "$TMPDIR/raw-tablet-nolid.lua"
+
         if PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_POWER_SUSPEND=maybe "$greeterBin" >/dev/null 2>&1; then
           echo "ERROR: expected invalid PALE_FLINT_GREETER_POWER_SUSPEND=maybe to fail" >&2
+          exit 1
+        fi
+
+        if PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE=maybe "$greeterBin" >/dev/null 2>&1; then
+          echo "ERROR: expected invalid PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE=maybe to fail" >&2
+          exit 1
+        fi
+
+        if PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_LID_SWITCH=maybe "$greeterBin" >/dev/null 2>&1; then
+          echo "ERROR: expected invalid PALE_FLINT_GREETER_LID_SWITCH=maybe to fail" >&2
           exit 1
         fi
 
@@ -980,8 +1029,8 @@ in
       export PALE_FLINT_POWER_STAMP_FILE="$TMPDIR/stamp1"
       : > "$MOCK_LOG"
       MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=1 "$bin" --lock --suspend
-      assert_log "on-lock-suspend-fail" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms("off")\nsystemctl suspend\nhyprctl dispatch hl.dsp.dpms("off")')"
-      ! grep -q 'dpms("on")' "$MOCK_LOG"
+      assert_log "on-lock-suspend-fail" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend\nhyprctl dispatch hl.dsp.dpms({ action = "off" })')"
+      ! grep -q 'action = "on"' "$MOCK_LOG"
       test ! -e "$PALE_FLINT_POWER_STAMP_FILE"
 
       # 2. Screen ON -> --suspend with systemctl suspend succeeding writes stamp and wakes DPMS
@@ -989,7 +1038,7 @@ in
       export PALE_FLINT_POWER_STAMP_FILE="$TMPDIR/stamp2"
       : > "$MOCK_LOG"
       MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --suspend
-      assert_log "on-suspend-ok" "$(printf 'hyprctl dispatch hl.dsp.dpms("off")\nsystemctl suspend\nhyprctl dispatch hl.dsp.dpms("on")')"
+      assert_log "on-suspend-ok" "$(printf 'hyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend\nhyprctl dispatch hl.dsp.dpms({ action = "on" })')"
       test -f "$PALE_FLINT_POWER_STAMP_FILE"
       grep -qE '^[0-9]+$' "$PALE_FLINT_POWER_STAMP_FILE"
 
@@ -1004,8 +1053,230 @@ in
       export PALE_FLINT_POWER_STAMP_FILE="$TMPDIR/stamp4"
       : > "$MOCK_LOG"
       MOCK_DPMS_STATE=off MOCK_SUSPEND_RC=0 "$bin" --lock --suspend
-      assert_log "off-wake" 'hyprctl dispatch hl.dsp.dpms("on")'
+      assert_log "off-wake" 'hyprctl dispatch hl.dsp.dpms({ action = "on" })'
 
       touch "$out"
     '';
+
+  osk-focus-watch =
+    let
+      pkg = self.packages.${system}.default;
+    in
+    pkgs.runCommand "pale-flint-osk-focus-watch-test"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.coreutils
+        ];
+      }
+      ''
+        set -euo pipefail
+        mkdir -p "$TMPDIR/mocks"
+
+        cat > "$TMPDIR/mocks/dbus-send" <<'EOF'
+        #!/bin/sh
+        if [ "''${MOCK_DBUS_FAIL:-0}" = "1" ]; then
+          exit 1
+        fi
+        cat "$MOCK_DEBUG_FILE"
+        EOF
+
+        cat > "$TMPDIR/mocks/dbus-monitor" <<'EOF'
+        #!/bin/sh
+        if [ "''${MOCK_MONITOR_MODE:-events}" = "silent" ]; then
+          # Stay open briefly so read -t triggers periodic polling, then swap fixture and EOF.
+          sleep 0.25
+          cat "$MOCK_DEBUG_PHASE2" > "$MOCK_DEBUG_FILE"
+          sleep 0.3
+          exit 0
+        fi
+        printf 'signal member=FocusIn\n'
+        sleep 0.15
+        cat "$MOCK_DEBUG_PHASE2" > "$MOCK_DEBUG_FILE"
+        printf 'signal member=NewIcon\n'
+        sleep 0.15
+        cat "$MOCK_DEBUG_PHASE3" > "$MOCK_DEBUG_FILE"
+        printf 'signal member=FocusOut\n'
+        sleep 0.1
+        EOF
+
+        chmod 0755 "$TMPDIR/mocks/dbus-send" "$TMPDIR/mocks/dbus-monitor"
+        export PATH="$TMPDIR/mocks:$PATH"
+        export DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/mock-bus"
+        [ -x "${pkg}/bin/pale-flint-osk-focus-watch" ]
+        bin="${self}/helpers/osk-focus-watch"
+
+        # 1. Unavailable fcitx5 exits 127 (both helper and wrapped binary)
+        export MOCK_DEBUG_FILE="$TMPDIR/dbg-empty"
+        : > "$MOCK_DEBUG_FILE"
+        if MOCK_DBUS_FAIL=1 bash "$bin" >/dev/null 2>&1; then
+          echo "FAIL: expected exit 127 when fcitx5 unavailable" >&2
+          exit 1
+        else
+          rc=$?
+          [ "$rc" -eq 127 ] || { echo "FAIL: expected rc=127, got $rc" >&2; exit 1; }
+        fi
+        if env -u DBUS_SESSION_BUS_ADDRESS "${pkg}/bin/pale-flint-osk-focus-watch" >/dev/null 2>&1; then
+          echo "FAIL: expected wrapped binary exit 127 without DBUS_SESSION_BUS_ADDRESS" >&2
+          exit 1
+        fi
+
+        # 2. Startup ignores .quickshell-wrapped focus:1, ignores raw FocusIn without external IC,
+        #    emits true for floorp wayland_v2 focus:1, emits false when focus returns to 0.
+        cat > "$TMPDIR/dbg1" <<'EOF'
+        Group [wayland:] has 3 InputContext(s)
+          IC [0193a48e306f42d0a2ce84b1024dc47f] program:.quickshell-wrapped frontend:dbus cap:1e001800032 focus:1
+          IC [26006ea0df0b4fa6a2fa2165d74dd21c] program:floorp frontend:wayland_v2 cap:72 focus:0
+          IC [d1fd5a17ffd046feaeaa9e6d8d822449] program: frontend:dbus cap:72 focus:1
+        EOF
+        cat > "$TMPDIR/dbg2" <<'EOF'
+        Group [wayland:] has 2 InputContext(s)
+          IC [0193a48e306f42d0a2ce84b1024dc47f] program:.quickshell-wrapped frontend:dbus cap:1e001800032 focus:1
+          IC [26006ea0df0b4fa6a2fa2165d74dd21c] program:floorp frontend:wayland_v2 cap:72 focus:1
+        EOF
+        cat > "$TMPDIR/dbg3" <<'EOF'
+        Group [wayland:] has 2 InputContext(s)
+          IC [0193a48e306f42d0a2ce84b1024dc47f] program:quickshell frontend:dbus cap:1e001800032 focus:1
+          IC [26006ea0df0b4fa6a2fa2165d74dd21c] program:floorp frontend:wayland_v2 cap:72 focus:0
+        EOF
+        cp "$TMPDIR/dbg1" "$TMPDIR/dbg-live"
+        out1="$(PALE_FLINT_OSK_POLL_SEC=0.5 MOCK_MONITOR_MODE=events MOCK_DEBUG_FILE="$TMPDIR/dbg-live" MOCK_DEBUG_PHASE2="$TMPDIR/dbg2" MOCK_DEBUG_PHASE3="$TMPDIR/dbg3" bash "$bin")"
+        expected1="$(printf '{"focused":false}\n{"focused":true}\n{"focused":false}')"
+        if [ "$out1" != "$expected1" ]; then
+          echo "FAIL [events]: expected:" >&2
+          printf '%s\n' "$expected1" >&2
+          echo "actual:" >&2
+          printf '%s\n' "$out1" >&2
+          exit 1
+        fi
+
+        # 3. Periodic poll catches empty program: with frontend:wayland_v2 and focus:1 without D-Bus signals
+        cat > "$TMPDIR/dbg-poll2" <<'EOF'
+        Group [wayland:] has 2 InputContext(s)
+          IC [0193a48e306f42d0a2ce84b1024dc47f] program:pale-flint frontend:dbus cap:1e001800032 focus:1
+          IC [d1fd5a17ffd046feaeaa9e6d8d822449] program: frontend:wayland_v2 cap:72 focus:1
+        EOF
+        cp "$TMPDIR/dbg1" "$TMPDIR/dbg-poll"
+        out2="$(PALE_FLINT_OSK_POLL_SEC=0.1 MOCK_MONITOR_MODE=silent MOCK_DEBUG_FILE="$TMPDIR/dbg-poll" MOCK_DEBUG_PHASE2="$TMPDIR/dbg-poll2" bash "$bin")"
+        expected2="$(printf '{"focused":false}\n{"focused":true}')"
+        if [ "$out2" != "$expected2" ]; then
+          echo "FAIL [poll]: expected:" >&2
+          printf '%s\n' "$expected2" >&2
+          echo "actual:" >&2
+          printf '%s\n' "$out2" >&2
+          exit 1
+        fi
+
+        touch "$out"
+      '';
+
+  bt-pair =
+    let
+      pkg = self.packages.${system}.default;
+    in
+    pkgs.runCommand "pale-flint-bt-pair-test"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.coreutils
+          pkgs.gnugrep
+        ];
+      }
+      ''
+        set -euo pipefail
+        mkdir -p "$TMPDIR/mocks"
+
+        cat > "$TMPDIR/mocks/bluetoothctl" <<'EOF'
+        #!/bin/sh
+        while IFS= read -r cmd; do
+          printf '%s\n' "$cmd" >> "$MOCK_BT_LOG"
+          case "$cmd" in
+            "agent NoInputNoOutput")
+              echo "Agent registered"
+              ;;
+            "default-agent")
+              echo "Default agent request successful"
+              ;;
+            "pair "*)
+              case "''${MOCK_PAIR_MODE:-ok}" in
+                ok) echo "Pairing successful" ;;
+                exists) echo "Failed to pair: org.bluez.Error.AlreadyExists" ;;
+                fail) echo "Failed to pair: org.bluez.Error.AuthenticationFailed" ;;
+              esac
+              ;;
+            "trust "*)
+              echo "Changing device trust succeeded"
+              ;;
+            "connect "*)
+              case "''${MOCK_CONN_MODE:-ok}" in
+                ok) echo "Connection successful" ;;
+                fail) echo "Failed to connect: org.bluez.Error.Failed" ;;
+              esac
+              ;;
+            "quit")
+              exit 0
+              ;;
+          esac
+        done
+        EOF
+
+        chmod 0755 "$TMPDIR/mocks/bluetoothctl"
+        export PATH="$TMPDIR/mocks:$PATH"
+        [ -x "${pkg}/bin/pale-flint-bt-pair" ]
+        bin="${self}/helpers/bt-pair"
+        mac="AA:BB:CC:DD:EE:FF"
+
+        # 1. Invalid args / MAC exit 2 (including wrapped binary)
+        if "${pkg}/bin/pale-flint-bt-pair" >/dev/null 2>&1; then
+          echo "FAIL: expected wrapped missing arg to exit 2" >&2
+          exit 1
+        else
+          [ $? -eq 2 ] || exit 1
+        fi
+        if "${pkg}/bin/pale-flint-bt-pair" "not-a-mac" >/dev/null 2>&1; then
+          echo "FAIL: expected wrapped invalid MAC to exit 2" >&2
+          exit 1
+        else
+          [ $? -eq 2 ] || exit 1
+        fi
+
+        # 2. Happy path
+        export MOCK_BT_LOG="$TMPDIR/bt1.log"
+        : > "$MOCK_BT_LOG"
+        MOCK_PAIR_MODE=ok MOCK_CONN_MODE=ok bash "$bin" "$mac"
+        expected_bt="$(printf 'agent NoInputNoOutput\ndefault-agent\npair %s\ntrust %s\nconnect %s\nquit' "$mac" "$mac" "$mac")"
+        actual_bt="$(cat "$MOCK_BT_LOG")"
+        if [ "$actual_bt" != "$expected_bt" ]; then
+          echo "FAIL [bt-happy]: expected:" >&2
+          printf '%s\n' "$expected_bt" >&2
+          echo "actual:" >&2
+          printf '%s\n' "$actual_bt" >&2
+          exit 1
+        fi
+
+        # 3. AlreadyExists + Connection successful -> exit 0
+        export MOCK_BT_LOG="$TMPDIR/bt2.log"
+        : > "$MOCK_BT_LOG"
+        MOCK_PAIR_MODE=exists MOCK_CONN_MODE=ok bash "$bin" "$mac"
+
+        # 4. Pair failure -> exit 1 with stderr error
+        export MOCK_BT_LOG="$TMPDIR/bt3.log"
+        : > "$MOCK_BT_LOG"
+        if MOCK_PAIR_MODE=fail MOCK_CONN_MODE=ok bash "$bin" "$mac" 2>"$TMPDIR/bt3.err"; then
+          echo "FAIL: expected pair failure to exit 1" >&2
+          exit 1
+        fi
+        grep -q 'AuthenticationFailed' "$TMPDIR/bt3.err"
+
+        # 5. Connect failure -> exit 1 with stderr error
+        export MOCK_BT_LOG="$TMPDIR/bt4.log"
+        : > "$MOCK_BT_LOG"
+        if MOCK_PAIR_MODE=ok MOCK_CONN_MODE=fail bash "$bin" "$mac" 2>"$TMPDIR/bt4.err"; then
+          echo "FAIL: expected connect failure to exit 1" >&2
+          exit 1
+        fi
+        grep -q 'Failed to connect' "$TMPDIR/bt4.err"
+
+        touch "$out"
+      '';
 }

@@ -12,9 +12,16 @@ PanelWindow {
     id: root
 
     property var quickNoteService: null
+    property var oskAutoService: null
 
     property bool active: false
     property bool confirmClear: false
+
+    onActiveChanged: {
+        if (!active && root.oskAutoService) {
+            root.oskAutoService.setShellInputFocused(false, "quick-note");
+        }
+    }
 
     readonly property var noteStats: quickNoteService ? quickNoteService.stats : ({ lines: 0, words: 0, chars: 0 })
     readonly property bool isSaving: !!(quickNoteService && quickNoteService.saving)
@@ -233,6 +240,11 @@ PanelWindow {
                             selectedTextColor: Theme.accentFg
                             font.family: Theme.fontMono
                             font.pixelSize: 14
+                            onActiveFocusChanged: {
+                                if (root.oskAutoService) {
+                                    root.oskAutoService.setShellInputFocused(activeFocus && root.active, "quick-note");
+                                }
+                            }
                             onTextChanged: {
                                 if (root.quickNoteService && text !== root.quickNoteService.content) {
                                     root.quickNoteService.setContent(text);

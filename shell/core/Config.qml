@@ -10,6 +10,7 @@ QtObject {
     property string homeDir: ""
     property string configPath: ""
     property string statePath: ""
+    property bool loaded: false
 
     // Raw merged data exposed as reactive QML properties.
     property var configData: defaultConfig()
@@ -221,6 +222,7 @@ QtObject {
                 suspendSeconds: 0,
                 lockAfterSec: 600,
                 screenOffAfterSec: 660,
+                lockScreenOffAfterSec: null,
                 suspendAfterSec: 0,
                 respectInhibitors: true
             },
@@ -374,6 +376,7 @@ QtObject {
         configData = deepMerge(defaultConfig(), loadedCfg || {});
         stateData = loadedState || {};
         mergedData = deepMerge(configData, stateData);
+        loaded = true;
         reloaded();
     }
 
@@ -381,6 +384,7 @@ QtObject {
         configData = defaultConfig();
         stateData = {};
         mergedData = defaultConfig();
+        loaded = true;
         reloaded();
     }
 
@@ -426,6 +430,7 @@ QtObject {
     function loadConfigObject(obj) {
         configData = deepMerge(defaultConfig(), obj || {});
         mergedData = deepMerge(configData, stateData);
+        loaded = true;
         reloaded();
     }
 }

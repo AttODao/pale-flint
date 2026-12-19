@@ -133,3 +133,17 @@ function onManualCommand(state, command) {
         state: next
     };
 }
+
+function onSuppressed(state) {
+    var st = state || createState();
+    return {
+        action: "hide",
+        state: {
+            focused: false,
+            visible: false,
+            manualOverride: "",
+            pendingHide: false,
+            lastEventMs: Number(st.lastEventMs || 0)
+        }
+    };
+}

@@ -182,6 +182,13 @@ ShellRoot {
 
     OskAutoService {
         id: oskAutoService
+        suppressed: lockScreen.locked
+            || recentsOverview.active
+            || (root.isHomeVisible
+                && !launcher.active
+                && !quickSettingsShade.active
+                && !quickNotePanel.active
+                && !settingsPanel.active)
     }
 
     SlideOverService {
@@ -204,6 +211,7 @@ ShellRoot {
     // ==================== WAVE 5 SERVICES ====================
     IdleService {
         id: idleService
+        locked: lockScreen.locked
         inhibitorWindow: statusBarVariants.instances.length > 0 ? statusBarVariants.instances[0] : null
         onLockRequested: lockScreen.lock()
     }
@@ -1055,6 +1063,7 @@ ShellRoot {
         systemdService: systemdService
         clipboardService: clipboardService
         tabletWindowService: tabletWindowService
+        oskAutoService: oskAutoService
     }
 
     ControlCenter {
@@ -1069,6 +1078,7 @@ ShellRoot {
         chargeLimitService: chargeLimitService
         extraDimOverlay: extraDimOverlay
         customTileService: customTileService
+        oskAutoService: oskAutoService
         calendarEvents: calDavService.events
         tailscaleConnected: tailscaleSvc.connected
         recordingActive: recorderService.recording
@@ -1089,6 +1099,7 @@ ShellRoot {
     QuickNotePanel {
         id: quickNotePanel
         quickNoteService: quickNoteService
+        oskAutoService: oskAutoService
     }
 
     NotificationShade {

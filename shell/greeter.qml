@@ -16,6 +16,8 @@ ShellRoot {
     property string hostname: "attos"
     property var discoveredSessions: []
     property var selectedSession: null
+    property bool _configReady: Config.loaded
+    property bool _rearming: false
 
     readonly property string configuredOutput: (Config.greeter && Config.greeter.output)
         ? String(Config.greeter.output)
@@ -91,7 +93,29 @@ ShellRoot {
             if (root.discoveredSessions.length > 0) {
                 root._selectPreferredSession(root.discoveredSessions);
             }
+            if (!root._configReady) {
+                root._configReady = true;
+                configReadyFallbackTimer.stop();
+            } else {
+                root._rearming = true;
+                rearmTimer.restart();
+            }
         }
+    }
+
+    Timer {
+        id: configReadyFallbackTimer
+        interval: 1500
+        running: !root._configReady
+        repeat: false
+        onTriggered: root._configReady = true
+    }
+
+    Timer {
+        id: rearmTimer
+        interval: 0
+        repeat: false
+        onTriggered: root._rearming = false
     }
 
     GreetdAuth {
@@ -112,12 +136,12 @@ ShellRoot {
 
     Process {
         id: dpmsOffProc
-        command: ["hyprctl", "dispatch", "hl.dsp.dpms(\"off\")"]
+        command: ["hyprctl", "dispatch", "hl.dsp.dpms({ action = \"off\" })"]
     }
 
     Process {
         id: dpmsOnProc
-        command: ["hyprctl", "dispatch", "hl.dsp.dpms(\"on\")"]
+        command: ["hyprctl", "dispatch", "hl.dsp.dpms({ action = \"on\" })"]
     }
 
     Process {
@@ -126,7 +150,7 @@ ShellRoot {
 
     Process {
         id: suspendProc
-        command: ["sh", "-c", "hyprctl dispatch 'hl.dsp.dpms(\"off\")' || true; exec systemctl suspend"]
+        command: ["sh", "-c", "hyprctl dispatch 'hl.dsp.dpms({ action = \"off\" })' || true; exec systemctl suspend"]
         onExited: function(exitCode) {
             if (exitCode === 0) {
                 resumeStampProc.command = [
@@ -143,13 +167,13 @@ ShellRoot {
 
     IdleMonitor {
         id: screenOffMonitor
-        enabled: root.screenOffAfterSec > 0
+        enabled: root._configReady && !root._rearming && root.screenOffAfterSec > 0
         timeout: Math.max(1, root.screenOffAfterSec)
         respectInhibitors: false
         onIsIdleChanged: {
             if (isIdle) {
                 dpmsOffProc.running = true;
-            } else {
+            } else if (!Profile.isTablet) {
                 dpmsOnProc.running = true;
             }
         }
@@ -157,7 +181,7 @@ ShellRoot {
 
     IdleMonitor {
         id: suspendMonitor
-        enabled: root.suspendAfterSec > 0
+        enabled: root._configReady && !root._rearming && root.suspendAfterSec > 0
         timeout: Math.max(1, root.suspendAfterSec)
         respectInhibitors: false
         onIsIdleChanged: {

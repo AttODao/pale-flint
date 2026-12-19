@@ -12,6 +12,8 @@ TestCase {
         verify(expr.indexOf("dpms off") === -1, "Legacy dpms off found: " + expr);
         verify(expr.indexOf("dpms on") === -1, "Legacy dpms on found: " + expr);
         verify(expr.indexOf("dpms toggle") === -1, "Legacy dpms toggle found: " + expr);
+        verify(expr.indexOf("hl.dsp.dpms(\"") === -1, "Legacy positional hl.dsp.dpms string arg found: " + expr);
+        verify(expr.indexOf("hl.dsp.dpms({ state =") === -1, "Legacy hl.dsp.dpms state= arg found: " + expr);
         verify(expr.indexOf("workspace 1") === -1, "Legacy workspace 1 found: " + expr);
         verify(expr.indexOf("movetoworkspacesilent") === -1, "Legacy movetoworkspacesilent found: " + expr);
         verify(expr.indexOf("focuswindow ") === -1, "Legacy focuswindow found: " + expr);
@@ -37,11 +39,11 @@ TestCase {
         var monExpr = HyprlandLua.dpms("off", "DSI-1");
         var escMonExpr = HyprlandLua.dpms(true, "DP-\"1\"\\a");
 
-        compare(onExpr, "hl.dsp.dpms(\"on\")");
-        compare(offExpr, "hl.dsp.dpms(\"off\")");
-        compare(toggleExpr, "hl.dsp.dpms(\"toggle\")");
-        compare(monExpr, "hl.dsp.dpms({ state = \"off\", monitor = \"DSI-1\" })");
-        compare(escMonExpr, "hl.dsp.dpms({ state = \"on\", monitor = \"DP-\\\"1\\\"\\\\a\" })");
+        compare(onExpr, "hl.dsp.dpms({ action = \"on\" })");
+        compare(offExpr, "hl.dsp.dpms({ action = \"off\" })");
+        compare(toggleExpr, "hl.dsp.dpms({ action = \"toggle\" })");
+        compare(monExpr, "hl.dsp.dpms({ action = \"off\", monitor = \"DSI-1\" })");
+        compare(escMonExpr, "hl.dsp.dpms({ action = \"on\", monitor = \"DP-\\\"1\\\"\\\\a\" })");
 
         _assertLuaExpr(onExpr);
         _assertLuaExpr(offExpr);

@@ -92,11 +92,13 @@ function dpms(state, monitorName) {
     var mon = (monitorName === null || monitorName === undefined) ? "" : String(monitorName);
     if (mon) {
         return "hl.dsp.dpms(" + _luaTable([
-            ["state", luaQuote(st)],
+            ["action", luaQuote(st)],
             ["monitor", luaQuote(mon)]
         ]) + ")";
     }
-    return "hl.dsp.dpms(" + luaQuote(st) + ")";
+    return "hl.dsp.dpms(" + _luaTable([
+        ["action", luaQuote(st)]
+    ]) + ")";
 }
 
 function focusWorkspace(workspaceId) {

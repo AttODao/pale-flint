@@ -359,6 +359,7 @@ PanelWindow {
                         visible: root.expandedDrawer === "wifi" && root.networkService !== null
                         width: parent.width
                         networkService: root.networkService
+                        oskAutoService: root.oskAutoService
                     }
 
                     BluetoothDrawer {

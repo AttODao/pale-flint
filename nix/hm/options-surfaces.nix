@@ -829,6 +829,13 @@ in
         description = "Seconds of inactivity before turning off displays via DPMS (null disables).";
       };
 
+      lockScreenOffAfterSec = lib.mkOption {
+        type = lib.types.nullOr lib.types.ints.unsigned;
+        default = null;
+        example = 30;
+        description = "Seconds of inactivity on the lock screen before turning off displays via DPMS (null uses profile default: 30 on tablet, 0 otherwise; 0 disables).";
+      };
+
       suspendAfterSec = lib.mkOption {
         type = lib.types.nullOr lib.types.ints.positive;
         default = null;

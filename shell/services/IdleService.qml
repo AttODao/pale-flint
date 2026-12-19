@@ -8,12 +8,16 @@ import "../compositor"
 // Idle management using Quickshell.Wayland.IdleMonitor + IdleInhibitor:
 // - lockAfterSec (default 600s) -> emits lockRequested()
 // - screenOffAfterSec (default 660s) -> CompositorAdapter.setMonitorPower("", false) / restores on wake (desktop/laptop only; tablet wakes explicitly via Power Button)
+// - lockScreenOffAfterSec (default 30s on tablet, 0 otherwise) -> ignores inhibitors while locked so background apps cannot keep LockScreen awake
 // - suspendAfterSec (0 / 900s on laptop) -> lockRequested() + systemctl suspend
 Scope {
     id: root
 
     property bool inhibited: false
+    property bool locked: false
     property var inhibitorWindow: null
+    property bool _configReady: Config.loaded
+    property bool _rearming: false
 
     readonly property int lockAfterSec: {
         if (!Config.idle) return 600;
@@ -26,6 +30,12 @@ Scope {
         if (typeof Config.idle.screenOffAfterSec === "number") return Config.idle.screenOffAfterSec;
         if (typeof Config.idle.dpmsSeconds === "number") return Config.idle.dpmsSeconds;
         return 660;
+    }
+    readonly property int lockScreenOffAfterSec: {
+        if (Config.idle && typeof Config.idle.lockScreenOffAfterSec === "number" && Config.idle.lockScreenOffAfterSec >= 0) {
+            return Config.idle.lockScreenOffAfterSec;
+        }
+        return Profile.isTablet ? 30 : 0;
     }
     readonly property int suspendAfterSec: {
         if (!Config.idle) return 0;
@@ -46,6 +56,38 @@ Scope {
         inhibited = !!val;
     }
 
+    function _rearmMonitors() {
+        if (!root._configReady) {
+            root._configReady = true;
+            configReadyFallbackTimer.stop();
+            return;
+        }
+        root._rearming = true;
+        rearmTimer.restart();
+    }
+
+    Connections {
+        target: Config
+        function onReloaded() {
+            root._rearmMonitors();
+        }
+    }
+
+    Timer {
+        id: configReadyFallbackTimer
+        interval: 1500
+        running: !root._configReady
+        repeat: false
+        onTriggered: root._configReady = true
+    }
+
+    Timer {
+        id: rearmTimer
+        interval: 0
+        repeat: false
+        onTriggered: root._rearming = false
+    }
+
     IdleInhibitor {
         id: idleInhibitor
         enabled: root.inhibited && root.inhibitorWindow !== null
@@ -54,7 +96,8 @@ Scope {
 
     IdleMonitor {
         id: lockMonitor
-        enabled: root.lockAfterSec > 0 && !root.inhibited
+        objectName: "lockMonitor"
+        enabled: root._configReady && !root._rearming && root.lockAfterSec > 0 && !root.inhibited
         timeout: Math.max(1, root.lockAfterSec)
         respectInhibitors: root.respectInhibitors
         onIsIdleChanged: {
@@ -67,7 +110,7 @@ Scope {
     IdleMonitor {
         id: dpmsMonitor
         objectName: "dpmsMonitor"
-        enabled: root.screenOffAfterSec > 0 && !root.inhibited
+        enabled: root._configReady && !root._rearming && root.screenOffAfterSec > 0 && !root.inhibited
         timeout: Math.max(1, root.screenOffAfterSec)
         respectInhibitors: root.respectInhibitors
         onIsIdleChanged: {
@@ -82,8 +125,26 @@ Scope {
     }
 
     IdleMonitor {
+        id: lockDpmsMonitor
+        objectName: "lockDpmsMonitor"
+        enabled: root._configReady && !root._rearming && root.locked && root.lockScreenOffAfterSec > 0
+        timeout: Math.max(1, root.lockScreenOffAfterSec)
+        respectInhibitors: false
+        onIsIdleChanged: {
+            if (isIdle && root.locked) {
+                CompositorAdapter.setMonitorPower("", false);
+                root.dpmsChanged(false);
+            } else if (!isIdle && !Profile.isTablet) {
+                CompositorAdapter.setMonitorPower("", true);
+                root.dpmsChanged(true);
+            }
+        }
+    }
+
+    IdleMonitor {
         id: suspendMonitor
-        enabled: root.suspendAfterSec > 0 && !root.inhibited
+        objectName: "suspendMonitor"
+        enabled: root._configReady && !root._rearming && root.suspendAfterSec > 0 && !root.inhibited
         timeout: Math.max(1, root.suspendAfterSec)
         respectInhibitors: root.respectInhibitors
         onIsIdleChanged: {

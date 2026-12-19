@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # pale-flint osk-focus-watch helper
-# Aligned with futaba/src/plugin/Fcitx.cpp D-Bus protocol:
+# Aligned with fcitx5 D-Bus Controller1.DebugInfo protocol:
 #   Bus:       org.fcitx.Fcitx5
 #   Path:      /controller
-#   Interface: org.fcitx.Fcitx.Controller1 (State() -> int32: 0=unfocused, 1/2=focused)
-# Also monitors org.fcitx.Fcitx.InputContext1 FocusIn/FocusOut and StatusNotifierItem
-# transitions on the user D-Bus session, emitting clean JSON lines:
-#   {"focused":true} / {"focused":false}
+#   Interface: org.fcitx.Fcitx.Controller1 (DebugInfo() -> string listing IC focus)
+# Ignores pale-flint/quickshell's own D-Bus InputContext so futaba only shows when
+# an external app actually has a focused text input field. Also polls periodically
+# (default 0.45s) while monitoring D-Bus so Wayland text-input-v3 transitions that
+# do not emit StatusNotifierItem signals are caught promptly.
+# Emits clean JSON lines: {"focused":true} / {"focused":false}
 set -euo pipefail
 
 if [[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then
@@ -19,21 +21,56 @@ if ! command -v dbus-monitor >/dev/null 2>&1 || ! command -v dbus-send >/dev/nul
   exit 127
 fi
 
-query_fcitx_state() {
+poll_sec="${PALE_FLINT_OSK_POLL_SEC:-0.45}"
+if [[ ! "$poll_sec" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+  poll_sec="0.45"
+fi
+
+parse_debug_info() {
+  local info="$1"
+  local line prog prog_base frontend
+  while IFS= read -r line; do
+    [[ "$line" =~ IC[[:space:]]\[[^]]+\] ]] || continue
+    [[ "$line" =~ (^|[[:space:]])focus:1([[:space:]]|$) ]] || continue
+
+    prog=""
+    if [[ "$line" =~ program:([^[:space:]]*) ]]; then
+      prog="${BASH_REMATCH[1]}"
+    fi
+    prog_base="${prog##*/}"
+
+    frontend=""
+    if [[ "$line" =~ frontend:([^[:space:]]*) ]]; then
+      frontend="${BASH_REMATCH[1]}"
+    fi
+
+    case "$prog_base" in
+      quickshell|.quickshell-wrapped|pale-flint)
+        continue
+        ;;
+      "")
+        if [[ "$frontend" == wayland* ]]; then
+          printf 'true\n'
+          return 0
+        fi
+        continue
+        ;;
+      *)
+        printf 'true\n'
+        return 0
+        ;;
+    esac
+  done <<<"$info"
+  printf 'false\n'
+}
+
+query_external_text_focus() {
   local out
   if ! out="$(dbus-send --session --print-reply=literal \
-      --dest=org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1.State 2>/dev/null)"; then
+      --dest=org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1.DebugInfo 2>/dev/null)"; then
     return 1
   fi
-  # Output format: "   int32 0" | "   int32 1" | "   int32 2"
-  case "$out" in
-    *"int32 1"*|*"int32 2"*)
-      printf 'true\n'
-      ;;
-    *)
-      printf 'false\n'
-      ;;
-  esac
+  parse_debug_info "$out"
 }
 
 last_state=""
@@ -46,29 +83,36 @@ emit_state() {
 }
 
 # Verify org.fcitx.Fcitx5 is reachable on the session bus; exit cleanly if absent.
-if ! init_state="$(query_fcitx_state)"; then
+if ! query_external_text_focus >/dev/null; then
   printf '{"error":"org.fcitx.Fcitx5 unavailable"}\n' >&2
   exit 127
 fi
-emit_state "$init_state"
+# Never auto-show futaba on startup.
+emit_state "false"
 
-exec dbus-monitor --session \
+dbus-monitor --session \
   "interface='org.fcitx.Fcitx.InputContext1',member='FocusIn'" \
   "interface='org.fcitx.Fcitx.InputContext1',member='FocusOut'" \
   "sender='org.fcitx.Fcitx5',interface='org.kde.StatusNotifierItem'" \
   "sender='org.fcitx.Fcitx5',interface='org.fcitx.Fcitx.Controller1'" \
-  2>/dev/null | while IFS= read -r line; do
-  case "$line" in
-    *"member=FocusIn"*)
-      emit_state "true"
-      ;;
-    *"member=FocusOut"*)
-      emit_state "false"
-      ;;
-    *"member=NewIcon"*|*"member=NewToolTip"*|*"member=NewStatus"*|*"org.fcitx.Fcitx.Controller1"*)
-      if cur_state="$(query_fcitx_state)"; then
+  2>/dev/null | {
+  while true; do
+    rc=0
+    IFS= read -t "$poll_sec" -r line || rc=$?
+    if ((rc == 0)); then
+      case "$line" in
+        *"member=FocusIn"*|*"member=FocusOut"*|*"member=NewIcon"*|*"member=NewToolTip"*|*"member=NewStatus"*|*"org.fcitx.Fcitx.Controller1"*)
+          if cur_state="$(query_external_text_focus)"; then
+            emit_state "$cur_state"
+          fi
+          ;;
+      esac
+    elif ((rc > 128)); then
+      if cur_state="$(query_external_text_focus)"; then
         emit_state "$cur_state"
       fi
-      ;;
-  esac
-done
+    else
+      break
+    fi
+  done
+}

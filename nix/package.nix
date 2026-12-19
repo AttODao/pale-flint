@@ -157,6 +157,18 @@ stdenvNoCC.mkDerivation {
         ]
       }"
 
+    install -m 0755 helpers/bt-pair "$out/bin/pale-flint-bt-pair"
+    substituteInPlace "$out/bin/pale-flint-bt-pair" \
+      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
+    wrapProgram "$out/bin/pale-flint-bt-pair" \
+      --prefix PATH : "${
+        lib.makeBinPath [
+          bluez
+          coreutils
+          gnugrep
+        ]
+      }"
+
     makeWrapper "${quickshell}/bin/quickshell" "$out/bin/pale-flint" \
       --set-default QML_XHR_ALLOW_FILE_READ 1 \
       --set-default QML_XHR_ALLOW_FILE_WRITE 1 \
