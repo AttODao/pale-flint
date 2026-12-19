@@ -244,6 +244,16 @@ ShellRoot {
         function onActiveToplevelChanged() {
             root._recordActiveMru();
         }
+        function onToplevelOpened(toplevel) {
+            appLaunchOverlay.handleToplevelOpened(toplevel);
+        }
+    }
+
+    Connections {
+        target: appRegistry
+        function onAppLaunchStarted(appInfo) {
+            appLaunchOverlay.showLaunch(appInfo);
+        }
     }
 
     function hasAnyOverlayOpen() {
@@ -915,6 +925,10 @@ ShellRoot {
         id: osdOverlay
     }
 
+    AppLaunchOverlay {
+        id: appLaunchOverlay
+    }
+
     // Per-monitor SnapPreviewOverlay (shows on focused monitor).
     Variants {
         id: snapPreviewVariants
@@ -1118,6 +1132,7 @@ ShellRoot {
         appRegistry: appRegistry
         tabletWindowService: tabletWindowService
         slideOverService: slideOverService
+        onHomeReturnRequested: ipcRouter.homeShow()
     }
 
     WindowSwitcher {

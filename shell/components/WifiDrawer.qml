@@ -1,0 +1,536 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import "../core"
+import "../core/NetworkListModel.js" as NetworkListModel
+
+// Touch-friendly inline Wi-Fi drawer shared by QuickSettingsShade and ControlCenter.
+// Uses Qt6 TapHandler (ReleaseWithinBounds) with >=48px touch targets on tablet.
+Surface {
+    id: root
+
+    property var networkService: null
+    property string passwordPromptSsid: ""
+    property bool showPassword: false
+
+    signal scanRequested()
+    signal connectRequested(string ssid, string password)
+    signal disconnectRequested(string ssid)
+    signal forgetRequested(string ssid)
+
+    readonly property var entries: (networkService && Array.isArray(networkService.wifiEntries))
+        ? networkService.wifiEntries
+        : []
+    readonly property int rowHeight: Profile.isTablet ? 48 : 38
+    readonly property string errorText: (networkService && networkService.lastError)
+        ? String(networkService.lastError)
+        : ""
+    readonly property string connectingSsid: (networkService && networkService.connectingSsid)
+        ? String(networkService.connectingSsid)
+        : ""
+    readonly property bool scanning: !!(networkService && networkService.scanning)
+
+    elevation: "tonal"
+    radius: Theme.radiusMd
+    implicitHeight: drawerCol.implicitHeight + 20
+
+    function _submitPassword() {
+        const ssid = root.passwordPromptSsid;
+        const pw = pwInput.text;
+        if (!ssid || pw.length === 0) return;
+        pwInput.text = "";
+        root.passwordPromptSsid = "";
+        root.showPassword = false;
+        if (root.networkService) {
+            root.networkService.connectWithPassword(ssid, pw);
+        }
+        root.connectRequested(ssid, pw);
+    }
+
+    function _handleRowTap(entry) {
+        if (!entry) return;
+        const ssid = String(entry.ssid || entry.name || "");
+        if (!ssid) return;
+        if (entry.active || entry.connected) {
+            return;
+        }
+        if (entry.secured && !entry.saved) {
+            if (root.passwordPromptSsid === ssid) {
+                root.passwordPromptSsid = "";
+                pwInput.text = "";
+            } else {
+                root.passwordPromptSsid = ssid;
+                root.showPassword = false;
+                pwInput.text = "";
+                pwInput.forceActiveFocus();
+            }
+            return;
+        }
+        root.passwordPromptSsid = "";
+        pwInput.text = "";
+        if (root.networkService) {
+            root.networkService.connectWithPassword(ssid, "");
+        }
+        root.connectRequested(ssid, "");
+    }
+
+    Column {
+        id: drawerCol
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: 10
+        spacing: 8
+
+        // Header + Scan button
+        Item {
+            width: parent.width
+            height: Profile.isTablet ? 48 : 36
+
+            Text {
+                anchors.left: parent.left
+                anchors.leftMargin: 4
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Wi-Fi"
+                color: Theme.inkHi
+                font.family: Theme.fontSans
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
+            }
+
+            Rectangle {
+                id: scanBtn
+                objectName: "wifiScanBtn"
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                height: Profile.isTablet ? 40 : 30
+                width: Math.max(Profile.isTablet ? 78 : 64, scanLabel.implicitWidth + 24)
+                radius: Math.round(height / 2)
+                color: scanTap.pressed
+                    ? Theme.surfacePress
+                    : ((!Profile.isTablet && scanHover.hovered) ? Theme.surfaceHigh : Theme.surfaceSolid)
+                border.width: 1
+                border.color: Theme.hairline
+
+                Text {
+                    id: scanLabel
+                    anchors.centerIn: parent
+                    text: root.scanning ? "スキャン中..." : "スキャン"
+                    color: Theme.inkHi
+                    font.family: Theme.fontSans
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                }
+
+                HoverHandler {
+                    id: scanHover
+                    enabled: !Profile.isTablet
+                }
+
+                TapHandler {
+                    id: scanTap
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                    onTapped: {
+                        if (root.networkService) {
+                            root.networkService.scan();
+                        }
+                        root.scanRequested();
+                    }
+                }
+            }
+        }
+
+        // Status / Error banner
+        Text {
+            visible: root.errorText.length > 0
+            width: parent.width
+            text: root.errorText
+            color: Theme.danger
+            font.family: Theme.fontSans
+            font.pixelSize: 12
+            wrapMode: Text.WordWrap
+        }
+
+        Text {
+            visible: root.connectingSsid.length > 0 && root.errorText.length === 0
+            width: parent.width
+            text: root.connectingSsid + " に接続中..."
+            color: Theme.inkMuted
+            font.family: Theme.fontSans
+            font.pixelSize: 12
+            elide: Text.ElideRight
+        }
+
+        // Inline WPA password prompt
+        Rectangle {
+            id: pwBox
+            objectName: "wifiPasswordBox"
+            visible: root.passwordPromptSsid.length > 0
+            width: parent.width
+            implicitHeight: pwCol.implicitHeight + 16
+            radius: Theme.radiusSm
+            color: Theme.surfaceSolid
+            border.width: 1
+            border.color: Theme.hairline
+
+            Column {
+                id: pwCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 8
+                spacing: 8
+
+                Text {
+                    width: parent.width
+                    text: root.passwordPromptSsid + " のパスワード"
+                    color: Theme.inkHi
+                    font.family: Theme.fontSans
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    elide: Text.ElideRight
+                }
+
+                Row {
+                    width: parent.width
+                    spacing: 6
+
+                    Rectangle {
+                        width: parent.width - showPwBtn.width - 6
+                        height: Profile.isTablet ? 48 : 38
+                        radius: Theme.radiusSm
+                        color: Theme.surfaceTonal
+                        border.width: pwInput.activeFocus ? 2 : 1
+                        border.color: pwInput.activeFocus ? Theme.focusRing : Theme.hairline
+
+                        TextInput {
+                            id: pwInput
+                            objectName: "wifiPasswordInput"
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            verticalAlignment: TextInput.AlignVCenter
+                            color: Theme.inkHi
+                            font.family: Theme.fontSans
+                            font.pixelSize: 13
+                            echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
+                            onAccepted: root._submitPassword()
+                            Keys.onEscapePressed: {
+                                pwInput.text = "";
+                                root.passwordPromptSsid = "";
+                                root.showPassword = false;
+                            }
+                        }
+
+                        Text {
+                            visible: pwInput.text.length === 0
+                            anchors.left: parent.left
+                            anchors.leftMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "WPA パスワード"
+                            color: Theme.inkFaint
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                        }
+                    }
+
+                    Rectangle {
+                        id: showPwBtn
+                        objectName: "wifiShowPwBtn"
+                        width: Profile.isTablet ? 48 : 38
+                        height: Profile.isTablet ? 48 : 38
+                        radius: Theme.radiusSm
+                        color: showPwTap.pressed ? Theme.surfacePress : Theme.surfaceTonal
+                        border.width: 1
+                        border.color: Theme.hairline
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: root.showPassword ? "󰈉" : "󰈈"
+                            color: Theme.inkHi
+                            font.family: Theme.fontMono
+                            font.pixelSize: 16
+                        }
+
+                        TapHandler {
+                            id: showPwTap
+                            gesturePolicy: TapHandler.ReleaseWithinBounds
+                            onTapped: root.showPassword = !root.showPassword
+                        }
+                    }
+                }
+
+                Row {
+                    anchors.right: parent.right
+                    spacing: 8
+
+                    Rectangle {
+                        id: cancelPwBtn
+                        objectName: "wifiCancelPwBtn"
+                        height: Profile.isTablet ? 44 : 34
+                        width: 84
+                        radius: Math.round(height / 2)
+                        color: cancelPwTap.pressed ? Theme.surfacePress : Theme.surfaceTonal
+                        border.width: 1
+                        border.color: Theme.hairline
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "キャンセル"
+                            color: Theme.inkHi
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                        }
+
+                        TapHandler {
+                            id: cancelPwTap
+                            gesturePolicy: TapHandler.ReleaseWithinBounds
+                            onTapped: {
+                                pwInput.text = "";
+                                root.passwordPromptSsid = "";
+                                root.showPassword = false;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        id: connectBtn
+                        objectName: "wifiConnectBtn"
+                        height: Profile.isTablet ? 44 : 34
+                        width: 84
+                        radius: Math.round(height / 2)
+                        color: connectTap.pressed ? Theme.accentHover : Theme.accent
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "接続"
+                            color: Theme.accentFg
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
+
+                        TapHandler {
+                            id: connectTap
+                            gesturePolicy: TapHandler.ReleaseWithinBounds
+                            onTapped: root._submitPassword()
+                        }
+                    }
+                }
+            }
+        }
+
+        // Scrollable network list
+        Flickable {
+            id: netFlick
+            width: parent.width
+            height: Math.min(Profile.isTablet ? 260 : 220, netListCol.implicitHeight)
+            contentHeight: netListCol.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            Column {
+                id: netListCol
+                width: parent.width
+                spacing: 6
+
+                Repeater {
+                    model: root.entries
+
+                    delegate: Rectangle {
+                        id: netCard
+                        required property var modelData
+                        required property int index
+
+                        readonly property string ssid: String(modelData.ssid || modelData.name || "")
+                        readonly property bool isActive: !!(modelData.active || modelData.connected)
+                        readonly property bool isSaved: !!modelData.saved
+                        readonly property bool isSecured: !!modelData.secured
+                        readonly property int sigPct: Number(modelData.signal || 0)
+
+                        width: netListCol.width
+                        implicitHeight: netCardCol.implicitHeight
+                        radius: Theme.radiusSm
+                        color: netCard.isActive
+                            ? Theme.accent
+                            : (rowTap.pressed
+                                ? Theme.surfacePress
+                                : ((!Profile.isTablet && rowHover.hovered) ? Theme.surfaceHigh : "transparent"))
+                        border.width: netCard.isActive ? 0 : 1
+                        border.color: Theme.hairline
+
+                        Column {
+                            id: netCardCol
+                            width: parent.width
+                            spacing: 0
+
+                            Item {
+                                id: netRowHit
+                                objectName: "wifiRow_" + netCard.index
+                                width: parent.width
+                                height: root.rowHeight
+
+                                Row {
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 10
+                                    anchors.right: badgesRow.left
+                                    anchors.rightMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 8
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: NetworkListModel.signalIcon(netCard.sigPct)
+                                        color: netCard.isActive ? Theme.accentFg : Theme.inkMuted
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 16
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: Math.max(40, parent.width - 54)
+                                        text: netCard.ssid
+                                        color: netCard.isActive ? Theme.accentFg : Theme.inkHi
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 13
+                                        font.weight: netCard.isActive ? Font.DemiBold : Font.Normal
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                Row {
+                                    id: badgesRow
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 10
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 6
+
+                                    Text {
+                                        visible: netCard.isSecured
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "󰌾"
+                                        color: netCard.isActive ? Theme.accentFg : Theme.inkMuted
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 13
+                                    }
+
+                                    Rectangle {
+                                        visible: netCard.isActive || netCard.isSaved
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        height: 20
+                                        width: badgeText.implicitWidth + 12
+                                        radius: 10
+                                        color: netCard.isActive
+                                            ? Qt.rgba(Theme.accentFg.r, Theme.accentFg.g, Theme.accentFg.b, 0.2)
+                                            : Theme.surfaceHigh
+
+                                        Text {
+                                            id: badgeText
+                                            anchors.centerIn: parent
+                                            text: netCard.isActive ? "接続済み" : "保存済み"
+                                            color: netCard.isActive ? Theme.accentFg : Theme.inkMuted
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 10
+                                            font.weight: Font.Medium
+                                        }
+                                    }
+                                }
+
+                                HoverHandler {
+                                    id: rowHover
+                                    enabled: !Profile.isTablet
+                                }
+
+                                TapHandler {
+                                    id: rowTap
+                                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                                    onTapped: root._handleRowTap(netCard.modelData)
+                                }
+                            }
+
+                            // Active network actions: Disconnect & Forget
+                            Row {
+                                visible: netCard.isActive
+                                width: parent.width
+                                leftPadding: 10
+                                rightPadding: 10
+                                bottomPadding: 8
+                                spacing: 8
+
+                                Rectangle {
+                                    id: disconnectBtn
+                                    objectName: "wifiDisconnectBtn_" + netCard.index
+                                    height: Profile.isTablet ? 44 : 32
+                                    width: Math.max(88, Math.floor((netCardCol.width - 28) / 2))
+                                    radius: Math.round(height / 2)
+                                    color: discTap.pressed
+                                        ? Qt.rgba(Theme.accentFg.r, Theme.accentFg.g, Theme.accentFg.b, 0.3)
+                                        : Qt.rgba(Theme.accentFg.r, Theme.accentFg.g, Theme.accentFg.b, 0.16)
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "切断"
+                                        color: Theme.accentFg
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                    }
+
+                                    TapHandler {
+                                        id: discTap
+                                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                                        onTapped: {
+                                            if (root.networkService) {
+                                                root.networkService.disconnectWifi(netCard.ssid);
+                                            }
+                                            root.disconnectRequested(netCard.ssid);
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    id: forgetActiveBtn
+                                    objectName: "wifiForgetBtn_" + netCard.index
+                                    height: Profile.isTablet ? 44 : 32
+                                    width: Math.max(88, Math.floor((netCardCol.width - 28) / 2))
+                                    radius: Math.round(height / 2)
+                                    color: forgetActiveTap.pressed
+                                        ? Qt.rgba(Theme.accentFg.r, Theme.accentFg.g, Theme.accentFg.b, 0.3)
+                                        : Qt.rgba(Theme.accentFg.r, Theme.accentFg.g, Theme.accentFg.b, 0.16)
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "削除"
+                                        color: Theme.accentFg
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                    }
+
+                                    TapHandler {
+                                        id: forgetActiveTap
+                                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                                        onTapped: {
+                                            if (root.networkService) {
+                                                root.networkService.forgetNetwork(netCard.ssid);
+                                            }
+                                            root.forgetRequested(netCard.ssid);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Text {
+            visible: root.entries.length === 0
+            text: root.scanning ? "ネットワークを検索中..." : "Wi-Fi ネットワークが見つかりません"
+            color: Theme.inkMuted
+            font.family: Theme.fontSans
+            font.pixelSize: 12
+        }
+    }
+}

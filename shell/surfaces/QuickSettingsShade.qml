@@ -33,6 +33,7 @@ PanelWindow {
 
     property bool active: false
     property bool mixerExpanded: false
+    property string expandedDrawer: "" // "" | "wifi" | "bluetooth"
     property real _swipeStartX: 0
 
     signal switchToNotifications()
@@ -72,7 +73,11 @@ PanelWindow {
 
     function open() { active = true; }
     function close() {
+        if (expandedDrawer === "bluetooth" && bluetoothService) {
+            bluetoothService.stopDiscovery();
+        }
         active = false;
+        expandedDrawer = "";
         mixerExpanded = false;
     }
     function toggle() {
@@ -328,13 +333,38 @@ PanelWindow {
                         extraDimOverlay: root.extraDimOverlay
                         tailscaleConnected: root.tailscaleConnected
                         recordingActive: root.recordingActive
-                        showWifiBluetoothExpand: false
+                        showWifiBluetoothExpand: true
                         onCloseRequested: root.close()
                         onTailscaleRequested: root.tailscaleRequested()
                         onDroidloomRequested: root.droidloomRequested()
                         onClipboardRequested: root.clipboardRequested()
                         onQuickNoteRequested: root.quickNoteRequested()
                         onRecorderToggleRequested: root.recorderToggleRequested()
+                        onExpandDrawerRequested: function(drawer) {
+                            const prev = root.expandedDrawer;
+                            const next = (prev === drawer) ? "" : drawer;
+                            if (prev === "bluetooth" && next !== "bluetooth" && root.bluetoothService) {
+                                root.bluetoothService.stopDiscovery();
+                            }
+                            root.expandedDrawer = next;
+                            if (next === "wifi" && root.networkService) {
+                                root.networkService.scan();
+                            } else if (next === "bluetooth" && root.bluetoothService) {
+                                root.bluetoothService.startDiscovery();
+                            }
+                        }
+                    }
+
+                    WifiDrawer {
+                        visible: root.expandedDrawer === "wifi" && root.networkService !== null
+                        width: parent.width
+                        networkService: root.networkService
+                    }
+
+                    BluetoothDrawer {
+                        visible: root.expandedDrawer === "bluetooth" && root.bluetoothService !== null
+                        width: parent.width
+                        bluetoothService: root.bluetoothService
                     }
 
                     // Peripheral battery chips (only rendered when UPower reports peripheral batteries)

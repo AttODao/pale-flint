@@ -10,3 +10,5 @@ TouchKeyboard 1.0 TouchKeyboard.qml
 PowerActions 1.0 PowerActions.qml
 QuickSettingsTileGrid 1.0 QuickSettingsTileGrid.qml
 UserAvatar 1.0 UserAvatar.qml
+WifiDrawer 1.0 WifiDrawer.qml
+BluetoothDrawer 1.0 BluetoothDrawer.qml

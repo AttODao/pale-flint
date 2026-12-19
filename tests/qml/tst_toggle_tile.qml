@@ -1,0 +1,92 @@
+import QtQuick
+import QtTest
+import "../../shell/core"
+import "../../shell/components"
+
+Item {
+    id: root
+    width: 320
+    height: 160
+
+    ToggleTile {
+        id: tile
+        anchors.centerIn: parent
+        width: 220
+        title: "Wi-Fi"
+        subtitle: "Home"
+        iconText: "󰤨"
+        checked: false
+        hasExpand: true
+    }
+
+    SignalSpy {
+        id: toggledSpy
+        target: tile
+        signalName: "toggled"
+    }
+
+    SignalSpy {
+        id: expandSpy
+        target: tile
+        signalName: "expandClicked"
+    }
+
+    TestCase {
+        name: "ToggleTileTests"
+        when: windowShown
+
+        function _findByObjectName(item, name) {
+            if (!item) return null;
+            if (item.objectName === name) return item;
+            const kids = item.children || [];
+            for (let i = 0; i < kids.length; i++) {
+                const found = _findByObjectName(kids[i], name);
+                if (found) return found;
+            }
+            return null;
+        }
+
+        function init() {
+            Config.resetToDefaults();
+            Config.loadConfigObject({ profile: "tablet" });
+            Profile.hardwareInputAttached = false;
+            tile.checked = false;
+            tile.hasExpand = true;
+            toggledSpy.clear();
+            expandSpy.clear();
+            wait(10);
+            waitForItemPolished(tile);
+        }
+
+        function test_main_tap_toggles_without_expanding() {
+            const mainArea = _findByObjectName(tile, "toggleTileMain");
+            verify(mainArea !== null);
+
+            mouseClick(mainArea);
+            wait(10);
+            compare(tile.checked, true);
+            compare(toggledSpy.count, 1);
+            compare(toggledSpy.signalArguments[0][0], true);
+            compare(expandSpy.count, 0);
+
+            mouseClick(mainArea);
+            wait(10);
+            compare(tile.checked, false);
+            compare(toggledSpy.count, 2);
+            compare(toggledSpy.signalArguments[1][0], false);
+            compare(expandSpy.count, 0);
+        }
+
+        function test_expand_tap_emits_expand_without_toggling_and_tablet_width() {
+            const expandArea = _findByObjectName(tile, "toggleTileExpand");
+            verify(expandArea !== null);
+            compare(expandArea.width, 48);
+
+            mouseClick(expandArea);
+            wait(10);
+            compare(expandSpy.count, 1);
+            compare(toggledSpy.count, 0);
+            compare(tile.checked, false);
+        }
+    }
+}

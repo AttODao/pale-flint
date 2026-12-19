@@ -29,3 +29,5 @@ ScreenshotPreviewToast 1.0 ScreenshotPreviewToast.qml
 QuickNotePanel 1.0 QuickNotePanel.qml
 SnapPreviewOverlay 1.0 SnapPreviewOverlay.qml
 ExtraDimOverlay 1.0 ExtraDimOverlay.qml
+AppLaunchOverlay 1.0 AppLaunchOverlay.qml
+AppLaunchOverlayContent 1.0 AppLaunchOverlayContent.qml

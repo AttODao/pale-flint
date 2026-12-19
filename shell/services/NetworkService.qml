@@ -1,13 +1,33 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Networking
+import "../core/NetworkListModel.js" as NetworkListModel
 
-// Wi-Fi & wired network status and toggle service powered by Quickshell.Networking.
+// Wi-Fi & wired network status, scanning, and nmcli-backed WPA management
+// alongside Quickshell.Networking.
 Scope {
     id: root
 
     readonly property bool wifiEnabled: Networking.wifiEnabled
     readonly property bool wifiHardwareEnabled: Networking.wifiHardwareEnabled
+
+    property string connectingSsid: ""
+    property bool scanning: false
+    property string lastError: ""
+    property var _nmcliWifiList: []
+    property var _savedMap: ({})
+    property bool _actionInFlight: false
+
+    Component.onCompleted: {
+        refreshWifiList();
+    }
+
+    onWifiEnabledChanged: {
+        if (wifiEnabled) {
+            refreshWifiList();
+        }
+    }
 
     readonly property var devices: (Networking.devices && Networking.devices.values)
         ? Networking.devices.values
@@ -50,6 +70,12 @@ Scope {
         return list;
     }
 
+    readonly property var wifiEntries: NetworkListModel.mergeAndSortNetworks(
+        _nmcliWifiList,
+        networks,
+        _savedMap
+    )
+
     readonly property var activeNetwork: {
         for (let i = 0; i < networks.length; i++) {
             if (networks[i] && networks[i].connected) return networks[i];
@@ -57,10 +83,22 @@ Scope {
         return null;
     }
 
-    readonly property string activeSsid: activeNetwork ? String(activeNetwork.name || "") : ""
-    readonly property bool wifiConnected: activeNetwork !== null
+    readonly property var _activeNmcliEntry: {
+        const list = Array.isArray(_nmcliWifiList) ? _nmcliWifiList : [];
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && list[i].active) return list[i];
+        }
+        return null;
+    }
+
+    readonly property string activeSsid: activeNetwork
+        ? String(activeNetwork.name || "")
+        : (_activeNmcliEntry ? String(_activeNmcliEntry.ssid || "") : "")
+    readonly property bool wifiConnected: activeNetwork !== null || _activeNmcliEntry !== null
     readonly property bool connected: wifiConnected || wiredConnected
-    readonly property real signalStrength: activeNetwork ? Number(activeNetwork.signalStrength || 0) : 0
+    readonly property real signalStrength: activeNetwork
+        ? Number(activeNetwork.signalStrength || 0)
+        : (_activeNmcliEntry ? Number(_activeNmcliEntry.signalStrength || 0) : 0)
 
     readonly property string subtitle: {
         if (wifiConnected && activeSsid.length > 0) return activeSsid;
@@ -68,6 +106,8 @@ Scope {
         if (!wifiEnabled) return "Off";
         return "Disconnected";
     }
+
+    readonly property string statusText: subtitle
 
     readonly property string iconText: {
         if (wiredConnected && !wifiConnected) return "󰈀";
@@ -87,21 +127,144 @@ Scope {
         Networking.wifiEnabled = !Networking.wifiEnabled;
     }
 
+    function refreshWifiList() {
+        if (!_savedProc.running) {
+            _savedProc.command = ["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show"];
+            _savedProc.running = true;
+        }
+    }
+
     function scan() {
+        lastError = "";
+        scanning = true;
         if (wifiDevice) {
             wifiDevice.scannerEnabled = true;
+        }
+        if (!_rescanProc.running) {
+            _rescanProc.command = ["nmcli", "device", "wifi", "rescan"];
+            _rescanProc.running = true;
+        } else {
+            refreshWifiList();
         }
     }
 
     function connectNetwork(net) {
         if (net && typeof net.connect === "function") {
             net.connect();
+            return;
+        }
+        const ssid = net ? String(net.ssid || net.name || "") : "";
+        if (ssid) {
+            connectWithPassword(ssid, "");
         }
     }
 
     function disconnectNetwork(net) {
         if (net && typeof net.disconnect === "function") {
             net.disconnect();
+            return;
+        }
+        const ssid = net ? String(net.ssid || net.name || "") : "";
+        if (ssid) {
+            disconnectWifi(ssid);
+        }
+    }
+
+    function connectWithPassword(ssid, password) {
+        const name = String(ssid || "");
+        if (!name || _actionInFlight) return;
+        const isSaved = Boolean(_savedMap && _savedMap[name]);
+        const argv = NetworkListModel.buildConnectArgv(name, password, isSaved);
+        if (argv.length === 0) return;
+        lastError = "";
+        connectingSsid = name;
+        _actionInFlight = true;
+        _actionProc.command = argv;
+        _actionProc.running = true;
+    }
+
+    function disconnectWifi(ssid) {
+        const name = String(ssid || activeSsid || "");
+        if (!name || _actionInFlight) return;
+        const argv = NetworkListModel.buildDisconnectArgv(name);
+        if (argv.length === 0) return;
+        lastError = "";
+        connectingSsid = name;
+        _actionInFlight = true;
+        _actionProc.command = argv;
+        _actionProc.running = true;
+    }
+
+    function forgetNetwork(ssid) {
+        const name = String(ssid || "");
+        if (!name || _actionInFlight) return;
+        const argv = NetworkListModel.buildForgetArgv(name);
+        if (argv.length === 0) return;
+        lastError = "";
+        connectingSsid = name;
+        _actionInFlight = true;
+        _actionProc.command = argv;
+        _actionProc.running = true;
+    }
+
+    property Process _savedProc: Process {
+        id: savedProc
+        stdout: StdioCollector {
+            id: savedStdout
+            onStreamFinished: {
+                root._savedMap = NetworkListModel.parseSavedConnections(text);
+            }
+        }
+        onExited: function() {
+            if (!root._wifiListProc.running) {
+                root._wifiListProc.command = [
+                    "nmcli", "-t", "-f", "IN-USE,SSID,SECURITY,SIGNAL", "device", "wifi", "list"
+                ];
+                root._wifiListProc.running = true;
+            }
+        }
+    }
+
+    property Process _wifiListProc: Process {
+        id: wifiListProc
+        stdout: StdioCollector {
+            id: wifiListStdout
+            onStreamFinished: {
+                root._nmcliWifiList = NetworkListModel.parseWifiList(text, root._savedMap);
+            }
+        }
+        onExited: function() {
+            root.scanning = false;
+        }
+    }
+
+    property Process _rescanProc: Process {
+        id: rescanProc
+        onExited: function() {
+            root.refreshWifiList();
+        }
+    }
+
+    property Process _actionProc: Process {
+        id: actionProc
+        property string _errText: ""
+        stderr: StdioCollector {
+            onStreamFinished: {
+                root._actionProc._errText = String(text || "").trim();
+            }
+        }
+        onExited: function(exitCode) {
+            root._actionInFlight = false;
+            root.connectingSsid = "";
+            if (exitCode !== 0) {
+                root.lastError = root._actionProc._errText.length > 0
+                    ? root._actionProc._errText
+                    : "Wi-Fi command failed";
+            } else {
+                root.lastError = "";
+            }
+            root._actionProc._errText = "";
+            root.refreshWifiList();
         }
     }
 }

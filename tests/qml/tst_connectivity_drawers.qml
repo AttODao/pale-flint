@@ -1,0 +1,207 @@
+import QtQuick
+import QtTest
+import "../../shell/core"
+import "../../shell/components"
+
+Item {
+    id: root
+    width: 460
+    height: 760
+
+    QtObject {
+        id: mockNet
+        property bool scanning: false
+        property string connectingSsid: ""
+        property string lastError: ""
+        property var wifiEntries: [
+            { ssid: "HomeNet", name: "HomeNet", security: "WPA2", secured: true, signal: 90, active: true, connected: true, saved: true },
+            { ssid: "SavedOffice", name: "SavedOffice", security: "WPA2", secured: true, signal: 70, active: false, connected: false, saved: true },
+            { ssid: "NewSecured", name: "NewSecured", security: "WPA3", secured: true, signal: 55, active: false, connected: false, saved: false }
+        ]
+        property int scanCalls: 0
+        property var connectCalls: []
+        property var disconnectCalls: []
+        property var forgetCalls: []
+
+        function scan() { scanCalls++; }
+        function connectWithPassword(ssid, pw) { connectCalls.push({ ssid: ssid, password: pw }); }
+        function disconnectWifi(ssid) { disconnectCalls.push(ssid); }
+        function forgetNetwork(ssid) { forgetCalls.push(ssid); }
+        function reset() {
+            scanCalls = 0;
+            connectCalls = [];
+            disconnectCalls = [];
+            forgetCalls = [];
+            lastError = "";
+            connectingSsid = "";
+            scanning = false;
+        }
+    }
+
+    QtObject {
+        id: mockBt
+        property bool discovering: false
+        property string busyAddress: ""
+        property string lastError: ""
+        property var devices: [
+            { name: "Headphones", address: "AA:BB:CC:00:00:01", connected: true, paired: true },
+            { name: "Keyboard", address: "AA:BB:CC:00:00:02", connected: false, paired: false }
+        ]
+        property int startCalls: 0
+        property int stopCalls: 0
+        property var pairCalls: []
+        property var connectCalls: []
+        property var disconnectCalls: []
+        property var forgetCalls: []
+
+        function startDiscovery() { startCalls++; discovering = true; }
+        function stopDiscovery() { stopCalls++; discovering = false; }
+        function pairAndConnect(dev) { pairCalls.push(dev.address); }
+        function connectDevice(dev) { connectCalls.push(dev.address); }
+        function disconnectDevice(dev) { disconnectCalls.push(dev.address); }
+        function forgetDevice(dev) { forgetCalls.push(dev.address); }
+        function reset() {
+            startCalls = 0;
+            stopCalls = 0;
+            pairCalls = [];
+            connectCalls = [];
+            disconnectCalls = [];
+            forgetCalls = [];
+            discovering = false;
+            busyAddress = "";
+            lastError = "";
+        }
+    }
+
+    Column {
+        anchors.fill: parent
+        anchors.margins: 12
+        spacing: 16
+
+        WifiDrawer {
+            id: wifiDrawer
+            width: parent.width
+            networkService: mockNet
+        }
+
+        BluetoothDrawer {
+            id: btDrawer
+            width: parent.width
+            bluetoothService: mockBt
+        }
+    }
+
+    TestCase {
+        name: "ConnectivityDrawersTests"
+        when: windowShown
+
+        function _findByObjectName(item, name) {
+            if (!item) return null;
+            if (item.objectName === name) return item;
+            const kids = item.children || [];
+            for (let i = 0; i < kids.length; i++) {
+                const found = _findByObjectName(kids[i], name);
+                if (found) return found;
+            }
+            return null;
+        }
+
+        function init() {
+            Config.resetToDefaults();
+            Config.loadConfigObject({ profile: "tablet" });
+            Profile.hardwareInputAttached = false;
+            mockNet.reset();
+            mockBt.reset();
+            wifiDrawer.passwordPromptSsid = "";
+            wifiDrawer.showPassword = false;
+            wait(15);
+            waitForItemPolished(root);
+        }
+
+        function test_wifi_scan_direct_connect_password_and_active_actions() {
+            const scanBtn = _findByObjectName(wifiDrawer, "wifiScanBtn");
+            verify(scanBtn !== null);
+            mouseClick(scanBtn);
+            compare(mockNet.scanCalls, 1);
+
+            // Saved network connects directly without opening password box
+            const savedRow = _findByObjectName(wifiDrawer, "wifiRow_1");
+            verify(savedRow !== null);
+            mouseClick(savedRow);
+            compare(wifiDrawer.passwordPromptSsid, "");
+            compare(mockNet.connectCalls.length, 1);
+            compare(mockNet.connectCalls[0].ssid, "SavedOffice");
+            compare(mockNet.connectCalls[0].password, "");
+
+            // Unsaved secured network opens inline WPA password box
+            const newRow = _findByObjectName(wifiDrawer, "wifiRow_2");
+            verify(newRow !== null);
+            mouseClick(newRow);
+            wait(20);
+            compare(wifiDrawer.passwordPromptSsid, "NewSecured");
+            waitForItemPolished(wifiDrawer);
+
+            const pwInput = _findByObjectName(wifiDrawer, "wifiPasswordInput");
+            const showPwBtn = _findByObjectName(wifiDrawer, "wifiShowPwBtn");
+            const connectBtn = _findByObjectName(wifiDrawer, "wifiConnectBtn");
+            verify(pwInput !== null && showPwBtn !== null && connectBtn !== null);
+
+            compare(pwInput.echoMode, TextInput.Password);
+            mouseClick(showPwBtn);
+            wait(10);
+            compare(pwInput.echoMode, TextInput.Normal);
+
+            pwInput.text = "secretpass123";
+            mouseClick(connectBtn);
+            wait(10);
+            compare(mockNet.connectCalls.length, 2);
+            compare(mockNet.connectCalls[1].ssid, "NewSecured");
+            compare(mockNet.connectCalls[1].password, "secretpass123");
+            compare(wifiDrawer.passwordPromptSsid, "");
+
+            // Active network Disconnect & Forget buttons
+            const discBtn = _findByObjectName(wifiDrawer, "wifiDisconnectBtn_0");
+            const forgetBtn = _findByObjectName(wifiDrawer, "wifiForgetBtn_0");
+            verify(discBtn !== null && forgetBtn !== null);
+            mouseClick(discBtn);
+            compare(mockNet.disconnectCalls.length, 1);
+            compare(mockNet.disconnectCalls[0], "HomeNet");
+            mouseClick(forgetBtn);
+            compare(mockNet.forgetCalls.length, 1);
+            compare(mockNet.forgetCalls[0], "HomeNet");
+        }
+
+        function test_bluetooth_scan_pair_disconnect_and_forget() {
+            const scanBtn = _findByObjectName(btDrawer, "btScanBtn");
+            verify(scanBtn !== null);
+            mouseClick(scanBtn);
+            compare(mockBt.startCalls, 1);
+            compare(mockBt.discovering, true);
+
+            mouseClick(scanBtn);
+            compare(mockBt.stopCalls, 1);
+            compare(mockBt.discovering, false);
+
+            // Connected device tap disconnects
+            const connectedRow = _findByObjectName(btDrawer, "btRow_0");
+            verify(connectedRow !== null);
+            mouseClick(connectedRow);
+            compare(mockBt.disconnectCalls.length, 1);
+            compare(mockBt.disconnectCalls[0], "AA:BB:CC:00:00:01");
+
+            // Forget button removes device
+            const forgetBtn = _findByObjectName(btDrawer, "btForgetBtn_0");
+            verify(forgetBtn !== null);
+            mouseClick(forgetBtn);
+            compare(mockBt.forgetCalls.length, 1);
+            compare(mockBt.forgetCalls[0], "AA:BB:CC:00:00:01");
+
+            // Unpaired device tap pairs & connects
+            const unpairedRow = _findByObjectName(btDrawer, "btRow_1");
+            verify(unpairedRow !== null);
+            mouseClick(unpairedRow);
+            compare(mockBt.pairCalls.length, 1);
+            compare(mockBt.pairCalls[0], "AA:BB:CC:00:00:02");
+        }
+    }
+}

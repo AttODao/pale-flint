@@ -41,3 +41,5 @@ LockScreenModel 1.0 LockScreenModel.js
 PeripheralBatteryModel 1.0 PeripheralBatteryModel.js
 ClipboardModel 1.0 ClipboardModel.js
 NotificationGroupModel 1.0 NotificationGroupModel.js
+AppLaunchFeedbackModel 1.0 AppLaunchFeedbackModel.js
+NetworkListModel 1.0 NetworkListModel.js

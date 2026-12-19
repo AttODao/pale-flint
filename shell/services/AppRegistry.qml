@@ -131,6 +131,7 @@ Scope {
     }
 
     signal appLaunched(string appId)
+    signal appLaunchStarted(var appInfo)
 
     onExtraDesktopDirsChanged: refreshExtraApps()
 
@@ -253,6 +254,13 @@ Scope {
             && cmdArgv.length > 0
             && (hasUwsm || hasSystemdRun);
 
+        const launchInfo = {
+            id: appId,
+            name: (app && app.name) ? String(app.name) : appId,
+            iconSource: (app && app.iconSource) ? String(app.iconSource) : "",
+            isAndroid: !!(app && app.isAndroid)
+        };
+
         if (canScope) {
             const scopedArgv = AppLaunchModel.buildScopedLaunchArgv(
                 scopeMode,
@@ -266,6 +274,7 @@ Scope {
                     command: detachedCmd,
                     running: true
                 });
+                appLaunchStarted(launchInfo);
                 appLaunched(appId);
                 return true;
             }
@@ -279,6 +288,7 @@ Scope {
         } else {
             CompositorAdapter.execApp(appId);
         }
+        appLaunchStarted(launchInfo);
         appLaunched(appId);
         return true;
     }

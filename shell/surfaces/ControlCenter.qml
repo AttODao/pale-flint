@@ -77,25 +77,41 @@ PanelWindow {
 
     function open(tab) {
         if (tab === "main" || tab === "calendar" || tab === "system") {
+            if (expandedDrawer === "bluetooth" && bluetoothService) {
+                bluetoothService.stopDiscovery();
+            }
             activeTab = tab;
             expandedDrawer = "";
         } else if (tab === "network") {
+            if (expandedDrawer === "bluetooth" && bluetoothService) {
+                bluetoothService.stopDiscovery();
+            }
             activeTab = "main";
             expandedDrawer = "wifi";
             if (networkService) networkService.scan();
         } else if (tab === "bluetooth") {
             activeTab = "main";
             expandedDrawer = "bluetooth";
+            if (bluetoothService) bluetoothService.startDiscovery();
         } else if (tab === "audio") {
+            if (expandedDrawer === "bluetooth" && bluetoothService) {
+                bluetoothService.stopDiscovery();
+            }
             activeTab = "main";
             expandedDrawer = "";
         } else {
+            if (expandedDrawer === "bluetooth" && bluetoothService) {
+                bluetoothService.stopDiscovery();
+            }
             expandedDrawer = "";
         }
         active = true;
     }
 
     function close() {
+        if (expandedDrawer === "bluetooth" && bluetoothService) {
+            bluetoothService.stopDiscovery();
+        }
         active = false;
         expandedDrawer = "";
         mixerExpanded = false;
@@ -385,157 +401,32 @@ PanelWindow {
                             onQuickNoteRequested: root.quickNoteRequested()
                             onRecorderToggleRequested: root.recorderToggleRequested()
                             onExpandDrawerRequested: function(drawer) {
-                                root.expandedDrawer = (root.expandedDrawer === drawer) ? "" : drawer;
-                                if (root.expandedDrawer === "wifi" && root.networkService) {
+                                const prev = root.expandedDrawer;
+                                const next = (prev === drawer) ? "" : drawer;
+                                if (prev === "bluetooth" && next !== "bluetooth" && root.bluetoothService) {
+                                    root.bluetoothService.stopDiscovery();
+                                }
+                                root.expandedDrawer = next;
+                                if (next === "wifi" && root.networkService) {
                                     root.networkService.scan();
+                                } else if (next === "bluetooth" && root.bluetoothService) {
+                                    root.bluetoothService.startDiscovery();
                                 }
                             }
                         }
 
                         // Inline Wi-Fi network list drawer
-                        Surface {
+                        WifiDrawer {
                             visible: root.expandedDrawer === "wifi" && root.networkService !== null
                             width: parent.width
-                            implicitHeight: wifiCol.implicitHeight + 20
-                            elevation: "tonal"
-                            radius: Theme.radiusMd
-
-                            Column {
-                                id: wifiCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: 10
-                                spacing: 4
-
-                                Repeater {
-                                    model: root.networkService ? root.networkService.networks.slice(0, 6) : []
-
-                                    delegate: Rectangle {
-                                        id: netRow
-                                        required property var modelData
-                                        width: wifiCol.width
-                                        height: 36
-                                        radius: 10
-                                        color: netRow.modelData.connected ? Theme.accent : "transparent"
-
-                                        Row {
-                                            anchors.fill: parent
-                                            anchors.leftMargin: 10
-                                            anchors.rightMargin: 10
-                                            spacing: 8
-
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                text: "󰤨"
-                                                color: netRow.modelData.connected ? Theme.accentFg : Theme.inkMuted
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 14
-                                            }
-
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                width: parent.width - 42
-                                                text: String(netRow.modelData.name || "")
-                                                color: netRow.modelData.connected ? Theme.accentFg : Theme.inkHi
-                                                font.family: Theme.fontSans
-                                                font.pixelSize: 13
-                                                elide: Text.ElideRight
-                                            }
-                                        }
-
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            onClicked: {
-                                                if (!root.networkService) return;
-                                                if (netRow.modelData.connected) root.networkService.disconnectNetwork(netRow.modelData);
-                                                else root.networkService.connectNetwork(netRow.modelData);
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Text {
-                                    visible: !root.networkService || root.networkService.networks.length === 0
-                                    text: "No Wi-Fi networks found"
-                                    color: Theme.inkMuted
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 12
-                                }
-                            }
+                            networkService: root.networkService
                         }
 
                         // Inline Bluetooth devices drawer
-                        Surface {
+                        BluetoothDrawer {
                             visible: root.expandedDrawer === "bluetooth" && root.bluetoothService !== null
                             width: parent.width
-                            implicitHeight: btCol.implicitHeight + 20
-                            elevation: "tonal"
-                            radius: Theme.radiusMd
-
-                            Column {
-                                id: btCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: 10
-                                spacing: 4
-
-                                Repeater {
-                                    model: root.bluetoothService ? root.bluetoothService.devices.slice(0, 6) : []
-
-                                    delegate: Rectangle {
-                                        id: btRow
-                                        required property var modelData
-                                        width: btCol.width
-                                        height: 36
-                                        radius: 10
-                                        color: btRow.modelData.connected ? Theme.accent : "transparent"
-
-                                        Row {
-                                            anchors.fill: parent
-                                            anchors.leftMargin: 10
-                                            anchors.rightMargin: 10
-                                            spacing: 8
-
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                text: "󰂯"
-                                                color: btRow.modelData.connected ? Theme.accentFg : Theme.inkMuted
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 14
-                                            }
-
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                width: parent.width - 42
-                                                text: String(btRow.modelData.name || btRow.modelData.address || "")
-                                                color: btRow.modelData.connected ? Theme.accentFg : Theme.inkHi
-                                                font.family: Theme.fontSans
-                                                font.pixelSize: 13
-                                                elide: Text.ElideRight
-                                            }
-                                        }
-
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            onClicked: {
-                                                if (!root.bluetoothService) return;
-                                                if (btRow.modelData.connected) root.bluetoothService.disconnectDevice(btRow.modelData);
-                                                else root.bluetoothService.connectDevice(btRow.modelData);
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Text {
-                                    visible: !root.bluetoothService || root.bluetoothService.devices.length === 0
-                                    text: "No paired Bluetooth devices"
-                                    color: Theme.inkMuted
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 12
-                                }
-                            }
+                            bluetoothService: root.bluetoothService
                         }
 
                         // Audio output sink picker (e.g. Scarlett Solo / KURO Loopback)

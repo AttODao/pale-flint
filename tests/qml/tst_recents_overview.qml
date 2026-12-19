@@ -23,6 +23,12 @@ Item {
         signalName: "closeRequested"
     }
 
+    SignalSpy {
+        id: homeSpy
+        target: recents
+        signalName: "homeReturnRequested"
+    }
+
     TestCase {
         name: "RecentsOverviewTests"
         when: windowShown
@@ -63,6 +69,7 @@ Item {
 
         function _loadFixture(list) {
             CompositorAdapter.selectBackend("mock");
+            recents.windows = Qt.binding(function() { return CompositorAdapter.toplevels; });
             CompositorAdapter.impl.loadFixtureObject({
                 monitors: [{ name: "DSI-1", width: 1280, height: 800, focused: true, activeWorkspaceId: 1 }],
                 workspaces: [{ id: 1, name: "1", active: true }],
@@ -72,13 +79,14 @@ Item {
             wait(10);
             recents.active = true;
             closeSpy.clear();
+            homeSpy.clear();
             wait(20);
             waitForItemPolished(recents);
         }
 
         function init() {
             Config.resetToDefaults();
-            Config.loadConfigObject({ profile: "tablet" });
+            Config.loadConfigObject({ profile: "tablet", theme: { reducedMotion: false } });
             Profile.hardwareInputAttached = false;
         }
 
@@ -107,8 +115,9 @@ Item {
             compare(closeCmd1.args.address, "0x5583a2b4c0");
             compare(recents.windows.length, 1);
             compare(closeSpy.count, 0);
+            compare(homeSpy.count, 0);
 
-            // 2. Swipe-up > 80px on last window closes it without focusing, and auto-closes overview
+            // 2. Swipe-up > 80px on last window closes it without focusing, and auto-closes + returns Home
             waitForItemPolished(recents);
             const preview0 = _findInListView(carousel, "recentsPreview_0");
             verify(preview0 !== null, "Expected recentsPreview_0 for remaining window");
@@ -123,6 +132,99 @@ Item {
             compare(_countCommands("focusToplevel"), focusBefore, "Swipe-up must not trigger focusToplevel");
             compare(recents.windows.length, 0);
             compare(closeSpy.count, 1);
+            compare(homeSpy.count, 1);
+        }
+
+        function test_optimistic_closing_animation_and_slow_app_home_return() {
+            CompositorAdapter.selectBackend("mock");
+            const slowList = [
+                { address: "0xaaa111", appId: "floorp", title: "Floorp", workspaceId: 1, focused: true },
+                { address: "0xbbb222", appId: "foot", title: "Foot", workspaceId: 1, focused: false }
+            ];
+            recents.windows = slowList;
+            recents.active = false;
+            wait(10);
+            recents.active = true;
+            closeSpy.clear();
+            homeSpy.clear();
+            wait(20);
+            waitForItemPolished(recents);
+
+            const carousel = _findByObjectName(recents, "recentsCarousel");
+            const card0 = _findInListView(carousel, "recentsCard_0");
+            const surface0 = _findInListView(carousel, "recentsCardSurface_0");
+            const closeBtn0 = _findInListView(carousel, "recentsCloseBtn_0");
+            verify(card0 !== null && surface0 !== null && closeBtn0 !== null);
+
+            // Closing first window marks it optimistically while slow app is still in windows[]
+            mouseClick(closeBtn0);
+            compare(recents.isAddressClosing("0xaaa111"), true);
+            compare(card0.isClosing, true);
+            compare(surface0.enabled, false);
+            compare(recents.remainingWindowCount(), 1);
+            compare(closeSpy.count, 0);
+            compare(homeSpy.count, 0);
+
+            // Let 200ms OutCubic dismiss animation settle
+            wait(260);
+            compare(Math.round(surface0.y), -220);
+            verify(Math.abs(surface0.scale - 0.92) < 0.01);
+            verify(surface0.opacity < 0.02);
+
+            // Closing last non-closing window triggers homeReturnRequested + closeRequested immediately
+            const closeBtn1 = _findInListView(carousel, "recentsCloseBtn_1");
+            verify(closeBtn1 !== null);
+            mouseClick(closeBtn1);
+            compare(recents.isAddressClosing("0xbbb222"), true);
+            compare(recents.remainingWindowCount(), 0);
+            compare(homeSpy.count, 1);
+            compare(closeSpy.count, 1);
+
+            // Subsequent windows update to empty list must NOT double-emit close/home
+            recents.windows = [];
+            wait(20);
+            compare(homeSpy.count, 1);
+            compare(closeSpy.count, 1);
+            compare(recents.isAddressClosing("0xaaa111"), false);
+            compare(recents.isAddressClosing("0xbbb222"), false);
+        }
+
+        function test_reduced_motion_instant_dismiss_and_prune() {
+            Config.loadConfigObject({ profile: "tablet", theme: { reducedMotion: true } });
+            CompositorAdapter.selectBackend("mock");
+            recents.windows = [
+                { address: "0x111", appId: "app1", title: "App 1", workspaceId: 1, focused: true },
+                { address: "0x222", appId: "app2", title: "App 2", workspaceId: 1, focused: false }
+            ];
+            recents.active = false;
+            wait(10);
+            recents.active = true;
+            wait(20);
+            waitForItemPolished(recents);
+
+            const carousel = _findByObjectName(recents, "recentsCarousel");
+            const surface0 = _findInListView(carousel, "recentsCardSurface_0");
+            const closeBtn0 = _findInListView(carousel, "recentsCloseBtn_0");
+            verify(surface0 !== null && closeBtn0 !== null);
+
+            mouseClick(closeBtn0);
+            wait(10);
+            compare(Math.round(surface0.y), -220);
+            verify(Math.abs(surface0.scale - 0.92) < 0.01);
+            verify(surface0.opacity < 0.02);
+
+            // Pruning removes closed address when windows list drops it
+            recents.windows = [
+                { address: "0x222", appId: "app2", title: "App 2", workspaceId: 1, focused: true }
+            ];
+            wait(10);
+            compare(recents.isAddressClosing("0x111"), false);
+
+            // Reopening resets any lingering closing map
+            recents._closingAddresses = ({ "0x222": true });
+            recents.active = false;
+            recents.active = true;
+            compare(recents.isAddressClosing("0x222"), false);
         }
 
         function test_short_drag_resets_without_close_or_focus() {

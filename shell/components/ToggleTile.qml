@@ -3,6 +3,7 @@ import "../core"
 
 // 56px full-pill Quick Settings toggle tile.
 // OFF = surfaceTonal, ON = #211E55 accent, optional chevron popup trigger.
+// Uses Qt6 TapHandler (ReleaseWithinBounds) + desktop-only HoverHandler.
 Rectangle {
     id: root
 
@@ -21,9 +22,11 @@ Rectangle {
 
     color: {
         if (checked) {
-            return mainArea.pressed ? Theme.accentHover : Theme.accent;
+            return (mainTap.pressed || (!Profile.isTablet && mainHover.hovered))
+                ? Theme.accentHover
+                : Theme.accent;
         }
-        return mainArea.pressed ? Theme.surfacePress : Theme.surfaceTonal;
+        return mainTap.pressed ? Theme.surfacePress : Theme.surfaceTonal;
     }
     border.width: 1
     border.color: Theme.hairline
@@ -31,7 +34,7 @@ Rectangle {
     Row {
         anchors.fill: parent
         anchors.leftMargin: 16
-        anchors.rightMargin: root.hasExpand ? 8 : 16
+        anchors.rightMargin: root.hasExpand ? (Profile.isTablet ? 52 : 48) : 16
         spacing: 12
 
         Text {
@@ -44,7 +47,7 @@ Rectangle {
 
         Column {
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(40, parent.width - (root.hasExpand ? 86 : 36))
+            width: Math.max(40, parent.width - 36)
             spacing: 1
 
             Text {
@@ -70,25 +73,54 @@ Rectangle {
         }
     }
 
-    MouseArea {
+    Item {
         id: mainArea
+        objectName: "toggleTileMain"
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.right: root.hasExpand ? expandArea.left : parent.right
-        onClicked: {
-            root.checked = !root.checked;
-            root.toggled(root.checked);
+
+        HoverHandler {
+            id: mainHover
+            enabled: !Profile.isTablet
+        }
+
+        TapHandler {
+            id: mainTap
+            gesturePolicy: TapHandler.ReleaseWithinBounds
+            onTapped: {
+                root.checked = !root.checked;
+                root.toggled(root.checked);
+            }
         }
     }
 
-    Item {
+    Rectangle {
         id: expandArea
+        objectName: "toggleTileExpand"
         visible: root.hasExpand
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        width: 44
+        width: Profile.isTablet ? 48 : 44
+        topRightRadius: root.radius
+        bottomRightRadius: root.radius
+        color: expandTap.pressed
+            ? (root.checked ? Theme.accentHover : Theme.surfacePress)
+            : ((!Profile.isTablet && expandHover.hovered)
+                ? Qt.rgba(Theme.inkHi.r, Theme.inkHi.g, Theme.inkHi.b, 0.08)
+                : "transparent")
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: 1
+            height: Math.round(parent.height * 0.52)
+            color: root.checked
+                ? Qt.rgba(Theme.accentFg.r, Theme.accentFg.g, Theme.accentFg.b, 0.24)
+                : Theme.hairline
+        }
 
         Text {
             anchors.centerIn: parent
@@ -98,9 +130,15 @@ Rectangle {
             font.pixelSize: 18
         }
 
-        MouseArea {
-            anchors.fill: parent
-            onClicked: root.expandClicked()
+        HoverHandler {
+            id: expandHover
+            enabled: !Profile.isTablet
+        }
+
+        TapHandler {
+            id: expandTap
+            gesturePolicy: TapHandler.ReleaseWithinBounds
+            onTapped: root.expandClicked()
         }
     }
 }

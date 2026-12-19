@@ -20,17 +20,88 @@ Item {
     property var waylandToplevelLookup: null
 
     signal closeRequested()
+    signal homeReturnRequested()
 
+    property var _closingAddresses: ({})
+    property bool _closeEmittedForSession: false
     property int _prevWindowCount: 0
 
+    function isAddressClosing(addr) {
+        const key = String(addr || "");
+        return key.length > 0 && Boolean(_closingAddresses[key]);
+    }
+
+    function remainingWindowCount() {
+        const list = Array.isArray(windows) ? windows : [];
+        let remaining = 0;
+        for (let i = 0; i < list.length; i++) {
+            const w = list[i];
+            const addr = w ? String(w.address || "") : "";
+            if (!addr || !isAddressClosing(addr)) {
+                remaining++;
+            }
+        }
+        return remaining;
+    }
+
+    function _pruneClosingAddresses() {
+        const current = {};
+        const list = Array.isArray(windows) ? windows : [];
+        for (let i = 0; i < list.length; i++) {
+            const addr = list[i] ? String(list[i].address || "") : "";
+            if (addr) current[addr] = true;
+        }
+        const next = {};
+        let changed = false;
+        for (let key in _closingAddresses) {
+            if (!Object.prototype.hasOwnProperty.call(_closingAddresses, key)) continue;
+            if (current[key]) {
+                next[key] = _closingAddresses[key];
+            } else {
+                changed = true;
+            }
+        }
+        if (changed) {
+            _closingAddresses = next;
+        }
+    }
+
+    function _emitCloseAndHome() {
+        if (_closeEmittedForSession) return;
+        _closeEmittedForSession = true;
+        homeReturnRequested();
+        closeRequested();
+    }
+
+    function _requestCloseCard(addr) {
+        const key = String(addr || "");
+        if (!key || _closingAddresses[key]) return;
+        const next = {};
+        for (let k in _closingAddresses) {
+            if (Object.prototype.hasOwnProperty.call(_closingAddresses, k)) {
+                next[k] = _closingAddresses[k];
+            }
+        }
+        next[key] = true;
+        _closingAddresses = next;
+        CompositorAdapter.closeToplevel(key);
+        if (active && remainingWindowCount() === 0) {
+            _emitCloseAndHome();
+        }
+    }
+
     onActiveChanged: {
+        _closingAddresses = ({});
+        _closeEmittedForSession = false;
         _prevWindowCount = Array.isArray(windows) ? windows.length : 0;
     }
 
     onWindowsChanged: {
+        _pruneClosingAddresses();
         const count = Array.isArray(windows) ? windows.length : 0;
-        if (active && _prevWindowCount > 0 && count === 0) {
-            closeRequested();
+        const remaining = remainingWindowCount();
+        if (active && _prevWindowCount > 0 && remaining === 0) {
+            _emitCloseAndHome();
         }
         _prevWindowCount = count;
     }
@@ -79,6 +150,8 @@ Item {
                     readonly property var waylandSource: root.waylandToplevelLookup ? root.waylandToplevelLookup(cardWrap.modelData) : null
                     readonly property var appInfo: root.appRegistry ? root.appRegistry.byId(winAppId) : null
 
+                    readonly property bool isClosing: root.isAddressClosing(cardWrap.winAddress)
+
                     property real dragOffsetY: 0
                     property bool _dragCanceled: false
                     property bool _dragActiveSincePress: false
@@ -87,13 +160,40 @@ Item {
                     height: root.isPortrait ? 420 : 468
 
                     Surface {
+                        id: cardSurface
+                        objectName: "recentsCardSurface_" + cardWrap.index
+                        enabled: !cardWrap.isClosing
                         x: 0
-                        y: cardWrap.dragOffsetY
+                        y: cardWrap.isClosing ? -220 : cardWrap.dragOffsetY
                         width: parent.width
                         height: parent.height
-                        opacity: Math.max(0.25, 1.0 - Math.max(0, -cardWrap.dragOffsetY) / 220)
+                        scale: cardWrap.isClosing ? 0.92 : 1.0
+                        opacity: cardWrap.isClosing ? 0.0 : Math.max(0.25, 1.0 - Math.max(0, -cardWrap.dragOffsetY) / 220)
                         radius: 24
                         elevation: "panel"
+
+                        Behavior on y {
+                            enabled: !swipeCloseDrag.active
+                            NumberAnimation {
+                                duration: Theme.reducedMotion ? 0 : 200
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+
+                        Behavior on scale {
+                            NumberAnimation {
+                                duration: Theme.reducedMotion ? 0 : 200
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+
+                        Behavior on opacity {
+                            enabled: !swipeCloseDrag.active
+                            NumberAnimation {
+                                duration: Theme.reducedMotion ? 0 : 200
+                                easing.type: Easing.OutCubic
+                            }
+                        }
 
                         Column {
                             anchors.fill: parent
@@ -142,7 +242,7 @@ Item {
                                     variant: "tonal"
                                     buttonSize: 36
                                     accessibleLabel: "Close window"
-                                    onClicked: CompositorAdapter.closeToplevel(cardWrap.winAddress)
+                                    onClicked: root._requestCloseCard(cardWrap.winAddress)
                                 }
                             }
 
@@ -201,10 +301,11 @@ Item {
                                             cardWrap.dragOffsetY = Math.min(0, dy);
                                         } else {
                                             const shouldClose = !cardWrap._dragCanceled && cardWrap.dragOffsetY <= -80;
-                                            cardWrap.dragOffsetY = 0;
                                             cardWrap._dragCanceled = false;
                                             if (shouldClose) {
-                                                CompositorAdapter.closeToplevel(cardWrap.winAddress);
+                                                root._requestCloseCard(cardWrap.winAddress);
+                                            } else {
+                                                cardWrap.dragOffsetY = 0;
                                             }
                                         }
                                     }

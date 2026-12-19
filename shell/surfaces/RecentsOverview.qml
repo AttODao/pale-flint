@@ -20,6 +20,8 @@ PanelWindow {
     property var slideOverService: null
     property bool active: false
 
+    signal homeReturnRequested()
+
     visible: active
 
     anchors {
@@ -79,5 +81,6 @@ PanelWindow {
         isPortrait: root.isPortrait
         waylandToplevelLookup: root._findWaylandToplevel
         onCloseRequested: root.close()
+        onHomeReturnRequested: root.homeReturnRequested()
     }
 }

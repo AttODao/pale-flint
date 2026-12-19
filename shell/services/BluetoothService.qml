@@ -1,8 +1,10 @@
 import QtQuick
 import Quickshell
 import Quickshell.Bluetooth
+import Quickshell.Io
 
-// Bluetooth adapter & device service powered by Quickshell.Bluetooth.
+// Bluetooth adapter & device service powered by Quickshell.Bluetooth with
+// strict-argv bluetoothctl fallbacks for pairing, trusting, connecting, and removal.
 Scope {
     id: root
 
@@ -10,6 +12,11 @@ Scope {
     readonly property bool available: adapter !== null
     readonly property bool enabled: adapter ? !!adapter.enabled : false
     readonly property bool discovering: adapter ? !!adapter.discovering : false
+
+    property string busyAddress: ""
+    property string lastError: ""
+    property var _btQueue: []
+    property string _pendingPairAddress: ""
 
     readonly property var devices: {
         const src = (adapter && adapter.devices && adapter.devices.values)
@@ -49,6 +56,8 @@ Scope {
         return "On";
     }
 
+    readonly property string statusText: subtitle
+
     readonly property string iconText: enabled ? "󰂯" : "󰂲"
 
     function setEnabled(on) {
@@ -63,21 +72,199 @@ Scope {
         }
     }
 
-    function toggleDiscovering() {
-        if (adapter) {
-            adapter.discovering = !adapter.discovering;
+    function startDiscovery() {
+        lastError = "";
+        if (adapter && adapter.enabled) {
+            adapter.discovering = true;
         }
     }
 
+    function stopDiscovery() {
+        if (adapter && adapter.discovering) {
+            adapter.discovering = false;
+        }
+    }
+
+    function toggleDiscovering() {
+        if (adapter) {
+            if (adapter.discovering) {
+                stopDiscovery();
+            } else {
+                startDiscovery();
+            }
+        }
+    }
+
+    function _enqueueBtCommands(commands, addr) {
+        if (!Array.isArray(commands) || commands.length === 0) return;
+        busyAddress = String(addr || "");
+        _btQueue = _btQueue.concat(commands);
+        _runNextBtCommand();
+    }
+
+    function _runNextBtCommand() {
+        if (_btProc.running) return;
+        if (_btQueue.length === 0) {
+            busyAddress = "";
+            return;
+        }
+        const nextCmd = _btQueue[0];
+        _btQueue = _btQueue.slice(1);
+        _btProc._errText = "";
+        _btProc.command = nextCmd;
+        _btProc.running = true;
+    }
+
+    function _findDeviceByAddress(addr) {
+        const key = String(addr || "");
+        if (!key) return null;
+        for (let i = 0; i < devices.length; i++) {
+            if (devices[i] && String(devices[i].address || "") === key) {
+                return devices[i];
+            }
+        }
+        return null;
+    }
+
     function connectDevice(dev) {
-        if (dev && typeof dev.connect === "function") {
+        if (!dev) return;
+        const addr = String(dev.address || "");
+        lastError = "";
+        busyAddress = addr;
+        if (typeof dev.connect === "function") {
             dev.connect();
+            _busyClearTimer.restart();
+        } else if (addr) {
+            _enqueueBtCommands([["bluetoothctl", "connect", addr]], addr);
+        } else {
+            busyAddress = "";
         }
     }
 
     function disconnectDevice(dev) {
-        if (dev && typeof dev.disconnect === "function") {
+        if (!dev) return;
+        const addr = String(dev.address || "");
+        lastError = "";
+        busyAddress = addr;
+        if (typeof dev.disconnect === "function") {
             dev.disconnect();
+            _busyClearTimer.restart();
+        } else if (addr) {
+            _enqueueBtCommands([["bluetoothctl", "disconnect", addr]], addr);
+        } else {
+            busyAddress = "";
+        }
+    }
+
+    function pairAndConnect(dev) {
+        if (!dev) return;
+        const addr = String(dev.address || "");
+        lastError = "";
+        busyAddress = addr;
+
+        if (dev.paired) {
+            try {
+                if ("trusted" in dev) dev.trusted = true;
+            } catch (e) {
+                // Ignore read-only or unavailable property errors and rely on connect / fallback.
+            }
+            if (typeof dev.connect === "function") {
+                dev.connect();
+                _busyClearTimer.restart();
+            } else if (addr) {
+                _enqueueBtCommands([
+                    ["bluetoothctl", "trust", addr],
+                    ["bluetoothctl", "connect", addr]
+                ], addr);
+            }
+            return;
+        }
+
+        if (typeof dev.pair === "function") {
+            _pendingPairAddress = addr;
+            dev.pair();
+            try {
+                if ("trusted" in dev) dev.trusted = true;
+            } catch (e) {
+                // Fall through; timer handles follow-up connect.
+            }
+            _pairFollowupTimer.restart();
+        } else if (addr) {
+            _enqueueBtCommands([
+                ["bluetoothctl", "pair", addr],
+                ["bluetoothctl", "trust", addr],
+                ["bluetoothctl", "connect", addr]
+            ], addr);
+        } else {
+            busyAddress = "";
+        }
+    }
+
+    function forgetDevice(dev) {
+        if (!dev) return;
+        const addr = String(dev.address || "");
+        lastError = "";
+        busyAddress = addr;
+        if (typeof dev.forget === "function") {
+            dev.forget();
+            _busyClearTimer.restart();
+        } else if (addr) {
+            _enqueueBtCommands([["bluetoothctl", "remove", addr]], addr);
+        } else {
+            busyAddress = "";
+        }
+    }
+
+    property Timer _busyClearTimer: Timer {
+        interval: 1500
+        repeat: false
+        onTriggered: {
+            if (!root._btProc.running && root._btQueue.length === 0) {
+                root.busyAddress = "";
+            }
+        }
+    }
+
+    property Timer _pairFollowupTimer: Timer {
+        interval: 1200
+        repeat: false
+        onTriggered: {
+            const addr = root._pendingPairAddress;
+            root._pendingPairAddress = "";
+            if (!addr) return;
+            const dev = root._findDeviceByAddress(addr);
+            if (dev && dev.paired) {
+                try {
+                    if ("trusted" in dev) dev.trusted = true;
+                } catch (e) {}
+                if (!dev.connected && typeof dev.connect === "function") {
+                    dev.connect();
+                }
+            }
+            root._busyClearTimer.restart();
+        }
+    }
+
+    property Process _btProc: Process {
+        id: btProc
+        property string _errText: ""
+        stderr: StdioCollector {
+            onStreamFinished: {
+                root._btProc._errText = String(text || "").trim();
+            }
+        }
+        onExited: function(exitCode) {
+            if (exitCode !== 0) {
+                root.lastError = root._btProc._errText.length > 0
+                    ? root._btProc._errText
+                    : "Bluetooth command failed";
+                root._btQueue = [];
+                root.busyAddress = "";
+                root._btProc._errText = "";
+                return;
+            }
+            root._btProc._errText = "";
+            root._runNextBtCommand();
         }
     }
 }

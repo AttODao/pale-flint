@@ -14,6 +14,8 @@
   libnotify,
   dbus,
   bash,
+  networkmanager,
+  bluez,
   nerd-fonts,
   writeText,
 }:
@@ -166,6 +168,8 @@ stdenvNoCC.mkDerivation {
           quickshell
           wl-clipboard
           libnotify
+          networkmanager
+          bluez
           coreutils
           jq
         ]
