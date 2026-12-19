@@ -15,18 +15,20 @@ Item {
     readonly property int keyHeight: Profile.isTablet ? 48 : 42
     readonly property int keyGap: 6
     readonly property int rowGap: 8
-    readonly property int padH: 12
-    readonly property int padV: 12
+    readonly property int padH: 9
+    readonly property int padV: 8
+    readonly property int rowCellHeight: keyHeight + rowGap
     readonly property int maxBoardWidth: 760
     readonly property real contentWidth: Math.max(200, width - padH * 2)
-    readonly property real unitKeyWidth: (contentWidth - 9 * keyGap) / 10.0
+    readonly property real unitCellWidth: contentWidth / 10.0
+    readonly property real unitKeyWidth: Math.max(1, unitCellWidth - keyGap)
 
     signal keyPressed(string ch)
     signal backspacePressed()
     signal submitPressed()
 
     implicitWidth: maxBoardWidth
-    implicitHeight: padV * 2 + keyHeight * 4 + rowGap * 3
+    implicitHeight: padV * 2 + rowCellHeight * 4
 
     onVisibleChanged: {
         if (!visible) {
@@ -178,12 +180,13 @@ Item {
         elevation: "panel"
 
         Column {
+            objectName: "kbColumn"
             anchors.fill: parent
             anchors.leftMargin: root.padH
             anchors.rightMargin: root.padH
             anchors.topMargin: root.padV
             anchors.bottomMargin: root.padV
-            spacing: root.rowGap
+            spacing: 0
 
             Repeater {
                 model: root.currentRows
@@ -196,21 +199,21 @@ Item {
                     readonly property var keys: (rowObj && rowObj.keys && typeof rowObj.keys.length === "number") ? rowObj.keys : []
                     readonly property bool centered: !!(rowObj && rowObj.centered)
                     readonly property real weightSum: root._weightSum(keys)
-                    readonly property real availableWidth: Math.max(0, root.contentWidth - Math.max(0, keys.length - 1) * root.keyGap)
 
                     width: root.contentWidth
-                    height: root.keyHeight
+                    height: root.rowCellHeight
 
                     Row {
+                        objectName: "kbRowInner"
                         anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: root.keyGap
-                        height: root.keyHeight
+                        spacing: 0
+                        height: root.rowCellHeight
 
                         Repeater {
                             model: rowWrap.keys
 
-                            delegate: Rectangle {
-                                id: keyCap
+                            delegate: Item {
+                                id: keyCell
                                 objectName: "kbKey"
                                 required property int index
                                 required property var modelData
@@ -223,51 +226,61 @@ Item {
                                 readonly property real keyWeight: Number((keySpec && keySpec.weight) ? keySpec.weight : 1.0)
 
                                 width: rowWrap.centered
-                                    ? Math.floor(root.unitKeyWidth * keyWeight)
-                                    : (rowWrap.availableWidth * (keyWeight / rowWrap.weightSum))
-                                height: root.keyHeight
-                                radius: Theme.radiusSm
-                                color: {
-                                    if (isSubmit) return keyTap.pressed ? Theme.accentHover : Theme.accent;
-                                    if (isShiftActive) return keyTap.pressed ? Theme.accentHover : Theme.accent;
-                                    if (keyTap.pressed) return Theme.surfacePress;
-                                    if (!Profile.isTablet && keyHover.hovered) return isSpecial ? Theme.surfaceHigh : Theme.surfacePress;
-                                    return isSpecial ? Theme.surfaceTonal : Theme.surfaceHigh;
-                                }
-                                border.width: 1
-                                border.color: (isSubmit || isShiftActive) ? "transparent" : Theme.hairline
-                                opacity: root.busy ? 0.55 : 1.0
-                                scale: keyTap.pressed ? 0.96 : 1.0
+                                    ? Math.floor(root.unitCellWidth * keyWeight)
+                                    : (root.contentWidth * (keyWeight / rowWrap.weightSum))
+                                height: root.rowCellHeight
 
-                                Behavior on color {
-                                    ColorAnimation { duration: Theme.motionFast }
-                                }
-
-                                Behavior on scale {
-                                    NumberAnimation {
-                                        duration: Theme.motionFast
-                                        easing.type: Easing.OutCubic
-                                    }
-                                }
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: String((keyCap.keySpec && keyCap.keySpec.label !== undefined) ? keyCap.keySpec.label : "")
+                                Rectangle {
+                                    id: keyCap
+                                    objectName: "kbKeyCap"
+                                    anchors.fill: parent
+                                    anchors.leftMargin: Math.floor(root.keyGap / 2)
+                                    anchors.rightMargin: Math.ceil(root.keyGap / 2)
+                                    anchors.topMargin: Math.floor(root.rowGap / 2)
+                                    anchors.bottomMargin: Math.ceil(root.rowGap / 2)
+                                    radius: Theme.radiusSm
                                     color: {
-                                        if (keyCap.isSubmit || keyCap.isShiftActive) return Theme.accentFg;
-                                        if (keyCap.isSpace) return Theme.inkMuted;
-                                        if (keyCap.isSpecial) return Theme.ink;
-                                        return Theme.inkHi;
+                                        if (keyCell.isSubmit) return keyTap.pressed ? Theme.accentHover : Theme.accent;
+                                        if (keyCell.isShiftActive) return keyTap.pressed ? Theme.accentHover : Theme.accent;
+                                        if (keyTap.pressed) return Theme.surfacePress;
+                                        if (!Profile.isTablet && keyHover.hovered) return keyCell.isSpecial ? Theme.surfaceHigh : Theme.surfacePress;
+                                        return keyCell.isSpecial ? Theme.surfaceTonal : Theme.surfaceHigh;
                                     }
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: {
-                                        if (keyCap.kind === "symbols" || keyCap.kind === "alpha" || keyCap.kind === "symPage" || keyCap.isSpace) return 13;
-                                        if (keyCap.kind === "shift" || keyCap.kind === "backspace" || keyCap.isSubmit) return 18;
-                                        return 17;
+                                    border.width: 1
+                                    border.color: (keyCell.isSubmit || keyCell.isShiftActive) ? "transparent" : Theme.hairline
+                                    opacity: root.busy ? 0.55 : 1.0
+                                    scale: keyTap.pressed ? 0.96 : 1.0
+
+                                    Behavior on color {
+                                        ColorAnimation { duration: Theme.motionFast }
                                     }
-                                    font.weight: (keyCap.isSubmit || keyCap.isShiftActive || keyCap.isSpecial)
-                                        ? Font.Medium
-                                        : Font.Normal
+
+                                    Behavior on scale {
+                                        NumberAnimation {
+                                            duration: Theme.motionFast
+                                            easing.type: Easing.OutCubic
+                                        }
+                                    }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: String((keyCell.keySpec && keyCell.keySpec.label !== undefined) ? keyCell.keySpec.label : "")
+                                        color: {
+                                            if (keyCell.isSubmit || keyCell.isShiftActive) return Theme.accentFg;
+                                            if (keyCell.isSpace) return Theme.inkMuted;
+                                            if (keyCell.isSpecial) return Theme.ink;
+                                            return Theme.inkHi;
+                                        }
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: {
+                                            if (keyCell.kind === "symbols" || keyCell.kind === "alpha" || keyCell.kind === "symPage" || keyCell.isSpace) return 13;
+                                            if (keyCell.kind === "shift" || keyCell.kind === "backspace" || keyCell.isSubmit) return 18;
+                                            return 17;
+                                        }
+                                        font.weight: (keyCell.isSubmit || keyCell.isShiftActive || keyCell.isSpecial)
+                                            ? Font.Medium
+                                            : Font.Normal
+                                    }
                                 }
 
                                 HoverHandler {
@@ -279,7 +292,7 @@ Item {
                                     id: keyTap
                                     enabled: !root.busy
                                     gesturePolicy: TapHandler.ReleaseWithinBounds
-                                    onTapped: root.pressKey(keyCap.keySpec)
+                                    onTapped: root.pressKey(keyCell.keySpec)
                                 }
                             }
                         }

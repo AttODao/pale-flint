@@ -79,16 +79,31 @@ Item {
             Config.loadConfigObject({ profile: "tablet" });
             wait(10);
 
+            const grid = _findByObjectName(keypad, "pinGrid");
+            verify(grid !== null);
+            compare(grid.columnSpacing, 0);
+            compare(grid.rowSpacing, 0);
+
             compare(keypad.pinDotCount, 6);
-            compare(keypad.keySize, 72);
-            compare(keypad.width, 244);
+            compare(keypad.cellWidth, 96);
+            compare(keypad.cellHeight, 88);
+            compare(keypad.keySize, 76);
+            compare(keypad.width, 288);
             verify(keypad.width <= 320);
 
             const key5 = _findByObjectName(keypad, "pinKey_5");
+            const key5Visual = _findByObjectName(keypad, "pinKeyVisual_5");
             verify(key5 !== null);
-            compare(key5.width, 72);
-            compare(key5.height, 72);
-            compare(key5.radius, 36);
+            verify(key5Visual !== null);
+            compare(key5.width, 96);
+            compare(key5.height, 88);
+            compare(key5Visual.width, 76);
+            compare(key5Visual.height, 76);
+            compare(key5Visual.radius, 38);
+
+            const modeBtn = _findByObjectName(keypad, "pinModeToggle");
+            verify(modeBtn !== null);
+            compare(modeBtn.height, 48);
 
             // Even if caller supplies >6 chars, dot repeater stays strictly at 6
             keypad.inputText = "123456789";
@@ -97,11 +112,24 @@ Item {
             _collectByObjectName(keypad, "pinDot", dots);
             compare(dots.length, 6);
 
-            // Desktop uses compact 68px keys (width 232)
+            // Password mode submit pill exposes 44x44 outer hitbox around 32px circle
+            keypad.keypadVisible = false;
+            wait(10);
+            compare(keypad.width, 320);
+            const submitPill = _findByObjectName(keypad, "pinSubmitPill");
+            verify(submitPill !== null);
+            compare(submitPill.width, 44);
+            compare(submitPill.height, 44);
+
+            // Desktop uses compact 82x76 cells with 68px visual circles (width 246)
+            keypad.keypadVisible = true;
             Config.loadConfigObject({ profile: "desktop" });
             wait(10);
+            compare(keypad.cellWidth, 82);
+            compare(keypad.cellHeight, 76);
             compare(keypad.keySize, 68);
-            compare(keypad.width, 232);
+            compare(keypad.width, 246);
+            compare(modeBtn.height, 36);
         }
 
         function test_tap_handlers_emit_signals_and_respect_busy() {
@@ -109,44 +137,50 @@ Item {
             wait(10);
 
             const key5 = _findByObjectName(keypad, "pinKey_5");
+            const key5Visual = _findByObjectName(keypad, "pinKeyVisual_5");
             const keyDel = _findByObjectName(keypad, "pinKey_del");
             const keyGo = _findByObjectName(keypad, "pinKey_go");
             const modeBtn = _findByObjectName(keypad, "pinModeToggle");
             verify(key5 !== null);
+            verify(key5Visual !== null);
             verify(keyDel !== null);
             verify(keyGo !== null);
             verify(modeBtn !== null);
 
-            mouseClick(key5);
+            // Corner tap at (2, 2) is outside the centered visual circle yet still triggers digitPressed
+            verify(2 < key5Visual.x && 2 < key5Visual.y,
+                   "Expected (2,2) outside visual circle bounds (" + key5Visual.x + "," + key5Visual.y + ")");
+            mouseClick(key5, 2, 2);
             compare(digitSpy.count, 1);
             compare(digitSpy.signalArguments[0][0], "5");
 
-            mouseClick(keyDel);
+            mouseClick(keyDel, 2, 2);
             compare(backspaceSpy.count, 1);
 
-            mouseClick(keyGo);
+            mouseClick(keyGo, 2, 2);
             compare(submitSpy.count, 1);
 
-            mouseClick(modeBtn);
+            // Outer padding edge of enlarged mode toggle pill triggers modeToggled
+            mouseClick(modeBtn, 1, 1);
             compare(modeSpy.count, 1);
 
             // Busy blocks digit/del/go/submit taps
             keypad.busy = true;
             wait(10);
-            mouseClick(key5);
-            mouseClick(keyDel);
-            mouseClick(keyGo);
+            mouseClick(key5, 2, 2);
+            mouseClick(keyDel, 2, 2);
+            mouseClick(keyGo, 2, 2);
             compare(digitSpy.count, 1);
             compare(backspaceSpy.count, 1);
             compare(submitSpy.count, 1);
 
-            // Password mode submit pill button
+            // Password mode submit pill outer 44x44 corner (1, 1) outside 32px circle
             keypad.busy = false;
             keypad.keypadVisible = false;
             waitForItemPolished(keypad);
             const submitPill = _findByObjectName(keypad, "pinSubmitPill");
             verify(submitPill !== null);
-            mouseClick(submitPill);
+            mouseClick(submitPill, 1, 1);
             compare(submitSpy.count, 2);
         }
     }

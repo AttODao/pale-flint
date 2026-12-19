@@ -198,12 +198,27 @@ Item {
         }
     }
 
-    function _findLabelText(item) {
-        if (!item) return "";
+    function _findByObjectName(item, name) {
+        if (!item) return null;
+        if (item.objectName === name) return item;
         const kids = item.children || [];
         for (let i = 0; i < kids.length; i++) {
-            if (typeof kids[i].text === "string") {
-                return kids[i].text;
+            const found = _findByObjectName(kids[i], name);
+            if (found) return found;
+        }
+        return null;
+    }
+
+    function _findLabelText(item) {
+        if (!item) return "";
+        if (typeof item.text === "string") {
+            return item.text;
+        }
+        const kids = item.children || [];
+        for (let i = 0; i < kids.length; i++) {
+            const found = _findLabelText(kids[i]);
+            if (found.length > 0) {
+                return found;
             }
         }
         return "";
@@ -223,20 +238,35 @@ Item {
     }
 
     function _assertRenderedRows(expectedCounts, expectedTotal) {
+        const col = _findByObjectName(kb, "kbColumn");
+        verify(col !== null);
+        compare(col.spacing, 0);
+
         const rows = [];
         _collectByObjectName(kb, "kbRow", rows);
         compare(rows.length, expectedCounts.length);
         let total = 0;
         for (let r = 0; r < rows.length; r++) {
+            compare(rows[r].height, kb.rowCellHeight, "Row " + r + " cell height mismatch");
+            const innerRow = _findByObjectName(rows[r], "kbRowInner");
+            verify(innerRow !== null);
+            compare(innerRow.spacing, 0, "Row " + r + " inner spacing must be 0");
+
             const keys = [];
             _collectByObjectName(rows[r], "kbKey", keys);
             compare(keys.length, expectedCounts[r], "Row " + r + " key count mismatch");
             total += keys.length;
             for (let k = 0; k < keys.length; k++) {
-                const cap = keys[k];
-                verify(cap.visible, "Row " + r + " key " + k + " not visible");
-                verify(cap.width >= 30, "Row " + r + " key " + k + " width=" + cap.width);
-                verify(cap.height >= 36, "Row " + r + " key " + k + " height=" + cap.height);
+                const cell = keys[k];
+                verify(cell.visible, "Row " + r + " key " + k + " cell not visible");
+                verify(cell.width >= 30, "Row " + r + " key " + k + " cell width=" + cell.width);
+                compare(cell.height, kb.rowCellHeight, "Row " + r + " key " + k + " cell height mismatch");
+
+                const cap = _findByObjectName(cell, "kbKeyCap");
+                verify(cap !== null, "Row " + r + " key " + k + " missing kbKeyCap");
+                verify(cap.visible, "Row " + r + " key " + k + " cap not visible");
+                verify(cap.width >= 30, "Row " + r + " key " + k + " cap width=" + cap.width);
+                verify(cap.height >= 36, "Row " + r + " key " + k + " cap height=" + cap.height);
                 const lbl = _findLabelText(cap);
                 verify(lbl.length > 0, "Row " + r + " key " + k + " empty label");
             }
@@ -252,29 +282,34 @@ Item {
         kb.resetLayer();
         wait(20);
 
+        compare(kb.implicitHeight, 240);
         const lowerRows = _assertRenderedRows([10, 9, 9, 5], 33);
 
-        // Tap 'q' via mouseClick (exercises TapHandler)
+        // Tap 'q' at cell edge (1, 1), inside the visual gap outside keyCap
         const qBtn = _findKeyButtonByLabel(lowerRows, "q");
         verify(qBtn !== null);
-        mouseClick(qBtn);
+        const qCap = _findByObjectName(qBtn, "kbKeyCap");
+        verify(qCap !== null);
+        verify(1 < qCap.x && 1 < qCap.y,
+               "Expected (1,1) inside visual gap outside keyCap (" + qCap.x + "," + qCap.y + ")");
+        mouseClick(qBtn, 1, 1);
         compare(keySpy.count, 1);
         compare(keySpy.signalArguments[0][0], "q");
 
-        // Switch to symbols layer (?123) by tapping the rendered button
+        // Switch to symbols layer (?123) by tapping edge (1, 1) of the rendered key cell
         const symBtn = _findKeyButtonByLabel(lowerRows, "?123");
         verify(symBtn !== null);
-        mouseClick(symBtn);
+        mouseClick(symBtn, 1, 1);
         wait(20);
         compare(kb.keyboardLayer, "symbols");
         compare(kb.symbolPage, 0);
 
         const symRows = _assertRenderedRows([10, 10, 7, 5], 32);
 
-        // Tap '1' in symbols layer
+        // Tap '1' in symbols layer at cell edge (1, 1)
         const oneBtn = _findKeyButtonByLabel(symRows, "1");
         verify(oneBtn !== null);
-        mouseClick(oneBtn);
+        mouseClick(oneBtn, 1, 1);
         compare(keySpy.count, 2);
         compare(keySpy.signalArguments[1][0], "1");
     }

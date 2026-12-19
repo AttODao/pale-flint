@@ -21,10 +21,12 @@ Column {
     signal inputEdited(string text)
     signal modeToggled()
 
-    readonly property int keySize: Profile.isTablet ? 72 : 68
+    readonly property int cellWidth: Profile.isTablet ? 96 : 82
+    readonly property int cellHeight: Profile.isTablet ? 88 : 76
+    readonly property int keySize: Profile.isTablet ? 76 : 68
 
     spacing: 16
-    width: keypadVisible ? (keySize * 3 + 14 * 2) : 320
+    width: keypadVisible ? (cellWidth * 3) : 320
 
     onInputTextChanged: {
         if (passField.text !== root.inputText) {
@@ -62,54 +64,63 @@ Column {
         }
     }
 
-    // 3x4 circular tactile keypad (tablet PIN mode)
+    // 3x4 circular tactile keypad (tablet PIN mode) with zero-gap full-bleed hit cells
     Grid {
+        objectName: "pinGrid"
         visible: root.keypadVisible
         anchors.horizontalCenter: parent.horizontalCenter
         columns: 3
-        columnSpacing: 14
-        rowSpacing: 14
+        columnSpacing: 0
+        rowSpacing: 0
 
         Repeater {
             model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "del", "0", "go"]
 
-            Rectangle {
-                id: keyBtn
+            Item {
+                id: keyCell
                 required property string modelData
                 readonly property bool isGo: modelData === "go"
                 readonly property bool isDel: modelData === "del"
                 objectName: "pinKey_" + modelData
 
-                width: root.keySize
-                height: root.keySize
-                radius: root.keySize / 2
-                color: {
-                    if (isGo) return keyTap.pressed ? Theme.accentHover : Theme.accent;
-                    if (keyTap.pressed) return Theme.surfacePress;
-                    if (!Profile.isTablet && keyHover.hovered) return Theme.surfaceHigh;
-                    return Theme.surfaceTonal;
-                }
-                opacity: root.busy ? 0.55 : 1.0
-                scale: keyTap.pressed ? 0.95 : 1.0
+                width: root.cellWidth
+                height: root.cellHeight
 
-                Behavior on color {
-                    ColorAnimation { duration: Theme.motionFast }
-                }
-
-                Behavior on scale {
-                    NumberAnimation {
-                        duration: Theme.motionFast
-                        easing.type: Easing.OutCubic
-                    }
-                }
-
-                Text {
+                Rectangle {
+                    id: keyBtn
+                    objectName: "pinKeyVisual_" + keyCell.modelData
                     anchors.centerIn: parent
-                    text: keyBtn.isDel ? "⌫" : (keyBtn.isGo ? "✓" : keyBtn.modelData)
-                    color: keyBtn.isGo ? Theme.accentFg : Theme.ink
-                    font.family: Theme.fontSans
-                    font.pixelSize: keyBtn.isDel || keyBtn.isGo ? 20 : 22
-                    font.weight: Font.Medium
+                    width: root.keySize
+                    height: width
+                    radius: width / 2
+                    color: {
+                        if (keyCell.isGo) return keyTap.pressed ? Theme.accentHover : Theme.accent;
+                        if (keyTap.pressed) return Theme.surfacePress;
+                        if (!Profile.isTablet && keyHover.hovered) return Theme.surfaceHigh;
+                        return Theme.surfaceTonal;
+                    }
+                    opacity: root.busy ? 0.55 : 1.0
+                    scale: keyTap.pressed ? 0.95 : 1.0
+
+                    Behavior on color {
+                        ColorAnimation { duration: Theme.motionFast }
+                    }
+
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: Theme.motionFast
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: keyCell.isDel ? "⌫" : (keyCell.isGo ? "✓" : keyCell.modelData)
+                        color: keyCell.isGo ? Theme.accentFg : Theme.ink
+                        font.family: Theme.fontSans
+                        font.pixelSize: keyCell.isDel || keyCell.isGo ? 20 : 22
+                        font.weight: Font.Medium
+                    }
                 }
 
                 HoverHandler {
@@ -122,12 +133,12 @@ Column {
                     enabled: !root.busy
                     gesturePolicy: TapHandler.ReleaseWithinBounds
                     onTapped: {
-                        if (keyBtn.isDel) {
+                        if (keyCell.isDel) {
                             root.backspacePressed();
-                        } else if (keyBtn.isGo) {
+                        } else if (keyCell.isGo) {
                             root.submitPressed();
                         } else {
-                            root.digitPressed(keyBtn.modelData);
+                            root.digitPressed(keyCell.modelData);
                         }
                     }
                 }
@@ -151,7 +162,7 @@ Column {
             anchors.right: submitBtn.left
             anchors.verticalCenter: parent.verticalCenter
             anchors.leftMargin: 18
-            anchors.rightMargin: 8
+            anchors.rightMargin: 2
             color: Theme.inkHi
             font.family: Theme.fontSans
             font.pixelSize: 14
@@ -176,25 +187,30 @@ Column {
             }
         }
 
-        Rectangle {
+        Item {
             id: submitBtn
             objectName: "pinSubmitPill"
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            anchors.rightMargin: 6
-            width: 32
-            height: 32
-            radius: 16
-            color: submitTap.pressed ? Theme.accentHover : Theme.accent
-            opacity: root.busy ? 0.55 : 1.0
+            width: 44
+            height: 44
 
-            Text {
+            Rectangle {
                 anchors.centerIn: parent
-                text: "›"
-                color: Theme.accentFg
-                font.family: Theme.fontSans
-                font.pixelSize: 18
-                font.weight: Font.Medium
+                width: 32
+                height: 32
+                radius: 16
+                color: submitTap.pressed ? Theme.accentHover : Theme.accent
+                opacity: root.busy ? 0.55 : 1.0
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "›"
+                    color: Theme.accentFg
+                    font.family: Theme.fontSans
+                    font.pixelSize: 18
+                    font.weight: Font.Medium
+                }
             }
 
             TapHandler {
@@ -206,29 +222,35 @@ Column {
         }
     }
 
-    // Compact mode toggle pill (PIN pad <-> Keyboard/Password)
-    Rectangle {
+    // Compact mode toggle pill (PIN pad <-> Keyboard/Password) with enlarged outer hit target
+    Item {
         objectName: "pinModeToggle"
         anchors.horizontalCenter: parent.horizontalCenter
-        height: 32
-        width: modeLbl.implicitWidth + 28
-        radius: 16
-        color: modeTap.pressed ? Theme.surfacePress : ((!Profile.isTablet && modeHover.hovered) ? Theme.surfaceHigh : Theme.surfaceTonal)
-        border.width: 1
-        border.color: Theme.hairline
+        height: Profile.isTablet ? 48 : 36
+        width: modeLbl.implicitWidth + (Profile.isTablet ? 48 : 28)
 
-        Behavior on color {
-            ColorAnimation { duration: Theme.motionFast }
-        }
-
-        Text {
-            id: modeLbl
+        Rectangle {
             anchors.centerIn: parent
-            text: root.keypadVisible ? "⌨ Password" : "⊞ PIN Pad"
-            color: Theme.ink
-            font.family: Theme.fontSans
-            font.pixelSize: 12
-            font.weight: Font.Medium
+            height: 32
+            width: modeLbl.implicitWidth + 28
+            radius: 16
+            color: modeTap.pressed ? Theme.surfacePress : ((!Profile.isTablet && modeHover.hovered) ? Theme.surfaceHigh : Theme.surfaceTonal)
+            border.width: 1
+            border.color: Theme.hairline
+
+            Behavior on color {
+                ColorAnimation { duration: Theme.motionFast }
+            }
+
+            Text {
+                id: modeLbl
+                anchors.centerIn: parent
+                text: root.keypadVisible ? "⌨ Password" : "⊞ PIN Pad"
+                color: Theme.ink
+                font.family: Theme.fontSans
+                font.pixelSize: 12
+                font.weight: Font.Medium
+            }
         }
 
         HoverHandler {
