@@ -226,5 +226,69 @@ Item {
             compare(launchStartedSpy.count, 1);
             compare(_countCommands("execApp"), 1);
         }
+
+        function test_tabletFullscreenResumesAcrossHomeWorkspaceToAppWorkspace() {
+            Config.loadConfigObject({
+                profile: "tablet",
+                tablet: { displayMode: "fullscreen" },
+                shell: { launchAppsAsSystemdServices: "off" }
+            });
+            verify(Profile.isTabletFullscreen);
+
+            // Start on empty Home workspace (1) with a live-like foot toplevel (empty lastIpcObject) on workspace 2.
+            CompositorAdapter.impl.loadFixtureObject({
+                monitors: [{ name: "DSI-1", width: 1600, height: 1068, focused: true, activeWorkspaceId: 1 }],
+                workspaces: [
+                    { id: 1, name: "1", active: true },
+                    { id: 2, name: "2", active: false }
+                ],
+                toplevels: [
+                    {
+                        address: "0xfoot1",
+                        title: "",
+                        wayland: { appId: "foot", title: "foot" },
+                        workspace: { id: 2, name: "2" },
+                        lastIpcObject: {},
+                        fullscreen: true,
+                        focused: false
+                    }
+                ]
+            });
+
+            // Regular unguarded focusWorkspace remains blocked in Tablet Fullscreen.
+            CompositorAdapter.focusWorkspace(2);
+            compare(CompositorAdapter.activeWorkspace.id, 1);
+
+            CompositorAdapter.impl.commandLog = [];
+            const ok = appRegistry.launchApp("footclient");
+            verify(ok);
+            compare(resumedSpy.count, 1);
+            compare(resumedSpy.signalArguments[0][0], "footclient");
+            compare(resumedSpy.signalArguments[0][1], "0xfoot1");
+            compare(launchStartedSpy.count, 0);
+            compare(_countCommands("execApp"), 0);
+            compare(CompositorAdapter.activeWorkspace.id, 2);
+
+            // Verify focusWorkspace(2) was issued BEFORE focusToplevel("0xfoot1").
+            const log = CompositorAdapter.impl.commandLog;
+            let wsIdx = -1;
+            let focusIdx = -1;
+            for (let i = 0; i < log.length; i++) {
+                if (log[i].command === "focusWorkspace" && log[i].args.workspaceId === 2 && wsIdx === -1) wsIdx = i;
+                if (log[i].command === "focusToplevel" && log[i].args.address === "0xfoot1" && focusIdx === -1) focusIdx = i;
+            }
+            verify(wsIdx >= 0);
+            verify(focusIdx > wsIdx);
+
+            // Resuming an app already on the active workspace does not emit a redundant focusWorkspace.
+            CompositorAdapter.impl.commandLog = [];
+            verify(appRegistry.launchApp("footclient"));
+            compare(_countCommands("focusWorkspace"), 0);
+            compare(_countCommands("focusToplevel"), 1);
+
+            // Verify unguarded focusWorkspace(1) is still blocked after resume.
+            CompositorAdapter.focusWorkspace(1);
+            compare(CompositorAdapter.activeWorkspace.id, 2);
+        }
     }
 }

@@ -472,6 +472,8 @@ QtObject {
                 running: wins.length > 0,
                 windowCount: wins.length,
                 address: wins.length > 0 ? String(wins[0].address || "") : "",
+                workspaceId: (wins.length > 0 && typeof wins[0].workspaceId === "number") ? wins[0].workspaceId : -1,
+                workspaceName: (wins.length > 0 && wins[0].workspaceName) ? String(wins[0].workspaceName) : "",
                 isAndroid: (matchedApp && !!matchedApp.isAndroid)
                     || key.indexOf("droidloom") >= 0
                     || key.indexOf("android.") === 0
@@ -509,6 +511,8 @@ QtObject {
                     running: wins.length > 0,
                     windowCount: wins.length,
                     address: wins.length > 0 ? String(wins[0].address || "") : "",
+                    workspaceId: (wins.length > 0 && typeof wins[0].workspaceId === "number") ? wins[0].workspaceId : -1,
+                    workspaceName: (wins.length > 0 && wins[0].workspaceName) ? String(wins[0].workspaceName) : "",
                     isAndroid: !!app.isAndroid
                 });
             }
@@ -538,6 +542,8 @@ QtObject {
                 iconSource: matchedRunning ? String(matchedRunning.iconSource || "") : "",
                 pinned: false,
                 running: true,
+                workspaceId: (typeof w.workspaceId === "number") ? w.workspaceId : -1,
+                workspaceName: w.workspaceName ? String(w.workspaceName) : "",
                 windowCount: ws.length > 0 ? ws.length : 1,
                 address: String(w.address || ""),
                 isAndroid: (matchedRunning && !!matchedRunning.isAndroid)

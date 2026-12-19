@@ -66,8 +66,8 @@ QtObject {
 
     function isPortrait(mon) { return impl ? impl.isPortrait(mon) : false; }
     function normalizeToplevel(raw) { return ToplevelModel.normalizeToplevel(raw); }
-    function focusWorkspace(id) {
-        if (!Profile.workspaceSwitchingEnabled) return;
+    function focusWorkspace(id, bypassGuard) {
+        if (!bypassGuard && !Profile.workspaceSwitchingEnabled) return;
         if (impl) impl.focusWorkspace(id);
     }
     function focusHomeWorkspace(id) {

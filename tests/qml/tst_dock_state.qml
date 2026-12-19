@@ -246,9 +246,12 @@ TestCase {
         compare(items[0].running, true);
         compare(items[0].windowCount, 1);
         compare(items[0].address, "0xfoot1");
+        compare(items[0].workspaceId, 2);
+        compare(items[0].workspaceName, "");
         compare(items[1].appId, "org.gnome.Nautilus");
         compare(items[1].iconSource, "image://icon/system-file-manager");
         compare(items[1].running, false);
+        compare(items[1].workspaceId, -1);
         compare(items[2].appId, "com.nousresearch.hermes");
         compare(items[2].iconSource, "image://icon/hermes");
         compare(items[2].running, false);

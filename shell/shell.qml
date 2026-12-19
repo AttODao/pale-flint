@@ -88,101 +88,101 @@ ShellRoot {
 
     // ==================== CORE SERVICES ====================
     AudioService {
-        id: audioService
+        id: audioSvc
         onOsdRequested: function(icon, label, value, muted, showBar) {
             osdOverlay.show(icon, label, value, muted, showBar);
         }
     }
 
     BrightnessService {
-        id: brightnessService
+        id: brightnessSvc
         onOsdRequested: function(icon, label, value, muted, showBar) {
             osdOverlay.show(icon, label, value, muted, showBar);
         }
     }
 
     MprisService {
-        id: mprisService
+        id: mprisSvc
         onOsdRequested: function(icon, label, value, muted, showBar) {
             osdOverlay.show(icon, label, value, muted, showBar);
         }
     }
 
     PowerService {
-        id: powerService
+        id: powerSvc
     }
 
     SysmonService {
-        id: sysmonService
+        id: sysmonSvc
         active: !Profile.isTablet && SysmonModel.isSysmonEnabledInBar(Config.bar)
     }
 
     NotificationService {
-        id: notificationService
-        fullscreenSuppress: root.activeWindowFullscreen || gameModeService.suppressToasts
+        id: notificationSvc
+        fullscreenSuppress: root.activeWindowFullscreen || gameModeSvc.suppressToasts
     }
 
     PolkitService {
-        id: polkitService
+        id: polkitSvc
     }
 
     AppRegistry {
-        id: appRegistry
-        tabletWindowService: tabletWindowService
+        id: appRegistrySvc
+        tabletWindowService: tabletWindowSvc
     }
 
     SystemdService {
-        id: systemdService
+        id: systemdSvc
     }
 
     NetworkService {
-        id: networkService
+        id: networkSvc
     }
 
     BluetoothService {
-        id: bluetoothService
+        id: bluetoothSvc
     }
 
     CustomBarModuleService {
-        id: customBarModuleService
+        id: customBarModuleSvc
     }
 
     CustomTileService {
-        id: customTileService
+        id: customTileSvc
     }
 
     ClipboardService {
-        id: clipboardService
+        id: clipboardSvc
     }
 
     TabletWindowService {
-        id: tabletWindowService
+        id: tabletWindowSvc
     }
 
     SensorService {
-        id: sensorService
+        id: sensorSvc
         suspended: lockScreen.locked
     }
 
     ConvergenceService {
-        id: convergenceService
+        id: convergenceSvc
     }
 
     DroidloomService {
-        id: droidloomService
-        appRegistry: appRegistry
-        notificationService: notificationService
+        id: droidloomSvc
+        appRegistry: appRegistrySvc
+        notificationService: notificationSvc
     }
 
     GameModeService {
-        id: gameModeService
+        id: gameModeSvc
         onDoubleSwipeArmed: function(action, hintText) {
             osdOverlay.show("󰊗", hintText, 0, false, false);
         }
     }
 
     OskAutoService {
-        id: oskAutoService
+        id: oskAutoSvc
         suppressed: lockScreen.locked
             || recentsOverview.active
             || (root.isHomeVisible
@@ -193,32 +193,32 @@ ShellRoot {
     }
 
     SlideOverService {
-        id: slideOverService
-        tabletWindowService: tabletWindowService
+        id: slideOverSvc
+        tabletWindowService: tabletWindowSvc
     }
 
     QuickNoteService {
-        id: quickNoteService
+        id: quickNoteSvc
     }
 
     DisplayModeService {
-        id: displayModeService
+        id: displayModeSvc
     }
 
     ChargeLimitService {
-        id: chargeLimitService
+        id: chargeLimitSvc
     }
 
     // ==================== WAVE 5 SERVICES ====================
     IdleService {
-        id: idleService
+        id: idleSvc
         locked: lockScreen.locked
         inhibitorWindow: statusBarVariants.instances.length > 0 ? statusBarVariants.instances[0] : null
         onLockRequested: lockScreen.lock()
     }
 
     NightlightService {
-        id: nightlightService
+        id: nightlightSvc
     }
 
     AttosJobsService {
@@ -230,7 +230,7 @@ ShellRoot {
     }
 
     CalDavService {
-        id: calDavService
+        id: calDavSvc
     }
 
     TailscaleService {
@@ -238,11 +238,11 @@ ShellRoot {
     }
 
     RecorderService {
-        id: recorderService
+        id: recorderSvc
     }
 
     ScreenshotService {
-        id: screenshotService
+        id: screenshotSvc
     }
 
     Connections {
@@ -260,7 +260,7 @@ ShellRoot {
     }
 
     Connections {
-        target: appRegistry
+        target: appRegistrySvc
         function onAppLaunchStarted(appInfo) {
             appLaunchOverlay.showLaunch(appInfo);
         }
@@ -318,13 +318,13 @@ ShellRoot {
                 else controlCenter.open("calendar");
             } else if (name === "notifications") {
                 const wasOpen = notificationShade.active;
-                if (!wasOpen && !gameModeService.checkEdgeGesture("panel:notifications")) return;
+                if (!wasOpen && !gameModeSvc.checkEdgeGesture("panel:notifications")) return;
                 root.closeAllOverlays("notifications");
                 if (wasOpen) notificationShade.close();
                 else notificationShade.open();
             } else if (name === "quick-settings") {
                 const wasOpen = quickSettingsShade.active;
-                if (!wasOpen && !gameModeService.checkEdgeGesture("panel:quick-settings")) return;
+                if (!wasOpen && !gameModeSvc.checkEdgeGesture("panel:quick-settings")) return;
                 root.closeAllOverlays("quick-settings");
                 if (wasOpen) quickSettingsShade.close();
                 else quickSettingsShade.open();
@@ -364,7 +364,7 @@ ShellRoot {
                 if (wasOpen) quickNotePanel.close();
                 else quickNotePanel.open();
             } else if (name === "droidloom") {
-                droidloomService.toggle();
+                droidloomSvc.toggle();
             }
         }
 
@@ -444,17 +444,17 @@ ShellRoot {
         }
 
         onDockActionRequested: function(action) {
-            if (action === "peek" && !gameModeService.checkEdgeGesture("dock:peek")) return;
+            if (action === "peek" && !gameModeSvc.checkEdgeGesture("dock:peek")) return;
             root.dispatchDockAction(action);
         }
 
         onBarActionRequested: function(action) {
-            if (action === "peek" && !gameModeService.checkEdgeGesture("bar:peek")) return;
+            if (action === "peek" && !gameModeSvc.checkEdgeGesture("bar:peek")) return;
             root.dispatchBarAction(action);
         }
 
         onHomeShowRequested: {
-            if (!gameModeService.checkEdgeGesture("home:show")) return;
+            if (!gameModeSvc.checkEdgeGesture("home:show")) return;
             root.dispatchDockAction("hide");
             root.closeAllOverlays("");
             const homeWs = (Config.tablet && typeof Config.tablet.homeWorkspaceId === "number")
@@ -486,28 +486,28 @@ ShellRoot {
         }
 
         onAudioActionRequested: function(action) {
-            audioService.handleAction(action);
+            audioSvc.handleAction(action);
         }
 
         onBrightnessActionRequested: function(action) {
-            brightnessService.handleAction(action);
+            brightnessSvc.handleAction(action);
         }
 
         onMediaActionRequested: function(action) {
-            mprisService.handleAction(action);
+            mprisSvc.handleAction(action);
         }
 
         onRecorderActionRequested: function(action) {
-            if (action === "toggle") recorderService.toggle();
-            else if (action === "start") recorderService.start();
-            else if (action === "stop") recorderService.stop();
+            if (action === "toggle") recorderSvc.toggle();
+            else if (action === "start") recorderSvc.start();
+            else if (action === "stop") recorderSvc.stop();
         }
 
         onScreenshotActionRequested: function(mode) {
             if (mode === "preview-dismiss") {
                 screenshotPreviewToast.dismiss();
             } else {
-                screenshotService.capture(mode);
+                screenshotSvc.capture(mode);
             }
         }
 
@@ -519,7 +519,7 @@ ShellRoot {
                     CompositorAdapter.toplevels,
                     curAddr,
                     action === "mru-prev" ? "prev" : "next",
-                    tabletWindowService.stashedAddressMap()
+                    tabletWindowSvc.stashedAddressMap()
                 );
                 if (target) {
                     CompositorAdapter.focusToplevel(target);
@@ -537,45 +537,45 @@ ShellRoot {
         }
 
         onOskActionRequested: function(action) {
-            oskAutoService.handleManualOskCommand(action);
+            oskAutoSvc.handleManualOskCommand(action);
             CompositorAdapter.oskCommand(action);
         }
 
         onWindowActionRequested: function(action) {
-            if (action === "float") tabletWindowService.toggleFreeform("");
-            else if (action === "maximize") tabletWindowService.maximize("");
+            if (action === "float") tabletWindowSvc.toggleFreeform("");
+            else if (action === "maximize") tabletWindowSvc.maximize("");
             else if (action === "split") {
-                tabletWindowService.enterSplit("", "");
-                snapPreviewOverlay.showZone("left", tabletWindowService.splitRatio);
+                tabletWindowSvc.enterSplit("", "");
+                snapPreviewOverlay.showZone("left", tabletWindowSvc.splitRatio);
             } else if (action === "split-swap") {
-                tabletWindowService.swapSplit();
-                snapPreviewOverlay.showZone("right", tabletWindowService.splitRatio);
-            } else if (action === "stash") tabletWindowService.stashWindow("");
-            else if (action === "unstash") tabletWindowService.unstashWindow("");
+                tabletWindowSvc.swapSplit();
+                snapPreviewOverlay.showZone("right", tabletWindowSvc.splitRatio);
+            } else if (action === "stash") tabletWindowSvc.stashWindow("");
+            else if (action === "unstash") tabletWindowSvc.unstashWindow("");
         }
 
         onWindowSplitRatioRequested: function(ratioSpec) {
             const spec = String(ratioSpec || "cycle").trim().toLowerCase();
             if (!spec || spec === "cycle") {
-                tabletWindowService.cycleSplitRatio();
+                tabletWindowSvc.cycleSplitRatio();
             } else {
-                tabletWindowService.setSplitRatio(Number(spec));
+                tabletWindowSvc.setSplitRatio(Number(spec));
             }
-            snapPreviewOverlay.showZone("left", tabletWindowService.splitRatio);
+            snapPreviewOverlay.showZone("left", tabletWindowSvc.splitRatio);
         }
 
         onWindowSnapCornerRequested: function(cornerSpec) {
             const targetCorner = cornerSpec || "next";
-            tabletWindowService.snapCorner("", targetCorner);
+            tabletWindowSvc.snapCorner("", targetCorner);
             snapPreviewOverlay.showZone(targetCorner === "next" ? "top-right" : targetCorner);
         }
 
         onWindowPreviewRequested: function(zone) {
-            snapPreviewOverlay.showZone(zone || "maximize", tabletWindowService.splitRatio);
+            snapPreviewOverlay.showZone(zone || "maximize", tabletWindowSvc.splitRatio);
         }
 
         onTabletGameModeRequested: function(mode) {
-            gameModeService.setManual(mode);
+            gameModeSvc.setManual(mode);
         }
 
         onWorkspaceActionRequested: function(action, workspaceId) {
@@ -586,26 +586,26 @@ ShellRoot {
 
         onSlideOverActionRequested: function(action, arg) {
             if (action === "toggle") {
-                if (!slideOverService.visible && !gameModeService.checkEdgeGesture("slideover:show")) return;
-                slideOverService.toggle();
+                if (!slideOverSvc.visible && !gameModeSvc.checkEdgeGesture("slideover:show")) return;
+                slideOverSvc.toggle();
             } else if (action === "show") {
-                if (!slideOverService.visible && !gameModeService.checkEdgeGesture("slideover:show")) return;
-                slideOverService.show();
+                if (!slideOverSvc.visible && !gameModeSvc.checkEdgeGesture("slideover:show")) return;
+                slideOverSvc.show();
             } else if (action === "hide") {
-                slideOverService.hide();
+                slideOverSvc.hide();
             } else if (action === "attach") {
-                slideOverService.attach(arg || "");
-                snapPreviewOverlay.showZone("slideover-" + slideOverService.edge);
+                slideOverSvc.attach(arg || "");
+                snapPreviewOverlay.showZone("slideover-" + slideOverSvc.edge);
             } else if (action === "detach") {
-                slideOverService.detach(arg || "");
+                slideOverSvc.detach(arg || "");
             } else if (action === "next") {
-                slideOverService.cycle(1);
+                slideOverSvc.cycle(1);
             } else if (action === "prev") {
-                slideOverService.cycle(-1);
+                slideOverSvc.cycle(-1);
             } else if (action === "edge") {
-                if (!arg || arg === "toggle") slideOverService.toggleEdge();
-                else slideOverService.setEdge(arg);
-                snapPreviewOverlay.showZone("slideover-" + slideOverService.edge);
+                if (!arg || arg === "toggle") slideOverSvc.toggleEdge();
+                else slideOverSvc.setEdge(arg);
+                snapPreviewOverlay.showZone("slideover-" + slideOverSvc.edge);
             }
         }
 
@@ -623,31 +623,31 @@ ShellRoot {
             } else if (action === "close") {
                 quickNotePanel.close();
             } else if (action === "append") {
-                quickNoteService.appendText(text || "");
+                quickNoteSvc.appendText(text || "");
             }
         }
 
         onDisplayHzRequested: function(rateSpec) {
             const spec = String(rateSpec || "cycle").trim().toLowerCase();
             if (!spec || spec === "cycle") {
-                displayModeService.cycleRefreshRate();
+                displayModeSvc.cycleRefreshRate();
             } else {
                 const hz = Number(spec);
-                if (!isNaN(hz) && hz > 0) displayModeService.setRefreshRate(hz);
+                if (!isNaN(hz) && hz > 0) displayModeSvc.setRefreshRate(hz);
             }
         }
 
         onDisplayExtraDimRequested: function(action, arg) {
-            extraDimOverlay.handleIpc(action, arg);
+            extraDimSvc.handleIpc(action, arg);
         }
 
         onPowerChargeLimitRequested: function(action, arg) {
-            if (action === "on") chargeLimitService.setEnabled(true);
-            else if (action === "off") chargeLimitService.setEnabled(false);
-            else if (action === "toggle") chargeLimitService.toggle();
+            if (action === "on") chargeLimitSvc.setEnabled(true);
+            else if (action === "off") chargeLimitSvc.setEnabled(false);
+            else if (action === "toggle") chargeLimitSvc.toggle();
             else if (action === "set") {
                 const pct = Number(arg);
-                if (!isNaN(pct)) chargeLimitService.setLimit(pct);
+                if (!isNaN(pct)) chargeLimitSvc.setLimit(pct);
             }
         }
     }
@@ -801,19 +801,19 @@ ShellRoot {
         StatusBar {
             required property ShellScreen modelData
             screen: modelData
-            audioService: audioService
-            brightnessService: brightnessService
-            mprisService: mprisService
-            powerService: powerService
-            networkService: networkService
-            bluetoothService: bluetoothService
-            notificationService: notificationService
-            customBarModuleService: customBarModuleService
-            sysmonService: sysmonService
+            audioService: audioSvc
+            brightnessService: brightnessSvc
+            mprisService: mprisSvc
+            powerService: powerSvc
+            networkService: networkSvc
+            bluetoothService: bluetoothSvc
+            notificationService: notificationSvc
+            customBarModuleService: customBarModuleSvc
+            sysmonService: sysmonSvc
             attosJobsCount: attosJobsSvc.count
             attosJobsPreparingForShutdown: attosJobsSvc.preparingForShutdown
-            recordingActive: recorderService.recording
-            recordingElapsedText: recorderService.elapsedText
+            recordingActive: recorderSvc.recording
+            recordingElapsedText: recorderSvc.elapsedText
             tailscaleConnected: tailscaleSvc.connected
             isHomeVisible: root.isHomeVisible
             anyShadeOpen: root.anyShadeOpen
@@ -829,7 +829,7 @@ ShellRoot {
             onSessionMenuRequested: sessionMenu.toggle()
             onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
             onTailscaleRequested: ipcRouter.panelToggle("tailscale")
-            onRecorderToggleRequested: recorderService.toggle()
+            onRecorderToggleRequested: recorderSvc.toggle()
             onHomeRequested: ipcRouter.homeShow()
             onHotCornerTriggered: function(action) {
                 root.dispatchBinding(action);
@@ -858,10 +858,10 @@ ShellRoot {
         Dock {
             required property ShellScreen modelData
             targetScreen: modelData
-            appRegistry: appRegistry
-            notificationService: notificationService
-            tabletWindowService: tabletWindowService
-            slideOverService: slideOverService
+            appRegistry: appRegistrySvc
+            notificationService: notificationSvc
+            tabletWindowService: tabletWindowSvc
+            slideOverService: slideOverSvc
             isHomeVisible: root.isHomeVisible
             onLauncherRequested: ipcRouter.launcherOpenRequested("apps")
         }
@@ -869,11 +869,11 @@ ShellRoot {
 
     HomeScreen {
         id: homeScreen
-        appRegistry: appRegistry
-        mprisService: mprisService
-        powerService: powerService
-        notificationService: notificationService
-        calendarEvents: calDavService.events
+        appRegistry: appRegistrySvc
+        mprisService: mprisSvc
+        powerService: powerSvc
+        notificationService: notificationSvc
+        calendarEvents: calDavSvc.events
         tailscaleConnected: tailscaleSvc.connected
         attosJobsRunning: attosJobsSvc.count
         isHomeVisible: root.isHomeVisible
@@ -884,26 +884,26 @@ ShellRoot {
 
     FreeformHeader {
         id: freeformHeader
-        tabletWindowService: tabletWindowService
+        tabletWindowService: tabletWindowSvc
         isHomeVisible: root.isHomeVisible
     }
 
     FreeformStashTab {
         id: freeformStashTab
-        tabletWindowService: tabletWindowService
-        appRegistry: appRegistry
+        tabletWindowService: tabletWindowSvc
+        appRegistry: appRegistrySvc
     }
 
     SlideOverBar {
         id: slideOverBar
-        slideOverService: slideOverService
-        tabletWindowService: tabletWindowService
-        gameModeService: gameModeService
+        slideOverService: slideOverSvc
+        tabletWindowService: tabletWindowSvc
+        gameModeService: gameModeSvc
     }
 
     NavBar {
         id: navBar
-        gameModeService: gameModeService
+        gameModeService: gameModeSvc
         onBackRequested: {
             if (root.hasAnyOverlayOpen()) {
                 root.closeAllOverlays("");
@@ -923,12 +923,12 @@ ShellRoot {
 
     NotificationToasts {
         id: notificationToasts
-        notificationService: notificationService
+        notificationService: notificationSvc
     }
 
     ScreenshotPreviewToast {
         id: screenshotPreviewToast
-        screenshotService: screenshotService
+        screenshotService: screenshotSvc
     }
 
     OsdOverlay {
@@ -994,7 +994,7 @@ ShellRoot {
     }
 
     QtObject {
-        id: extraDimOverlay
+        id: extraDimSvc
 
         readonly property bool dimEnabled: {
             if (Config.display && Config.display.extraDim !== undefined) {
@@ -1049,7 +1049,7 @@ ShellRoot {
 
     PolkitDialog {
         id: polkitDialog
-        polkitService: polkitService
+        polkitService: polkitSvc
     }
 
     SessionMenu {
@@ -1060,29 +1060,29 @@ ShellRoot {
     // ==================== WAVE 3 PANELS & SWITCHERS ====================
     Launcher {
         id: launcher
-        appRegistry: appRegistry
-        systemdService: systemdService
-        clipboardService: clipboardService
-        tabletWindowService: tabletWindowService
-        oskAutoService: oskAutoService
+        appRegistry: appRegistrySvc
+        systemdService: systemdSvc
+        clipboardService: clipboardSvc
+        tabletWindowService: tabletWindowSvc
+        oskAutoService: oskAutoSvc
     }
 
     ControlCenter {
         id: controlCenter
-        audioService: audioService
-        brightnessService: brightnessService
-        powerService: powerService
-        networkService: networkService
-        bluetoothService: bluetoothService
-        notificationService: notificationService
-        displayModeService: displayModeService
-        chargeLimitService: chargeLimitService
-        extraDimOverlay: extraDimOverlay
-        customTileService: customTileService
-        oskAutoService: oskAutoService
-        calendarEvents: calDavService.events
+        audioService: audioSvc
+        brightnessService: brightnessSvc
+        powerService: powerSvc
+        networkService: networkSvc
+        bluetoothService: bluetoothSvc
+        notificationService: notificationSvc
+        displayModeService: displayModeSvc
+        chargeLimitService: chargeLimitSvc
+        extraDimOverlay: extraDimSvc
+        customTileService: customTileSvc
+        oskAutoService: oskAutoSvc
+        calendarEvents: calDavSvc.events
         tailscaleConnected: tailscaleSvc.connected
-        recordingActive: recorderService.recording
+        recordingActive: recorderSvc.recording
         onSessionLockRequested: ipcRouter.sessionLock()
         onSessionMenuRequested: ipcRouter.panelOpen("session", "")
         onSettingsRequested: ipcRouter.panelOpen("settings", "")
@@ -1094,41 +1094,41 @@ ShellRoot {
 
     ClipboardPanel {
         id: clipboardPanel
-        clipboardService: clipboardService
+        clipboardService: clipboardSvc
     }
 
     QuickNotePanel {
         id: quickNotePanel
-        quickNoteService: quickNoteService
-        oskAutoService: oskAutoService
+        quickNoteService: quickNoteSvc
+        oskAutoService: oskAutoSvc
     }
 
     NotificationShade {
         id: notificationShade
-        notificationService: notificationService
-        mprisService: mprisService
+        notificationService: notificationSvc
+        mprisService: mprisSvc
         onSwitchToQuickSettings: ipcRouter.panelOpen("quick-settings", "")
     }
 
     QuickSettingsShade {
         id: quickSettingsShade
-        audioService: audioService
-        brightnessService: brightnessService
-        networkService: networkService
-        bluetoothService: bluetoothService
-        powerService: powerService
-        notificationService: notificationService
-        customTileService: customTileService
-        sensorService: sensorService
-        convergenceService: convergenceService
-        droidloomService: droidloomService
-        gameModeService: gameModeService
-        oskAutoService: oskAutoService
-        displayModeService: displayModeService
-        chargeLimitService: chargeLimitService
-        extraDimOverlay: extraDimOverlay
+        audioService: audioSvc
+        brightnessService: brightnessSvc
+        networkService: networkSvc
+        bluetoothService: bluetoothSvc
+        powerService: powerSvc
+        notificationService: notificationSvc
+        customTileService: customTileSvc
+        sensorService: sensorSvc
+        convergenceService: convergenceSvc
+        droidloomService: droidloomSvc
+        gameModeService: gameModeSvc
+        oskAutoService: oskAutoSvc
+        displayModeService: displayModeSvc
+        chargeLimitService: chargeLimitSvc
+        extraDimOverlay: extraDimSvc
         tailscaleConnected: tailscaleSvc.connected
-        recordingActive: recorderService.recording
+        recordingActive: recorderSvc.recording
         onSwitchToNotifications: ipcRouter.panelOpen("notifications", "")
         onTailscaleRequested: ipcRouter.panelToggle("tailscale")
         onDroidloomRequested: ipcRouter.panelToggle("droidloom")
@@ -1142,24 +1142,24 @@ ShellRoot {
 
     RecentsOverview {
         id: recentsOverview
-        appRegistry: appRegistry
-        tabletWindowService: tabletWindowService
-        slideOverService: slideOverService
+        appRegistry: appRegistrySvc
+        tabletWindowService: tabletWindowSvc
+        slideOverService: slideOverSvc
         onHomeReturnRequested: ipcRouter.homeShow()
     }
 
     WindowSwitcher {
         id: windowSwitcher
-        appRegistry: appRegistry
+        appRegistry: appRegistrySvc
     }
 
     SettingsPanel {
         id: settingsPanel
-        notificationService: notificationService
-        oskAutoService: oskAutoService
-        displayModeService: displayModeService
-        chargeLimitService: chargeLimitService
-        extraDimOverlay: extraDimOverlay
+        notificationService: notificationSvc
+        oskAutoService: oskAutoSvc
+        displayModeService: displayModeSvc
+        chargeLimitService: chargeLimitSvc
+        extraDimOverlay: extraDimSvc
     }
 
     // ==================== WAVE 5 SURFACES ====================
@@ -1175,7 +1175,7 @@ ShellRoot {
 
     LockScreen {
         id: lockScreen
-        mprisService: mprisService
-        notificationService: notificationService
+        mprisService: mprisSvc
+        notificationService: notificationSvc
     }
 }

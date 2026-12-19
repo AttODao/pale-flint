@@ -27,10 +27,42 @@ Scope {
 
     onToplevelsChanged: _diffToplevels()
 
-    Component.onCompleted: _diffToplevels()
+    Component.onCompleted: {
+        _refreshToplevels();
+        _diffToplevels();
+    }
+
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            const evName = (event && event.name) ? String(event.name) : "";
+            if (evName === "openwindow"
+                    || evName === "closewindow"
+                    || evName === "movewindow"
+                    || evName === "movewindowv2"
+                    || evName === "windowtitle"
+                    || evName === "windowtitlev2"
+                    || evName === "fullscreen"
+                    || evName === "changefloatingmode"
+                    || evName === "activewindow"
+                    || evName === "activewindowv2") {
+                root._refreshToplevels();
+            }
+        }
+    }
+
+    function _isListLike(val) {
+        return !!(val && typeof val !== "string" && typeof val.length === "number");
+    }
+
+    function _refreshToplevels() {
+        if (typeof Hyprland.refreshToplevels === "function") {
+            Hyprland.refreshToplevels();
+        }
+    }
 
     function _diffToplevels() {
-        const list = Array.isArray(toplevels) ? toplevels : [];
+        const list = _isListLike(toplevels) ? toplevels : [];
         const nextMap = {};
         const prevMap = _knownAddresses || {};
         for (let i = 0; i < list.length; i++) {
@@ -56,7 +88,7 @@ Scope {
 
     function _findToplevel(address) {
         const target = ToplevelModel.normalizeAddress(address);
-        const list = Array.isArray(toplevels) ? toplevels : [];
+        const list = _isListLike(toplevels) ? toplevels : [];
         for (let i = 0; i < list.length; i++) {
             if (list[i] && String(list[i].address || "") === target) {
                 return list[i];

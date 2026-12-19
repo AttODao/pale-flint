@@ -13,6 +13,10 @@ function normalizeAddress(addr) {
     return s;
 }
 
+function _isListLike(val) {
+    return !!(val && typeof val !== "string" && typeof val.length === "number");
+}
+
 function normalizeToplevel(raw) {
     if (!raw || typeof raw !== "object") return null;
 
@@ -33,21 +37,28 @@ function normalizeToplevel(raw) {
         address = normalizeAddress(ipcAddr);
     }
 
+    var wlAppId = (raw.wayland && raw.wayland.appId !== undefined && raw.wayland.appId !== null)
+        ? String(raw.wayland.appId)
+        : "";
+    var wlTitle = (raw.wayland && raw.wayland.title !== undefined && raw.wayland.title !== null)
+        ? String(raw.wayland.title)
+        : "";
+
     var ipcClass = (ipc && ipc.class !== undefined && ipc.class !== null) ? String(ipc.class) : "";
     var rawClass = (raw.className !== undefined && raw.className !== null && String(raw.className).length > 0)
         ? String(raw.className)
         : ((raw["class"] !== undefined && raw["class"] !== null) ? String(raw["class"]) : "");
     var rawAppId = (raw.appId !== undefined && raw.appId !== null) ? String(raw.appId) : "";
 
-    var className = ipcClass || rawClass || rawAppId;
-    var appId = rawAppId || ipcClass || rawClass;
+    var className = ipcClass || rawClass || wlAppId || rawAppId;
+    var appId = wlAppId || rawAppId || ipcClass || rawClass;
+    var initialClass = (ipc && ipc.initialClass !== undefined && ipc.initialClass !== null)
+        ? String(ipc.initialClass)
+        : ((raw.initialClass !== undefined && raw.initialClass !== null) ? String(raw.initialClass) : "");
 
-    var title = "";
-    if (raw.title !== undefined && raw.title !== null) {
-        title = String(raw.title);
-    } else if (ipc && ipc.title !== undefined && ipc.title !== null) {
-        title = String(ipc.title);
-    }
+    var rawTitle = (raw.title !== undefined && raw.title !== null) ? String(raw.title) : "";
+    var ipcTitle = (ipc && ipc.title !== undefined && ipc.title !== null) ? String(ipc.title) : "";
+    var title = rawTitle || ipcTitle || wlTitle;
 
     var floating = (ipc && ipc.floating !== undefined)
         ? !!ipc.floating
@@ -112,7 +123,7 @@ function normalizeToplevel(raw) {
 
     var x = 0;
     var y = 0;
-    if (ipc && Array.isArray(ipc.at) && ipc.at.length >= 2) {
+    if (ipc && _isListLike(ipc.at) && ipc.at.length >= 2) {
         x = Number(ipc.at[0]) || 0;
         y = Number(ipc.at[1]) || 0;
     } else {
@@ -122,7 +133,7 @@ function normalizeToplevel(raw) {
 
     var width = 0;
     var height = 0;
-    if (ipc && Array.isArray(ipc.size) && ipc.size.length >= 2) {
+    if (ipc && _isListLike(ipc.size) && ipc.size.length >= 2) {
         width = Number(ipc.size[0]) || 0;
         height = Number(ipc.size[1]) || 0;
     } else {
@@ -141,6 +152,7 @@ function normalizeToplevel(raw) {
         address: address,
         appId: appId,
         className: className,
+        initialClass: initialClass,
         title: title,
         floating: floating,
         initialFloating: initialFloating,
@@ -160,7 +172,7 @@ function normalizeToplevel(raw) {
 }
 
 function normalizeToplevelList(list) {
-    if (!list || typeof list.length !== "number") return [];
+    if (!_isListLike(list)) return [];
     var out = [];
     for (var i = 0; i < list.length; i++) {
         var norm = normalizeToplevel(list[i]);

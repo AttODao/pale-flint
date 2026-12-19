@@ -225,10 +225,36 @@ Scope {
     function _launchOrFocus(item) {
         if (!item) return;
         if (item.running && item.address && item.address.length > 0) {
+            let wasStashed = false;
             if (root.tabletWindowService && typeof root.tabletWindowService.stashedAddressMap === "function") {
                 const stashedMap = root.tabletWindowService.stashedAddressMap();
                 if (stashedMap && stashedMap[item.address]) {
+                    wasStashed = true;
                     root.tabletWindowService.unstashWindow(item.address);
+                }
+            }
+            if (!wasStashed) {
+                let wsId = (typeof item.workspaceId === "number") ? item.workspaceId : -1;
+                let wsName = item.workspaceName ? String(item.workspaceName) : "";
+                if (typeof item.workspaceId !== "number") {
+                    const wins = CompositorAdapter.toplevels;
+                    if (_isListLike(wins)) {
+                        for (let i = 0; i < wins.length; i++) {
+                            const w = wins[i];
+                            if (w && String(w.address || "") === String(item.address)) {
+                                wsId = (typeof w.workspaceId === "number") ? w.workspaceId : -1;
+                                wsName = w.workspaceName ? String(w.workspaceName) : "";
+                                break;
+                            }
+                        }
+                    }
+                }
+                const activeWsId = (CompositorAdapter.activeWorkspace && typeof CompositorAdapter.activeWorkspace.id === "number")
+                    ? CompositorAdapter.activeWorkspace.id
+                    : -1;
+                const isSpecial = wsName.indexOf("special:") === 0 || wsId < 0;
+                if (!isSpecial && wsId > 0 && wsId !== activeWsId) {
+                    CompositorAdapter.focusWorkspace(wsId, true);
                 }
             }
             CompositorAdapter.focusToplevel(item.address);

@@ -5,6 +5,7 @@ import "../core"
 import "../compositor"
 import "../core/AppSearch.js" as AppSearch
 import "../core/AppLaunchModel.js" as AppLaunchModel
+import "../compositor/ToplevelModel.js" as ToplevelModel
 
 // Desktop application registry powered by Quickshell DesktopEntries + optional
 // extra .desktop directories (reserved hook for Wave 4 Droidloom Android apps).
@@ -257,9 +258,13 @@ Scope {
             if (existing && existing.address) {
                 const addr = String(existing.address);
                 recordUsage(appId);
+                const activeWsId = (CompositorAdapter.activeWorkspace && typeof CompositorAdapter.activeWorkspace.id === "number")
+                    ? CompositorAdapter.activeWorkspace.id
+                    : -1;
+                let wasStashed = false;
                 if (tabletWindowService) {
                     const stashedMap = tabletWindowService.stashedAddressMap();
-                    const wasStashed = !!(stashedMap && stashedMap[addr]);
+                    wasStashed = !!(stashedMap && stashedMap[addr]);
                     if (wasStashed) {
                         tabletWindowService.unstashWindow(addr);
                     }
@@ -271,11 +276,24 @@ Scope {
                         ? tabletWindowService.windowModeFor(addr)
                         : "";
                     const isFreeform = wasStashed || (winMode === "freeform") || !!existing.floating;
+                    if (!wasStashed
+                            && !ToplevelModel.isSpecialWorkspace(existing)
+                            && typeof existing.workspaceId === "number"
+                            && existing.workspaceId > 0
+                            && existing.workspaceId !== activeWsId) {
+                        CompositorAdapter.focusWorkspace(existing.workspaceId, true);
+                    }
                     CompositorAdapter.focusToplevel(addr);
                     if (!inActiveSplit && !isFreeform && !existing.fullscreen && !existing.maximized) {
                         tabletWindowService.maximize(addr);
                     }
                 } else {
+                    if (!ToplevelModel.isSpecialWorkspace(existing)
+                            && typeof existing.workspaceId === "number"
+                            && existing.workspaceId > 0
+                            && existing.workspaceId !== activeWsId) {
+                        CompositorAdapter.focusWorkspace(existing.workspaceId, true);
+                    }
                     CompositorAdapter.focusToplevel(addr);
                 }
                 appResumed(appId, addr);

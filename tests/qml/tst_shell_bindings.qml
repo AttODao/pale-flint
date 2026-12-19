@@ -1,0 +1,128 @@
+import QtQuick
+import QtTest
+
+TestCase {
+    id: testCase
+    name: "ShellBindingsTests"
+
+    function _readRelativeFile(path) {
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", Qt.resolvedUrl(path), false);
+        xhr.send();
+        return (xhr.status === 0 || xhr.status === 200) ? String(xhr.responseText || "") : "";
+    }
+
+    function _extractVariantsBlocks(src) {
+        const blocks = [];
+        const re = /\bVariants\s*\{/g;
+        let m;
+        while ((m = re.exec(src)) !== null) {
+            const start = m.index;
+            const openIdx = src.indexOf("{", start);
+            if (openIdx < 0) continue;
+            let depth = 0;
+            let endIdx = -1;
+            for (let i = openIdx; i < src.length; i++) {
+                const ch = src.charAt(i);
+                if (ch === "{") depth++;
+                else if (ch === "}") {
+                    depth--;
+                    if (depth === 0) {
+                        endIdx = i + 1;
+                        break;
+                    }
+                }
+            }
+            if (endIdx > openIdx) {
+                blocks.push(src.slice(start, endIdx));
+            }
+        }
+        return blocks;
+    }
+
+    function _findSelfBindings(src) {
+        const hits = [];
+        const lines = String(src || "").split(/\r?\n/);
+        for (let i = 0; i < lines.length; i++) {
+            const trimmed = lines[i].trim();
+            if (trimmed.indexOf("//") === 0) continue;
+            const m = trimmed.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*[,;]?$/);
+            if (m && m[1] === m[2]) {
+                hits.push(m[1] + ": " + m[2]);
+            }
+        }
+        return hits;
+    }
+
+    function test_noSelfShadowingBindingsInShellAndVariants() {
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.length > 0, "Failed to read shell/shell.qml");
+
+        const allShellHits = _findSelfBindings(shellSrc);
+        compare(allShellHits.length, 0, "Unexpected self-bindings in shell.qml: " + allShellHits.join(", "));
+
+        const files = [
+            "../../shell/shell.qml",
+            "../../shell/greeter.qml",
+            "../../shell/surfaces/WallpaperLayer.qml"
+        ];
+        for (let f = 0; f < files.length; f++) {
+            const src = _readRelativeFile(files[f]);
+            verify(src.length > 0, "Failed to read " + files[f]);
+            const blocks = _extractVariantsBlocks(src);
+            verify(blocks.length > 0, "Expected at least one Variants block in " + files[f]);
+            for (let b = 0; b < blocks.length; b++) {
+                const hits = _findSelfBindings(blocks[b]);
+                compare(hits.length, 0, "Self-binding in Variants block of " + files[f] + ": " + hits.join(", "));
+            }
+        }
+    }
+
+    function test_statusBarAndDockBindSvcIdsInVariants() {
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.length > 0);
+        const blocks = _extractVariantsBlocks(shellSrc);
+
+        let statusBarBlock = "";
+        let dockBlock = "";
+        for (let i = 0; i < blocks.length; i++) {
+            if (blocks[i].indexOf("id: statusBarVariants") >= 0) statusBarBlock = blocks[i];
+            if (blocks[i].indexOf("id: dockVariants") >= 0) dockBlock = blocks[i];
+        }
+        verify(statusBarBlock.length > 0, "Missing statusBarVariants block");
+        verify(dockBlock.length > 0, "Missing dockVariants block");
+
+        const statusBarExpected = [
+            "audioService: audioSvc",
+            "brightnessService: brightnessSvc",
+            "mprisService: mprisSvc",
+            "powerService: powerSvc",
+            "networkService: networkSvc",
+            "bluetoothService: bluetoothSvc",
+            "notificationService: notificationSvc",
+            "customBarModuleService: customBarModuleSvc",
+            "sysmonService: sysmonSvc"
+        ];
+        for (let s = 0; s < statusBarExpected.length; s++) {
+            verify(statusBarBlock.indexOf(statusBarExpected[s]) >= 0, "Missing in statusBarVariants: " + statusBarExpected[s]);
+        }
+
+        const dockExpected = [
+            "appRegistry: appRegistrySvc",
+            "notificationService: notificationSvc",
+            "tabletWindowService: tabletWindowSvc",
+            "slideOverService: slideOverSvc"
+        ];
+        for (let d = 0; d < dockExpected.length; d++) {
+            verify(dockBlock.indexOf(dockExpected[d]) >= 0, "Missing in dockVariants: " + dockExpected[d]);
+        }
+    }
+
+    function test_hyprlandAdapterRefreshesToplevelsAndIsQVariantListSafe() {
+        const src = _readRelativeFile("../../shell/compositor/HyprlandAdapter.qml");
+        verify(src.length > 0, "Failed to read HyprlandAdapter.qml");
+        verify(src.indexOf("Array.isArray(toplevels)") < 0, "HyprlandAdapter.qml must not use Array.isArray(toplevels)");
+        verify(src.indexOf("Hyprland.refreshToplevels()") >= 0, "HyprlandAdapter.qml must call Hyprland.refreshToplevels()");
+        verify(src.indexOf("onRawEvent") >= 0, "HyprlandAdapter.qml must listen to Hyprland.rawEvent");
+    }
+}

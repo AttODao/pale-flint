@@ -3,6 +3,7 @@ import QtTest
 import "../../shell/core"
 import "../../shell/compositor"
 import "../../shell/compositor/ToplevelModel.js" as ToplevelModel
+import "../../shell/core/AppLaunchModel.js" as AppLaunchModel
 
 TestCase {
     id: testCase
@@ -36,7 +37,7 @@ TestCase {
         verify(norm !== null);
         compare(norm.address, "0xdeadbeef");
         compare(norm.className, "firefox");
-        compare(norm.appId, "firefox");
+        compare(norm.appId, "org.mozilla.firefox");
         compare(norm.title, "Firefox - Pale Flint");
         compare(norm.floating, false);
         compare(norm.initialFloating, false);
@@ -213,5 +214,100 @@ TestCase {
             address: "0xfs"
         });
         compare(mockAddr.address, "0xfs");
+    }
+
+    function test_normalizeLiveHyprlandEmptyIpcAndAppMatching() {
+        var variantRawList = {
+            length: 5,
+            0: {
+                address: "0x101",
+                title: "",
+                activated: false,
+                wayland: { appId: "foot", title: "foot" },
+                workspace: { id: 2, name: "2" },
+                lastIpcObject: {}
+            },
+            1: {
+                address: "0x102",
+                title: "",
+                activated: false,
+                wayland: { appId: "org.gnome.Nautilus", title: "Home" },
+                workspace: { id: 2, name: "2" },
+                lastIpcObject: {}
+            },
+            2: {
+                address: "0x103",
+                title: "",
+                activated: false,
+                wayland: { appId: "floorp", title: "Floorp" },
+                workspace: { id: 3, name: "3" },
+                lastIpcObject: {}
+            },
+            3: {
+                address: "0x104",
+                title: "",
+                activated: false,
+                wayland: { appId: "com.nousresearch.hermes", title: "Hermes" },
+                workspace: { id: 4, name: "4" },
+                lastIpcObject: {}
+            },
+            4: {
+                address: "0x105",
+                title: "",
+                activated: false,
+                wayland: { appId: "yazi", title: "yazi" },
+                workspace: { id: 5, name: "5" },
+                lastIpcObject: {}
+            }
+        };
+
+        verify(!Array.isArray(variantRawList));
+        var normalized = ToplevelModel.normalizeToplevelList(variantRawList);
+        compare(normalized.length, 5);
+
+        compare(normalized[0].className, "foot");
+        compare(normalized[0].appId, "foot");
+        compare(normalized[0].title, "foot");
+        compare(normalized[0].initialClass, "");
+
+        compare(normalized[1].className, "org.gnome.Nautilus");
+        compare(normalized[1].appId, "org.gnome.Nautilus");
+        compare(normalized[1].title, "Home");
+
+        // Verify initialClass from both ipc.initialClass and raw.initialClass
+        var withIpcInit = ToplevelModel.normalizeToplevel({
+            address: "0x201",
+            initialClass: "raw-fallback",
+            lastIpcObject: { initialClass: "ipc-init-class" }
+        });
+        compare(withIpcInit.initialClass, "ipc-init-class");
+
+        var withRawInit = ToplevelModel.normalizeToplevel({
+            address: "0x202",
+            initialClass: "raw-init-class",
+            lastIpcObject: {}
+        });
+        compare(withRawInit.initialClass, "raw-init-class");
+
+        // Verify AppLaunchModel.findMatchingToplevel matches all 5 pinned app IDs
+        var matchFoot = AppLaunchModel.findMatchingToplevel("footclient", normalized);
+        verify(matchFoot !== null);
+        compare(matchFoot.address, "0x101");
+
+        var matchNautilus = AppLaunchModel.findMatchingToplevel("org.gnome.Nautilus", normalized);
+        verify(matchNautilus !== null);
+        compare(matchNautilus.address, "0x102");
+
+        var matchFloorp = AppLaunchModel.findMatchingToplevel("floorp", normalized);
+        verify(matchFloorp !== null);
+        compare(matchFloorp.address, "0x103");
+
+        var matchHermes = AppLaunchModel.findMatchingToplevel("com.nousresearch.hermes", normalized);
+        verify(matchHermes !== null);
+        compare(matchHermes.address, "0x104");
+
+        var matchYazi = AppLaunchModel.findMatchingToplevel("yazi", normalized);
+        verify(matchYazi !== null);
+        compare(matchYazi.address, "0x105");
     }
 }
