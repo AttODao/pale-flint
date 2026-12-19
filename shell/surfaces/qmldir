@@ -13,6 +13,7 @@ ClipboardPanel 1.0 ClipboardPanel.qml
 NotificationShade 1.0 NotificationShade.qml
 QuickSettingsShade 1.0 QuickSettingsShade.qml
 RecentsOverview 1.0 RecentsOverview.qml
+RecentsOverviewContent 1.0 RecentsOverviewContent.qml
 WindowSwitcher 1.0 WindowSwitcher.qml
 SettingsPanel 1.0 SettingsPanel.qml
 HomeScreen 1.0 HomeScreen.qml

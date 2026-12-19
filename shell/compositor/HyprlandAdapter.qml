@@ -55,9 +55,10 @@ Scope {
     }
 
     function _findToplevel(address) {
+        const target = ToplevelModel.normalizeAddress(address);
         const list = Array.isArray(toplevels) ? toplevels : [];
         for (let i = 0; i < list.length; i++) {
-            if (list[i] && String(list[i].address || "") === String(address || "")) {
+            if (list[i] && String(list[i].address || "") === target) {
                 return list[i];
             }
         }
@@ -118,14 +119,15 @@ Scope {
     }
 
     function toggleFloat(address) {
-        if (address) {
-            delete _floatingMirror[String(address)];
+        const addr = ToplevelModel.normalizeAddress(address);
+        if (addr) {
+            delete _floatingMirror[addr];
         }
-        _dispatch(HyprlandLua.toggleFloat(address));
+        _dispatch(HyprlandLua.toggleFloat(addr));
     }
 
     function setFloating(address, floating, force) {
-        const addr = String(address || "");
+        const addr = ToplevelModel.normalizeAddress(address);
         const target = !!floating;
         if (!force && addr) {
             if (Object.prototype.hasOwnProperty.call(_floatingMirror, addr)) {
@@ -152,8 +154,11 @@ Scope {
     }
 
     function setMaximized(address, maximized) {
-        _dispatch(HyprlandLua.focusToplevel(address));
-        _dispatch(HyprlandLua.maximizeState(maximized, Profile.isTabletFullscreen));
+        if (maximized && address) {
+            _dispatch(HyprlandLua.focusToplevel(address));
+        }
+        var targetInternal = maximized ? (Profile.isTabletFullscreen ? 2 : 1) : 0;
+        _dispatch(HyprlandLua.fullscreenState(targetInternal, 0, address));
     }
 
     function snapToplevel(address, edge) {
@@ -192,7 +197,7 @@ Scope {
     }
 
     function setPinned(address, pinned, force) {
-        const addr = String(address || "");
+        const addr = ToplevelModel.normalizeAddress(address);
         if (!addr) return;
         const target = !!pinned;
         if (!force) {

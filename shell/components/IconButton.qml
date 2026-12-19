@@ -22,25 +22,25 @@ Rectangle {
 
     color: {
         if (variant === "accent" || active) {
-            return mouseArea.pressed ? Theme.accentHover : Theme.accent;
+            return tapHandler.pressed ? Theme.accentHover : Theme.accent;
         }
         if (variant === "danger") {
-            if (mouseArea.pressed) {
+            if (tapHandler.pressed) {
                 return Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.28);
             }
-            if (mouseArea.containsMouse) {
+            if (!Profile.isTablet && hoverHandler.hovered) {
                 return Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.16);
             }
             return Theme.surfaceTonal;
         }
         if (variant === "ghost") {
-            return mouseArea.pressed ? Theme.surfacePress : "transparent";
+            return tapHandler.pressed ? Theme.surfacePress : "transparent";
         }
-        return mouseArea.pressed ? Theme.surfacePress : Theme.surfaceTonal;
+        return tapHandler.pressed ? Theme.surfacePress : Theme.surfaceTonal;
     }
 
     border.width: variant === "ghost" ? 0 : 1
-    border.color: (variant === "danger" && (mouseArea.pressed || mouseArea.containsMouse))
+    border.color: (variant === "danger" && (tapHandler.pressed || (!Profile.isTablet && hoverHandler.hovered)))
         ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.45)
         : Theme.hairline
 
@@ -49,7 +49,7 @@ Rectangle {
         text: root.iconText
         color: {
             if (root.variant === "accent" || root.active) return Theme.accentFg;
-            if (root.variant === "danger" && (mouseArea.pressed || mouseArea.containsMouse)) return Theme.danger;
+            if (root.variant === "danger" && (tapHandler.pressed || (!Profile.isTablet && hoverHandler.hovered))) return Theme.danger;
             return Theme.ink;
         }
         font.family: Theme.fontMono
@@ -58,11 +58,15 @@ Rectangle {
         verticalAlignment: Text.AlignVCenter
     }
 
-    MouseArea {
-        id: mouseArea
-        anchors.fill: parent
-        hoverEnabled: !Profile.isTablet
-        onClicked: root.clicked()
-        onPressAndHold: root.pressAndHold()
+    HoverHandler {
+        id: hoverHandler
+        enabled: !Profile.isTablet
+    }
+
+    TapHandler {
+        id: tapHandler
+        gesturePolicy: TapHandler.ReleaseWithinBounds
+        onTapped: root.clicked()
+        onLongPressed: root.pressAndHold()
     }
 }

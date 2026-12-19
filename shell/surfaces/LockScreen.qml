@@ -62,6 +62,7 @@ Scope {
 
     WlSessionLock {
         id: sessionLock
+        objectName: "sessionLock"
         locked: root.locked
 
         surface: Component {
@@ -71,6 +72,7 @@ Scope {
 
                 Item {
                     id: lockRootItem
+                    objectName: "lockRootItem"
                     anchors.fill: parent
                     focus: true
 
@@ -152,14 +154,16 @@ Scope {
 
                         Grid {
                             id: lockMainGrid
+                            objectName: "lockMainGrid"
                             anchors.horizontalCenter: parent.horizontalCenter
-                            columns: (lockSurface.width >= 900 && (root.hasMediaCard || root.hasNotificationCard)) ? 2 : 1
+                            columns: (lockRootItem.width >= 900 && (root.hasMediaCard || root.hasNotificationCard)) ? 2 : 1
                             columnSpacing: 28
                             rowSpacing: 16
                             verticalItemAlignment: Grid.AlignVCenter
                             horizontalItemAlignment: Grid.AlignHCenter
 
                             Surface {
+                                objectName: "lockAuthCard"
                                 width: 368
                                 height: cardCol.implicitHeight + 52
                                 radius: 28
@@ -189,6 +193,7 @@ Scope {
                                     }
 
                                     PinKeypad {
+                                        objectName: "lockPinKeypad"
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         inputText: pamAuth.inputText
                                         keypadVisible: pamAuth.mode === "pin"
@@ -229,15 +234,18 @@ Scope {
 
                             // Companion column for MPRIS Media Card & Privacy-Aware Notification Summary
                             Column {
+                                objectName: "lockCompanionColumn"
                                 visible: root.hasMediaCard || root.hasNotificationCard
                                 width: 368
                                 spacing: 12
 
                                 // MPRIS Media Card
                                 Surface {
+                                    objectName: "lockMediaCard"
                                     visible: root.hasMediaCard
                                     width: parent.width
                                     implicitHeight: lockMediaCol.implicitHeight + 28
+                                    height: lockMediaCol.implicitHeight + 28
                                     radius: Theme.radiusLg
                                     elevation: "panel"
 
@@ -262,7 +270,7 @@ Scope {
 
                                                 Image {
                                                     anchors.fill: parent
-                                                    source: root.mprisService ? root.mprisService.trackArtUrl : ""
+                                                    source: (root.mprisService && root.mprisService.trackArtUrl) ? String(root.mprisService.trackArtUrl) : ""
                                                     fillMode: Image.PreserveAspectCrop
                                                     asynchronous: true
                                                     visible: status === Image.Ready
@@ -270,7 +278,7 @@ Scope {
 
                                                 Text {
                                                     anchors.centerIn: parent
-                                                    visible: !(root.mprisService && root.mprisService.trackArtUrl.length > 0)
+                                                    visible: !(root.mprisService && root.mprisService.trackArtUrl && String(root.mprisService.trackArtUrl).length > 0)
                                                     text: "󰎈"
                                                     color: Theme.accentFg
                                                     font.family: Theme.fontMono
@@ -285,9 +293,9 @@ Scope {
 
                                                 Text {
                                                     width: parent.width
-                                                    text: (root.mprisService && root.mprisService.trackTitle.length > 0)
-                                                        ? root.mprisService.trackTitle
-                                                        : ((root.mprisService && root.mprisService.identity) ? root.mprisService.identity : "Now Playing")
+                                                    text: (root.mprisService && root.mprisService.trackTitle && String(root.mprisService.trackTitle).length > 0)
+                                                        ? String(root.mprisService.trackTitle)
+                                                        : ((root.mprisService && root.mprisService.identity) ? String(root.mprisService.identity) : "Now Playing")
                                                     color: Theme.inkHi
                                                     font.family: Theme.fontSans
                                                     font.pixelSize: 14
@@ -299,7 +307,7 @@ Scope {
                                                     width: parent.width
                                                     visible: text.length > 0
                                                     text: root.mprisService
-                                                        ? (root.mprisService.trackArtist || root.mprisService.trackAlbum || "")
+                                                        ? String(root.mprisService.trackArtist || root.mprisService.trackAlbum || "")
                                                         : ""
                                                     color: Theme.inkMuted
                                                     font.family: Theme.fontSans
@@ -314,6 +322,7 @@ Scope {
                                             spacing: 10
 
                                             IconButton {
+                                                objectName: "lockMediaPrev"
                                                 iconText: "󰒮"
                                                 variant: "tonal"
                                                 buttonSize: Profile.isTablet ? 44 : 36
@@ -322,6 +331,7 @@ Scope {
                                             }
 
                                             IconButton {
+                                                objectName: "lockMediaPlayPause"
                                                 iconText: (root.mprisService && root.mprisService.isPlaying) ? "󰏤" : "󰐊"
                                                 variant: "accent"
                                                 buttonSize: Profile.isTablet ? 44 : 36
@@ -330,6 +340,7 @@ Scope {
                                             }
 
                                             IconButton {
+                                                objectName: "lockMediaNext"
                                                 iconText: "󰒭"
                                                 variant: "tonal"
                                                 buttonSize: Profile.isTablet ? 44 : 36
@@ -342,9 +353,11 @@ Scope {
 
                                 // Privacy-Aware Notification Summary Stack
                                 Surface {
+                                    objectName: "lockNotifCard"
                                     visible: root.hasNotificationCard
                                     width: parent.width
                                     implicitHeight: lockNotifCol.implicitHeight + 24
+                                    height: lockNotifCol.implicitHeight + 24
                                     radius: Theme.radiusLg
                                     elevation: "panel"
 
@@ -411,6 +424,7 @@ Scope {
                                                 required property var modelData
                                                 width: lockNotifCol.width
                                                 implicitHeight: lockNotifRowCol.implicitHeight + 14
+                                                height: lockNotifRowCol.implicitHeight + 14
                                                 radius: Theme.radiusSm
                                                 color: Theme.surfaceTonal
                                                 border.width: 1

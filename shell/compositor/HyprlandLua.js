@@ -47,9 +47,24 @@ function _workspaceValue(workspaceId) {
 
 function _windowSelector(address) {
     if (address === null || address === undefined) return "";
-    var s = String(address);
+    var s = String(address).trim();
     if (!s) return "";
-    return (s.indexOf("address:") === 0) ? s : ("address:" + s);
+    if (s.indexOf("address:") === 0) {
+        var rest = s.slice("address:".length).trim();
+        if (!rest) return "";
+        if (rest.indexOf("0x") === 0) return "address:" + rest;
+        if (rest.indexOf("0X") === 0) return "address:0x" + rest.slice(2);
+        if (/^[0-9a-fA-F]+$/.test(rest)) return "address:0x" + rest;
+        return "address:" + rest;
+    }
+    // Leave non-address Hyprland selectors (e.g. "class:...", "title:...", "pid:...") intact.
+    if (s.indexOf(":") !== -1) {
+        return s;
+    }
+    if (s.indexOf("0x") === 0) return "address:" + s;
+    if (s.indexOf("0X") === 0) return "address:0x" + s.slice(2);
+    if (/^[0-9a-fA-F]+$/.test(s)) return "address:0x" + s;
+    return "address:" + s;
 }
 
 function _isDirection(dir) {
@@ -140,20 +155,23 @@ function fullscreen(mode) {
     ]) + ")";
 }
 
-function fullscreenState(internalState, clientState) {
+function fullscreenState(internalState, clientState, address) {
     var internalVal = isFinite(Number(internalState)) ? Math.round(Number(internalState)) : 0;
     var clientVal = isFinite(Number(clientState)) ? Math.round(Number(clientState)) : 0;
+    var sel = _windowSelector(address);
     return "hl.dsp.window.fullscreen_state(" + _luaTable([
         ["internal", String(internalVal)],
-        ["client", String(clientVal)]
+        ["client", String(clientVal)],
+        ["action", luaQuote("set")],
+        ["window", sel ? luaQuote(sel) : null]
     ]) + ")";
 }
 
-function maximizeState(maximized, trueFullscreen) {
+function maximizeState(maximized, trueFullscreen, address) {
     if (!maximized) {
-        return fullscreenState(0, 0);
+        return fullscreenState(0, 0, address);
     }
-    return fullscreenState(trueFullscreen ? 2 : 1, 0);
+    return fullscreenState(trueFullscreen ? 2 : 1, 0, address);
 }
 
 function moveDirection(direction) {

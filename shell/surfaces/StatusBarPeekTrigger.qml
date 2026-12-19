@@ -31,31 +31,40 @@ PanelWindow {
     WlrLayershell.namespace: "pale-flint-statusbar-trigger"
     color: "transparent"
 
-    MouseArea {
+    Item {
+        id: triggerArea
         anchors.fill: parent
-        hoverEnabled: false
 
-        property real pressY: 0
         property bool triggered: false
 
-        onPressed: function(mouse) {
-            pressY = mouse.y;
-            triggered = false;
-        }
-        onPositionChanged: function(mouse) {
-            if (pressed && !triggered && (mouse.y - pressY) >= 14) {
-                triggered = true;
+        function _maybeTrigger() {
+            if (peekDrag.active && !triggerArea.triggered && peekDrag.activeTranslation.y >= 12) {
+                triggerArea.triggered = true;
                 root.peekRequested();
             }
         }
-        onReleased: function(mouse) {
-            if (!triggered && (mouse.y - pressY) >= 14) {
-                triggered = true;
-                root.peekRequested();
+
+        DragHandler {
+            id: peekDrag
+            target: null
+            xAxis.enabled: false
+            yAxis.enabled: true
+            dragThreshold: 4
+
+            onActiveChanged: {
+                if (active) {
+                    triggerArea.triggered = false;
+                    triggerArea._maybeTrigger();
+                } else {
+                    triggerArea.triggered = false;
+                }
             }
-        }
-        onCanceled: {
-            triggered = false;
+
+            onActiveTranslationChanged: triggerArea._maybeTrigger()
+
+            onCanceled: {
+                triggerArea.triggered = false;
+            }
         }
     }
 }

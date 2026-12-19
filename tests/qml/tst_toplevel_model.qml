@@ -165,4 +165,53 @@ TestCase {
         compare(log[log.length - 2].command, "toggleMonitorsPower");
         compare(log[log.length - 1].command, "sendBack");
     }
+
+    function test_normalizeAddressAndBareHex() {
+        compare(ToplevelModel.normalizeAddress("5583a2b4c0"), "0x5583a2b4c0");
+        compare(ToplevelModel.normalizeAddress("0x5583a2b4c0"), "0x5583a2b4c0");
+        compare(ToplevelModel.normalizeAddress("0XABC"), "0xABC");
+        compare(ToplevelModel.normalizeAddress("0xfs"), "0xfs");
+        compare(ToplevelModel.normalizeAddress(""), "");
+        compare(ToplevelModel.normalizeAddress(null), "");
+        compare(ToplevelModel.normalizeAddress("  deadbeef  "), "0xdeadbeef");
+
+        // Bare hex raw.address without ipc -> prefixed with 0x
+        var bareOnly = ToplevelModel.normalizeToplevel({
+            address: "5583a2b4c0",
+            title: "Bare"
+        });
+        compare(bareOnly.address, "0x5583a2b4c0");
+
+        // Bare hex raw.address with ipc.address starting with 0x -> prefers ipc.address
+        var withIpc = ToplevelModel.normalizeToplevel({
+            address: "5583a2b4c0",
+            lastIpcObject: { address: "0x5583a2b4c0", "class": "foot" }
+        });
+        compare(withIpc.address, "0x5583a2b4c0");
+
+        var deadBeefIpc = ToplevelModel.normalizeToplevel({
+            address: "deadbeef",
+            lastIpcObject: { address: "0xdeadbeef", "class": "firefox" }
+        });
+        compare(deadBeefIpc.address, "0xdeadbeef");
+
+        // Empty raw.address with ipc.address -> uses ipc.address
+        var emptyRaw = ToplevelModel.normalizeToplevel({
+            address: "",
+            lastIpcObject: { address: "0x99aabb", "class": "kitty" }
+        });
+        compare(emptyRaw.address, "0x99aabb");
+
+        // Uppercase 0X prefix normalized to lowercase 0x
+        var upperPrefix = ToplevelModel.normalizeToplevel({
+            address: "0XABC"
+        });
+        compare(upperPrefix.address, "0xABC");
+
+        // Existing non-hex mock address with 0x prefix preserved
+        var mockAddr = ToplevelModel.normalizeToplevel({
+            address: "0xfs"
+        });
+        compare(mockAddr.address, "0xfs");
+    }
 }

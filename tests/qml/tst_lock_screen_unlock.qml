@@ -5,11 +5,36 @@ import "../../shell/surfaces"
 
 Item {
     id: root
-    width: 400
-    height: 400
+    width: 1280
+    height: 800
+
+    QtObject {
+        id: mockMpris
+        property bool hasPlayer: true
+        property bool isPlaying: false
+        property string identity: "Spotify"
+        property var trackTitle: "Track"
+        property var trackArtist: "Artist"
+        property var trackAlbum: ""
+        property var trackArtUrl: ""
+        property int prevCount: 0
+        property int toggleCount: 0
+        property int nextCount: 0
+
+        function previous() { prevCount += 1; }
+        function togglePlaying() { toggleCount += 1; isPlaying = !isPlaying; }
+        function next() { nextCount += 1; }
+    }
+
+    Item {
+        id: surfaceHost
+        width: 1280
+        height: 800
+    }
 
     LockScreen {
         id: lockScreen
+        mprisService: mockMpris
     }
 
     SignalSpy {
@@ -26,10 +51,93 @@ Item {
 
     TestCase {
         name: "LockScreenUnlock"
+        when: windowShown
+
+        property var activeSurface: null
+
+        function _findByObjectName(item, name) {
+            if (!item) return null;
+            if (item.objectName === name) return item;
+            const kids = item.children || [];
+            for (let i = 0; i < kids.length; i++) {
+                const found = _findByObjectName(kids[i], name);
+                if (found) return found;
+            }
+            return null;
+        }
+
+        function _findSessionLock() {
+            const list = lockScreen.data || [];
+            for (let i = 0; i < list.length; i++) {
+                if (list[i] && list[i].objectName === "sessionLock") {
+                    return list[i];
+                }
+            }
+            return null;
+        }
+
+        function _createSurface(w, h) {
+            if (activeSurface) {
+                activeSurface.destroy();
+                activeSurface = null;
+            }
+            surfaceHost.width = w;
+            surfaceHost.height = h;
+            root.width = w;
+            root.height = h;
+            const sl = _findSessionLock();
+            verify(sl !== null, "Expected sessionLock object");
+            verify(sl.surface !== null, "Expected sessionLock.surface Component");
+            activeSurface = sl.surface.createObject(surfaceHost, {
+                width: w,
+                height: h
+            });
+            verify(activeSurface !== null, "Failed to instantiate lock surface");
+            wait(20);
+            waitForItemPolished(activeSurface);
+            return activeSurface;
+        }
+
+        function _rectsOverlap(a, b) {
+            const pa = a.mapToItem(surfaceHost, 0, 0);
+            const pb = b.mapToItem(surfaceHost, 0, 0);
+            const ax2 = pa.x + a.width;
+            const ay2 = pa.y + a.height;
+            const bx2 = pb.x + b.width;
+            const by2 = pb.y + b.height;
+            return pa.x < bx2 && ax2 > pb.x && pa.y < by2 && ay2 > pb.y;
+        }
 
         function init() {
+            Config.resetToDefaults();
+            Config.loadConfigObject({ profile: "tablet" });
+            Profile.hardwareInputAttached = false;
+            mockMpris.hasPlayer = true;
+            mockMpris.isPlaying = false;
+            mockMpris.identity = "Spotify";
+            mockMpris.trackTitle = "Track";
+            mockMpris.trackArtist = "Artist";
+            mockMpris.trackAlbum = "";
+            mockMpris.trackArtUrl = "";
+            mockMpris.prevCount = 0;
+            mockMpris.toggleCount = 0;
+            mockMpris.nextCount = 0;
             engagedSpy.clear();
             releasedSpy.clear();
+        }
+
+        function cleanup() {
+            if (activeSurface) {
+                activeSurface.destroy();
+                activeSurface = null;
+            }
+            if (lockScreen.locked) {
+                lockScreen.unlock();
+            }
+            root.width = 1280;
+            root.height = 800;
+            surfaceHost.width = 1280;
+            surfaceHost.height = 800;
         }
 
         function test_lock_and_unlock_emits_signals_cleanly() {
@@ -49,6 +157,69 @@ Item {
             lockScreen.unlock();
             compare(lockScreen.locked, false);
             compare(releasedSpy.count, 1);
+        }
+
+        function test_media_card_layout_and_touch_landscape_and_portrait() {
+            verify(lockScreen.hasMediaCard, "Expected hasMediaCard to be true");
+            lockScreen.lock();
+
+            // Landscape 1280x800: side-by-side 2-column grid
+            const surfLand = _createSurface(1280, 800);
+            const gridL = _findByObjectName(surfLand, "lockMainGrid");
+            const authL = _findByObjectName(surfLand, "lockAuthCard");
+            const mediaL = _findByObjectName(surfLand, "lockMediaCard");
+            const keypadL = _findByObjectName(surfLand, "lockPinKeypad");
+            const key1L = _findByObjectName(surfLand, "pinKey_1");
+            const key2L = _findByObjectName(surfLand, "pinKey_2");
+            const prevL = _findByObjectName(surfLand, "lockMediaPrev");
+            const playL = _findByObjectName(surfLand, "lockMediaPlayPause");
+            const nextL = _findByObjectName(surfLand, "lockMediaNext");
+
+            verify(gridL !== null && authL !== null && mediaL !== null && keypadL !== null);
+            verify(key1L !== null && key2L !== null && prevL !== null && playL !== null && nextL !== null);
+            compare(gridL.columns, 2);
+            verify(authL.width > 0 && authL.height > 0);
+            verify(mediaL.width > 0 && mediaL.height > 0);
+            verify(!_rectsOverlap(authL, mediaL), "Auth card and media card overlap in landscape");
+
+            mouseClick(key1L);
+            mouseClick(key2L);
+            compare(keypadL.inputText, "12");
+
+            mouseClick(prevL);
+            mouseClick(playL);
+            mouseClick(nextL);
+            compare(mockMpris.prevCount, 1);
+            compare(mockMpris.toggleCount, 1);
+            compare(mockMpris.nextCount, 1);
+
+            // Narrow portrait 720x1280: stacked 1-column grid
+            const surfPort = _createSurface(720, 1280);
+            const gridP = _findByObjectName(surfPort, "lockMainGrid");
+            const authP = _findByObjectName(surfPort, "lockAuthCard");
+            const mediaP = _findByObjectName(surfPort, "lockMediaCard");
+            verify(gridP !== null && authP !== null && mediaP !== null);
+            compare(gridP.columns, 1);
+            verify(authP.width > 0 && authP.height > 0);
+            verify(mediaP.width > 0 && mediaP.height > 0);
+            verify(!_rectsOverlap(authP, mediaP), "Auth card and media card overlap in portrait");
+        }
+
+        function test_media_card_handles_null_fields_and_stays_interactive() {
+            mockMpris.trackArtUrl = null;
+            mockMpris.trackTitle = undefined;
+            mockMpris.trackArtist = null;
+            mockMpris.trackAlbum = undefined;
+            lockScreen.lock();
+
+            const surf = _createSurface(1280, 800);
+            const media = _findByObjectName(surf, "lockMediaCard");
+            const playBtn = _findByObjectName(surf, "lockMediaPlayPause");
+            verify(media !== null && playBtn !== null);
+            verify(media.height > 0);
+
+            mouseClick(playBtn);
+            compare(mockMpris.toggleCount, 1);
         }
     }
 }

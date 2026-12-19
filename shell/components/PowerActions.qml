@@ -42,7 +42,7 @@ Row {
             width: root.buttonSize
             height: root.buttonSize
             radius: root.buttonSize / 2
-            color: area.pressed ? Theme.surfacePress : (area.containsMouse ? Theme.surfaceHigh : Theme.surface)
+            color: btnTap.pressed ? Theme.surfacePress : ((!Profile.isTablet && btnHover.hovered) ? Theme.surfaceHigh : Theme.surface)
             border.width: 1
             border.color: Theme.hairline
 
@@ -58,11 +58,15 @@ Row {
                 font.pixelSize: 16
             }
 
-            MouseArea {
-                id: area
-                anchors.fill: parent
-                hoverEnabled: !Profile.isTablet
-                onClicked: {
+            HoverHandler {
+                id: btnHover
+                enabled: !Profile.isTablet
+            }
+
+            TapHandler {
+                id: btnTap
+                gesturePolicy: TapHandler.ReleaseWithinBounds
+                onTapped: {
                     if (btn.modelData.id === "suspend") {
                         root.suspendRequested();
                         root._runLoginctl("suspend");

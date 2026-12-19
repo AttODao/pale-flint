@@ -106,14 +106,20 @@ TestCase {
     function test_fullscreen_snap_split_swap() {
         compare(HyprlandLua.fullscreen("maximized"), "hl.dsp.window.fullscreen({ mode = \"maximized\" })");
         compare(HyprlandLua.fullscreen("fullscreen"), "hl.dsp.window.fullscreen({ mode = \"fullscreen\" })");
-        compare(HyprlandLua.fullscreenState(1, 0), "hl.dsp.window.fullscreen_state({ internal = 1, client = 0 })");
-        compare(HyprlandLua.fullscreenState(2, 0), "hl.dsp.window.fullscreen_state({ internal = 2, client = 0 })");
-        compare(HyprlandLua.fullscreenState(0, 0), "hl.dsp.window.fullscreen_state({ internal = 0, client = 0 })");
+        compare(HyprlandLua.fullscreenState(1, 0), "hl.dsp.window.fullscreen_state({ internal = 1, client = 0, action = \"set\" })");
+        compare(HyprlandLua.fullscreenState(2, 0), "hl.dsp.window.fullscreen_state({ internal = 2, client = 0, action = \"set\" })");
+        compare(HyprlandLua.fullscreenState(0, 0), "hl.dsp.window.fullscreen_state({ internal = 0, client = 0, action = \"set\" })");
+        compare(HyprlandLua.fullscreenState(2, 0, "5583a2b4c0"),
+            "hl.dsp.window.fullscreen_state({ internal = 2, client = 0, action = \"set\", window = \"address:0x5583a2b4c0\" })");
+        compare(HyprlandLua.fullscreenState(0, 0, "address:5583a2b4c0"),
+            "hl.dsp.window.fullscreen_state({ internal = 0, client = 0, action = \"set\", window = \"address:0x5583a2b4c0\" })");
 
-        compare(HyprlandLua.maximizeState(true, true), "hl.dsp.window.fullscreen_state({ internal = 2, client = 0 })");
-        compare(HyprlandLua.maximizeState(true, false), "hl.dsp.window.fullscreen_state({ internal = 1, client = 0 })");
-        compare(HyprlandLua.maximizeState(false, true), "hl.dsp.window.fullscreen_state({ internal = 0, client = 0 })");
-        compare(HyprlandLua.maximizeState(false, false), "hl.dsp.window.fullscreen_state({ internal = 0, client = 0 })");
+        compare(HyprlandLua.maximizeState(true, true), "hl.dsp.window.fullscreen_state({ internal = 2, client = 0, action = \"set\" })");
+        compare(HyprlandLua.maximizeState(true, false), "hl.dsp.window.fullscreen_state({ internal = 1, client = 0, action = \"set\" })");
+        compare(HyprlandLua.maximizeState(false, true), "hl.dsp.window.fullscreen_state({ internal = 0, client = 0, action = \"set\" })");
+        compare(HyprlandLua.maximizeState(false, false), "hl.dsp.window.fullscreen_state({ internal = 0, client = 0, action = \"set\" })");
+        compare(HyprlandLua.maximizeState(true, true, "5583a2b4c0"),
+            "hl.dsp.window.fullscreen_state({ internal = 2, client = 0, action = \"set\", window = \"address:0x5583a2b4c0\" })");
 
         compare(HyprlandLua.moveDirection("left"), "hl.dsp.window.move({ direction = \"left\" })");
         compare(HyprlandLua.moveDirection("right"), "hl.dsp.window.move({ direction = \"right\" })");
@@ -168,5 +174,31 @@ TestCase {
             HyprlandLua.tabletLayoutStyle(false),
             "hl.config({ general = { gaps_in = 4, gaps_out = 8, border_size = 2 }, decoration = { rounding = 10 } })"
         );
+    }
+
+    function test_windowSelector_canonical_0x_normalization() {
+        var variants = ["5583a2b4c0", "0x5583a2b4c0", "0X5583a2b4c0", "address:5583a2b4c0", "address:0x5583a2b4c0"];
+        for (var i = 0; i < variants.length; i++) {
+            var v = variants[i];
+            compare(HyprlandLua._windowSelector(v), "address:0x5583a2b4c0");
+            compare(HyprlandLua.focusToplevel(v), "hl.dsp.focus({ window = \"address:0x5583a2b4c0\" })");
+            compare(HyprlandLua.closeToplevel(v), "hl.dsp.window.close({ window = \"address:0x5583a2b4c0\" })");
+            compare(HyprlandLua.moveToplevelToWorkspace(v, 2),
+                "hl.dsp.window.move({ workspace = 2, silent = true, window = \"address:0x5583a2b4c0\" })");
+            compare(HyprlandLua.toggleFloat(v),
+                "hl.dsp.window.float({ action = \"toggle\", window = \"address:0x5583a2b4c0\" })");
+            compare(HyprlandLua.resizeWindow(v, 800, 600),
+                "hl.dsp.window.resize({ x = 800, y = 600, exact = true, window = \"address:0x5583a2b4c0\" })");
+            compare(HyprlandLua.moveWindow(v, 10, 20),
+                "hl.dsp.window.move({ x = 10, y = 20, exact = true, window = \"address:0x5583a2b4c0\" })");
+            compare(HyprlandLua.pinWindow(v),
+                "hl.dsp.window.pin({ window = \"address:0x5583a2b4c0\" })");
+        }
+
+        // Non-hex Hyprland selectors remain intact
+        compare(HyprlandLua._windowSelector("class:firefox"), "class:firefox");
+        compare(HyprlandLua._windowSelector("title:Terminal"), "title:Terminal");
+        compare(HyprlandLua.focusToplevel("class:firefox"), "hl.dsp.focus({ window = \"class:firefox\" })");
+        compare(HyprlandLua.closeToplevel("title:Terminal"), "hl.dsp.window.close({ window = \"title:Terminal\" })");
     }
 }

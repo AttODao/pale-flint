@@ -3,6 +3,16 @@
 // Canonical toplevel normalization across live Quickshell.Hyprland (HyprlandToplevel
 // with lastIpcObject/workspace) and MockAdapter plain JS fixture objects.
 
+function normalizeAddress(addr) {
+    if (addr === undefined || addr === null) return "";
+    var s = String(addr).trim();
+    if (!s) return "";
+    if (s.indexOf("0x") === 0) return s;
+    if (s.indexOf("0X") === 0) return "0x" + s.slice(2);
+    if (/^[0-9a-fA-F]+$/.test(s)) return "0x" + s;
+    return s;
+}
+
 function normalizeToplevel(raw) {
     if (!raw || typeof raw !== "object") return null;
 
@@ -10,11 +20,17 @@ function normalizeToplevel(raw) {
         ? raw.lastIpcObject
         : null;
 
+    var rawAddr = (raw.address !== undefined && raw.address !== null) ? String(raw.address).trim() : "";
+    var ipcAddr = (ipc && ipc.address !== undefined && ipc.address !== null) ? String(ipc.address).trim() : "";
     var address = "";
-    if (raw.address !== undefined && raw.address !== null) {
-        address = String(raw.address);
-    } else if (ipc && ipc.address !== undefined && ipc.address !== null) {
-        address = String(ipc.address);
+    if (rawAddr && (rawAddr.indexOf("0x") === 0 || rawAddr.indexOf("0X") === 0)) {
+        address = normalizeAddress(rawAddr);
+    } else if (ipcAddr && (ipcAddr.indexOf("0x") === 0 || ipcAddr.indexOf("0X") === 0)) {
+        address = normalizeAddress(ipcAddr);
+    } else if (rawAddr) {
+        address = normalizeAddress(rawAddr);
+    } else if (ipcAddr) {
+        address = normalizeAddress(ipcAddr);
     }
 
     var ipcClass = (ipc && ipc.class !== undefined && ipc.class !== null) ? String(ipc.class) : "";
