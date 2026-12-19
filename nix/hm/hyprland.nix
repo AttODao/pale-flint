@@ -58,15 +58,15 @@ let
 
   hyprgrassBindingsList = lib.filter (x: x.cmd != null) [
     {
-      pattern = "{ kind = \"edge\", from = \"l\", to = \"r\" }";
+      pattern = "{ kind = \"edge\", origin = \"left\", direction = \"right\" }";
       cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeLeft;
     }
     {
-      pattern = "{ kind = \"edge\", from = \"r\", to = \"l\" }";
+      pattern = "{ kind = \"edge\", origin = \"right\", direction = \"left\" }";
       cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeRight;
     }
     {
-      pattern = "{ kind = \"edge\", from = \"d\", to = \"u\" }";
+      pattern = "{ kind = \"edge\", origin = \"down\", direction = \"up\" }";
       cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeBottom;
     }
     {
@@ -94,11 +94,11 @@ let
       cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe4Down;
     }
     {
-      pattern = "{ kind = \"edge\", from = \"d\", to = \"l\" }";
+      pattern = "{ kind = \"edge\", origin = \"down\", direction = \"left\" }";
       cmd = toHyprgrassLuaCmd cfg.tablet.gestures.bottomLeftCorner;
     }
     {
-      pattern = "{ kind = \"edge\", from = \"d\", to = \"r\" }";
+      pattern = "{ kind = \"edge\", origin = \"down\", direction = \"right\" }";
       cmd = toHyprgrassLuaCmd cfg.tablet.gestures.bottomRightCorner;
     }
   ];

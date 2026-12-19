@@ -105,10 +105,10 @@ stdenvNoCC.mkDerivation {
       cat <<'LUA_RUN'
     hl.bind("XF86PowerOff", hl.dsp.exec_cmd("pale-flint-power-toggle --suspend"), { locked = true })
     hl.bind("XF86Sleep", hl.dsp.exec_cmd("pale-flint-power-toggle --suspend"), { locked = true })
-    hl.bind("switch:on:Lid Switch", hl.dsp.exec_cmd("hyprctl dispatch dpms off"), { locked = true })
-    hl.bind("switch:off:Lid Switch", hl.dsp.exec_cmd("hyprctl dispatch dpms on"), { locked = true })
+    hl.bind("switch:on:Lid Switch", hl.dsp.dpms("off"), { locked = true })
+    hl.bind("switch:off:Lid Switch", hl.dsp.dpms("on"), { locked = true })
     hl.on("hyprland.start", function()
-      hl.exec_cmd("pale-flint-greeter-ui; hyprctl dispatch exit")
+      hl.exec_cmd("pale-flint-greeter-ui; hyprctl dispatch 'hl.dsp.exit()'")
     end)
     LUA_RUN
     } > "$conf_file"
@@ -118,7 +118,7 @@ stdenvNoCC.mkDerivation {
       exit 0
     fi
 
-    exec Hyprland -c "$conf_file"
+    exec start-hyprland -- -c "$conf_file"
     EOF
 
     chmod 0755 "$out/bin/pale-flint-greeter"

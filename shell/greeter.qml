@@ -35,6 +35,7 @@ ShellRoot {
             || "/etc/pale-flint/greeter.json";
         const stPath = Quickshell.env("PALE_FLINT_GREETER_STATE") || "";
         Config.configurePaths(cfgPath, stPath);
+        greetdAuthService.loadLastState();
 
         hostProc.running = true;
         _discoverWaylandSessions();
@@ -62,18 +63,35 @@ ShellRoot {
             "            pass",
             "print(json.dumps(out))"
         ].join("\n");
-        sessionScanProc.command = ["python3", "-c", script].concat(dirs);
+        const cmd = ["python3", "-c", script];
+        for (let i = 0; i < dirs.length; i++) {
+            cmd.push(String(dirs[i]));
+        }
+        sessionScanProc.command = cmd;
         sessionScanProc.running = true;
     }
 
-    function _applyRawSessionEntries(rawList) {
-        const list = SessionDiscovery.discoverSessions(rawList);
-        discoveredSessions = list;
+    function _selectPreferredSession(list) {
         const preferred = greetdAuthService.lastSessionName
             || ((Config.greeter && Config.greeter.defaultSession) ? String(Config.greeter.defaultSession) : "");
         const picked = SessionDiscovery.selectDefaultSession(list, preferred);
         selectedSession = picked;
         greetdAuthService.selectedSession = picked;
+    }
+
+    function _applyRawSessionEntries(rawList) {
+        const list = SessionDiscovery.discoverSessions(rawList);
+        discoveredSessions = list;
+        _selectPreferredSession(list);
+    }
+
+    Connections {
+        target: Config
+        function onReloaded() {
+            if (root.discoveredSessions.length > 0) {
+                root._selectPreferredSession(root.discoveredSessions);
+            }
+        }
     }
 
     GreetdAuth {
@@ -84,8 +102,9 @@ ShellRoot {
         id: hostProc
         command: ["hostname"]
         stdout: StdioCollector {
+            waitForEnd: true
             onStreamFinished: {
-                const h = text.trim();
+                const h = this.text.trim();
                 if (h.length > 0) root.hostname = h;
             }
         }
@@ -93,12 +112,12 @@ ShellRoot {
 
     Process {
         id: dpmsOffProc
-        command: ["hyprctl", "dispatch", "dpms", "off"]
+        command: ["hyprctl", "dispatch", "hl.dsp.dpms(\"off\")"]
     }
 
     Process {
         id: dpmsOnProc
-        command: ["hyprctl", "dispatch", "dpms", "on"]
+        command: ["hyprctl", "dispatch", "hl.dsp.dpms(\"on\")"]
     }
 
     Process {
@@ -107,7 +126,7 @@ ShellRoot {
 
     Process {
         id: suspendProc
-        command: ["sh", "-c", "hyprctl dispatch dpms off || true; exec systemctl suspend"]
+        command: ["sh", "-c", "hyprctl dispatch 'hl.dsp.dpms(\"off\")' || true; exec systemctl suspend"]
         onExited: function(exitCode) {
             if (exitCode === 0) {
                 resumeStampProc.command = [
@@ -151,17 +170,18 @@ ShellRoot {
     Process {
         id: sessionScanProc
         stdout: StdioCollector {
+            waitForEnd: true
             onStreamFinished: {
                 try {
-                    const parsed = JSON.parse(text);
+                    const parsed = JSON.parse(this.text);
                     if (Array.isArray(parsed)) {
                         root._applyRawSessionEntries(parsed);
                     }
                 } catch (e) {
-                    // Fallback to Hyprland if discovery fails.
+                    // Fallback to start-hyprland if discovery fails.
                     root._applyRawSessionEntries([{
                         filePath: "/usr/share/wayland-sessions/hyprland.desktop",
-                        content: "[Desktop Entry]\nName=Hyprland\nExec=Hyprland\nType=Application\n"
+                        content: "[Desktop Entry]\nName=Hyprland\nExec=start-hyprland\nType=Application\n"
                     }]);
                 }
             }

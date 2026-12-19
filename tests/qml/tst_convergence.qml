@@ -45,6 +45,33 @@ TestCase {
         compare(Profile.keepTabletGestures, true);
     }
 
+    function test_ignores_attopad_hardware_button_keyboards() {
+        const devices = {
+            keyboards: [
+                { name: "futaba" },
+                { name: "gpio-keys" },
+                { name: "pmic_pwrkey" },
+                { name: "pmic_resin" },
+                { name: "yupei-lid-sleep" }
+            ],
+            mice: []
+        };
+        const info = ConvergenceModel.classifyDevices(devices);
+        compare(info.physicalKeyboardCount, 0);
+        compare(info.physicalPointerCount, 0);
+        compare(info.hardwareInputAttached, false);
+
+        const resolved = ConvergenceModel.resolveEffectiveProfile(
+            "tablet", true, "auto", info.hardwareInputAttached, true
+        );
+        compare(resolved.effectiveProfile, "tablet");
+        compare(resolved.convergedToLaptop, false);
+
+        Profile.hardwareInputAttached = info.hardwareInputAttached;
+        compare(Profile.activeProfile, "tablet");
+        compare(Profile.isTablet, true);
+    }
+
     function test_switches_on_physical_keyboard_attach_keeping_tablet_gestures() {
         const devices = {
             keyboards: [

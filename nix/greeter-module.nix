@@ -208,9 +208,6 @@ in
 
     systemd.services.greetd = {
       restartIfChanged = false;
-      serviceConfig = {
-        StateDirectory = baseNameOf cfg.stateDir;
-      };
       environment = greeterEnv;
     };
   };

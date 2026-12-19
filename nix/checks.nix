@@ -496,6 +496,7 @@ in
       tabletNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_STATE
       == "/var/lib/pale-flint-greeter/ui-state.json";
     assert lib.any (r: lib.hasInfix "greeter greeter" r) tabletNixos.config.systemd.tmpfiles.rules;
+    assert !(tabletNixos.config.systemd.services.greetd.serviceConfig or { } ? StateDirectory);
     pkgs.runCommand "pale-flint-module-eval-tablet"
       {
         nativeBuildInputs = [ pkgs.jq ];
@@ -593,14 +594,15 @@ in
         grep -q 'M.window_rule = {' "$hyprLuaPath"
         grep -q 'match = { class = M.floating_class_regex }, float = true' "$hyprLuaPath"
         grep -q 'Picture-in-Picture|ピクチャーインピクチャー' "$hyprLuaPath"
-        grep -q 'pattern = { kind = "edge", from = "l", to = "r" }, cmd = M.ctl .. " panel toggle notifications"' "$hyprLuaPath"
-        grep -q 'pattern = { kind = "edge", from = "r", to = "l" }, cmd = M.ctl .. " panel toggle quick-settings"' "$hyprLuaPath"
-        grep -q 'pattern = { kind = "edge", from = "d", to = "u" }, cmd = M.ctl .. " dock peek"' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "edge", origin = "left", direction = "right" }, cmd = M.ctl .. " panel toggle notifications"' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "edge", origin = "right", direction = "left" }, cmd = M.ctl .. " panel toggle quick-settings"' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "edge", origin = "down", direction = "up" }, cmd = M.ctl .. " dock peek"' "$hyprLuaPath"
         grep -q 'pattern = { kind = "swipe", fingers = 3, direction = "left" }, cmd = M.ctl .. " workspace next"' "$hyprLuaPath"
         grep -q 'pattern = { kind = "swipe", fingers = 3, direction = "right" }, cmd = M.ctl .. " workspace prev"' "$hyprLuaPath"
         grep -q 'pattern = { kind = "swipe", fingers = 4, direction = "up" }, cmd = "footclient"' "$hyprLuaPath"
-        grep -q 'pattern = { kind = "edge", from = "d", to = "r" }, cmd = M.ctl .. " note toggle"' "$hyprLuaPath"
-        ! grep -q 'from = "d", to = "l"' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "edge", origin = "down", direction = "right" }, cmd = M.ctl .. " note toggle"' "$hyprLuaPath"
+        ! grep -q 'origin = "down", direction = "left"' "$hyprLuaPath"
+        ! grep -qE 'from = "[lrud]"|to = "[lrud]"' "$hyprLuaPath"
         ! grep -q 'maximize, floating:0' "$hyprLuaPath"
 
         touch "$out"
@@ -764,6 +766,8 @@ in
 
         greeterBin="${greeterPkg}/bin/pale-flint-greeter"
         grep -rq 'hyprland\.lua' "${greeterPkg}/bin"
+        grep -rq 'exec start-hyprland -- -c' "${greeterPkg}/bin"
+        ! grep -rq 'exec Hyprland -c' "${greeterPkg}/bin"
         ! grep -rq 'hyprland\.conf' "${greeterPkg}/bin"
         ! grep -rq 'exec-once' "${greeterPkg}/bin"
 
@@ -782,8 +786,11 @@ in
           grep -q 'hl\.dsp\.exec_cmd(' "$cfg"
           grep -qF 'hl.bind("XF86PowerOff", hl.dsp.exec_cmd("pale-flint-power-toggle --suspend"), { locked = true })' "$cfg"
           grep -qF 'hl.bind("XF86Sleep", hl.dsp.exec_cmd("pale-flint-power-toggle --suspend"), { locked = true })' "$cfg"
-          grep -qF 'hl.bind("switch:on:Lid Switch", hl.dsp.exec_cmd("hyprctl dispatch dpms off"), { locked = true })' "$cfg"
-          grep -qF 'hl.bind("switch:off:Lid Switch", hl.dsp.exec_cmd("hyprctl dispatch dpms on"), { locked = true })' "$cfg"
+          grep -qF 'hl.bind("switch:on:Lid Switch", hl.dsp.dpms("off"), { locked = true })' "$cfg"
+          grep -qF 'hl.bind("switch:off:Lid Switch", hl.dsp.dpms("on"), { locked = true })' "$cfg"
+          grep -qF "hl.exec_cmd(\"pale-flint-greeter-ui; hyprctl dispatch 'hl.dsp.exit()'\")" "$cfg"
+          ! grep -q 'hyprctl dispatch dpms' "$cfg"
+          ! grep -q 'hyprctl dispatch exit' "$cfg"
           ! grep -q 'key_press_enables_dpms' "$cfg"
           ! grep -qE 'misc[[:space:]]*\{|animations[[:space:]]*\{|input[[:space:]]*\{|exec-once[[:space:]]*=|^[[:space:]]*monitor[[:space:]]*=|^[[:space:]]*env[[:space:]]*=' "$cfg"
         }
@@ -884,7 +891,7 @@ in
       export PALE_FLINT_POWER_STAMP_FILE="$TMPDIR/stamp1"
       : > "$MOCK_LOG"
       MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=1 "$bin" --lock --suspend
-      assert_log "on-lock-suspend-fail" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch dpms off\nsystemctl suspend')"
+      assert_log "on-lock-suspend-fail" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms("off")\nsystemctl suspend')"
       test ! -e "$PALE_FLINT_POWER_STAMP_FILE"
 
       # 2. Screen ON -> --suspend with systemctl suspend succeeding writes stamp and wakes DPMS
@@ -892,7 +899,7 @@ in
       export PALE_FLINT_POWER_STAMP_FILE="$TMPDIR/stamp2"
       : > "$MOCK_LOG"
       MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --suspend
-      assert_log "on-suspend-ok" "$(printf 'hyprctl dispatch dpms off\nsystemctl suspend\nhyprctl dispatch dpms on')"
+      assert_log "on-suspend-ok" "$(printf 'hyprctl dispatch hl.dsp.dpms("off")\nsystemctl suspend\nhyprctl dispatch hl.dsp.dpms("on")')"
       test -f "$PALE_FLINT_POWER_STAMP_FILE"
       grep -qE '^[0-9]+$' "$PALE_FLINT_POWER_STAMP_FILE"
 
@@ -907,7 +914,7 @@ in
       export PALE_FLINT_POWER_STAMP_FILE="$TMPDIR/stamp4"
       : > "$MOCK_LOG"
       MOCK_DPMS_STATE=off MOCK_SUSPEND_RC=0 "$bin" --lock --suspend
-      assert_log "off-wake" "hyprctl dispatch dpms on"
+      assert_log "off-wake" 'hyprctl dispatch hl.dsp.dpms("on")'
 
       touch "$out"
     '';

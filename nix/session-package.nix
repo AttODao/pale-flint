@@ -18,7 +18,7 @@ stdenvNoCC.mkDerivation {
     [Desktop Entry]
     Name=Hyprland (pale-flint)
     Comment=Hyprland Wayland session with the pale-flint shell
-    Exec=Hyprland
+    Exec=start-hyprland
     Type=Application
     DesktopNames=Hyprland;pale-flint
     EOF

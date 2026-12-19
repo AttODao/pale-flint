@@ -131,7 +131,7 @@ QtObject {
         const sess = selectedSession;
         const cmd = (sess && Array.isArray(sess.execArgv) && sess.execArgv.length > 0)
             ? sess.execArgv
-            : ["Hyprland"];
+            : ["start-hyprland"];
         const env = [];
         if (sess && Array.isArray(sess.desktopNames) && sess.desktopNames.length > 0) {
             env.push("XDG_CURRENT_DESKTOP=" + sess.desktopNames.join(":"));
@@ -141,7 +141,7 @@ QtObject {
         saveLastState();
         if (mockMode) {
             authState = AuthState.onSuccess(authState);
-            sessionLaunched(sess ? sess.name : "Hyprland");
+            sessionLaunched(sess ? sess.name : "start-hyprland");
             return;
         }
         Greetd.launch(cmd, env, true);
