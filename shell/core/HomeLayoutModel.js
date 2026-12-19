@@ -6,6 +6,15 @@
 
 var DEFAULT_WIDGETS = ["clock", "calendar", "mpris"];
 
+function _toList(val) {
+    if (!val || typeof val === "string" || typeof val.length !== "number") return [];
+    var out = [];
+    for (var i = 0; i < val.length; i++) {
+        out.push(val[i]);
+    }
+    return out;
+}
+
 function layoutMetrics(viewportWidth, viewportHeight, isPortrait, navBarHeight, gridOptions) {
     var w = Math.max(320, Number(viewportWidth) || (isPortrait ? 1068 : 1600));
     var h = Math.max(320, Number(viewportHeight) || (isPortrait ? 1600 : 1068));
@@ -52,7 +61,8 @@ function layoutMetrics(viewportWidth, viewportHeight, isPortrait, navBarHeight, 
 // Compute explicit widget card rectangles for landscape (3-col: 1.15fr 1fr 1fr)
 // vs portrait (2-col top row + full-width compact 3rd card spanning 2 columns).
 function widgetLayout(widgets, contentWidth, isPortrait) {
-    var list = (Array.isArray(widgets) && widgets.length > 0) ? widgets : DEFAULT_WIDGETS;
+    var rawWidgets = _toList(widgets);
+    var list = rawWidgets.length > 0 ? rawWidgets : DEFAULT_WIDGETS;
     var w = Math.max(240, Number(contentWidth) || 960);
     var gap = 18;
     var items = [];
@@ -150,8 +160,8 @@ function widgetLayout(widgets, contentWidth, isPortrait) {
 // Build unified HomeScreen entries combining standalone apps and folder tiles.
 // folders: [{ id, name, appIds: [...] }]
 function buildHomeEntries(apps, folders) {
-    var appList = Array.isArray(apps) ? apps : [];
-    var folderList = Array.isArray(folders) ? folders : [];
+    var appList = _toList(apps);
+    var folderList = _toList(folders);
     var byId = {};
     for (var i = 0; i < appList.length; i++) {
         var a = appList[i];
@@ -166,7 +176,7 @@ function buildHomeEntries(apps, folders) {
         var fld = folderList[f];
         if (!fld || !fld.id) continue;
         var members = [];
-        var rawIds = Array.isArray(fld.appIds) ? fld.appIds : [];
+        var rawIds = _toList(fld.appIds);
         for (var m = 0; m < rawIds.length; m++) {
             var aid = String(rawIds[m]);
             if (byId[aid]) {
@@ -208,7 +218,7 @@ function buildHomeEntries(apps, folders) {
 }
 
 function paginateEntries(entries, perPage) {
-    var list = Array.isArray(entries) ? entries : [];
+    var list = _toList(entries);
     var size = Math.max(1, Number(perPage) || 18);
     if (list.length === 0) return [[]];
     var pages = [];
@@ -222,7 +232,7 @@ function expandFolder(folderEntry) {
     if (!folderEntry || !folderEntry.isFolder) {
         return { id: "", name: "", apps: [], columns: 3 };
     }
-    var apps = Array.isArray(folderEntry.apps) ? folderEntry.apps : [];
+    var apps = _toList(folderEntry.apps);
     var cols = apps.length <= 4 ? 2 : 3;
     return {
         id: String(folderEntry.id || ""),

@@ -36,8 +36,15 @@ PanelWindow {
     WlrLayershell.namespace: "pale-flint-recents"
     color: "transparent"
 
+    function _toList(val) {
+        if (!val || typeof val === "string" || typeof val.length !== "number") return [];
+        const out = [];
+        for (let i = 0; i < val.length; i++) out.push(val[i]);
+        return out;
+    }
+
     readonly property var windows: {
-        const list = Array.isArray(CompositorAdapter.toplevels) ? CompositorAdapter.toplevels : [];
+        const list = _toList(CompositorAdapter.toplevels);
         const out = [];
         for (let i = 0; i < list.length; i++) {
             const w = list[i];

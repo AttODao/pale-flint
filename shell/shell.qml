@@ -20,7 +20,7 @@ ShellRoot {
         if (!Profile.homeScreenEnabled) return false;
         const ws = CompositorAdapter.activeWorkspace;
         const wins = CompositorAdapter.toplevels;
-        if (!ws || !Array.isArray(wins)) return true;
+        if (!ws || !wins || typeof wins === "string" || typeof wins.length !== "number") return true;
         for (let i = 0; i < wins.length; i++) {
             if (wins[i] && wins[i].workspaceId === ws.id) {
                 return false;
@@ -128,6 +128,7 @@ ShellRoot {
 
     AppRegistry {
         id: appRegistry
+        tabletWindowService: tabletWindowService
     }
 
     SystemdService {

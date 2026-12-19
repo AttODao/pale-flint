@@ -86,8 +86,15 @@ Item {
         return false;
     }
 
+    function _toList(val) {
+        if (!val || typeof val === "string" || typeof val.length !== "number") return [];
+        const out = [];
+        for (let i = 0; i < val.length; i++) out.push(val[i]);
+        return out;
+    }
+
     function remainingWindowCount() {
-        const list = Array.isArray(windows) ? windows : [];
+        const list = _toList(windows);
         let remaining = 0;
         for (let i = 0; i < list.length; i++) {
             const w = list[i];
@@ -159,7 +166,7 @@ Item {
 
     function _pruneMaps() {
         const current = {};
-        const list = Array.isArray(windows) ? windows : [];
+        const list = _toList(windows);
         for (let i = 0; i < list.length; i++) {
             const addr = list[i] ? RecentsLayoutModel.normalizeAddress(list[i].address) : "";
             if (addr) current[addr] = true;
@@ -285,7 +292,7 @@ Item {
         _dismissedAddresses = ({});
         _pendingDismissals = ({});
         _closeEmittedForSession = false;
-        _prevWindowCount = Array.isArray(windows) ? windows.length : 0;
+        _prevWindowCount = _toList(windows).length;
         _syncCardsModel();
     }
 
@@ -344,7 +351,7 @@ Item {
     onWindowsChanged: {
         _pruneMaps();
         _syncCardsModel();
-        const count = Array.isArray(windows) ? windows.length : 0;
+        const count = _toList(windows).length;
         const remaining = remainingWindowCount();
         if (active && _prevWindowCount > 0 && remaining === 0 && !_hasPendingDismissals()) {
             _emitCloseAndHome();
@@ -355,7 +362,7 @@ Item {
     Component.onCompleted: {
         gridHost.opacity = root.active ? 1.0 : 0.0;
         gridHost.scale = 1.0;
-        _prevWindowCount = Array.isArray(windows) ? windows.length : 0;
+        _prevWindowCount = _toList(windows).length;
         _syncCardsModel();
     }
 

@@ -85,4 +85,70 @@ TestCase {
         );
         compare(offMode, ["firefox", "--new-window"]);
     }
+
+    function test_findMatchingToplevel() {
+        var toplevels = [
+            { address: "0xstashed", className: "floorp", workspaceId: -99, workspaceName: "special:pf-stash" },
+            { address: "0xfloorp", className: "floorp", workspaceId: 2, workspaceName: "2" },
+            { address: "0xfoot", className: "foot", workspaceId: 2, workspaceName: "2" },
+            { address: "0xfiles", className: "org.gnome.Nautilus", workspaceId: 2, workspaceName: "2" },
+            { address: "0xhermes", className: "hermes", workspaceId: 3, workspaceName: "3" },
+            { address: "0xonly-stash", className: "obsidian", workspaceId: -99, workspaceName: "special:pf-stash" }
+        ];
+
+        // Prefers non-special workspace window over stashed window appearing earlier in list.
+        var floorp = AppLaunchModel.findMatchingToplevel("floorp", toplevels);
+        verify(floorp !== null);
+        compare(floorp.address, "0xfloorp");
+
+        // Falls back to stashed window when no non-special match exists.
+        var obs = AppLaunchModel.findMatchingToplevel("md.obsidian.Obsidian", toplevels);
+        verify(obs !== null);
+        compare(obs.address, "0xonly-stash");
+
+        // footclient <-> foot alias both directions.
+        var footFromClient = AppLaunchModel.findMatchingToplevel("footclient", toplevels);
+        verify(footFromClient !== null);
+        compare(footFromClient.address, "0xfoot");
+
+        var footClientList = [{ address: "0xfc", className: "footclient", workspaceId: 2 }];
+        var clientFromFoot = AppLaunchModel.findMatchingToplevel("foot", footClientList);
+        verify(clientFromFoot !== null);
+        compare(clientFromFoot.address, "0xfc");
+
+        // startupWMClass matching.
+        var filesByWm = AppLaunchModel.findMatchingToplevel(
+            { id: "org.gnome.Files.desktop", startupWMClass: "org.gnome.Nautilus", execString: "nautilus" },
+            toplevels
+        );
+        verify(filesByWm !== null);
+        compare(filesByWm.address, "0xfiles");
+
+        // org.gnome.Nautilus direct and stem matching.
+        var filesDirect = AppLaunchModel.findMatchingToplevel("org.gnome.Nautilus", toplevels);
+        verify(filesDirect !== null);
+        compare(filesDirect.address, "0xfiles");
+
+        var filesStem = AppLaunchModel.findMatchingToplevel("nautilus", toplevels);
+        verify(filesStem !== null);
+        compare(filesStem.address, "0xfiles");
+
+        // com.nousresearch.hermes matching running class "hermes".
+        var hermes = AppLaunchModel.findMatchingToplevel("com.nousresearch.hermes", toplevels);
+        verify(hermes !== null);
+        compare(hermes.address, "0xhermes");
+
+        // Array-like Qt6 QVariantList-shaped toplevels.
+        var variantList = {
+            length: 1,
+            0: { address: "0xvar", className: "foot", workspaceId: 2 }
+        };
+        verify(!Array.isArray(variantList));
+        var varMatch = AppLaunchModel.findMatchingToplevel("footclient", variantList);
+        verify(varMatch !== null);
+        compare(varMatch.address, "0xvar");
+
+        // Returns null when no matching window is open.
+        compare(AppLaunchModel.findMatchingToplevel("thunderbird", toplevels), null);
+    }
 }

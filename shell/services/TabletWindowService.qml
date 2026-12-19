@@ -19,7 +19,14 @@ QtObject {
     readonly property real splitRatio: (splitPair && splitPair.splitRatio !== undefined) ? splitPair.splitRatio : 0.5
     readonly property string splitRatioLabel: Policy.formatSplitRatioLabel(splitRatio)
 
-    readonly property var stashedWindows: (stashState && Array.isArray(stashState.stashed)) ? stashState.stashed : []
+    function _toList(val) {
+        if (!val || typeof val === "string" || typeof val.length !== "number") return [];
+        const out = [];
+        for (let i = 0; i < val.length; i++) out.push(val[i]);
+        return out;
+    }
+
+    readonly property var stashedWindows: (stashState && stashState.stashed) ? _toList(stashState.stashed) : []
     readonly property int stashedCount: stashedWindows.length
     readonly property string stashEdge: (Config.tablet && Config.tablet.freeform && Config.tablet.freeform.stashEdge === "left")
         ? "left"
@@ -122,15 +129,16 @@ QtObject {
     }
 
     function _floatingPatterns() {
-        if (Config.tablet && Array.isArray(Config.tablet.floatingClassPatterns)) {
-            return Config.tablet.floatingClassPatterns;
+        if (Config.tablet && Config.tablet.floatingClassPatterns && typeof Config.tablet.floatingClassPatterns !== "string" && typeof Config.tablet.floatingClassPatterns.length === "number") {
+            return _toList(Config.tablet.floatingClassPatterns);
         }
         return Policy.DEFAULT_FLOATING_PATTERNS;
     }
 
     function _splitPresets() {
-        if (Config.tablet && Config.tablet.split && Array.isArray(Config.tablet.split.presets) && Config.tablet.split.presets.length > 0) {
-            return Config.tablet.split.presets;
+        if (Config.tablet && Config.tablet.split && Config.tablet.split.presets && typeof Config.tablet.split.presets !== "string" && typeof Config.tablet.split.presets.length === "number") {
+            const list = _toList(Config.tablet.split.presets);
+            if (list.length > 0) return list;
         }
         return Policy.SPLIT_RATIOS;
     }
@@ -145,8 +153,7 @@ QtObject {
     function _findToplevel(address) {
         const addr = String(address || "");
         if (!addr) return null;
-        const wins = CompositorAdapter.toplevels;
-        if (!Array.isArray(wins)) return null;
+        const wins = _toList(CompositorAdapter.toplevels);
         for (let i = 0; i < wins.length; i++) {
             if (wins[i] && String(wins[i].address || "") === addr) {
                 return wins[i];
@@ -169,9 +176,9 @@ QtObject {
     }
 
     function _executeCommands(commands) {
-        if (!Array.isArray(commands)) return;
-        for (let i = 0; i < commands.length; i++) {
-            const cmd = commands[i];
+        const list = _toList(commands);
+        for (let i = 0; i < list.length; i++) {
+            const cmd = list[i];
             if (!cmd) continue;
             if (cmd.type === "maximize" && cmd.address) {
                 CompositorAdapter.setMaximized(cmd.address, true);

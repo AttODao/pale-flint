@@ -42,9 +42,13 @@ Scope {
         root.appRegistry ? root.appRegistry.apps : []
     )
 
+    function _isListLike(val) {
+        return !!(val && typeof val !== "string" && typeof val.length === "number");
+    }
+
     readonly property var screenRect: {
         const mons = CompositorAdapter.monitors;
-        if (Array.isArray(mons) && root.outputName.length > 0) {
+        if (_isListLike(mons) && root.outputName.length > 0) {
             for (let i = 0; i < mons.length; i++) {
                 const m = mons[i];
                 if (m && String(m.name || "") === root.outputName) {
@@ -70,7 +74,7 @@ Scope {
 
     readonly property int activeWorkspaceId: {
         const mons = CompositorAdapter.monitors;
-        if (Array.isArray(mons) && root.outputName.length > 0) {
+        if (_isListLike(mons) && root.outputName.length > 0) {
             for (let i = 0; i < mons.length; i++) {
                 const m = mons[i];
                 if (m && String(m.name || "") === root.outputName && m.activeWorkspace && typeof m.activeWorkspace.id === "number") {
@@ -134,7 +138,7 @@ Scope {
     function _launchNewWindow(item) {
         if (!item || !item.appId) return;
         if (root.appRegistry) {
-            root.appRegistry.launchApp(item.appId);
+            root.appRegistry.launchApp(item.appId, { forceNewWindow: true });
         } else {
             CompositorAdapter.execApp(item.appId);
         }
@@ -221,6 +225,12 @@ Scope {
     function _launchOrFocus(item) {
         if (!item) return;
         if (item.running && item.address && item.address.length > 0) {
+            if (root.tabletWindowService && typeof root.tabletWindowService.stashedAddressMap === "function") {
+                const stashedMap = root.tabletWindowService.stashedAddressMap();
+                if (stashedMap && stashedMap[item.address]) {
+                    root.tabletWindowService.unstashWindow(item.address);
+                }
+            }
             CompositorAdapter.focusToplevel(item.address);
         } else if (item.appId && item.appId.length > 0) {
             if (root.appRegistry) {
@@ -712,7 +722,15 @@ Scope {
                             anchors.horizontalCenter: parent.horizontalCenter
                             appId: dockItem.modelData.appId
                             label: dockItem.modelData.label
-                            iconSource: String(dockItem.modelData.iconSource || "")
+                            iconSource: {
+                                const src = String(dockItem.modelData.iconSource || "");
+                                if (src.length > 0) return src;
+                                if (root.appRegistry && dockItem.modelData.appId) {
+                                    const looked = root.appRegistry.byId(dockItem.modelData.appId);
+                                    if (looked && looked.iconSource) return String(looked.iconSource);
+                                }
+                                return "";
+                            }
                             iconSize: dockWindow.itemSize
                             isAndroid: (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false) && !!dockItem.modelData.isAndroid
                             badgeCount: root.notificationService

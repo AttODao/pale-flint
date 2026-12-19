@@ -4,12 +4,21 @@
 // Moves any windows currently on the home workspace to the lowest unoccupied
 // positive integer workspace (!== homeWs) so homeWs becomes empty and HomeScreen shows.
 
+function _toList(val) {
+    if (!val || typeof val === "string" || typeof val.length !== "number") return [];
+    var out = [];
+    for (var i = 0; i < val.length; i++) {
+        out.push(val[i]);
+    }
+    return out;
+}
+
 function planHomeReturn(homeWorkspaceId, toplevels) {
     var homeWs = (typeof homeWorkspaceId === "number" && isFinite(homeWorkspaceId) && homeWorkspaceId >= 1)
         ? Math.floor(homeWorkspaceId)
         : 1;
 
-    var list = Array.isArray(toplevels) ? toplevels : [];
+    var list = _toList(toplevels);
     var occupied = {};
     var homeWindows = [];
 

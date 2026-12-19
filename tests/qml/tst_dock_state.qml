@@ -214,4 +214,47 @@ TestCase {
         compare(resolved[1].iconSource, "image://icon/system-file-manager");
         compare(resolved[2].iconSource, "image://icon/foot");
     }
+
+    function test_qt6VariantListLikeInputsAndFootclientAlias() {
+        // Non-Array.isArray array-like objects mimic Qt 6.12 QVariantList passed across QML boundaries.
+        const variantPins = { length: 3, 0: "footclient", 1: "org.gnome.Nautilus", 2: "com.nousresearch.hermes" };
+        const variantInstalled = {
+            length: 3,
+            0: { id: "footclient", name: "Foot Client", iconSource: "image://icon/foot", execString: "footclient", startupWMClass: "footclient" },
+            1: { id: "org.gnome.Nautilus", name: "Files", iconSource: "image://icon/system-file-manager", execString: "nautilus", startupWMClass: "org.gnome.Nautilus" },
+            2: { id: "com.nousresearch.hermes", name: "Hermes", iconSource: "image://icon/hermes", execString: "hermes", startupWMClass: "hermes" }
+        };
+        const variantToplevels = {
+            length: 1,
+            0: { address: "0xfoot1", className: "foot", title: "zsh", workspaceId: 2, fullscreen: true }
+        };
+
+        verify(!Array.isArray(variantPins));
+        verify(!Array.isArray(variantInstalled));
+        verify(!Array.isArray(variantToplevels));
+
+        Config.loadConfigObject({
+            profile: "tablet",
+            dock: { pinnedApps: variantPins }
+        });
+
+        // computeItems must resolve graphical icons and merge running `foot` into pinned `footclient` without duplicates.
+        const items = dockCtrl.computeItems(variantToplevels, variantInstalled);
+        compare(items.length, 3);
+        compare(items[0].appId, "footclient");
+        compare(items[0].iconSource, "image://icon/foot");
+        compare(items[0].running, true);
+        compare(items[0].windowCount, 1);
+        compare(items[0].address, "0xfoot1");
+        compare(items[1].appId, "org.gnome.Nautilus");
+        compare(items[1].iconSource, "image://icon/system-file-manager");
+        compare(items[1].running, false);
+        compare(items[2].appId, "com.nousresearch.hermes");
+        compare(items[2].iconSource, "image://icon/hermes");
+        compare(items[2].running, false);
+
+        // computeHasCoveringWindow must also handle array-like QVariantList toplevels.
+        verify(dockCtrl.computeHasCoveringWindow(variantToplevels, 2, { name: "DSI-1", x: 0, y: 0, width: 1600, height: 1068 }, 102));
+        verify(!dockCtrl.computeHasCoveringWindow(variantToplevels, 1, { name: "DSI-1", x: 0, y: 0, width: 1600, height: 1068 }, 102));
+    }
 }

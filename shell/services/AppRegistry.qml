@@ -15,6 +15,14 @@ Scope {
     // Reserved hook for Wave 4 Droidloom or user extra .desktop directories.
     property var extraDesktopDirs: []
     property var extraApps: []
+    property var tabletWindowService: null
+
+    function _toList(val) {
+        if (!val || typeof val === "string" || typeof val.length !== "number") return [];
+        const out = [];
+        for (let i = 0; i < val.length; i++) out.push(val[i]);
+        return out;
+    }
 
     // Cached launch scoping capabilities probed once at startup (N1).
     property bool hasUwsm: false
@@ -50,9 +58,7 @@ Scope {
         }
     }
 
-    readonly property var pinnedIds: (Config.dock && Array.isArray(Config.dock.pinnedApps))
-        ? Config.dock.pinnedApps
-        : []
+    readonly property var pinnedIds: Config.dock ? _toList(Config.dock.pinnedApps) : []
 
     readonly property var usageCounts: (Config.stateData
         && Config.stateData.launcher
@@ -79,7 +85,7 @@ Scope {
             seen[entryId] = true;
             const execStr = String(entry.execString || "");
             const wmClass = String(entry.startupClass || "");
-            const cats = Array.isArray(entry.categories) ? entry.categories : [];
+            const cats = _toList(entry.categories);
             let droidloomCat = false;
             for (let c = 0; c < cats.length; c++) {
                 if (String(cats[c] || "").toLowerCase().indexOf("droidloom") >= 0) {
@@ -107,31 +113,32 @@ Scope {
             });
         }
 
-        if (Array.isArray(extraApps)) {
-            for (let j = 0; j < extraApps.length; j++) {
-                const ex = extraApps[j];
-                if (!ex || !ex.id || seen[ex.id] || ex.noDisplay) continue;
-                seen[ex.id] = true;
-                result.push({
-                    id: String(ex.id),
-                    name: String(ex.name || ex.id),
-                    genericName: String(ex.genericName || ""),
-                    comment: String(ex.comment || ""),
-                    icon: String(ex.icon || ""),
-                    iconSource: ex.iconSource || (ex.icon ? Quickshell.iconPath(ex.icon, true) : ""),
-                    execString: String(ex.execString || ""),
-                    noDisplay: false,
-                    pinned: !!pinnedSet[String(ex.id)],
-                    isAndroid: !!ex.isAndroid,
-                    entry: null
-                });
-            }
+        const extraList = _toList(extraApps);
+        for (let j = 0; j < extraList.length; j++) {
+            const ex = extraList[j];
+            if (!ex || !ex.id || seen[ex.id] || ex.noDisplay) continue;
+            seen[ex.id] = true;
+            result.push({
+                id: String(ex.id),
+                name: String(ex.name || ex.id),
+                genericName: String(ex.genericName || ""),
+                comment: String(ex.comment || ""),
+                icon: String(ex.icon || ""),
+                iconSource: ex.iconSource || (ex.icon ? Quickshell.iconPath(ex.icon, true) : ""),
+                execString: String(ex.execString || ""),
+                startupWMClass: String(ex.startupWMClass || ex.startupClass || ""),
+                noDisplay: false,
+                pinned: !!pinnedSet[String(ex.id)],
+                isAndroid: !!ex.isAndroid,
+                entry: null
+            });
         }
         return result;
     }
 
     signal appLaunched(string appId)
     signal appLaunchStarted(var appInfo)
+    signal appResumed(string appId, string address)
 
     onExtraDesktopDirsChanged: refreshExtraApps()
 
@@ -224,8 +231,8 @@ Scope {
 
     function _extractCommandArgv(app) {
         if (!app) return [];
-        if (app.entry && Array.isArray(app.entry.command) && app.entry.command.length > 0) {
-            const rawCmd = app.entry.command;
+        const rawCmd = (app.entry && app.entry.command) ? _toList(app.entry.command) : [];
+        if (rawCmd.length > 0) {
             const out = [];
             for (let i = 0; i < rawCmd.length; i++) {
                 const cleaned = AppLaunchModel.cleanExecCommand(String(rawCmd[i] || ""));
@@ -239,10 +246,43 @@ Scope {
         return [];
     }
 
-    function launchApp(appOrId) {
+    function launchApp(appOrId, options) {
         const app = (typeof appOrId === "string") ? byId(appOrId) : appOrId;
         const appId = app ? app.id : String(appOrId || "");
         if (!appId) return false;
+
+        const forceNew = !!(options && options.forceNewWindow);
+        if (!forceNew && Profile.isTabletFullscreen) {
+            const existing = AppLaunchModel.findMatchingToplevel(app || appId, CompositorAdapter.toplevels);
+            if (existing && existing.address) {
+                const addr = String(existing.address);
+                recordUsage(appId);
+                if (tabletWindowService) {
+                    const stashedMap = tabletWindowService.stashedAddressMap();
+                    const wasStashed = !!(stashedMap && stashedMap[addr]);
+                    if (wasStashed) {
+                        tabletWindowService.unstashWindow(addr);
+                    }
+                    const pair = tabletWindowService.splitPair;
+                    const inActiveSplit = !!(tabletWindowService.isSplitActive
+                        && pair
+                        && (String(pair.primary || "") === addr || String(pair.secondary || "") === addr));
+                    const winMode = (typeof tabletWindowService.windowModeFor === "function")
+                        ? tabletWindowService.windowModeFor(addr)
+                        : "";
+                    const isFreeform = wasStashed || (winMode === "freeform") || !!existing.floating;
+                    CompositorAdapter.focusToplevel(addr);
+                    if (!inActiveSplit && !isFreeform && !existing.fullscreen && !existing.maximized) {
+                        tabletWindowService.maximize(addr);
+                    }
+                } else {
+                    CompositorAdapter.focusToplevel(addr);
+                }
+                appResumed(appId, addr);
+                appLaunched(appId);
+                return true;
+            }
+        }
 
         recordUsage(appId);
 
@@ -294,12 +334,13 @@ Scope {
     }
 
     function refreshExtraApps() {
-        if (!Array.isArray(extraDesktopDirs) || extraDesktopDirs.length === 0) {
+        const extraDirs = _toList(extraDesktopDirs);
+        if (extraDirs.length === 0) {
             extraApps = [];
             return;
         }
         if (scanProc.running) return;
-        const dirs = extraDesktopDirs.filter(function(d) { return typeof d === "string" && d.length > 0; });
+        const dirs = extraDirs.filter(function(d) { return typeof d === "string" && d.length > 0; });
         if (dirs.length === 0) {
             extraApps = [];
             return;

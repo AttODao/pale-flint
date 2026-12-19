@@ -17,6 +17,7 @@ RecentsOverviewContent 1.0 RecentsOverviewContent.qml
 WindowSwitcher 1.0 WindowSwitcher.qml
 SettingsPanel 1.0 SettingsPanel.qml
 HomeScreen 1.0 HomeScreen.qml
+HomeScreenContent 1.0 HomeScreenContent.qml
 FreeformHeader 1.0 FreeformHeader.qml
 LockScreen 1.0 LockScreen.qml
 GreeterView 1.0 GreeterView.qml
