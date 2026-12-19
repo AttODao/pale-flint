@@ -87,7 +87,8 @@ function parseMonitorModes(monitorsJson, focusedName, configuredPresets) {
         x: Math.round(Number(target.x || 0)),
         y: Math.round(Number(target.y || 0)),
         scale: (isFinite(scaleRaw) && scaleRaw > 0) ? scaleRaw : 1,
-        transform: Math.round(Number(target.transform || 0))
+        transform: Math.round(Number(target.transform || 0)),
+        dpmsStatus: target.dpmsStatus !== false
     };
 
     const rateSet = {};

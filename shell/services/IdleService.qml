@@ -7,7 +7,7 @@ import "../compositor"
 
 // Idle management using Quickshell.Wayland.IdleMonitor + IdleInhibitor:
 // - lockAfterSec (default 600s) -> emits lockRequested()
-// - screenOffAfterSec (default 660s) -> CompositorAdapter.setMonitorPower("", false) / restores on wake
+// - screenOffAfterSec (default 660s) -> CompositorAdapter.setMonitorPower("", false) / restores on wake (desktop/laptop only; tablet wakes explicitly via Power Button)
 // - suspendAfterSec (0 / 900s on laptop) -> lockRequested() + systemctl suspend
 Scope {
     id: root
@@ -66,6 +66,7 @@ Scope {
 
     IdleMonitor {
         id: dpmsMonitor
+        objectName: "dpmsMonitor"
         enabled: root.screenOffAfterSec > 0 && !root.inhibited
         timeout: Math.max(1, root.screenOffAfterSec)
         respectInhibitors: root.respectInhibitors
@@ -73,7 +74,7 @@ Scope {
             if (isIdle && !root.inhibited) {
                 CompositorAdapter.setMonitorPower("", false);
                 root.dpmsChanged(false);
-            } else if (!isIdle) {
+            } else if (!isIdle && !Profile.isTablet) {
                 CompositorAdapter.setMonitorPower("", true);
                 root.dpmsChanged(true);
             }

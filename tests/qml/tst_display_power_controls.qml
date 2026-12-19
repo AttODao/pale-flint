@@ -53,6 +53,26 @@ TestCase {
         compare(DisplayMode.buildHyprlandMonitorSpec(null, 120), "");
     }
 
+    function test_parse_monitor_modes_preserves_dpms_status() {
+        const off = DisplayMode.parseMonitorModes(JSON.stringify([
+            { name: "DSI-1", width: 2400, height: 1600, refreshRate: 60, focused: true, dpmsStatus: false }
+        ]), "DSI-1", []);
+        compare(off.available, true);
+        compare(off.monitor.dpmsStatus, false);
+
+        const on = DisplayMode.parseMonitorModes(JSON.stringify([
+            { name: "DSI-1", width: 2400, height: 1600, refreshRate: 60, focused: true, dpmsStatus: true }
+        ]), "DSI-1", []);
+        compare(on.available, true);
+        compare(on.monitor.dpmsStatus, true);
+
+        const omitted = DisplayMode.parseMonitorModes(JSON.stringify([
+            { name: "DSI-1", width: 2400, height: 1600, refreshRate: 60, focused: true }
+        ]), "DSI-1", []);
+        compare(omitted.available, true);
+        compare(omitted.monitor.dpmsStatus, true);
+    }
+
     function test_charge_limit_parsing_clamping_and_subtitle() {
         compare(ChargeLimit.clampLimit(30), 50);
         compare(ChargeLimit.clampLimit(80), 80);

@@ -160,6 +160,7 @@ ShellRoot {
 
     SensorService {
         id: sensorService
+        suspended: lockScreen.locked
     }
 
     ConvergenceService {

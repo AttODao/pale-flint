@@ -23,6 +23,8 @@ Scope {
     property string _pendingMonName: ""
     property int _pendingTransform: 0
     property string _monQueryBuf: ""
+    property bool suspended: false
+    property string _deferredOrientation: ""
 
     readonly property bool rotationLocked: Profile.rotationLocked
     readonly property bool enabled: Profile.isTabletDevice && !rotationLocked
@@ -66,6 +68,10 @@ Scope {
         }
         orientation = normalized;
         if (rotationLocked) return;
+        if (suspended) {
+            _deferredOrientation = normalized;
+            return;
+        }
 
         const transform = transformForOrientation(normalized);
         const mon = CompositorAdapter.focusedMonitor;
@@ -118,6 +124,16 @@ Scope {
         }
     }
 
+    onSuspendedChanged: {
+        if (!suspended && _deferredOrientation.length > 0) {
+            const pending = _deferredOrientation;
+            _deferredOrientation = "";
+            if (!rotationLocked) {
+                applyOrientation(pending);
+            }
+        }
+    }
+
     Timer {
         id: retryTimer
         repeat: false
@@ -130,6 +146,7 @@ Scope {
 
     Process {
         id: monQueryProc
+        objectName: "monQueryProc"
         stdout: StdioCollector {
             onStreamFinished: root._monQueryBuf = text
         }
@@ -137,10 +154,19 @@ Scope {
             const targetMon = root._pendingMonName;
             const targetTransform = root._pendingTransform;
             root._pendingMonName = "";
+            if (root.suspended) {
+                root._monQueryBuf = "";
+                root._deferredOrientation = root.orientation;
+                return;
+            }
             if (code === 0 && root._monQueryBuf && targetMon) {
                 const parsed = DisplayModeModel.parseMonitorModes(root._monQueryBuf, targetMon, []);
                 root._monQueryBuf = "";
                 if (parsed.available && parsed.monitor) {
+                    if (parsed.monitor.dpmsStatus === false) {
+                        root._deferredOrientation = root.orientation;
+                        return;
+                    }
                     const updated = Object.assign({}, parsed.monitor, { transform: targetTransform });
                     const spec = DisplayModeModel.buildHyprlandMonitorSpec(updated, updated.refreshRate);
                     if (spec) {
@@ -159,6 +185,7 @@ Scope {
 
     Process {
         id: monApplyProc
+        objectName: "monApplyProc"
     }
 
     Process {
