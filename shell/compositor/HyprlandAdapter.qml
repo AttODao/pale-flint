@@ -12,18 +12,35 @@ Scope {
     readonly property var monitors: Hyprland.monitors ? Hyprland.monitors.values : []
     readonly property var workspaces: Hyprland.workspaces ? Hyprland.workspaces.values : []
     readonly property var _rawToplevels: Hyprland.toplevels ? Hyprland.toplevels.values : []
-    readonly property var toplevels: ToplevelModel.normalizeToplevelList(_rawToplevels)
+    readonly property var toplevels: {
+        void root._revision;
+        return ToplevelModel.normalizeToplevelList(_rawToplevels);
+    }
     readonly property var focusedMonitor: Hyprland.focusedMonitor
     readonly property var activeWorkspace: Hyprland.focusedWorkspace
-    readonly property var activeToplevel: ToplevelModel.normalizeToplevel(Hyprland.activeToplevel)
+    readonly property var activeToplevel: {
+        void root._revision;
+        return ToplevelModel.normalizeToplevel(Hyprland.activeToplevel);
+    }
 
     signal stateUpdated()
     signal toplevelOpened(var toplevel)
     signal toplevelClosed(string address)
 
+    property int _revision: 0
     property var _knownAddresses: ({})
     property var _floatingMirror: ({})
     property var _pinnedMirror: ({})
+
+    Timer {
+        id: _refreshBumpTimer
+        interval: 60
+        repeat: false
+        onTriggered: {
+            root._revision++;
+            root._diffToplevels();
+        }
+    }
 
     onToplevelsChanged: _diffToplevels()
 
@@ -45,7 +62,9 @@ Scope {
                     || evName === "fullscreen"
                     || evName === "changefloatingmode"
                     || evName === "activewindow"
-                    || evName === "activewindowv2") {
+                    || evName === "activewindowv2"
+                    || evName === "workspace"
+                    || evName === "workspacev2") {
                 root._refreshToplevels();
             }
         }
@@ -59,6 +78,7 @@ Scope {
         if (typeof Hyprland.refreshToplevels === "function") {
             Hyprland.refreshToplevels();
         }
+        _refreshBumpTimer.restart();
     }
 
     function _diffToplevels() {
@@ -191,6 +211,7 @@ Scope {
         }
         var targetInternal = maximized ? (Profile.isTabletFullscreen ? 2 : 1) : 0;
         _dispatch(HyprlandLua.fullscreenState(targetInternal, 0, address));
+        _refreshToplevels();
     }
 
     function snapToplevel(address, edge) {

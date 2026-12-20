@@ -13,6 +13,12 @@ QtObject {
     property var policyState: Policy.createState()
     property var stashState: Stash.createStashState()
     property bool active: Profile.isTabletFullscreen && Profile.defaultWindowMode === "maximized"
+    property var _pendingMaximizeVerify: ({})
+    property Timer _verifyMaximizeTimer: Timer {
+        interval: 250
+        repeat: false
+        onTriggered: root._verifyPendingMaximizes()
+    }
 
     readonly property var splitPair: policyState ? policyState.splitPair : null
     readonly property bool isSplitActive: !!(splitPair && splitPair.primary)
@@ -60,12 +66,14 @@ QtObject {
         target: Profile
         function onActiveProfileChanged() {
             if (Profile.activeProfile !== "tablet") {
+                root._clearPendingMaximizeVerify();
                 root._cleanupTransientState();
             }
             root._syncTabletLayoutStyle();
         }
         function onTabletDisplayModeChanged() {
             if (!root._isTabletFullscreenNow()) {
+                root._clearPendingMaximizeVerify();
                 if (root.isSplitActive) {
                     root.policyState = Policy.createState();
                     root.splitChanged(null);
@@ -111,7 +119,41 @@ QtObject {
         }
     }
 
+    function _clearPendingMaximizeVerify() {
+        _verifyMaximizeTimer.stop();
+        _pendingMaximizeVerify = ({});
+    }
+
+    function _dropPendingMaximize(address) {
+        const addr = String(address || "");
+        if (!addr || !_pendingMaximizeVerify || !_pendingMaximizeVerify[addr]) return;
+        const next = Object.assign({}, _pendingMaximizeVerify);
+        delete next[addr];
+        _pendingMaximizeVerify = next;
+    }
+
+    function _verifyPendingMaximizes() {
+        const pending = _pendingMaximizeVerify || ({});
+        _pendingMaximizeVerify = ({});
+        if (!root.active) return;
+        const addrs = Object.keys(pending);
+        const patterns = _floatingPatterns();
+        for (let i = 0; i < addrs.length; i++) {
+            const addr = addrs[i];
+            if (!pending[addr]) continue;
+            if (windowModeFor(addr) !== "maximized") continue;
+            if (Policy.isInSplit(policyState, addr)) continue;
+            if (Stash.isStashed(stashState, addr)) continue;
+            const win = _findToplevel(addr);
+            if (!win) continue;
+            if (Policy.isExemptFromAutoMaximize(win, patterns)) continue;
+            if (win.fullscreen === true) continue;
+            CompositorAdapter.setMaximized(addr, true);
+        }
+    }
+
     function reset() {
+        _clearPendingMaximizeVerify();
         policyState = Policy.createState();
         stashState = Stash.createStashState();
         splitChanged(null);
@@ -206,8 +248,13 @@ QtObject {
         });
         policyState = decision.state;
         if (decision.action === "maximize" && toplevel && toplevel.address) {
-            CompositorAdapter.setMaximized(String(toplevel.address), true);
-            windowModeChanged(String(toplevel.address), "maximized");
+            const addr = String(toplevel.address);
+            CompositorAdapter.setMaximized(addr, true);
+            windowModeChanged(addr, "maximized");
+            const nextPending = Object.assign({}, _pendingMaximizeVerify);
+            nextPending[addr] = true;
+            _pendingMaximizeVerify = nextPending;
+            _verifyMaximizeTimer.restart();
         } else if (decision.reason === "joined-split-pair") {
             const pair = policyState ? policyState.splitPair : null;
             if (pair && pair.primary && pair.secondary) {
@@ -231,6 +278,7 @@ QtObject {
 
     function handleToplevelClosed(address) {
         const addr = String(address || "");
+        _dropPendingMaximize(addr);
         const prevSplit = policyState ? policyState.splitPair : null;
         let candidateSurvivor = "";
         if (prevSplit && (prevSplit.primary === addr || prevSplit.secondary === addr)) {
@@ -273,11 +321,13 @@ QtObject {
     function enterSplit(addrA, addrB) {
         const primary = String(addrA || (CompositorAdapter.activeToplevel ? CompositorAdapter.activeToplevel.address : ""));
         if (!primary) return false;
+        _dropPendingMaximize(primary);
         let secondary = String(addrB || "");
         if (secondary === primary) {
             secondary = "";
         }
         if (secondary) {
+            _dropPendingMaximize(secondary);
             const priWin = _findToplevel(primary);
             const secWin = _findToplevel(secondary);
             if (priWin && secWin
@@ -331,6 +381,7 @@ QtObject {
     function toggleFreeform(address) {
         const addr = String(address || (CompositorAdapter.activeToplevel ? CompositorAdapter.activeToplevel.address : ""));
         if (!addr) return false;
+        _dropPendingMaximize(addr);
         const win = _findToplevel(addr);
         const currentlyFloating = !!(win && win.floating);
         const res = Policy.transitionToggleFreeform(policyState, addr, currentlyFloating);
@@ -370,6 +421,7 @@ QtObject {
     function stashWindow(address) {
         const addr = String(address || (CompositorAdapter.activeToplevel ? CompositorAdapter.activeToplevel.address : ""));
         if (!addr) return false;
+        _dropPendingMaximize(addr);
         const win = _findToplevel(addr);
         if (!win || !win.floating) {
             CompositorAdapter.setMaximized(addr, false);

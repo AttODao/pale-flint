@@ -167,6 +167,7 @@ let
         floatingClassPatterns
         autoRotate
         homeScreenEnabled
+        muteHiddenApps
         homeWidgets
         ;
       navBarMode = normalizeNavBarMode cfg.tablet.navBarMode;

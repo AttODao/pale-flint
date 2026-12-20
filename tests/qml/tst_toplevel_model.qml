@@ -310,4 +310,26 @@ TestCase {
         verify(matchYazi !== null);
         compare(matchYazi.address, "0x105");
     }
+
+    function test_normalizePidExtraction() {
+        var fromIpc = ToplevelModel.normalizeToplevel({
+            address: "0x301",
+            pid: 999,
+            lastIpcObject: { "class": "floorp", pid: 4242 }
+        });
+        compare(fromIpc.pid, 4242);
+
+        var fromRaw = ToplevelModel.normalizeToplevel({
+            address: "0x302",
+            pid: 1337,
+            lastIpcObject: {}
+        });
+        compare(fromRaw.pid, 1337);
+
+        var missingPid = ToplevelModel.normalizeToplevel({
+            address: "0x303",
+            lastIpcObject: {}
+        });
+        compare(missingPid.pid, 0);
+    }
 }

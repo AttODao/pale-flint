@@ -1,0 +1,348 @@
+import QtQuick
+import QtTest
+import "../../shell/core"
+import "../../shell/compositor"
+import "../../shell/services"
+import "../../shell/core/BackgroundAudioModel.js" as Model
+
+TestCase {
+    id: tc
+    name: "BackgroundAudio"
+
+    property var capturedActions: []
+
+    BackgroundAudioService {
+        id: svc
+        _commandHandler: function(actions) {
+            tc.capturedActions = actions ? actions.slice() : [];
+        }
+    }
+
+    function _makePwNode(id, nodeName, appName, pid, muted, binaryName) {
+        return {
+            id: id,
+            type: "PipeWire:Interface:Node",
+            info: {
+                props: {
+                    "media.class": "Stream/Output/Audio",
+                    "node.name": nodeName,
+                    "application.name": appName,
+                    "application.process.id": pid,
+                    "application.process.binary": binaryName || ""
+                },
+                params: {
+                    Props: [{ mute: !!muted, volume: 1.0 }]
+                }
+            }
+        };
+    }
+
+    function init() {
+        Config.resetToDefaults();
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: {
+                muteHiddenApps: true
+            }
+        });
+        Profile.hardwareInputAttached = false;
+        CompositorAdapter.selectBackend("mock");
+        CompositorAdapter.impl.loadFixtureObject({
+            monitors: [{ name: "DSI-1", width: 1600, height: 1068, transform: 0, focused: true, activeWorkspaceId: 1 }],
+            workspaces: [
+                { id: 1, name: "Home", active: true },
+                { id: 2, name: "Browser", active: false },
+                { id: 3, name: "Android", active: false }
+            ],
+            toplevels: [
+                { address: "0x2", appId: "floorp", className: "floorp", title: "Floorp", pid: 2000, workspaceId: 2, focused: false },
+                { address: "0x3", appId: "moe.low.arc", className: "moe.low.arc", title: "Arcaea", pid: 3000, workspaceId: 3, focused: false }
+            ]
+        });
+        svc.isHomeVisible = false;
+        svc.locked = false;
+        svc.recentsActive = false;
+        svc.dpmsOff = false;
+        svc.managedMutedIds = ({});
+        svc.tabletWindowService = null;
+        svc.droidloomService = null;
+        svc.appRegistry = null;
+        tc.capturedActions = [];
+    }
+
+    function _findAction(actions, id) {
+        for (var i = 0; i < actions.length; i++) {
+            if (actions[i].id === id) return actions[i];
+        }
+        return null;
+    }
+
+    function test_parse_pw_dump_and_exclusions() {
+        var dump = JSON.stringify([
+            _makePwNode(10, "droidloom.playback.abcd", "droidloom-audio", 3001, false, "droidloom-audio"),
+            _makePwNode(20, "Floorp", "Floorp", 2100, false, "floorp"),
+            _makePwNode(30, "quickshell", "quickshell", 500, false, ".quickshell-wrapped"),
+            _makePwNode(31, "Droidloom volume", "Droidloom volume", 3002, false, ""),
+            _makePwNode(32, "speech-dispatcher-espeak-ng", "speech-dispatcher", 600, false, ""),
+            _makePwNode(33, "pipewire-pulse", "pipewire", 601, false, ""),
+            _makePwNode(34, "wireplumber", "wireplumber", 602, false, ""),
+            _makePwNode(35, "libcanberra-event", "libcanberra", 603, false, ""),
+            _makePwNode(36, "xdg-desktop-portal-gtk", "xdg-desktop-portal", 604, false, ""),
+            {
+                id: 99,
+                type: "PipeWire:Interface:Node",
+                info: { props: { "media.class": "Audio/Sink", "node.name": "speakers" } }
+            }
+        ]);
+
+        var streams = Model.parsePwDump(dump);
+        compare(streams.length, 2);
+        compare(streams[0].id, 10);
+        compare(streams[0].appName, "droidloom-audio");
+        compare(streams[1].id, 20);
+        compare(streams[1].pid, 2100);
+        compare(Model.parsePwDump("not-json").length, 0);
+    }
+
+    function test_parse_ppid_table_and_cycle_safety() {
+        var raw =
+            "2000 (floorp) S 1 1 1\n" +
+            "2050 (Web Content (1)) S 2000 1 1\n" +
+            "2100 2050\n" +
+            "9000 9001\n" +
+            "9001 9000\n";
+        var ppidMap = Model.parsePpidTable(raw);
+        compare(ppidMap["2000"], 1);
+        compare(ppidMap["2050"], 2000);
+        compare(ppidMap["2100"], 2050);
+
+        verify(Model.isPidVisible(2100, { "2000": true }, ppidMap));
+        verify(!Model.isPidVisible(9000, { "2000": true }, ppidMap));
+    }
+
+    function test_home_screen_mutes_android_and_native_streams() {
+        var streams = [
+            { id: 10, nodeName: "droidloom.playback.1", appName: "droidloom-audio", pid: 3001, muted: false },
+            { id: 20, nodeName: "Floorp", appName: "Floorp", pid: 2100, muted: false }
+        ];
+        var res = Model.evaluateStreams(streams, {
+            isHomeVisible: true,
+            locked: false,
+            recentsActive: false,
+            dpmsOff: false,
+            activeWorkspaceId: 1,
+            toplevels: CompositorAdapter.toplevels,
+            ppidMap: { "2100": 2000 },
+            droidloomWaylandPid: 3000,
+            managedMutedIds: {}
+        });
+        compare(res.actions.length, 2);
+        compare(_findAction(res.actions, 10).mute, true);
+        compare(_findAction(res.actions, 20).mute, true);
+        verify(res.managedMutedIds["10"]);
+        verify(res.managedMutedIds["20"]);
+    }
+
+    function test_visible_android_app_unmutes_droidloom_mutes_native() {
+        var streams = [
+            { id: 10, nodeName: "droidloom.playback.1", appName: "droidloom-audio", pid: 3001, muted: true },
+            { id: 20, nodeName: "Floorp", appName: "Floorp", pid: 2100, muted: false }
+        ];
+        // Match via droidloomWaylandPid
+        var resPid = Model.evaluateStreams(streams, {
+            isHomeVisible: false,
+            locked: false,
+            recentsActive: false,
+            dpmsOff: false,
+            activeWorkspaceId: 3,
+            toplevels: CompositorAdapter.toplevels,
+            ppidMap: { "2100": 2000 },
+            droidloomWaylandPid: 3000,
+            managedMutedIds: { "10": true }
+        });
+        compare(_findAction(resPid.actions, 10).mute, false);
+        compare(_findAction(resPid.actions, 20).mute, true);
+        verify(!resPid.managedMutedIds["10"]);
+        verify(resPid.managedMutedIds["20"]);
+
+        // Match via androidAppIds stripping "droidloom-" prefix and ".desktop" suffix
+        var resId = Model.evaluateStreams(streams, {
+            isHomeVisible: false,
+            locked: false,
+            recentsActive: false,
+            dpmsOff: false,
+            activeWorkspaceId: 3,
+            toplevels: CompositorAdapter.toplevels,
+            ppidMap: { "2100": 2000 },
+            droidloomWaylandPid: 0,
+            androidAppIds: { "droidloom-moe.low.arc.desktop": true },
+            managedMutedIds: { "10": true }
+        });
+        compare(_findAction(resId.actions, 10).mute, false);
+        compare(_findAction(resId.actions, 20).mute, true);
+    }
+
+    function test_visible_native_child_pid_unmutes_native_mutes_droidloom() {
+        var streams = [
+            { id: 10, nodeName: "droidloom.playback.1", appName: "droidloom-audio", pid: 3001, muted: false },
+            { id: 20, nodeName: "Floorp", appName: "Floorp", pid: 2100, muted: true }
+        ];
+        var res = Model.evaluateStreams(streams, {
+            isHomeVisible: false,
+            locked: false,
+            recentsActive: false,
+            dpmsOff: false,
+            activeWorkspaceId: 2,
+            toplevels: CompositorAdapter.toplevels,
+            ppidMap: { "2100": 2050, "2050": 2000 },
+            droidloomWaylandPid: 3000,
+            managedMutedIds: { "20": true }
+        });
+        compare(_findAction(res.actions, 10).mute, true);
+        compare(_findAction(res.actions, 20).mute, false);
+    }
+
+    function test_recents_lock_and_dpms_mute_then_restore() {
+        var streamsUnmuted = [
+            { id: 20, nodeName: "Floorp", appName: "Floorp", pid: 2100, muted: false }
+        ];
+        var streamsMuted = [
+            { id: 20, nodeName: "Floorp", appName: "Floorp", pid: 2100, muted: true }
+        ];
+
+        // Recents active -> mute, closing Recents -> restore
+        var r1 = Model.evaluateStreams(streamsUnmuted, {
+            recentsActive: true,
+            activeWorkspaceId: 2,
+            toplevels: CompositorAdapter.toplevels,
+            ppidMap: { "2100": 2000 },
+            managedMutedIds: {}
+        });
+        compare(_findAction(r1.actions, 20).mute, true);
+        var r2 = Model.evaluateStreams(streamsMuted, {
+            recentsActive: false,
+            activeWorkspaceId: 2,
+            toplevels: CompositorAdapter.toplevels,
+            ppidMap: { "2100": 2000 },
+            managedMutedIds: r1.managedMutedIds
+        });
+        compare(_findAction(r2.actions, 20).mute, false);
+
+        // LockScreen active -> mute, unlock -> restore
+        var l1 = Model.evaluateStreams(streamsUnmuted, {
+            locked: true,
+            activeWorkspaceId: 2,
+            toplevels: CompositorAdapter.toplevels,
+            ppidMap: { "2100": 2000 },
+            managedMutedIds: {}
+        });
+        compare(_findAction(l1.actions, 20).mute, true);
+        var l2 = Model.evaluateStreams(streamsMuted, {
+            locked: false,
+            activeWorkspaceId: 2,
+            toplevels: CompositorAdapter.toplevels,
+            ppidMap: { "2100": 2000 },
+            managedMutedIds: l1.managedMutedIds
+        });
+        compare(_findAction(l2.actions, 20).mute, false);
+
+        // DPMS off -> mute, wake -> restore
+        var d1 = Model.evaluateStreams(streamsUnmuted, {
+            dpmsOff: true,
+            activeWorkspaceId: 2,
+            toplevels: CompositorAdapter.toplevels,
+            ppidMap: { "2100": 2000 },
+            managedMutedIds: {}
+        });
+        compare(_findAction(d1.actions, 20).mute, true);
+        var d2 = Model.evaluateStreams(streamsMuted, {
+            dpmsOff: false,
+            activeWorkspaceId: 2,
+            toplevels: CompositorAdapter.toplevels,
+            ppidMap: { "2100": 2000 },
+            managedMutedIds: d1.managedMutedIds
+        });
+        compare(_findAction(d2.actions, 20).mute, false);
+    }
+
+    function test_user_muted_stream_never_unmuted() {
+        var streams = [
+            { id: 20, nodeName: "Floorp", appName: "Floorp", pid: 2100, muted: true }
+        ];
+        // Hidden while already user-muted -> no action, not tracked in managedMutedIds
+        var r1 = Model.evaluateStreams(streams, {
+            isHomeVisible: true,
+            activeWorkspaceId: 1,
+            toplevels: CompositorAdapter.toplevels,
+            ppidMap: { "2100": 2000 },
+            managedMutedIds: {}
+        });
+        compare(r1.actions.length, 0);
+        verify(!r1.managedMutedIds["20"]);
+
+        // Becomes visible again -> still NOT unmuted
+        var r2 = Model.evaluateStreams(streams, {
+            isHomeVisible: false,
+            activeWorkspaceId: 2,
+            toplevels: CompositorAdapter.toplevels,
+            ppidMap: { "2100": 2000 },
+            managedMutedIds: r1.managedMutedIds
+        });
+        compare(r2.actions.length, 0);
+    }
+
+    function test_stashed_and_special_workspace_windows_are_hidden() {
+        var streams = [
+            { id: 20, nodeName: "Floorp", appName: "Floorp", pid: 2100, muted: false },
+            { id: 40, nodeName: "SpecialApp", appName: "SpecialApp", pid: 4000, muted: false }
+        ];
+        var res = Model.evaluateStreams(streams, {
+            isHomeVisible: false,
+            activeWorkspaceId: 2,
+            stashedAddresses: { "0x2": true },
+            toplevels: [
+                { address: "0x2", appId: "floorp", pid: 2000, workspaceId: 2, workspaceName: "2" },
+                { address: "0x4", appId: "special", pid: 4000, workspaceId: -99, workspaceName: "special:pf-slideover" }
+            ],
+            ppidMap: { "2100": 2000 },
+            managedMutedIds: {}
+        });
+        compare(res.actions.length, 2);
+        compare(_findAction(res.actions, 20).mute, true);
+        compare(_findAction(res.actions, 40).mute, true);
+    }
+
+    function test_service_probe_and_disable_unmutes_managed() {
+        verify(svc.enabled);
+        CompositorAdapter.focusWorkspace(2, true);
+
+        var raw =
+            "PPID:2000 1\n" +
+            "PPID:2100 2000\n" +
+            "DROIDLOOM_PID:3000\n" +
+            "PW_DUMP_BEGIN\n" +
+            JSON.stringify([
+                _makePwNode(10, "droidloom.playback.abcd", "droidloom-audio", 3001, false, "droidloom-audio"),
+                _makePwNode(20, "Floorp", "Floorp", 2100, false, "floorp"),
+                _makePwNode(30, "quickshell", "quickshell", 500, false, ".quickshell-wrapped")
+            ]);
+
+        svc._handleProbeOutput(raw);
+        compare(tc.capturedActions.length, 1);
+        compare(tc.capturedActions[0].id, 10);
+        compare(tc.capturedActions[0].mute, true);
+        verify(svc.managedMutedIds["10"]);
+
+        // Disabling muteHiddenApps unmutes all managed IDs.
+        tc.capturedActions = [];
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: { muteHiddenApps: false }
+        });
+        verify(!svc.enabled);
+        compare(tc.capturedActions.length, 1);
+        compare(tc.capturedActions[0].id, 10);
+        compare(tc.capturedActions[0].mute, false);
+        compare(Object.keys(svc.managedMutedIds).length, 0);
+    }
+}

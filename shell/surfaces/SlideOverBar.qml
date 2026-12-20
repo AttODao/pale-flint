@@ -152,6 +152,7 @@ Scope {
         id: pullTabWindow
 
         property real _pressX: 0
+        property bool _swipedInward: false
 
         visible: !root.isVisible && root.stackCount > 0
 
@@ -209,12 +210,14 @@ Scope {
                 anchors.fill: parent
                 hoverEnabled: false
                 onPressed: function(mouse) {
+                    pullTabWindow._swipedInward = false;
                     pullTabWindow._pressX = mouse.x;
                 }
                 onReleased: function(mouse) {
                     const dx = mouse.x - pullTabWindow._pressX;
                     const swipedInward = root.onLeftEdge ? (dx > 12) : (dx < -12);
                     if (swipedInward && root.slideOverService) {
+                        pullTabWindow._swipedInward = true;
                         if (root.gameModeService && !root.gameModeService.checkEdgeGesture("slideover-" + root.edge)) {
                             return;
                         }
@@ -222,6 +225,10 @@ Scope {
                     }
                 }
                 onClicked: {
+                    if (pullTabWindow._swipedInward) {
+                        pullTabWindow._swipedInward = false;
+                        return;
+                    }
                     if (root.slideOverService) {
                         if (root.gameModeService && !root.gameModeService.checkEdgeGesture("slideover-" + root.edge)) {
                             return;

@@ -15,7 +15,7 @@ QtObject {
 
     readonly property bool enabled: !Config.tablet || !Config.tablet.gameMode || Config.tablet.gameMode.enable !== false
     readonly property bool manualActive: !!(Config.tablet && Config.tablet.gameModeManual === true)
-    readonly property var autoAppPatterns: (Config.tablet && Config.tablet.gameMode && Array.isArray(Config.tablet.gameMode.autoAppPatterns))
+    readonly property var autoAppPatterns: (Config.tablet && Config.tablet.gameMode && Config.tablet.gameMode.autoAppPatterns && typeof Config.tablet.gameMode.autoAppPatterns !== "string" && typeof Config.tablet.gameMode.autoAppPatterns.length === "number")
         ? Config.tablet.gameMode.autoAppPatterns
         : Policy.DEFAULT_AUTO_APP_PATTERNS
     readonly property bool autoOnFullscreen: !!(Config.tablet && Config.tablet.gameMode && Config.tablet.gameMode.autoOnFullscreen === true)

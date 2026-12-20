@@ -136,4 +136,47 @@ TestCase {
         verify(svc.autoActive);
         verify(svc.active);
     }
+
+    function test_double_swipe_single_guard_no_deadlock() {
+        // Focus Arcaea so Game Mode auto-activates on tablet.
+        CompositorAdapter.focusToplevel("0x2");
+        verify(svc.active);
+
+        // Single-guard flow per gesture: first swipe blocks & arms, second matching swipe unlocks.
+        var actions = [
+            "nav-home",
+            "nav-recents",
+            "slideover-right",
+            "corner-bl",
+            "corner-br",
+            "home:show",
+            "slideover:show",
+            "dock:peek",
+            "bar:peek",
+            "panel:notifications",
+            "panel:quick-settings"
+        ];
+        var ts = 10000;
+        for (var i = 0; i < actions.length; i++) {
+            var act = actions[i];
+            svc.resetGuard();
+            armedSpy.clear();
+            verify(!svc.checkEdgeGesture(act, ts));
+            compare(armedSpy.count, 1);
+            verify(svc.checkEdgeGesture(act, ts + 500));
+            compare(armedSpy.count, 1);
+            ts += 4000;
+        }
+    }
+
+    function test_qvariant_like_auto_app_patterns() {
+        var variantPatterns = {
+            length: 2,
+            0: "customgame",
+            1: "othergame"
+        };
+        verify(!Array.isArray(variantPatterns));
+        verify(Policy.matchesGameApp({ appId: "customgame.bin", title: "My Game" }, variantPatterns));
+        verify(!Policy.matchesGameApp({ appId: "firefox", title: "Browser" }, variantPatterns));
+    }
 }

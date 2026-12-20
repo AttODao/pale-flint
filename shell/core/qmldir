@@ -46,3 +46,4 @@ NotificationGroupModel 1.0 NotificationGroupModel.js
 AppLaunchFeedbackModel 1.0 AppLaunchFeedbackModel.js
 NetworkListModel 1.0 NetworkListModel.js
 BluetoothDeviceModel 1.0 BluetoothDeviceModel.js
+BackgroundAudioModel 1.0 BackgroundAudioModel.js

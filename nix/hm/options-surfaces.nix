@@ -452,6 +452,12 @@ in
         description = "Enable the persistent tablet Home Screen.";
       };
 
+      muteHiddenApps = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Mute PipeWire audio streams belonging to hidden or non-visible applications on the tablet profile.";
+      };
+
       homeWidgets = lib.mkOption {
         type = lib.types.listOf lib.types.str;
         default = [

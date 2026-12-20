@@ -72,6 +72,7 @@ QtObject {
                 defaultWindowMode: "maximized",
                 navBarMode: "gestures",
                 homeScreenEnabled: true,
+                muteHiddenApps: true,
                 autoRotate: true,
                 rotationLocked: false,
                 homeWorkspaceId: 1,

@@ -141,6 +141,13 @@ function normalizeToplevel(raw) {
         height = typeof raw.height === "number" ? raw.height : 0;
     }
 
+    var pid = 0;
+    if (ipc && typeof ipc.pid === "number" && isFinite(ipc.pid) && ipc.pid > 0) {
+        pid = Math.round(ipc.pid);
+    } else if (typeof raw.pid === "number" && isFinite(raw.pid) && raw.pid > 0) {
+        pid = Math.round(raw.pid);
+    }
+
     var rawRef = null;
     if (raw.raw !== undefined) {
         rawRef = raw.raw;
@@ -154,6 +161,7 @@ function normalizeToplevel(raw) {
         className: className,
         initialClass: initialClass,
         title: title,
+        pid: pid,
         floating: floating,
         initialFloating: initialFloating,
         fullscreen: fullscreen,

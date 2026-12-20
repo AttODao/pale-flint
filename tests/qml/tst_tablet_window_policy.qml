@@ -529,4 +529,61 @@ TestCase {
         compare(maxCmds[0].args.trueFullscreen, true);
         compare(maxCmds[0].args.internalMode, 2);
     }
+
+    function test_verifyPendingMaximizesRetriesUnfullscreenedAppWithoutFightingExemptions() {
+        // Case 1: non-exempt app stays fullscreen=false after open (simulate Hyprland open race).
+        CompositorAdapter.impl.openToplevel({
+            address: "0xd01",
+            appId: "moe.low.arc",
+            title: "Arcaea",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        var wins = CompositorAdapter.impl.toplevels.slice();
+        wins[0].fullscreen = false;
+        wins[0].maximized = false;
+        CompositorAdapter.impl.toplevels = wins;
+
+        var beforeVerify = CompositorAdapter.impl.commandLog.length;
+        svc._verifyPendingMaximizes();
+        var retryCmds = CompositorAdapter.impl.commandLog.slice(beforeVerify).filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xd01" && c.args.maximized === true;
+        });
+        compare(retryCmds.length, 1);
+
+        // Case 2: app toggled to freeform before verify fires must NOT be re-maximized.
+        CompositorAdapter.impl.openToplevel({
+            address: "0xd02",
+            appId: "floorp",
+            title: "Floorp",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        verify(svc.toggleFreeform("0xd02"));
+        beforeVerify = CompositorAdapter.impl.commandLog.length;
+        svc._verifyPendingMaximizes();
+        retryCmds = CompositorAdapter.impl.commandLog.slice(beforeVerify).filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xd02" && c.args.maximized === true;
+        });
+        compare(retryCmds.length, 0);
+
+        // Case 3: app entered split before verify fires must NOT be re-maximized.
+        CompositorAdapter.impl.openToplevel({
+            address: "0xd03",
+            appId: "zed",
+            title: "Zed",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        verify(svc.enterSplit("0xd03", ""));
+        beforeVerify = CompositorAdapter.impl.commandLog.length;
+        svc._verifyPendingMaximizes();
+        retryCmds = CompositorAdapter.impl.commandLog.slice(beforeVerify).filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xd03" && c.args.maximized === true;
+        });
+        compare(retryCmds.length, 0);
+    }
 }

@@ -125,4 +125,21 @@ TestCase {
         verify(src.indexOf("Hyprland.refreshToplevels()") >= 0, "HyprlandAdapter.qml must call Hyprland.refreshToplevels()");
         verify(src.indexOf("onRawEvent") >= 0, "HyprlandAdapter.qml must listen to Hyprland.rawEvent");
     }
+
+    function test_gameModeSingleGuardAndBackgroundAudioWiring() {
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.length > 0, "Failed to read shell/shell.qml");
+        verify(shellSrc.indexOf("function performPanelToggle(") >= 0, "Missing performPanelToggle helper");
+        verify(shellSrc.indexOf("function performHomeShow()") >= 0, "Missing performHomeShow helper");
+        verify(shellSrc.indexOf("function performSlideOverAction(") >= 0, "Missing performSlideOverAction helper");
+        verify(shellSrc.indexOf("onHomeRequested: root.performHomeShow()") >= 0, "Home requests must bypass second guard via performHomeShow()");
+        verify(shellSrc.indexOf("onRecentsRequested: root.performPanelToggle(\"recents\", true)") >= 0, "NavBar recents must bypass second guard");
+        verify(shellSrc.indexOf("root.dispatchBinding(bindingStr, true);") >= 0, "NavBar corner bindings must bypass second guard");
+        verify(shellSrc.indexOf("BackgroundAudioService {") >= 0, "BackgroundAudioService must be instantiated in shell.qml");
+        verify(shellSrc.indexOf("dpmsOff: root.dpmsOff") >= 0, "BackgroundAudioService must bind dpmsOff");
+
+        const slideSrc = _readRelativeFile("../../shell/surfaces/SlideOverBar.qml");
+        verify(slideSrc.length > 0, "Failed to read SlideOverBar.qml");
+        verify(slideSrc.indexOf("_swipedInward") >= 0, "SlideOverBar must guard onClicked after inward swipe onReleased");
+    }
 }

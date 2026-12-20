@@ -582,6 +582,7 @@ in
           .tablet.displayMode == "fullscreen" and
           .tablet.defaultWindowMode == "maximized" and
           .tablet.navBarMode == "buttons" and
+          .tablet.muteHiddenApps == true and
           .tablet.homeGrid.columnsLandscape == 6 and
           .tablet.homeGrid.columnsPortrait == 4 and
           .tablet.droidloom.showAndroidBadge == true and

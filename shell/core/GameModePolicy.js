@@ -22,9 +22,13 @@ function createState() {
     };
 }
 
+function _isListLike(val) {
+    return !!(val && typeof val !== "string" && typeof val.length === "number");
+}
+
 function matchesGameApp(toplevel, patterns) {
     if (!toplevel) return false;
-    var list = (Array.isArray(patterns) && patterns.length > 0)
+    var list = (_isListLike(patterns) && patterns.length > 0)
         ? patterns
         : DEFAULT_AUTO_APP_PATTERNS;
     var haystack = (
