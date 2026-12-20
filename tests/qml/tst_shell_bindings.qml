@@ -187,4 +187,22 @@ TestCase {
             verify(pSrc.indexOf("OverlayPanelWindow {") >= 0, migratedPanels[i] + " must use OverlayPanelWindow");
         }
     }
+
+    function test_sleepWatchAndPowerMenuWiring() {
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.indexOf("lockScreen.togglePowerMenu()") >= 0, "shell.qml must route session menu to lockScreen.togglePowerMenu() when locked");
+
+        const idleSrc = _readRelativeFile("../../shell/services/IdleService.qml");
+        verify(idleSrc.indexOf("pale-flint-sleep-watch") >= 0, "IdleService must run pale-flint-sleep-watch");
+        verify(idleSrc.indexOf("resumeStampProc") < 0, "IdleService must remove resumeStampProc");
+
+        const greeterSrc = _readRelativeFile("../../shell/greeter.qml");
+        verify(greeterSrc.indexOf("pale-flint-sleep-watch") >= 0, "greeter.qml must run pale-flint-sleep-watch");
+        verify(greeterSrc.indexOf("function _rearmMonitors()") >= 0, "greeter.qml must define _rearmMonitors()");
+        verify(greeterSrc.indexOf("resumeStampProc") < 0, "greeter.qml must remove resumeStampProc");
+
+        const sessionSrc = _readRelativeFile("../../shell/surfaces/SessionMenu.qml");
+        verify(sessionSrc.indexOf("root.close();") >= 0, "SessionMenu must call root.close() in _runSystemctl");
+        verify(sessionSrc.indexOf("active = false;") < 0, "SessionMenu must not assign active = false directly");
+    }
 }

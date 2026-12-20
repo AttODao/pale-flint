@@ -14,7 +14,7 @@ OverlayPanelWindow {
     onDismissRequested: root.close()
 
     function _runSystemctl(subcmd) {
-        active = false;
+        root.close();
         powerProc.command = ["systemctl", subcmd];
         powerProc.running = true;
     }

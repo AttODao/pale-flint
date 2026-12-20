@@ -533,7 +533,11 @@ ShellRoot {
                 root.closeAllOverlays("");
                 lockScreen.lock();
             } else if (action === "menu") {
-                root.openOverlay("session", "", true);
+                if (lockScreen.locked) {
+                    lockScreen.togglePowerMenu();
+                } else {
+                    root.performPanelToggle("session", true);
+                }
             }
         }
 

@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import "../core"
 import "../core/ListUtil.js" as ListUtil
@@ -18,6 +19,7 @@ Scope {
     property var mprisService: null
     property var notificationService: null
     property bool locked: false
+    property bool powerMenuOpen: false
     readonly property string avatarPath: (Config.lockScreen && Config.lockScreen.avatarPath)
         ? String(Config.lockScreen.avatarPath)
         : ""
@@ -43,8 +45,24 @@ Scope {
     signal lockEngaged()
     signal lockReleased()
 
+    function togglePowerMenu() {
+        if (!locked) return;
+        powerMenuOpen = !powerMenuOpen;
+    }
+
+    function closePowerMenu() {
+        powerMenuOpen = false;
+    }
+
+    function _runSystemctl(subcmd) {
+        powerMenuOpen = false;
+        powerProc.command = ["systemctl", subcmd];
+        powerProc.running = true;
+    }
+
     function lock() {
         if (locked) return;
+        powerMenuOpen = false;
         locked = true;
         pamAuth.beginSession();
         lockEngaged();
@@ -52,9 +70,15 @@ Scope {
 
     function unlock() {
         if (!locked) return;
+        powerMenuOpen = false;
         locked = false;
         pamAuth.endSession();
         lockReleased();
+    }
+
+    Process {
+        id: powerProc
+        objectName: "lockPowerProc"
     }
 
     PamAuthService {
@@ -473,6 +497,89 @@ Scope {
                             }
                         }
                     }
+
+                Item {
+                    id: lockPowerMenuOverlay
+                    objectName: "lockPowerMenuOverlay"
+                    anchors.fill: parent
+                    visible: root.locked && root.powerMenuOpen
+                    z: 10
+                    focus: visible
+
+                    onVisibleChanged: {
+                        if (visible) {
+                            forceActiveFocus();
+                        } else {
+                            lockRootItem.forceActiveFocus();
+                        }
+                    }
+
+                    Component.onCompleted: {
+                        if (visible) {
+                            forceActiveFocus();
+                        }
+                    }
+
+                    Keys.onEscapePressed: function(event) {
+                        root.closePowerMenu();
+                        event.accepted = true;
+                    }
+
+                    PopupScrim {
+                        id: lockPowerMenuScrim
+                        objectName: "lockPowerMenuScrim"
+                        anchors.fill: parent
+                        active: lockPowerMenuOverlay.visible
+                        onDismissed: root.closePowerMenu()
+                    }
+
+                    Surface {
+                        id: lockPowerMenuCard
+                        objectName: "lockPowerMenuCard"
+                        anchors.centerIn: parent
+                        implicitWidth: lockPowerActionsRow.implicitWidth + 36
+                        implicitHeight: lockPowerActionsRow.implicitHeight + 32
+                        radius: Theme.radiusLg
+                        elevation: "high"
+
+                        MouseArea {
+                            anchors.fill: parent
+                        }
+
+                        Row {
+                            id: lockPowerActionsRow
+                            anchors.centerIn: parent
+                            spacing: Profile.isTablet ? 18 : 14
+
+                            IconButton {
+                                objectName: "lockPowerSuspendBtn"
+                                iconText: "󰤄"
+                                variant: "tonal"
+                                buttonSize: Profile.isTablet ? 64 : 56
+                                accessibleLabel: "Suspend"
+                                onClicked: root._runSystemctl("suspend")
+                            }
+
+                            IconButton {
+                                objectName: "lockPowerRebootBtn"
+                                iconText: "󰜉"
+                                variant: "tonal"
+                                buttonSize: Profile.isTablet ? 64 : 56
+                                accessibleLabel: "Reboot"
+                                onClicked: root._runSystemctl("reboot")
+                            }
+
+                            IconButton {
+                                objectName: "lockPowerPoweroffBtn"
+                                iconText: "󰐥"
+                                variant: "tonal"
+                                buttonSize: Profile.isTablet ? 64 : 56
+                                accessibleLabel: "Poweroff"
+                                onClicked: root._runSystemctl("poweroff")
+                            }
+                        }
+                    }
+                }
                 }
             }
         }

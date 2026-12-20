@@ -24,6 +24,7 @@ Item {
     SignalSpy { id: profileSpy; target: router; signalName: "profileSetRequested" }
     SignalSpy { id: tabletModeSpy; target: router; signalName: "tabletModeRequested" }
     SignalSpy { id: panelToggleSpy; target: router; signalName: "panelToggleRequested" }
+    SignalSpy { id: sessionActionSpy; target: router; signalName: "sessionActionRequested" }
     SignalSpy { id: noteSpy; target: router; signalName: "noteActionRequested" }
 
     TestCase {
@@ -48,6 +49,7 @@ Item {
             profileSpy.clear();
             tabletModeSpy.clear();
             panelToggleSpy.clear();
+            sessionActionSpy.clear();
             noteSpy.clear();
             observedSkipGuard = false;
         }
@@ -119,6 +121,15 @@ Item {
             compare(noteSpy.count, 1);
             compare(noteSpy.signalArguments[0][0], "append");
             compare(noteSpy.signalArguments[0][1], "hello world");
+
+            verify(router.dispatch("session", "lock", []));
+            verify(router.dispatch("session", "menu", []));
+            verify(router.dispatch("session", "other", []));
+            compare(sessionActionSpy.count, 2);
+            compare(sessionActionSpy.signalArguments[0][0], "lock");
+            compare(sessionActionSpy.signalArguments[1][0], "menu");
+            compare(panelToggleSpy.count, 1);
+            compare(panelToggleSpy.signalArguments[0][0], "session");
 
             compare(router.dispatch("nonexistent", "noop", []), false);
             compare(router.dispatch("power", "unknown", []), false);

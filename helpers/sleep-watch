@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Watch systemd-logind PrepareForSleep signals on the system D-Bus and emit
+# flushed JSON lines: {"sleeping":true} / {"sleeping":false}.
+# Exits cleanly if dbus-monitor or the system bus is unavailable.
+
+if ! command -v dbus-monitor >/dev/null 2>&1; then
+  printf 'pale-flint-sleep-watch: dbus-monitor not found\n' >&2
+  exit 0
+fi
+
+if [[ -z "${DBUS_SYSTEM_BUS_ADDRESS:-}" && ! -S /run/dbus/system_bus_socket && ! -S /var/run/dbus/system_bus_socket ]]; then
+  printf 'pale-flint-sleep-watch: system D-Bus socket unavailable\n' >&2
+  exit 0
+fi
+
+set +e
+stdbuf -oL dbus-monitor --system \
+  "type='signal',interface='org.freedesktop.login1.Manager',member='PrepareForSleep'" | {
+  in_signal=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" == *"member=PrepareForSleep"* ]]; then
+      in_signal=1
+    elif [[ "$line" == signal\ * || "$line" == method\ * || "$line" == error\ * ]]; then
+      in_signal=0
+    elif ((in_signal == 1)); then
+      if printf '%s\n' "$line" | grep -qE '^[[:space:]]*boolean[[:space:]]+true([[:space:]]|$)'; then
+        printf '{"sleeping":true}\n'
+        in_signal=0
+      elif printf '%s\n' "$line" | grep -qE '^[[:space:]]*boolean[[:space:]]+false([[:space:]]|$)'; then
+        printf '{"sleeping":false}\n'
+        in_signal=0
+      fi
+    fi
+  done
+}
+pipe_statuses=("${PIPESTATUS[@]}")
+mon_rc="${pipe_statuses[0]:-0}"
+if ((mon_rc != 0)); then
+  printf 'pale-flint-sleep-watch: dbus-monitor unavailable or exited (%d)\n' "$mon_rc" >&2
+fi
+exit 0

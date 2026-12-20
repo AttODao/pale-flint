@@ -914,7 +914,7 @@ in
 
         check_cfg() {
           local label="$1"
-          local power_cmd="''${2:-pale-flint-power-toggle --suspend}"
+          local power_release_cmd="''${2:-pale-flint-power-toggle --release --suspend}"
           local expect_no_wake="''${3:-0}"
           local expect_lid="''${4:-1}"
           local cfg="$TMPDIR/hyprland-$label.lua"
@@ -928,8 +928,10 @@ in
           grep -q 'hl\.on("hyprland\.start"' "$cfg"
           grep -q 'hl\.exec_cmd(' "$cfg"
           grep -q 'hl\.dsp\.exec_cmd(' "$cfg"
-          grep -qF "hl.bind(\"XF86PowerOff\", hl.dsp.exec_cmd(\"$power_cmd\"), { locked = true })" "$cfg"
-          grep -qF "hl.bind(\"XF86Sleep\", hl.dsp.exec_cmd(\"$power_cmd\"), { locked = true })" "$cfg"
+          grep -qF 'hl.bind("XF86PowerOff", hl.dsp.exec_cmd("pale-flint-power-toggle --press --wake"), { locked = true })' "$cfg"
+          grep -qF "hl.bind(\"XF86PowerOff\", hl.dsp.exec_cmd(\"$power_release_cmd\"), { locked = true, release = true })" "$cfg"
+          grep -qF 'hl.bind("XF86Sleep", hl.dsp.exec_cmd("pale-flint-power-toggle --press --wake"), { locked = true })' "$cfg"
+          grep -qF "hl.bind(\"XF86Sleep\", hl.dsp.exec_cmd(\"$power_release_cmd\"), { locked = true, release = true })" "$cfg"
           if [ "$expect_lid" = "1" ]; then
             grep -qF 'hl.bind("switch:on:Lid Switch", hl.dsp.dpms({ action = "off" }), { locked = true })' "$cfg"
             grep -qF 'hl.bind("switch:off:Lid Switch", hl.dsp.dpms({ action = "on" }), { locked = true })' "$cfg"
@@ -985,14 +987,14 @@ in
 
         PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_POWER_SUSPEND=0 \
           "$greeterBin" > "$TMPDIR/raw-nosuspend.lua"
-        check_cfg nosuspend "pale-flint-power-toggle" < "$TMPDIR/raw-nosuspend.lua"
+        check_cfg nosuspend "pale-flint-power-toggle --release" < "$TMPDIR/raw-nosuspend.lua"
         ! grep -q -- '--suspend' "$TMPDIR/raw-nosuspend.lua"
 
         PALE_FLINT_GREETER_PRINT_CONFIG=1 \
           PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE=1 \
           PALE_FLINT_GREETER_LID_SWITCH=0 \
           "$greeterBin" > "$TMPDIR/raw-tablet-nolid.lua"
-        check_cfg tablet-nolid "pale-flint-power-toggle --suspend" 1 0 < "$TMPDIR/raw-tablet-nolid.lua"
+        check_cfg tablet-nolid "pale-flint-power-toggle --release --suspend" 1 0 < "$TMPDIR/raw-tablet-nolid.lua"
 
         if PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_POWER_SUSPEND=maybe "$greeterBin" >/dev/null 2>&1; then
           echo "ERROR: expected invalid PALE_FLINT_GREETER_POWER_SUSPEND=maybe to fail" >&2
@@ -1033,7 +1035,7 @@ in
         PALE_FLINT_GREETER_PRINT_CONFIG=1 \
           PALE_FLINT_GREETER_CONFIG="$TMPDIR/greeter.json" \
           "$greeterBin" > "$TMPDIR/raw-from-json.lua"
-        check_cfg from-json "pale-flint-power-toggle" 1 0 < "$TMPDIR/raw-from-json.lua"
+        check_cfg from-json "pale-flint-power-toggle --release" 1 0 < "$TMPDIR/raw-from-json.lua"
         grep -q 'output = "DSI-1", mode = "preferred", position = "auto", scale = 1.5, transform = 3' "$TMPDIR/raw-from-json.lua"
         ! grep -q -- '--suspend' "$TMPDIR/raw-from-json.lua"
 
@@ -1047,7 +1049,7 @@ in
           PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE=0 \
           PALE_FLINT_GREETER_LID_SWITCH=1 \
           "$greeterBin" > "$TMPDIR/raw-env-overrides-json.lua"
-        check_cfg env-overrides-json "pale-flint-power-toggle --suspend" 0 1 < "$TMPDIR/raw-env-overrides-json.lua"
+        check_cfg env-overrides-json "pale-flint-power-toggle --release --suspend" 0 1 < "$TMPDIR/raw-env-overrides-json.lua"
         grep -q 'output = "DP-2", mode = "preferred", position = "auto", scale = 2, transform = 1' "$TMPDIR/raw-env-overrides-json.lua"
 
         # Explicit empty PALE_FLINT_GREETER_OUTPUT clears JSON output
@@ -1055,7 +1057,7 @@ in
           PALE_FLINT_GREETER_CONFIG="$TMPDIR/greeter.json" \
           PALE_FLINT_GREETER_OUTPUT="" \
           "$greeterBin" > "$TMPDIR/raw-empty-output-override.lua"
-        check_cfg empty-output-override "pale-flint-power-toggle" 1 0 < "$TMPDIR/raw-empty-output-override.lua"
+        check_cfg empty-output-override "pale-flint-power-toggle --release" 1 0 < "$TMPDIR/raw-empty-output-override.lua"
         grep -q 'output = "", mode = "preferred", position = "auto", scale = 1.5, transform = 3' "$TMPDIR/raw-empty-output-override.lua"
 
         touch "$out"
@@ -1069,7 +1071,7 @@ in
       set -euo pipefail
       export HOME="$TMPDIR/home"
       export XDG_RUNTIME_DIR="$TMPDIR/run"
-      mkdir -p "$HOME" "$XDG_RUNTIME_DIR" "$TMPDIR/mocks"
+      mkdir -p "$HOME" "$XDG_RUNTIME_DIR" "$TMPDIR/mocks" "$TMPDIR/stats"
       chmod 0700 "$XDG_RUNTIME_DIR"
 
       cat > "$TMPDIR/mocks/hyprctl" <<'EOF'
@@ -1116,43 +1118,258 @@ in
         fi
       }
 
-      # 1. Screen ON -> --lock --suspend with systemctl suspend failing re-asserts DPMS off and leaves screen OFF
-      export MOCK_LOG="$TMPDIR/log1"
-      export PALE_FLINT_POWER_STAMP_FILE="$TMPDIR/stamp1"
-      : > "$MOCK_LOG"
+      reset_case() {
+        local name="$1"
+        export MOCK_LOG="$TMPDIR/log-$name"
+        export PALE_FLINT_POWER_LOCK_FILE="$TMPDIR/lock-$name"
+        export PALE_FLINT_POWER_STATE_FILE="$TMPDIR/state-$name"
+        export PALE_FLINT_POWER_HOLD_FILE="$TMPDIR/hold-$name"
+        export PALE_FLINT_POWER_STAMP_FILE="$TMPDIR/stamp-$name"
+        export PALE_FLINT_SUSPEND_STATS_DIR="$TMPDIR/stats-$name"
+        export MOCK_BOOT_DELTA_FILE="$TMPDIR/boot-delta-$name"
+        export PALE_FLINT_BOOT_DELTA_MS_CMD="cat $MOCK_BOOT_DELTA_FILE"
+        mkdir -p "$PALE_FLINT_SUSPEND_STATS_DIR"
+        printf '10\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/success"
+        printf '2\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/fail"
+        printf '1000\n' > "$MOCK_BOOT_DELTA_FILE"
+        rm -f "$PALE_FLINT_POWER_STATE_FILE" "$PALE_FLINT_POWER_HOLD_FILE" "$PALE_FLINT_POWER_STAMP_FILE"
+        : > "$MOCK_LOG"
+      }
+
+      # 1. Screen ON -> --lock --suspend with systemctl suspend failing removes state, re-asserts DPMS off, no stamp
+      reset_case "fail"
       MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=1 "$bin" --lock --suspend
       assert_log "on-lock-suspend-fail" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend\nhyprctl dispatch hl.dsp.dpms({ action = "off" })')"
       ! grep -q 'action = "on"' "$MOCK_LOG"
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
       test ! -e "$PALE_FLINT_POWER_STAMP_FILE"
 
-      # 2. Screen ON -> --suspend with systemctl suspend succeeding writes stamp and wakes DPMS
-      export MOCK_LOG="$TMPDIR/log2"
-      export PALE_FLINT_POWER_STAMP_FILE="$TMPDIR/stamp2"
-      : > "$MOCK_LOG"
+      # 2. Screen ON -> async systemctl suspend exit 0 writes pending state, does NOT write stamp or turn DPMS ON
+      reset_case "async-ok"
       MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --suspend
-      assert_log "on-suspend-ok" "$(printf 'hyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend\nhyprctl dispatch hl.dsp.dpms({ action = "on" })')"
+      assert_log "on-suspend-async-ok" "$(printf 'hyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend')"
+      ! grep -q 'action = "on"' "$MOCK_LOG"
+      test ! -e "$PALE_FLINT_POWER_STAMP_FILE"
+      test -f "$PALE_FLINT_POWER_STATE_FILE"
+      grep -q '^pending=1$' "$PALE_FLINT_POWER_STATE_FILE"
+      grep -q '^before_success=10$' "$PALE_FLINT_POWER_STATE_FILE"
+      grep -q '^before_fail=2$' "$PALE_FLINT_POWER_STATE_FILE"
+      grep -q '^before_boot_delta_ms=1000$' "$PALE_FLINT_POWER_STATE_FILE"
+
+      # 3. --on-sleep preserves existing pending=1 snapshot and re-asserts DPMS OFF
+      printf '11\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/success"
+      "$bin" --on-sleep
+      grep -q '^before_success=10$' "$PALE_FLINT_POWER_STATE_FILE"
+      assert_log "on-sleep-preserve" "$(printf 'hyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend\nhyprctl dispatch hl.dsp.dpms({ action = "off" })')"
+
+      # 4. --on-resume real resume clears state, writes ms stamp, turns DPMS ON
+      : > "$MOCK_LOG"
+      "$bin" --on-resume
+      assert_log "on-resume-real" 'hyprctl dispatch hl.dsp.dpms({ action = "on" })'
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
       test -f "$PALE_FLINT_POWER_STAMP_FILE"
-      grep -qE '^[0-9]+$' "$PALE_FLINT_POWER_STAMP_FILE"
+      stamp_val="$(cat "$PALE_FLINT_POWER_STAMP_FILE")"
+      test "$stamp_val" -ge 1000000000000
 
-      # 3. Immediate repeat call within debounce window is ignored
-      export MOCK_LOG="$TMPDIR/log3"
+      # 5. --on-sleep without pending state records snapshot; --on-resume abort removes state and keeps DPMS OFF
+      reset_case "abort"
+      "$bin" --on-sleep
+      assert_log "on-sleep-fresh" 'hyprctl dispatch hl.dsp.dpms({ action = "off" })'
+      test -f "$PALE_FLINT_POWER_STATE_FILE"
+      grep -q '^pending=1$' "$PALE_FLINT_POWER_STATE_FILE"
       : > "$MOCK_LOG"
+      printf '3\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/fail"
+      printf '1050\n' > "$MOCK_BOOT_DELTA_FILE"
+      "$bin" --on-resume
+      assert_log "on-resume-abort" 'hyprctl dispatch hl.dsp.dpms({ action = "off" })'
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+      test ! -e "$PALE_FLINT_POWER_STAMP_FILE"
+
+      # 6. Wake press clears completed pending sleep (via success counter) and does NOT re-sleep
+      reset_case "wake-success"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --suspend
+      : > "$MOCK_LOG"
+      printf '11\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/success"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --release --lock --suspend
+      assert_log "wake-clears-pending-success" 'hyprctl dispatch hl.dsp.dpms({ action = "on" })'
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+      test -f "$PALE_FLINT_POWER_STAMP_FILE"
+      test "$(cat "$PALE_FLINT_POWER_STAMP_FILE")" -ge 1000000000000
+
+      # 7. Wake press clears completed pending sleep (via boot_delta_ms >= 200) and does NOT re-sleep
+      reset_case "wake-delta"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --suspend
+      : > "$MOCK_LOG"
+      printf '1250\n' > "$MOCK_BOOT_DELTA_FILE"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --release --lock --suspend
+      assert_log "wake-clears-pending-delta" 'hyprctl dispatch hl.dsp.dpms({ action = "on" })'
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+      test -f "$PALE_FLINT_POWER_STAMP_FILE"
+
+      # 8. In-flight bounce (< 5s, fail unchanged, not resumed) is ignored
+      reset_case "bounce"
+      cat > "$PALE_FLINT_POWER_STATE_FILE" <<EOF
+      pending=1
+      before_success=10
+      before_fail=2
+      before_boot_delta_ms=1000
+      started_ms=$(date +%s%3N)
+      EOF
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --release --lock --suspend
+      assert_log "inflight-bounce-ignore" ""
+      test -f "$PALE_FLINT_POWER_STATE_FILE"
+
+      # 9. Post-resume debounce: ms stamp & legacy seconds stamp (active vs expired)
+      reset_case "debounce"
+      date +%s%3N > "$PALE_FLINT_POWER_STAMP_FILE"
       PALE_FLINT_POWER_DEBOUNCE_SEC=60 MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --suspend
-      assert_log "debounce-ignore" ""
-
-      # 4. Screen OFF -> turns DPMS on and does not lock or suspend
-      export MOCK_LOG="$TMPDIR/log4"
-      export PALE_FLINT_POWER_STAMP_FILE="$TMPDIR/stamp4"
+      assert_log "debounce-ms-on-ignore" ""
+      PALE_FLINT_POWER_DEBOUNCE_SEC=60 MOCK_DPMS_STATE=off MOCK_SUSPEND_RC=0 "$bin" --suspend
+      assert_log "debounce-ms-off-wake" 'hyprctl dispatch hl.dsp.dpms({ action = "on" })'
       : > "$MOCK_LOG"
+      date +%s > "$PALE_FLINT_POWER_STAMP_FILE"
+      PALE_FLINT_POWER_DEBOUNCE_SEC=60 MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --suspend
+      assert_log "debounce-legacy-sec-ignore" ""
+      printf '%s\n' "$(( $(date +%s) - 10 ))" > "$PALE_FLINT_POWER_STAMP_FILE"
+      PALE_FLINT_POWER_DEBOUNCE_SEC=3 MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --suspend
+      assert_log "debounce-legacy-sec-expired" "$(printf 'hyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend')"
+
+      # 10. Short tap: --press --menu canceled by --release --lock --suspend
+      reset_case "short-tap"
+      PALE_FLINT_POWER_LONG_PRESS_MS=400 "$bin" --press --menu &
+      press_pid=$!
+      for _ in $(seq 1 100); do
+        if [ -f "$PALE_FLINT_POWER_HOLD_FILE" ]; then
+          break
+        fi
+        sleep 0.02
+      done
+      test -f "$PALE_FLINT_POWER_HOLD_FILE"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --release --lock --suspend
+      wait "$press_pid"
+      assert_log "short-tap-suspend" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend')"
+      ! grep -q 'session menu' "$MOCK_LOG"
+      test ! -e "$PALE_FLINT_POWER_HOLD_FILE"
+
+      # 11. Long-press --menu clears completed pending sleep, wakes DPMS, opens menu; release is no-op
+      reset_case "long-menu"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --suspend
+      : > "$MOCK_LOG"
+      printf '11\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/success"
+      PALE_FLINT_POWER_LONG_PRESS_MS=100 "$bin" --press --menu
+      assert_log "long-press-menu" "$(printf 'hyprctl dispatch hl.dsp.dpms({ action = "on" })\npale-flint-ctl session menu')"
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+      test -f "$PALE_FLINT_POWER_STAMP_FILE"
+      grep -q 'fired=1' "$PALE_FLINT_POWER_HOLD_FILE"
+      : > "$MOCK_LOG"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --release --lock --suspend
+      assert_log "long-press-release-noop" ""
+      test ! -e "$PALE_FLINT_POWER_HOLD_FILE"
+
+      # 12. Long-press --wake wakes DPMS and clears pending sleep without opening menu
+      reset_case "long-wake"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --suspend
+      : > "$MOCK_LOG"
+      printf '11\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/success"
+      PALE_FLINT_POWER_LONG_PRESS_MS=100 "$bin" --press --wake
+      assert_log "long-press-wake" 'hyprctl dispatch hl.dsp.dpms({ action = "on" })'
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+      test -f "$PALE_FLINT_POWER_STAMP_FILE"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --release --suspend
+      assert_log "long-press-wake-release-noop" 'hyprctl dispatch hl.dsp.dpms({ action = "on" })'
+      test ! -e "$PALE_FLINT_POWER_HOLD_FILE"
+
+      # 13. Orphan-release race guard: --release arrives before --press within 250 ms
+      reset_case "orphan"
+      MOCK_DPMS_STATE=off MOCK_SUSPEND_RC=0 "$bin" --release --lock --suspend
+      grep -q '^orphan_release_ms=' "$PALE_FLINT_POWER_HOLD_FILE"
+      PALE_FLINT_POWER_LONG_PRESS_MS=50 "$bin" --press --menu
+      assert_log "orphan-release-guards-press" 'hyprctl dispatch hl.dsp.dpms({ action = "on" })'
+      test ! -e "$PALE_FLINT_POWER_HOLD_FILE"
+
+      # 14. Standalone --menu wakes DPMS, clears completed pending sleep, opens menu
+      reset_case "menu-standalone"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --suspend
+      : > "$MOCK_LOG"
+      printf '11\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/success"
+      "$bin" --menu
+      assert_log "menu-standalone" "$(printf 'hyprctl dispatch hl.dsp.dpms({ action = "on" })\npale-flint-ctl session menu')"
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+      test -f "$PALE_FLINT_POWER_STAMP_FILE"
+
+      # 15. Legacy screen OFF -> turns DPMS on and does not lock or suspend
+      reset_case "legacy-off"
       MOCK_DPMS_STATE=off MOCK_SUSPEND_RC=0 "$bin" --lock --suspend
       assert_log "off-wake" 'hyprctl dispatch hl.dsp.dpms({ action = "on" })'
 
-      # 5. Wrapper appends $out/bin to PATH so pale-flint-ctl resolves outside user PATH
+      # 16. Wrapper appends $out/bin to PATH so pale-flint-ctl resolves outside user PATH
       grep -qF -- "${pkg}/bin" "$bin"
       test -x "${pkg}/bin/pale-flint-ctl"
 
       touch "$out"
     '';
+
+  sleep-watch =
+    let
+      pkg = self.packages.${system}.default;
+    in
+    pkgs.runCommand "pale-flint-sleep-watch-test"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.coreutils
+          pkgs.gnugrep
+        ];
+      }
+      ''
+        set -euo pipefail
+        mkdir -p "$TMPDIR/mocks"
+        [ -x "${pkg}/bin/pale-flint-sleep-watch" ]
+
+        # 1. Missing system bus socket exits cleanly with informative stderr
+        env -u DBUS_SYSTEM_BUS_ADDRESS "${pkg}/bin/pale-flint-sleep-watch" >"$TMPDIR/nobus.out" 2>"$TMPDIR/nobus.err"
+        test ! -s "$TMPDIR/nobus.out"
+        test -s "$TMPDIR/nobus.err"
+
+        # 2. Unreachable DBUS_SYSTEM_BUS_ADDRESS exits cleanly with stderr
+        DBUS_SYSTEM_BUS_ADDRESS="unix:path=$TMPDIR/nonexistent-bus" \
+          "${pkg}/bin/pale-flint-sleep-watch" >"$TMPDIR/badbus.out" 2>"$TMPDIR/badbus.err"
+        test ! -s "$TMPDIR/badbus.out"
+        test -s "$TMPDIR/badbus.err"
+
+        # 3. Parse PrepareForSleep true/false signals and ignore unrelated signals
+        cat > "$TMPDIR/mocks/dbus-monitor" <<'EOF'
+        #!/bin/sh
+        printf '%s\n' "$*" > "$MOCK_ARGS"
+        cat <<'DBUS'
+        signal time=1.0 sender=org.freedesktop.DBus -> destination=:1.9 serial=2 path=/org/freedesktop/DBus; interface=org.freedesktop.DBus; member=NameAcquired
+           string ":1.9"
+        signal time=1.5 sender=:1.1 -> destination=(null destination) serial=3 path=/org/example; interface=org.example.Other; member=OtherBool
+           boolean true
+        signal time=2.0 sender=:1.2 -> destination=(null destination) serial=4 path=/org/freedesktop/login1; interface=org.freedesktop.login1.Manager; member=PrepareForSleep
+           boolean true
+        signal time=3.0 sender=:1.2 -> destination=(null destination) serial=5 path=/org/freedesktop/login1; interface=org.freedesktop.login1.Manager; member=PrepareForSleep
+           boolean false
+        signal time=4.0 sender=:1.2 -> destination=(null destination) serial=6 path=/org/freedesktop/login1; interface=org.freedesktop.login1.Manager; member=PrepareForSleep
+           boolean true
+        DBUS
+        EOF
+        chmod 0755 "$TMPDIR/mocks/dbus-monitor"
+
+        export MOCK_ARGS="$TMPDIR/dbus-args"
+        actual="$(DBUS_SYSTEM_BUS_ADDRESS="unix:path=/tmp/mock-bus" PATH="$TMPDIR/mocks:$PATH" bash "${self}/helpers/sleep-watch")"
+        expected="$(printf '{"sleeping":true}\n{"sleeping":false}\n{"sleeping":true}')"
+        if [ "$actual" != "$expected" ]; then
+          echo "FAIL [sleep-watch]: expected:" >&2
+          printf '%s\n' "$expected" >&2
+          echo "actual:" >&2
+          printf '%s\n' "$actual" >&2
+          exit 1
+        fi
+        grep -qF -- "--system type='signal',interface='org.freedesktop.login1.Manager',member='PrepareForSleep'" "$MOCK_ARGS"
+
+        touch "$out"
+      '';
 
   osk-focus-watch =
     let

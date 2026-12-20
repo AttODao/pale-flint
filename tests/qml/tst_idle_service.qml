@@ -211,5 +211,64 @@ Item {
             compare(lockDpmsMonitor.enabled, true);
             compare(suspendMonitor.enabled, true);
         }
+
+        function test_sleep_watch_daemon_and_suspend_exit_behavior() {
+            const daemon = _findChild(idleService, "sleepWatchDaemon");
+            const onSleepProc = _findChild(idleService, "onSleepProc");
+            const onResumeProc = _findChild(idleService, "onResumeProc");
+            const suspendProc = _findChild(idleService, "suspendProc");
+            verify(daemon !== null);
+            verify(onSleepProc !== null);
+            verify(onResumeProc !== null);
+            verify(suspendProc !== null);
+            compare(daemon.active, true);
+            compare(daemon.binName, "pale-flint-sleep-watch");
+            compare(daemon.fallbackPath, "./helpers/sleep-watch");
+            compare(onSleepProc.command[0], "pale-flint-power-toggle");
+            compare(onSleepProc.command[1], "--on-sleep");
+            compare(onResumeProc.command[0], "pale-flint-power-toggle");
+            compare(onResumeProc.command[1], "--on-resume");
+
+            onSleepProc.running = false;
+            onResumeProc.running = false;
+            dpmsSpy.clear();
+            adapter.commandLog = [];
+
+            idleService._handleSleepWatchLine("not json");
+            idleService._handleSleepWatchLine("{\"sleeping\":\"yes\"}");
+            compare(onSleepProc.running, false);
+            compare(onResumeProc.running, false);
+            compare(dpmsSpy.count, 0);
+
+            idleService._handleSleepWatchLine("{\"sleeping\":true}");
+            compare(onSleepProc.running, true);
+            compare(onResumeProc.running, false);
+            compare(dpmsSpy.count, 1);
+            compare(dpmsSpy.signalArguments[0][0], false);
+
+            dpmsSpy.clear();
+            idleService._handleSleepWatchLine("{\"sleeping\":false}");
+            compare(onResumeProc.running, true);
+            compare(dpmsSpy.count, 1);
+            compare(dpmsSpy.signalArguments[0][0], true);
+            compare(idleService._rearming, true);
+            wait(20);
+            compare(idleService._rearming, false);
+
+            // Async systemctl suspend exit 0 must NOT turn DPMS ON.
+            dpmsSpy.clear();
+            adapter.commandLog = [];
+            suspendProc.exited(0, 0);
+            compare(dpmsSpy.count, 0);
+            compare(adapter.commandLog.length, 0);
+
+            // Non-zero exit keeps DPMS off.
+            suspendProc.exited(1, 0);
+            compare(dpmsSpy.count, 1);
+            compare(dpmsSpy.signalArguments[0][0], false);
+            compare(adapter.commandLog.length, 1);
+            compare(adapter.commandLog[0].command, "setMonitorPower");
+            compare(adapter.commandLog[0].args.on, false);
+        }
     }
 }

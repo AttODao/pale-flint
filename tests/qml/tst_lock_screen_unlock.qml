@@ -221,5 +221,79 @@ Item {
             mouseClick(playBtn);
             compare(mockMpris.toggleCount, 1);
         }
+
+        function test_power_menu_modal_toggle_dismiss_and_actions() {
+            compare(lockScreen.powerMenuOpen, false);
+
+            // Toggle while unlocked must stay closed.
+            lockScreen.togglePowerMenu();
+            compare(lockScreen.powerMenuOpen, false);
+
+            lockScreen.lock();
+            compare(lockScreen.powerMenuOpen, false);
+            const surf = _createSurface(1280, 800);
+            const overlay = _findByObjectName(surf, "lockPowerMenuOverlay");
+            const scrim = _findByObjectName(surf, "lockPowerMenuScrim");
+            const card = _findByObjectName(surf, "lockPowerMenuCard");
+            const suspendBtn = _findByObjectName(surf, "lockPowerSuspendBtn");
+            const rebootBtn = _findByObjectName(surf, "lockPowerRebootBtn");
+            const poweroffBtn = _findByObjectName(surf, "lockPowerPoweroffBtn");
+            let powerProc = null;
+            for (let p = 0; p < lockScreen.data.length; p++) {
+                if (lockScreen.data[p] && lockScreen.data[p].objectName === "lockPowerProc") {
+                    powerProc = lockScreen.data[p];
+                    break;
+                }
+            }
+            verify(overlay !== null && scrim !== null && card !== null);
+            verify(suspendBtn !== null && rebootBtn !== null && poweroffBtn !== null);
+            verify(powerProc !== null);
+
+            compare(overlay.visible, false);
+            lockScreen.togglePowerMenu();
+            wait(20);
+            compare(lockScreen.powerMenuOpen, true);
+            compare(overlay.visible, true);
+
+            // Tapping scrim dismisses power menu.
+            mouseClick(scrim, 10, 10);
+            compare(lockScreen.powerMenuOpen, false);
+            compare(overlay.visible, false);
+
+            // Escape dismisses power menu.
+            lockScreen.togglePowerMenu();
+            wait(20);
+            compare(overlay.visible, true);
+            keyClick(Qt.Key_Escape);
+            compare(lockScreen.powerMenuOpen, false);
+            compare(overlay.visible, false);
+
+            // Power buttons close modal first and trigger systemctl subcommand.
+            const cases = [
+                { btn: suspendBtn, subcmd: "suspend" },
+                { btn: rebootBtn, subcmd: "reboot" },
+                { btn: poweroffBtn, subcmd: "poweroff" }
+            ];
+            for (let i = 0; i < cases.length; i++) {
+                powerProc.running = false;
+                powerProc.command = [];
+                lockScreen.togglePowerMenu();
+                wait(20);
+                compare(lockScreen.powerMenuOpen, true);
+                mouseClick(cases[i].btn);
+                compare(lockScreen.powerMenuOpen, false);
+                compare(overlay.visible, false);
+                compare(powerProc.command.length, 2);
+                compare(powerProc.command[0], "systemctl");
+                compare(powerProc.command[1], cases[i].subcmd);
+                compare(powerProc.running, true);
+            }
+
+            // unlock() resets powerMenuOpen.
+            lockScreen.togglePowerMenu();
+            compare(lockScreen.powerMenuOpen, true);
+            lockScreen.unlock();
+            compare(lockScreen.powerMenuOpen, false);
+        }
     }
 }

@@ -69,9 +69,11 @@ stdenvNoCC.mkDerivation {
     fi
 
     if [[ "$power_suspend" == "1" ]]; then
-      power_cmd="pale-flint-power-toggle --suspend"
+      power_press_cmd="pale-flint-power-toggle --press --wake"
+      power_release_cmd="pale-flint-power-toggle --release --suspend"
     elif [[ "$power_suspend" == "0" ]]; then
-      power_cmd="pale-flint-power-toggle"
+      power_press_cmd="pale-flint-power-toggle --press --wake"
+      power_release_cmd="pale-flint-power-toggle --release"
     else
       echo "pale-flint-greeter: invalid PALE_FLINT_GREETER_POWER_SUSPEND '$power_suspend' (expected 0 or 1)" >&2
       exit 1
@@ -150,8 +152,10 @@ stdenvNoCC.mkDerivation {
         printf 'hl.env("XCURSOR_SIZE", %s)\n' "$(lua_quote "$cursor_size")"
         printf 'hl.env("HYPRCURSOR_SIZE", %s)\n' "$(lua_quote "$cursor_size")"
       fi
-      printf 'hl.bind("XF86PowerOff", hl.dsp.exec_cmd(%s), { locked = true })\n' "$(lua_quote "$power_cmd")"
-      printf 'hl.bind("XF86Sleep", hl.dsp.exec_cmd(%s), { locked = true })\n' "$(lua_quote "$power_cmd")"
+      printf 'hl.bind("XF86PowerOff", hl.dsp.exec_cmd(%s), { locked = true })\n' "$(lua_quote "$power_press_cmd")"
+      printf 'hl.bind("XF86PowerOff", hl.dsp.exec_cmd(%s), { locked = true, release = true })\n' "$(lua_quote "$power_release_cmd")"
+      printf 'hl.bind("XF86Sleep", hl.dsp.exec_cmd(%s), { locked = true })\n' "$(lua_quote "$power_press_cmd")"
+      printf 'hl.bind("XF86Sleep", hl.dsp.exec_cmd(%s), { locked = true, release = true })\n' "$(lua_quote "$power_release_cmd")"
       if [[ "$lid_switch" == "1" ]]; then
         cat <<'LUA_LID'
     hl.bind("switch:on:Lid Switch", hl.dsp.dpms({ action = "off" }), { locked = true })

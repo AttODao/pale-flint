@@ -29,8 +29,6 @@ ShellRoot {
     readonly property int suspendAfterSec: (Config.greeter && typeof Config.greeter.suspendAfterSec === "number")
         ? Config.greeter.suspendAfterSec
         : (Profile.isTablet ? 120 : 0)
-    readonly property string powerResumeStampFile: Quickshell.env("PALE_FLINT_POWER_STAMP_FILE")
-        || ((Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/pale-flint-power-resume-ts")
 
     Component.onCompleted: {
         const cfgPath = Quickshell.env("PALE_FLINT_GREETER_CONFIG")
@@ -88,19 +86,41 @@ ShellRoot {
         _selectPreferredSession(list);
     }
 
+    function _rearmMonitors() {
+        if (!root._configReady) {
+            root._configReady = true;
+            configReadyFallbackTimer.stop();
+            return;
+        }
+        root._rearming = true;
+        rearmTimer.restart();
+    }
+
+    function _handleSleepWatchLine(line) {
+        const raw = String(line || "").trim();
+        if (!raw) return;
+        try {
+            const obj = JSON.parse(raw);
+            if (!obj || typeof obj.sleeping !== "boolean") return;
+            sleepWatchDaemon.markHealthy("pale-flint: SleepWatch active");
+            if (obj.sleeping) {
+                onSleepProc.running = true;
+            } else {
+                onResumeProc.running = true;
+                root._rearmMonitors();
+            }
+        } catch (e) {
+            // Ignore malformed lines.
+        }
+    }
+
     Connections {
         target: Config
         function onReloaded() {
             if (root.discoveredSessions.length > 0) {
                 root._selectPreferredSession(root.discoveredSessions);
             }
-            if (!root._configReady) {
-                root._configReady = true;
-                configReadyFallbackTimer.stop();
-            } else {
-                root._rearming = true;
-                rearmTimer.restart();
-            }
+            root._rearmMonitors();
         }
     }
 
@@ -145,24 +165,37 @@ ShellRoot {
         command: ["hyprctl", "dispatch", "hl.dsp.dpms({ action = \"on\" })"]
     }
 
+    DaemonProcess {
+        id: sleepWatchDaemon
+        objectName: "sleepWatchDaemon"
+        active: true
+        serviceName: "SleepWatch"
+        binName: "pale-flint-sleep-watch"
+        fallbackPath: "./helpers/sleep-watch"
+        onLineReceived: function(line) { root._handleSleepWatchLine(line); }
+    }
+
     Process {
-        id: resumeStampProc
+        id: onSleepProc
+        objectName: "onSleepProc"
+        command: ["pale-flint-power-toggle", "--on-sleep"]
+    }
+
+    Process {
+        id: onResumeProc
+        objectName: "onResumeProc"
+        command: ["pale-flint-power-toggle", "--on-resume"]
     }
 
     Process {
         id: suspendProc
+        objectName: "suspendProc"
         command: ["sh", "-c", "hyprctl dispatch 'hl.dsp.dpms({ action = \"off\" })' || true; exec systemctl suspend"]
         onExited: function(exitCode) {
-            if (exitCode === 0) {
-                resumeStampProc.command = [
-                    "sh", "-c",
-                    "mkdir -p \"$(dirname \"$1\")\" && date +%s > \"$1\"",
-                    "sh", root.powerResumeStampFile
-                ];
-                resumeStampProc.running = true;
-                dpmsOnProc.running = true;
+            if (exitCode !== 0) {
+                // If systemctl suspend fails (e.g. -EBUSY from dwc3), leave DPMS off.
+                dpmsOffProc.running = true;
             }
-            // If systemctl suspend fails (e.g. -EBUSY from dwc3), leave DPMS off.
         }
     }
 

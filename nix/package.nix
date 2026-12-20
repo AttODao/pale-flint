@@ -142,6 +142,15 @@ let
       path = [ coreutils ];
     }
     {
+      name = "pale-flint-sleep-watch";
+      src = "helpers/sleep-watch";
+      path = [
+        dbus
+        coreutils
+        gnugrep
+      ];
+    }
+    {
       name = "pale-flint-power-toggle";
       src = "helpers/power-toggle";
       suffixOutBin = true;
@@ -149,6 +158,8 @@ let
         bash
         coreutils
         jq
+        util-linux
+        python3
       ];
     }
     {

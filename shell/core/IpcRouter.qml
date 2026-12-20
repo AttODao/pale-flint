@@ -92,6 +92,8 @@ Scope {
             if (t === "session") {
                 if (act === "lock") {
                     root.sessionActionRequested("lock");
+                } else if (act === "menu") {
+                    root.sessionActionRequested("menu");
                 } else {
                     root.panelToggleRequested("session");
                 }
@@ -271,6 +273,7 @@ Scope {
     IpcHandler {
         target: "session"
         function lock(): void { root.dispatch("session", "lock", []); }
+        function menu(): void { root.dispatch("session", "menu", []); }
     }
 
     IpcHandler {
