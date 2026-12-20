@@ -204,6 +204,7 @@ QtObject {
                 customModules: {}
             },
             quickSettings: {
+                layout: "auto",
                 tiles: [],
                 customTiles: {}
             },
@@ -255,6 +256,7 @@ QtObject {
             lockScreen: {
                 pamService: "login",
                 keypadMode: "auto",
+                twoStage: true,
                 user: "",
                 avatarPath: "",
                 blurredDesktop: false,

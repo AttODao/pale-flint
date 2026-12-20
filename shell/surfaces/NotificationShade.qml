@@ -26,7 +26,7 @@ OverlayPanelWindow {
     signal switchToQuickSettings()
 
     panelNamespace: "pale-flint-notification-shade"
-    fadeOutDuration: Theme.motionStandard
+    fadeOutDuration: Theme.motionEmphasized
     onDismissRequested: root.close()
 
     Timer {
@@ -70,10 +70,21 @@ OverlayPanelWindow {
             width: Math.min(parent.width - 32, 432)
             opacity: root.active ? 1.0 : 0.0
 
+            transform: Translate {
+                y: root.active ? 0 : -28
+
+                Behavior on y {
+                    NumberAnimation {
+                        duration: Theme.motionEmphasized
+                        easing.type: Easing.OutQuint
+                    }
+                }
+            }
+
             Behavior on opacity {
                 NumberAnimation {
-                    duration: Theme.motionStandard
-                    easing.type: Easing.OutCubic
+                    duration: Theme.motionEmphasized
+                    easing.type: Easing.OutQuint
                 }
             }
             height: Math.min(parent.height - 64 - Profile.navBarHeight, contentCol.implicitHeight + 40)

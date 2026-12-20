@@ -635,6 +635,7 @@ in
           .dock.showAppLibraryButton == true and
           .bar.customModules.batteryTemp.exec == "echo 34C" and
           .bar.customModules.batteryTemp.intervalSec == 15 and
+          .quickSettings.layout == "auto" and
           (.quickSettings.tiles | length == 4) and
           .quickSettings.customTiles.vpn.label == "WireGuard" and
           .theme.fonts.mono == "JetBrainsMono Nerd Font" and
@@ -654,6 +655,7 @@ in
           .theme.blur == false and
           .lockScreen.pamService == "login" and
           .lockScreen.keypadMode == "pin-pad" and
+          .lockScreen.twoStage == true and
           .tablet.gestures.swipe3Up == "panel toggle recents" and
           .tablet.gestures.swipe4Up == "exec:footclient" and
           .tablet.gestures.edgeLeft == "notifications" and
@@ -771,9 +773,11 @@ in
           .dock.reserveSpace == false and
           .lockScreen.avatarPath == "/home/attodao/.face" and
           .lockScreen.blurredDesktop == true and
+          .lockScreen.twoStage == true and
           .lockScreen.showMedia == true and
           .lockScreen.showNotifications == true and
           .lockScreen.hideNotificationContent == false and
+          .quickSettings.layout == "auto" and
           (.quickSettings.tiles | index("custom:caffeine") != null) and
           .quickSettings.customTiles.caffeine.label == "Caffeine" and
           .bar.hotCorners.topLeft == "launcher" and
@@ -860,9 +864,11 @@ in
           .tablet.gestures.edgeBottom == "home show" and
           .theme.mode == "light" and
           .theme.style == "flat-matte" and
+          .lockScreen.twoStage == true and
           .lockScreen.showMedia == true and
           .lockScreen.showNotifications == true and
           .lockScreen.hideNotificationContent == true and
+          .quickSettings.layout == "auto" and
           .idle.lockScreenOffAfterSec == 30 and
           .idle.suspendAfterSec == 900 and
           .location.address == "Seoul" and

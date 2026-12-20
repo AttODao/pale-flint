@@ -1,6 +1,34 @@
 .pragma library
 
-// Pure lock screen notification privacy & summary helpers (zero Quickshell imports, qmltestrunner-safe).
+.import "ListUtil.js" as ListUtil
+
+// Pure lock screen stage machine + notification privacy & summary helpers
+// (zero Quickshell imports, qmltestrunner-safe).
+
+var AUTH_IDLE_RETURN_MS = 20000;
+var UNLOCK_SWIPE_MIN_PX = 48;
+
+function initialStage(isTablet, twoStage) {
+    return (!!isTablet && twoStage !== false) ? "cover" : "auth";
+}
+
+function nextStageOnEvent(currentStage, eventName, isTablet, twoStage) {
+    if (!isTablet || twoStage === false) {
+        return "auth";
+    }
+    var cur = (currentStage === "cover" || currentStage === "auth") ? currentStage : "cover";
+    var ev = String(eventName || "");
+    if (ev === "lock") {
+        return "cover";
+    }
+    if (ev === "swipe-up" || ev === "tap" || ev === "keypress") {
+        return "auth";
+    }
+    if (ev === "cancel" || ev === "swipe-down" || ev === "auth-timeout") {
+        return "cover";
+    }
+    return cur;
+}
 
 function formatSingleLine(text, maxLen) {
     var s = String(text === undefined || text === null ? "" : text)
@@ -34,7 +62,7 @@ function summarizeNotifications(history, opts) {
         : 3;
     var hideContent = options.hideContent !== false;
 
-    if (!Array.isArray(history) || history.length === 0) {
+    if (!ListUtil.isListLike(history) || history.length === 0) {
         return {
             totalCount: 0,
             overflowCount: 0,
@@ -42,9 +70,10 @@ function summarizeNotifications(history, opts) {
         };
     }
 
+    var list = ListUtil.toArray(history);
     var valid = [];
-    for (var i = 0; i < history.length; i++) {
-        var rec = history[i];
+    for (var i = 0; i < list.length; i++) {
+        var rec = list[i];
         if (!rec || typeof rec !== "object") continue;
         valid.push(rec);
     }

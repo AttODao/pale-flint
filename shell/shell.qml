@@ -1135,6 +1135,7 @@ ShellRoot {
         bluetoothService: bluetoothSvc
         powerService: powerSvc
         notificationService: notificationSvc
+        mprisService: mprisSvc
         customTileService: customTileSvc
         sensorService: sensorSvc
         convergenceService: convergenceSvc

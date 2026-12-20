@@ -17,6 +17,7 @@ OverlayPanelWindow {
     property var bluetoothService: null
     property var powerService: null
     property var notificationService: null
+    property var mprisService: null
     property var customTileService: null
     property var sensorService: null
     property var convergenceService: null
@@ -44,8 +45,13 @@ OverlayPanelWindow {
     signal sessionMenuRequested()
 
     panelNamespace: "pale-flint-quick-settings"
-    fadeOutDuration: Theme.motionStandard
+    fadeOutDuration: Theme.motionEmphasized
     onDismissRequested: root.close()
+
+    readonly property string resolvedLayout: QuickSettingsLayoutModel.resolveLayoutMode(
+        (Config.quickSettings && Config.quickSettings.layout) ? String(Config.quickSettings.layout) : "auto",
+        Profile.isTablet
+    )
 
     readonly property var resolvedTiles: QuickSettingsLayoutModel.resolveTileOrder(
         (Config.quickSettings && ListUtil.isListLike(Config.quickSettings.tiles)) ? ListUtil.toArray(Config.quickSettings.tiles) : [],
@@ -91,12 +97,32 @@ OverlayPanelWindow {
         height: Math.min(parent.height - 64 - Profile.navBarHeight, contentCol.implicitHeight + 40)
         radius: 26
         elevation: "panel"
+        transformOrigin: Item.TopRight
+        scale: root.active ? 1.0 : 0.94
         opacity: root.active ? 1.0 : 0.0
+
+        transform: Translate {
+            y: root.active ? 0 : -18
+
+            Behavior on y {
+                NumberAnimation {
+                    duration: Theme.motionEmphasized
+                    easing.type: Easing.OutQuint
+                }
+            }
+        }
+
+        Behavior on scale {
+            NumberAnimation {
+                duration: Theme.motionEmphasized
+                easing.type: Easing.OutQuint
+            }
+        }
 
         Behavior on opacity {
             NumberAnimation {
-                duration: Theme.motionStandard
-                easing.type: Easing.OutCubic
+                duration: Theme.motionEmphasized
+                easing.type: Easing.OutQuint
             }
         }
 
@@ -164,7 +190,37 @@ OverlayPanelWindow {
                     }
                 }
 
+                IpadosControlCenterGrid {
+                    id: ipadosCcGrid
+                    objectName: "ipadosControlCenterGrid"
+                    visible: root.resolvedLayout === "ipados"
+                    width: parent.width
+                    audioService: root.audioService
+                    brightnessService: root.brightnessService
+                    networkService: root.networkService
+                    bluetoothService: root.bluetoothService
+                    notificationService: root.notificationService
+                    mprisService: root.mprisService
+                    sensorService: root.sensorService
+                    droidloomService: root.droidloomService
+                    gameModeService: root.gameModeService
+                    displayModeService: root.displayModeService
+                    chargeLimitService: root.chargeLimitService
+                    extraDimOverlay: root.extraDimOverlay
+                    tailscaleConnected: root.tailscaleConnected
+                    mixerExpanded: root.mixerExpanded
+                    onCloseRequested: root.close()
+                    onTailscaleRequested: root.tailscaleRequested()
+                    onDroidloomRequested: root.droidloomRequested()
+                    onClipboardRequested: root.clipboardRequested()
+                    onQuickNoteRequested: root.quickNoteRequested()
+                    onMixerToggleRequested: root.mixerExpanded = !root.mixerExpanded
+                    onExpandDrawerRequested: function(drawer) { root._toggleDrawer(drawer); }
+                }
+
                 QuickSlidersAndMixer {
+                    visible: root.resolvedLayout === "material" || root.mixerExpanded
+                    showSliders: root.resolvedLayout === "material"
                     width: parent.width
                     audioService: root.audioService
                     brightnessService: root.brightnessService
@@ -176,6 +232,7 @@ OverlayPanelWindow {
 
                 QuickSettingsTileGrid {
                     id: qsTileGrid
+                    visible: root.resolvedLayout === "material"
                     width: parent.width
                     tiles: root.resolvedTiles
                     networkService: root.networkService

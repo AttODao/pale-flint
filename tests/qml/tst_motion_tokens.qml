@@ -15,7 +15,7 @@ TestCase {
         compare(normal.reduced, false);
         compare(normal.fastMs, 120);
         compare(normal.standardMs, 200);
-        compare(normal.emphasizeMs, 280);
+        compare(normal.emphasizeMs, 320);
         compare(normal.elasticReboundMs, 320);
         compare(normal.flickDeceleration, 1800);
         compare(normal.flickMaxVelocity, 3600);
@@ -37,7 +37,7 @@ TestCase {
         compare(Theme.reducedMotion, false);
         compare(Theme.motionFast, 120);
         compare(Theme.motionStandard, 200);
-        compare(Theme.motionEmphasized, 280);
+        compare(Theme.motionEmphasized, 320);
         compare(Theme.elasticReboundMs, 320);
         compare(Theme.flickDeceleration, 1800);
         compare(Theme.flickMaxVelocity, 3600);
@@ -55,7 +55,7 @@ TestCase {
         compare(Theme.reducedMotion, false);
         compare(Theme.motionFast, 120);
         compare(Theme.motionStandard, 200);
-        compare(Theme.motionEmphasized, 280);
+        compare(Theme.motionEmphasized, 320);
         compare(Theme.elasticReboundMs, 320);
         compare(Theme.flickDeceleration, 1800);
         compare(Theme.flickMaxVelocity, 3600);

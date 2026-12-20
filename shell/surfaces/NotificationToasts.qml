@@ -100,16 +100,19 @@ PanelWindow {
 
     anchors {
         top: true
-        right: true
+        left: false
+        right: !Profile.isTablet
     }
-    margins.top: (Profile.isTablet ? 48 : 44)
-    margins.right: 12
+    margins.top: Profile.isTablet ? (Profile.barHeight + 8) : 44
+    margins.right: Profile.isTablet ? 0 : 12
     exclusiveZone: 0
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "pale-flint-toasts"
     color: "transparent"
 
-    implicitWidth: Profile.isTablet ? 360 : 340
+    implicitWidth: Profile.isTablet
+        ? Math.min(420, (screen ? screen.width : 1068) - 32)
+        : 340
     implicitHeight: Math.max(1, toastColumn.implicitHeight)
 
     Column {
@@ -125,20 +128,50 @@ PanelWindow {
                 required property var modelData
 
                 property real swipeX: 0
+                property real swipeY: 0
+                property real entryOffsetY: Profile.isTablet ? -24 : 0
                 property bool swiping: false
                 readonly property bool cardHovered: !Profile.isTablet && hoverHandler.hovered
 
                 onCardHoveredChanged: root._setCardHovered(toastCard.modelData.id, cardHovered)
+                Component.onCompleted: {
+                    if (Profile.isTablet && Theme.motionEmphasized > 0) {
+                        entrySlideAnim.start();
+                    } else {
+                        entryOffsetY = 0;
+                    }
+                }
                 Component.onDestruction: root._setCardHovered(toastCard.modelData.id, false)
 
+                NumberAnimation {
+                    id: entrySlideAnim
+                    target: toastCard
+                    property: "entryOffsetY"
+                    from: -24
+                    to: 0
+                    duration: Theme.motionEmphasized
+                    easing.type: Easing.OutQuint
+                }
+
                 x: swipeX
+                transform: Translate {
+                    y: toastCard.entryOffsetY + toastCard.swipeY
+                }
                 width: toastColumn.width
                 implicitHeight: cardContent.implicitHeight + 22
                 radius: Theme.radiusMd
                 elevation: "panel"
-                opacity: Math.max(0.15, 1.0 - Math.max(0, swipeX) / 180.0)
+                opacity: Math.max(0.15, 1.0 - Math.max(Math.max(0, swipeX) / 180.0, Math.max(0, -swipeY) / 100.0))
 
                 Behavior on swipeX {
+                    enabled: !toastCard.swiping
+                    NumberAnimation {
+                        duration: Theme.motionFast
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
+                Behavior on swipeY {
                     enabled: !toastCard.swiping
                     NumberAnimation {
                         duration: Theme.motionFast
@@ -152,45 +185,63 @@ PanelWindow {
                     enabled: !Profile.isTablet
                 }
 
-                // Body tap-to-focus / default action + right-swipe dismiss (PC & Tablet).
+                // Body tap-to-focus / default action + right-swipe (PC & Tablet) + upward-swipe (Tablet) dismiss.
                 MouseArea {
                     id: bodyArea
                     anchors.fill: parent
                     hoverEnabled: false
 
                     property real startGlobalX: 0
+                    property real startGlobalY: 0
                     property bool dragged: false
 
                     onPressed: function(mouse) {
-                        startGlobalX = mapToItem(toastColumn, mouse.x, 0).x;
+                        const pt = mapToItem(toastColumn, mouse.x, mouse.y);
+                        startGlobalX = pt.x;
+                        startGlobalY = pt.y;
                         dragged = false;
                         toastCard.swiping = true;
                     }
                     onPositionChanged: function(mouse) {
                         if (!pressed) return;
-                        const gx = mapToItem(toastColumn, mouse.x, 0).x;
-                        const dx = gx - startGlobalX;
-                        if (Math.abs(dx) > 6) dragged = true;
-                        toastCard.swipeX = dx > 0 ? dx : 0;
+                        const pt = mapToItem(toastColumn, mouse.x, mouse.y);
+                        const dx = pt.x - startGlobalX;
+                        const dy = pt.y - startGlobalY;
+                        if (Math.abs(dx) > 6 || (Profile.isTablet && Math.abs(dy) > 6)) dragged = true;
+                        if (Profile.isTablet && dy < 0 && Math.abs(dy) >= Math.abs(dx)) {
+                            toastCard.swipeY = dy;
+                            toastCard.swipeX = 0;
+                        } else {
+                            toastCard.swipeX = dx > 0 ? dx : 0;
+                            toastCard.swipeY = 0;
+                        }
                     }
                     onReleased: function(mouse) {
                         const dx = toastCard.swipeX;
-                        const gx = mapToItem(toastColumn, mouse.x, 0).x;
+                        const dy = toastCard.swipeY;
+                        const pt = mapToItem(toastColumn, mouse.x, mouse.y);
                         toastCard.swiping = false;
-                        if (dx >= 80) {
+                        if (Profile.isTablet && dy <= -40) {
                             if (root.notificationService) {
                                 root.notificationService.dismissToast(toastCard.modelData.id);
                             }
-                        } else if (!dragged && Math.abs(gx - startGlobalX) < 10) {
+                        } else if (dx >= 80) {
+                            if (root.notificationService) {
+                                root.notificationService.dismissToast(toastCard.modelData.id);
+                            }
+                        } else if (!dragged && Math.abs(pt.x - startGlobalX) < 10 && Math.abs(pt.y - startGlobalY) < 10) {
                             toastCard.swipeX = 0;
+                            toastCard.swipeY = 0;
                             root._activateToast(toastCard.modelData);
                         } else {
                             toastCard.swipeX = 0;
+                            toastCard.swipeY = 0;
                         }
                     }
                     onCanceled: {
                         toastCard.swiping = false;
                         toastCard.swipeX = 0;
+                        toastCard.swipeY = 0;
                     }
                 }
 

@@ -138,7 +138,7 @@ let
     };
 
     quickSettings = {
-      inherit (cfg.quickSettings) tiles customTiles;
+      inherit (cfg.quickSettings) layout tiles customTiles;
     };
 
     launcher = {
@@ -293,6 +293,7 @@ let
       inherit (cfg.lockScreen)
         pamService
         keypadMode
+        twoStage
         user
         blurredDesktop
         showMedia

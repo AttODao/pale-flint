@@ -13,8 +13,11 @@ Column {
     property string dateText: ""
     property int timePixelSize: 88
     property bool liveClock: true
+    property bool dateAbove: false
+    property color timeColor: Theme.inkHi
+    property color dateColor: Theme.inkMuted
 
-    spacing: 8
+    spacing: dateAbove ? 4 : 8
 
     function updateNow() {
         const now = new Date();
@@ -36,9 +39,21 @@ Column {
     }
 
     Text {
+        objectName: "clockDateAbove"
+        visible: root.dateAbove
+        anchors.horizontalCenter: parent.horizontalCenter
+        text: root.dateText
+        color: root.dateColor
+        font.family: Theme.fontSans
+        font.pixelSize: 18
+        font.weight: Font.Medium
+    }
+
+    Text {
+        objectName: "clockTime"
         anchors.horizontalCenter: parent.horizontalCenter
         text: root.timeText
-        color: Theme.inkHi
+        color: root.timeColor
         font.family: Theme.fontSans
         font.pixelSize: root.timePixelSize
         font.weight: Font.ExtraLight
@@ -47,9 +62,11 @@ Column {
     }
 
     Text {
+        objectName: "clockDateBelow"
+        visible: !root.dateAbove
         anchors.horizontalCenter: parent.horizontalCenter
         text: root.dateText
-        color: Theme.inkMuted
+        color: root.dateColor
         font.family: Theme.fontSans
         font.pixelSize: 16
         font.weight: Font.Normal

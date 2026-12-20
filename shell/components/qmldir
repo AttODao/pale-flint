@@ -19,3 +19,5 @@ PeripheralBatteryStrip 1.0 PeripheralBatteryStrip.qml
 ShadeFooterBar 1.0 ShadeFooterBar.qml
 AuthScreenScaffold 1.0 AuthScreenScaffold.qml
 SegmentedChoiceRow 1.0 SegmentedChoiceRow.qml
+VerticalPillSlider 1.0 VerticalPillSlider.qml
+IpadosControlCenterGrid 1.0 IpadosControlCenterGrid.qml

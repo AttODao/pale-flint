@@ -110,7 +110,7 @@ Item {
 
         function init() {
             Config.resetToDefaults();
-            Config.loadConfigObject({ profile: "tablet" });
+            Config.loadConfigObject({ profile: "tablet", lockScreen: { twoStage: false } });
             Profile.hardwareInputAttached = false;
             mockMpris.hasPlayer = true;
             mockMpris.isPlaying = false;

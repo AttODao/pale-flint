@@ -31,7 +31,7 @@ OverlayPanelWindow {
     property var emojis: []
 
     panelNamespace: "pale-flint-launcher"
-    fadeOutDuration: Theme.motionStandard
+    fadeOutDuration: Theme.motionEmphasized
     onDismissRequested: root.close()
 
     readonly property var customCommands: (Config.launcher && Config.launcher.customCommands && typeof Config.launcher.customCommands === "object")
@@ -314,12 +314,32 @@ OverlayPanelWindow {
         implicitHeight: Profile.isTablet
             ? Math.min(Math.round(parent.height * 0.50), contentCol.implicitHeight + 40)
             : Math.min(parent.height - 96 - Profile.navBarHeight, contentCol.implicitHeight + 32)
+        transformOrigin: Item.Top
+        scale: root.active ? 1.0 : 0.96
         opacity: root.active ? 1.0 : 0.0
+
+        transform: Translate {
+            y: root.active ? 0 : -16
+
+            Behavior on y {
+                NumberAnimation {
+                    duration: Theme.motionEmphasized
+                    easing.type: Easing.OutQuint
+                }
+            }
+        }
+
+        Behavior on scale {
+            NumberAnimation {
+                duration: Theme.motionEmphasized
+                easing.type: Easing.OutQuint
+            }
+        }
 
         Behavior on opacity {
             NumberAnimation {
-                duration: Theme.motionStandard
-                easing.type: Easing.OutCubic
+                duration: Theme.motionEmphasized
+                easing.type: Easing.OutQuint
             }
         }
         height: implicitHeight

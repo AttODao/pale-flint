@@ -20,12 +20,22 @@ Scope {
     property var notificationService: null
     property bool locked: false
     property bool powerMenuOpen: false
+    readonly property bool twoStageConfig: !Config.lockScreen || Config.lockScreen.twoStage !== false
+    readonly property bool twoStageEnabled: Profile.isTablet && twoStageConfig
+    property string stage: LockScreenModel.initialStage(Profile.isTablet, twoStageConfig)
     readonly property string avatarPath: (Config.lockScreen && Config.lockScreen.avatarPath)
         ? String(Config.lockScreen.avatarPath)
         : ""
     readonly property bool useBlurredDesktop: !!(Config.lockScreen && Config.lockScreen.blurredDesktop === true)
         && Profile.blurEnabled
         && !Profile.isTablet
+    readonly property string wallpaperPath: (Config.wallpaper && Config.wallpaper.mode === "builtin" && Config.wallpaper.path)
+        ? String(Config.wallpaper.path).trim()
+        : ""
+    readonly property bool useWallpaperBackdrop: wallpaperPath.length > 0
+    readonly property string wallpaperSource: wallpaperPath.length > 0
+        ? (wallpaperPath.indexOf("file://") === 0 ? wallpaperPath : ("file://" + wallpaperPath))
+        : ""
     readonly property bool showMedia: !Config.lockScreen || Config.lockScreen.showMedia !== false
     readonly property bool showNotifications: !Config.lockScreen || Config.lockScreen.showNotifications !== false
     readonly property bool hideNotificationContent: !Config.lockScreen || Config.lockScreen.hideNotificationContent !== false
@@ -45,6 +55,74 @@ Scope {
     signal lockEngaged()
     signal lockReleased()
 
+    onTwoStageEnabledChanged: {
+        if (!twoStageEnabled) {
+            stage = "auth";
+            authIdleTimer.stop();
+        } else {
+            _syncIdleTimer();
+        }
+    }
+
+    onPowerMenuOpenChanged: {
+        if (powerMenuOpen) {
+            authIdleTimer.stop();
+        } else {
+            _syncIdleTimer();
+        }
+    }
+
+    function _syncIdleTimer() {
+        if (locked && twoStageEnabled && stage === "auth" && !powerMenuOpen) {
+            authIdleTimer.restart();
+        } else {
+            authIdleTimer.stop();
+        }
+    }
+
+    function resetAuthIdleTimer() {
+        _syncIdleTimer();
+    }
+
+    function handleStageEvent(eventName) {
+        const next = LockScreenModel.nextStageOnEvent(stage, eventName, Profile.isTablet, twoStageConfig);
+        stage = next;
+        _syncIdleTimer();
+        return next;
+    }
+
+    function revealAuth() {
+        return handleStageEvent("tap");
+    }
+
+    function returnToCover() {
+        return handleStageEvent("cancel");
+    }
+
+    function _handleBeforeKey(event) {
+        if (!root.twoStageEnabled) return false;
+        if (root.stage === "cover") {
+            if (event.key === Qt.Key_Shift
+                    || event.key === Qt.Key_Control
+                    || event.key === Qt.Key_Alt
+                    || event.key === Qt.Key_Meta
+                    || event.key === Qt.Key_Escape) {
+                return true;
+            }
+            root.handleStageEvent("keypress");
+            if (event.key === Qt.Key_Space || event.key === Qt.Key_Up) {
+                return true;
+            }
+            return false;
+        }
+        if (event.key === Qt.Key_Escape && !root.powerMenuOpen) {
+            root.returnToCover();
+            return true;
+        }
+        root.resetAuthIdleTimer();
+        return false;
+    }
+
     function togglePowerMenu() {
         if (!locked) return;
         powerMenuOpen = !powerMenuOpen;
@@ -63,17 +141,33 @@ Scope {
     function lock() {
         if (locked) return;
         powerMenuOpen = false;
+        stage = LockScreenModel.initialStage(Profile.isTablet, twoStageConfig);
         locked = true;
         pamAuth.beginSession();
+        _syncIdleTimer();
         lockEngaged();
     }
 
     function unlock() {
         if (!locked) return;
         powerMenuOpen = false;
+        authIdleTimer.stop();
         locked = false;
+        stage = LockScreenModel.initialStage(Profile.isTablet, twoStageConfig);
         pamAuth.endSession();
         lockReleased();
+    }
+
+    Timer {
+        id: authIdleTimer
+        objectName: "lockAuthIdleTimer"
+        interval: LockScreenModel.AUTH_IDLE_RETURN_MS
+        repeat: false
+        onTriggered: {
+            if (root.locked && root.twoStageEnabled && root.stage === "auth" && !root.powerMenuOpen) {
+                root.handleStageEvent("auth-timeout");
+            }
+        }
     }
 
     Process {
@@ -84,6 +178,13 @@ Scope {
     PamAuthService {
         id: pamAuth
         onUnlocked: root.unlock()
+    }
+
+    Connections {
+        target: pamAuth
+        function onInputTextChanged() {
+            root.resetAuthIdleTimer();
+        }
     }
 
     WlSessionLock {
@@ -102,7 +203,9 @@ Scope {
                     anchors.fill: parent
                     authController: pamAuth
                     interactive: true
-                    hideDefaultBackdrop: root.useBlurredDesktop
+                    hideDefaultBackdrop: root.useBlurredDesktop || root.useWallpaperBackdrop
+                    authContentVisible: !root.twoStageEnabled || root.stage === "auth"
+                    beforeKeyHandler: function(event) { return root._handleBeforeKey(event); }
                     authSpacing: 24
 
                     backdropContent: [
@@ -127,6 +230,27 @@ Scope {
                             anchors.fill: parent
                             visible: root.useBlurredDesktop
                             color: Qt.rgba(14 / 255, 14 / 255, 16 / 255, 0.55)
+                        },
+
+                        Image {
+                            id: lockWallpaperImage
+                            objectName: "lockWallpaperImage"
+                            anchors.fill: parent
+                            source: (root.useWallpaperBackdrop && !root.useBlurredDesktop) ? root.wallpaperSource : ""
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            visible: root.useWallpaperBackdrop && !root.useBlurredDesktop && status === Image.Ready
+                        },
+
+                        Rectangle {
+                            objectName: "lockWallpaperScrim"
+                            anchors.fill: parent
+                            visible: root.useWallpaperBackdrop && !root.useBlurredDesktop
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: Qt.rgba(14 / 255, 14 / 255, 16 / 255, 0.30) }
+                                GradientStop { position: 0.5; color: Qt.rgba(14 / 255, 14 / 255, 16 / 255, 0.44) }
+                                GradientStop { position: 1.0; color: Qt.rgba(14 / 255, 14 / 255, 16 / 255, 0.62) }
+                            }
                         }
                     ]
 
@@ -177,11 +301,11 @@ Scope {
                                         passwordVisible: pamAuth.responseVisible
                                         busy: pamAuth.busy
                                         placeholderText: pamAuth.promptMessage || "PIN / Password"
-                                        onDigitPressed: function(d) { pamAuth.appendChar(d); }
-                                        onBackspacePressed: pamAuth.backspace()
-                                        onSubmitPressed: pamAuth.submit()
-                                        onInputEdited: function(t) { pamAuth.setInput(t); }
-                                        onModeToggled: pamAuth.toggleMode()
+                                        onDigitPressed: function(d) { root.resetAuthIdleTimer(); pamAuth.appendChar(d); }
+                                        onBackspacePressed: { root.resetAuthIdleTimer(); pamAuth.backspace(); }
+                                        onSubmitPressed: { root.resetAuthIdleTimer(); pamAuth.submit(); }
+                                        onInputEdited: function(t) { root.resetAuthIdleTimer(); pamAuth.setInput(t); }
+                                        onModeToggled: { root.resetAuthIdleTimer(); pamAuth.toggleMode(); }
                                     }
 
                                     Text {
@@ -304,7 +428,7 @@ Scope {
                                                 variant: "tonal"
                                                 buttonSize: Profile.isTablet ? 44 : 36
                                                 accessibleLabel: "Previous track"
-                                                onClicked: { if (root.mprisService) root.mprisService.previous(); }
+                                                onClicked: { root.resetAuthIdleTimer(); if (root.mprisService) root.mprisService.previous(); }
                                             }
 
                                             IconButton {
@@ -313,7 +437,7 @@ Scope {
                                                 variant: "accent"
                                                 buttonSize: Profile.isTablet ? 44 : 36
                                                 accessibleLabel: "Play or pause"
-                                                onClicked: { if (root.mprisService) root.mprisService.togglePlaying(); }
+                                                onClicked: { root.resetAuthIdleTimer(); if (root.mprisService) root.mprisService.togglePlaying(); }
                                             }
 
                                             IconButton {
@@ -322,7 +446,7 @@ Scope {
                                                 variant: "tonal"
                                                 buttonSize: Profile.isTablet ? 44 : 36
                                                 accessibleLabel: "Next track"
-                                                onClicked: { if (root.mprisService) root.mprisService.next(); }
+                                                onClicked: { root.resetAuthIdleTimer(); if (root.mprisService) root.mprisService.next(); }
                                             }
                                         }
                                     }
@@ -497,6 +621,446 @@ Scope {
                             }
                         }
                     }
+
+                Item {
+                    id: lockAuthDragLayer
+                    anchors.fill: parent
+                    z: 1
+                    enabled: root.twoStageEnabled && root.stage === "auth" && !root.powerMenuOpen
+
+                    DragHandler {
+                        id: lockAuthDragHandler
+                        objectName: "lockAuthDragHandler"
+                        target: null
+                        xAxis.enabled: false
+                        yAxis.enabled: true
+                        dragThreshold: 12
+                        grabPermissions: PointerHandler.TakeOverForbidden
+                        property real dragDeltaY: 0
+                        onTranslationChanged: dragDeltaY = translation.y
+                        onActiveChanged: {
+                            if (!active) {
+                                if (dragDeltaY >= LockScreenModel.UNLOCK_SWIPE_MIN_PX) {
+                                    root.returnToCover();
+                                }
+                                dragDeltaY = 0;
+                            }
+                        }
+                    }
+                }
+
+                Item {
+                    id: lockCancelBtn
+                    objectName: "lockCancelBtn"
+                    visible: root.twoStageEnabled && root.stage === "auth" && !root.powerMenuOpen
+                    z: 3
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 22 + Profile.navBarHeight
+                    height: 48
+                    width: Math.max(112, cancelLbl.implicitWidth + 36)
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: parent.width
+                        height: 38
+                        radius: 19
+                        color: cancelTap.pressed ? Theme.surfacePress : Theme.surfaceTonal
+                        border.width: 1
+                        border.color: Theme.hairline
+
+                        Text {
+                            id: cancelLbl
+                            anchors.centerIn: parent
+                            text: "キャンセル"
+                            color: root.useWallpaperBackdrop ? "#F5F5F7" : Theme.ink
+                            font.family: Theme.fontSans
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
+                        }
+                    }
+
+                    TapHandler {
+                        id: cancelTap
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: root.returnToCover()
+                    }
+                }
+
+                Item {
+                    id: lockCoverStage
+                    objectName: "lockCoverStage"
+                    anchors.fill: parent
+                    z: 2
+                    visible: root.twoStageEnabled && (root.stage === "cover" || opacity > 0.01)
+                    enabled: root.twoStageEnabled && root.stage === "cover" && !root.powerMenuOpen
+                    opacity: (root.twoStageEnabled && root.stage === "cover") ? 1.0 : 0.0
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: Theme.motionEmphasized
+                            easing.type: Easing.OutQuint
+                        }
+                    }
+
+                    transform: Translate {
+                        y: (root.twoStageEnabled && root.stage === "cover") ? 0 : -24
+
+                        Behavior on y {
+                            NumberAnimation {
+                                duration: Theme.motionEmphasized
+                                easing.type: Easing.OutQuint
+                            }
+                        }
+                    }
+
+                    DragHandler {
+                        id: lockCoverDragHandler
+                        objectName: "lockCoverDragHandler"
+                        target: null
+                        xAxis.enabled: false
+                        yAxis.enabled: true
+                        dragThreshold: 12
+                        property real dragDeltaY: 0
+                        onTranslationChanged: dragDeltaY = translation.y
+                        onActiveChanged: {
+                            if (!active) {
+                                if (dragDeltaY <= -LockScreenModel.UNLOCK_SWIPE_MIN_PX) {
+                                    root.handleStageEvent("swipe-up");
+                                }
+                                dragDeltaY = 0;
+                            }
+                        }
+                    }
+
+                    TapHandler {
+                        id: lockCoverTapHandler
+                        objectName: "lockCoverTapHandler"
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: root.revealAuth()
+                    }
+
+                    ClockHero {
+                        id: lockCoverClockHero
+                        objectName: "lockCoverClockHero"
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.top
+                        anchors.topMargin: Math.round(parent.height * 0.12)
+                        dateAbove: true
+                        timePixelSize: lockSurface.height >= 900 ? 112 : 96
+                        timeColor: root.useWallpaperBackdrop ? "#F5F5F7" : Theme.inkHi
+                        dateColor: root.useWallpaperBackdrop ? Qt.rgba(245 / 255, 245 / 255, 247 / 255, 0.85) : Theme.inkMuted
+                    }
+
+                    Column {
+                        id: lockCoverCards
+                        objectName: "lockCoverCards"
+                        visible: root.hasMediaCard || root.hasNotificationCard
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: lockCoverHintCol.top
+                        anchors.bottomMargin: 24
+                        width: Math.min(420, parent.width - 40)
+                        spacing: 12
+
+                        Surface {
+                            objectName: "lockCoverNotifCard"
+                            visible: root.hasNotificationCard
+                            width: parent.width
+                            implicitHeight: coverNotifCol.implicitHeight + 24
+                            height: coverNotifCol.implicitHeight + 24
+                            radius: Theme.radiusLg
+                            elevation: "panel"
+
+                            Column {
+                                id: coverNotifCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 12
+                                spacing: 8
+
+                                Item {
+                                    width: parent.width
+                                    height: 20
+
+                                    Row {
+                                        anchors.left: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 6
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "󰂚"
+                                            color: Theme.inkMuted
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 13
+                                        }
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "Notifications"
+                                            color: Theme.inkMuted
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: Math.max(22, coverNotifCountLabel.implicitWidth + 10)
+                                        height: 18
+                                        radius: 9
+                                        color: Theme.accent
+
+                                        Text {
+                                            id: coverNotifCountLabel
+                                            anchors.centerIn: parent
+                                            text: String(root.notificationSummary.totalCount)
+                                            color: Theme.accentFg
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 11
+                                            font.weight: Font.DemiBold
+                                        }
+                                    }
+                                }
+
+                                Repeater {
+                                    model: root.notificationSummary.items
+
+                                    delegate: Rectangle {
+                                        id: coverNotifRow
+                                        required property var modelData
+                                        width: coverNotifCol.width
+                                        implicitHeight: coverNotifRowCol.implicitHeight + 14
+                                        height: coverNotifRowCol.implicitHeight + 14
+                                        radius: Theme.radiusSm
+                                        color: Theme.surfaceTonal
+                                        border.width: 1
+                                        border.color: Theme.hairline
+
+                                        Column {
+                                            id: coverNotifRowCol
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            anchors.leftMargin: 10
+                                            anchors.rightMargin: 10
+                                            anchors.topMargin: 7
+                                            spacing: 2
+
+                                            Item {
+                                                width: parent.width
+                                                height: 16
+
+                                                Row {
+                                                    anchors.left: parent.left
+                                                    anchors.right: coverNotifTimeText.left
+                                                    anchors.rightMargin: 8
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    spacing: 5
+
+                                                    Text {
+                                                        visible: root.showAndroidBadge && !!coverNotifRow.modelData.isAndroid
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        text: "󰀲"
+                                                        color: Theme.inkMuted
+                                                        font.family: Theme.fontMono
+                                                        font.pixelSize: 12
+                                                    }
+
+                                                    Text {
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        width: parent.width - ((root.showAndroidBadge && coverNotifRow.modelData.isAndroid) ? 17 : 0)
+                                                        text: String(coverNotifRow.modelData.appName || "Notification")
+                                                        color: Theme.inkHi
+                                                        font.family: Theme.fontSans
+                                                        font.pixelSize: 12
+                                                        font.weight: Font.DemiBold
+                                                        elide: Text.ElideRight
+                                                    }
+                                                }
+
+                                                Text {
+                                                    id: coverNotifTimeText
+                                                    anchors.right: parent.right
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: String(coverNotifRow.modelData.timestampText || "")
+                                                    color: Theme.inkMuted
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 11
+                                                }
+                                            }
+
+                                            Text {
+                                                width: parent.width
+                                                text: String(coverNotifRow.modelData.summary || "Notification")
+                                                color: root.hideNotificationContent ? Theme.inkMuted : Theme.ink
+                                                font.family: Theme.fontSans
+                                                font.pixelSize: 12
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    visible: root.notificationSummary.overflowCount > 0
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignRight
+                                    text: "+" + root.notificationSummary.overflowCount + " more"
+                                    color: Theme.inkMuted
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                }
+                            }
+                        }
+
+                        Surface {
+                            objectName: "lockCoverMediaCard"
+                            visible: root.hasMediaCard
+                            width: parent.width
+                            implicitHeight: coverMediaCol.implicitHeight + 24
+                            height: coverMediaCol.implicitHeight + 24
+                            radius: Theme.radiusLg
+                            elevation: "panel"
+
+                            MouseArea {
+                                anchors.fill: parent
+                            }
+
+                            Column {
+                                id: coverMediaCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 12
+                                spacing: 10
+
+                                Row {
+                                    width: parent.width
+                                    spacing: 12
+
+                                    Rectangle {
+                                        width: 44
+                                        height: 44
+                                        radius: 12
+                                        color: Theme.accent
+                                        clip: true
+
+                                        Image {
+                                            anchors.fill: parent
+                                            source: (root.mprisService && root.mprisService.trackArtUrl) ? String(root.mprisService.trackArtUrl) : ""
+                                            fillMode: Image.PreserveAspectCrop
+                                            asynchronous: true
+                                            visible: status === Image.Ready
+                                        }
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            visible: !(root.mprisService && root.mprisService.trackArtUrl && String(root.mprisService.trackArtUrl).length > 0)
+                                            text: "󰎈"
+                                            color: Theme.accentFg
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 18
+                                        }
+                                    }
+
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: Math.max(80, parent.width - 56)
+                                        spacing: 2
+
+                                        Text {
+                                            width: parent.width
+                                            text: (root.mprisService && root.mprisService.trackTitle && String(root.mprisService.trackTitle).length > 0)
+                                                ? String(root.mprisService.trackTitle)
+                                                : ((root.mprisService && root.mprisService.identity) ? String(root.mprisService.identity) : "Now Playing")
+                                            color: Theme.inkHi
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 14
+                                            font.weight: Font.DemiBold
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            width: parent.width
+                                            visible: text.length > 0
+                                            text: root.mprisService
+                                                ? String(root.mprisService.trackArtist || root.mprisService.trackAlbum || "")
+                                                : ""
+                                            color: Theme.inkMuted
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 12
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+
+                                Row {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    spacing: 12
+
+                                    IconButton {
+                                        objectName: "lockCoverMediaPrev"
+                                        iconText: "󰒮"
+                                        variant: "tonal"
+                                        buttonSize: 44
+                                        accessibleLabel: "Previous track"
+                                        onClicked: { if (root.mprisService) root.mprisService.previous(); }
+                                    }
+
+                                    IconButton {
+                                        objectName: "lockCoverMediaPlayPause"
+                                        iconText: (root.mprisService && root.mprisService.isPlaying) ? "󰏤" : "󰐊"
+                                        variant: "accent"
+                                        buttonSize: 44
+                                        accessibleLabel: "Play or pause"
+                                        onClicked: { if (root.mprisService) root.mprisService.togglePlaying(); }
+                                    }
+
+                                    IconButton {
+                                        objectName: "lockCoverMediaNext"
+                                        iconText: "󰒭"
+                                        variant: "tonal"
+                                        buttonSize: 44
+                                        accessibleLabel: "Next track"
+                                        onClicked: { if (root.mprisService) root.mprisService.next(); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Column {
+                        id: lockCoverHintCol
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 18
+                        spacing: 10
+
+                        Text {
+                            objectName: "lockSwipeHintLabel"
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "上にスワイプしてロック解除"
+                            color: root.useWallpaperBackdrop ? Qt.rgba(245 / 255, 245 / 255, 247 / 255, 0.85) : Theme.inkMuted
+                            font.family: Theme.fontSans
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
+                        }
+
+                        Rectangle {
+                            objectName: "lockCoverHomePill"
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 136
+                            height: 5
+                            radius: 2.5
+                            color: root.useWallpaperBackdrop ? Qt.rgba(255, 255, 255, 0.72) : Theme.inkMuted
+                        }
+                    }
+                }
 
                 Item {
                     id: lockPowerMenuOverlay

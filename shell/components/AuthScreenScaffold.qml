@@ -13,13 +13,16 @@ Item {
     property var authController: null
     property bool interactive: true
     property bool hideDefaultBackdrop: false
+    property bool authContentVisible: true
+    property int authTransitionMs: Theme.motionEmphasized
+    property var beforeKeyHandler: null
     property bool pinMode: authController ? (authController.mode === "pin") : Profile.isTablet
     property int authSpacing: 24
     property alias backdropContent: backdropLayer.data
     property alias headerContent: headerLayer.data
     default property alias bodyContent: bodySlot.data
 
-    readonly property bool showTouchKeyboard: interactive && Profile.isTablet && !pinMode
+    readonly property bool showTouchKeyboard: interactive && authContentVisible && Profile.isTablet && !pinMode
     readonly property int touchKeyboardBottomMargin: 16 + Profile.navBarHeight
     readonly property real keyboardReserve: showTouchKeyboard
         ? (touchKeyboard.height + touchKeyboardBottomMargin + 16)
@@ -36,15 +39,24 @@ Item {
 
     Keys.onPressed: function(event) {
         if (!root.interactive || !root.authController) return;
+        if (root.beforeKeyHandler && root.beforeKeyHandler(event) === true) {
+            event.accepted = true;
+            return;
+        }
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             root.authController.submit();
             event.accepted = true;
         } else if (event.key === Qt.Key_Backspace) {
             root.authController.backspace();
             event.accepted = true;
-        } else if (root.pinMode && event.text && event.text.length === 1 && !event.modifiers) {
+        } else if (event.text && event.text.length === 1 && !event.modifiers) {
             const ch = event.text;
-            if (ch >= "0" && ch <= "9") {
+            if (root.pinMode) {
+                if (ch >= "0" && ch <= "9") {
+                    root.authController.appendChar(ch);
+                    event.accepted = true;
+                }
+            } else if (ch >= " " && ch !== "\x7f") {
                 root.authController.appendChar(ch);
                 event.accepted = true;
             }
@@ -76,11 +88,28 @@ Item {
     Column {
         id: authColumn
         objectName: "authColumn"
-        visible: root.interactive
+        visible: root.interactive && (root.authContentVisible || opacity > 0.01)
+        enabled: root.interactive && root.authContentVisible
+        opacity: root.authContentVisible ? 1.0 : 0.0
+        scale: root.authContentVisible ? 1.0 : 0.94
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
         anchors.verticalCenterOffset: root.authVerticalOffset
         spacing: root.authSpacing
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: root.authTransitionMs
+                easing.type: Easing.OutQuint
+            }
+        }
+
+        Behavior on scale {
+            NumberAnimation {
+                duration: root.authTransitionMs
+                easing.type: Easing.OutQuint
+            }
+        }
 
         ClockHero {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -111,7 +140,7 @@ Item {
     }
 
     PowerActions {
-        visible: root.interactive
+        visible: root.interactive && root.authContentVisible
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.rightMargin: 24

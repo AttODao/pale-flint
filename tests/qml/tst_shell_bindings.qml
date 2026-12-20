@@ -302,4 +302,45 @@ TestCase {
         verify(dockBlock.indexOf("onDockDragZoneChanged:") >= 0, "dockVariants must wire onDockDragZoneChanged");
         verify(dockBlock.indexOf("onDockDragEnded: snapPreviewOverlay.hide()") >= 0, "dockVariants must wire onDockDragEnded");
     }
+
+    function test_waveP4MotionLayoutAndToastBannerWiring() {
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.length > 0, "Failed to read shell/shell.qml");
+        verify(shellSrc.indexOf("mprisService: mprisSvc") >= 0, "shell.qml must wire mprisService to QuickSettingsShade");
+
+        const qsIdx = shellSrc.indexOf("QuickSettingsShade {");
+        verify(qsIdx >= 0, "Missing QuickSettingsShade instantiation in shell.qml");
+        const qsSnippet = shellSrc.slice(qsIdx, qsIdx + 900);
+        verify(qsSnippet.indexOf("mprisService: mprisSvc") >= 0, "QuickSettingsShade block must bind mprisService: mprisSvc");
+
+        const qsSrc = _readRelativeFile("../../shell/surfaces/QuickSettingsShade.qml");
+        verify(qsSrc.indexOf("OverlayPanelWindow {") >= 0, "QuickSettingsShade.qml must keep OverlayPanelWindow root");
+        verify(qsSrc.indexOf("Item.TopRight") >= 0, "QuickSettingsShade must use Item.TopRight transformOrigin");
+        verify(qsSrc.indexOf("Easing.OutQuint") >= 0, "QuickSettingsShade must use Easing.OutQuint");
+        verify(qsSrc.indexOf("fadeOutDuration: Theme.motionEmphasized") >= 0, "QuickSettingsShade must bind fadeOutDuration to Theme.motionEmphasized");
+        verify(qsSrc.indexOf("IpadosControlCenterGrid {") >= 0, "QuickSettingsShade must embed IpadosControlCenterGrid");
+
+        const nsSrc = _readRelativeFile("../../shell/surfaces/NotificationShade.qml");
+        verify(nsSrc.indexOf("OverlayPanelWindow {") >= 0, "NotificationShade.qml must keep OverlayPanelWindow root");
+        verify(nsSrc.indexOf("Easing.OutQuint") >= 0, "NotificationShade must use Easing.OutQuint");
+        verify(nsSrc.indexOf("fadeOutDuration: Theme.motionEmphasized") >= 0, "NotificationShade must bind fadeOutDuration to Theme.motionEmphasized");
+
+        const launcherSrc = _readRelativeFile("../../shell/surfaces/Launcher.qml");
+        verify(launcherSrc.indexOf("OverlayPanelWindow {") >= 0, "Launcher.qml must keep OverlayPanelWindow root");
+        verify(launcherSrc.indexOf("Item.Top") >= 0, "Launcher must use Item.Top transformOrigin");
+        verify(launcherSrc.indexOf("Easing.OutQuint") >= 0, "Launcher must use Easing.OutQuint");
+        verify(launcherSrc.indexOf("fadeOutDuration: Theme.motionEmphasized") >= 0, "Launcher must bind fadeOutDuration to Theme.motionEmphasized");
+
+        const toastSrc = _readRelativeFile("../../shell/surfaces/NotificationToasts.qml");
+        verify(toastSrc.indexOf("right: !Profile.isTablet") >= 0, "NotificationToasts must center on tablet and right-anchor on desktop");
+        verify(toastSrc.indexOf("Profile.barHeight + 8") >= 0, "NotificationToasts must offset below Profile.barHeight on tablet");
+        verify(toastSrc.indexOf("dy <= -40") >= 0, "NotificationToasts must dismiss on upward swipe dy <= -40");
+        verify(toastSrc.indexOf("Easing.OutQuint") >= 0, "NotificationToasts must use Easing.OutQuint entry animation");
+
+        const lockModelSrc = _readRelativeFile("../../shell/core/LockScreenModel.js");
+        verify(lockModelSrc.indexOf("Array.isArray(") < 0, "LockScreenModel.js must not use Array.isArray");
+
+        const ipadosCcSrc = _readRelativeFile("../../shell/components/IpadosControlCenterGrid.qml");
+        verify(ipadosCcSrc.indexOf("Array.isArray(") < 0, "IpadosControlCenterGrid.qml must not use Array.isArray");
+    }
 }

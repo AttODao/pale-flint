@@ -342,6 +342,16 @@ in
     };
 
     quickSettings = {
+      layout = lib.mkOption {
+        type = lib.types.enum [
+          "auto"
+          "ipados"
+          "material"
+        ];
+        default = "auto";
+        description = "Control Center / Quick Settings layout mode (auto uses ipados on tablet and material on desktop/laptop).";
+      };
+
       tiles = lib.mkOption {
         type = lib.types.listOf lib.types.str;
         default = [ ];
@@ -932,6 +942,12 @@ in
         ];
         default = "auto";
         description = "Authentication input mode on the lock screen (auto shows touch PIN pad on tablet and text input on desktop/laptop).";
+      };
+
+      twoStage = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Use a 2-stage iPadOS lock screen on tablet (cover stage with clock/media/notifications transitioning to auth stage on swipe-up, tap, or keypress).";
       };
 
       user = lib.mkOption {

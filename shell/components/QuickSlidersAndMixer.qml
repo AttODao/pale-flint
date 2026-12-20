@@ -11,6 +11,7 @@ Column {
     property var audioService: null
     property var brightnessService: null
     property bool mixerExpanded: false
+    property bool showSliders: true
     property int mixerButtonWidth: Profile.isTablet ? 44 : 40
     property int sliderSpacing: 12
 
@@ -19,7 +20,7 @@ Column {
     spacing: sliderSpacing
 
     PillSlider {
-        visible: root.brightnessService !== null
+        visible: root.showSliders && root.brightnessService !== null
         width: parent.width
         iconText: "󰃠"
         value: root.brightnessService ? root.brightnessService.brightness : 0.7
@@ -29,7 +30,7 @@ Column {
     }
 
     Row {
-        visible: root.audioService !== null
+        visible: root.showSliders && root.audioService !== null
         width: parent.width
         spacing: 8
 

@@ -176,3 +176,11 @@ function tileLabel(tileId) {
     }
     return _TILE_LABELS[s] || s;
 }
+
+function resolveLayoutMode(configuredLayout, isTablet) {
+    var raw = String(configuredLayout || "auto").trim().toLowerCase();
+    if (raw === "ipados" || raw === "material") {
+        return raw;
+    }
+    return isTablet ? "ipados" : "material";
+}
