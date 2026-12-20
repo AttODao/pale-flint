@@ -1,0 +1,55 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Quickshell.Services.SystemTray
+
+Row {
+    id: root
+
+    property var bar: null
+    readonly property bool moduleVisible: trayRepeater.count > 0
+
+    spacing: 4
+    height: 22
+
+    Repeater {
+        id: trayRepeater
+        model: SystemTray.items
+        delegate: Item {
+            id: trayDelegate
+            required property SystemTrayItem modelData
+            width: 22
+            height: 22
+            anchors.verticalCenter: parent.verticalCenter
+
+            Image {
+                anchors.centerIn: parent
+                width: 16
+                height: 16
+                source: trayDelegate.modelData.icon || ""
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+                visible: status === Image.Ready
+            }
+
+            TapHandler {
+                acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                gesturePolicy: TapHandler.ReleaseWithinBounds
+                onTapped: trayDelegate.modelData.activate()
+            }
+
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                gesturePolicy: TapHandler.ReleaseWithinBounds
+                onTapped: function(eventPoint) {
+                    if (trayDelegate.modelData.hasMenu && root.bar) {
+                        const pos = trayDelegate.mapToItem(null, eventPoint.position.x, eventPoint.position.y);
+                        trayDelegate.modelData.display(root.bar, pos.x, root.bar.barAtBottom ? 0 : root.bar.implicitHeight);
+                    } else {
+                        trayDelegate.modelData.secondaryActivate();
+                    }
+                }
+            }
+        }
+    }
+}

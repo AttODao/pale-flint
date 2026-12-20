@@ -51,16 +51,15 @@ Scope {
     signal statusChanged(bool isRunning)
 
     function _resolveDesktopDir() {
-        const home = Quickshell.env("HOME") || "";
         const raw = configuredDesktopDir;
         if (raw && raw.length > 0) {
-            if (raw.indexOf("~/") === 0 && home.length > 0) {
-                return home + raw.slice(1);
-            }
-            return raw;
+            return Config.expandHome(raw);
         }
         // Fallback optional subdirectory in addition to standard ~/.local/share/applications/
         // (which Quickshell DesktopEntries already scans for droidloom-*.desktop).
+        const fallback = Config.expandHome("~/.local/share/applications/droidloom");
+        if (fallback.indexOf("~/") !== 0) return fallback;
+        const home = Quickshell.env("HOME") || "";
         return home.length > 0 ? (home + "/.local/share/applications/droidloom") : "";
     }
 

@@ -6,15 +6,10 @@ set -euo pipefail
 #   screenshot-run region [directory] [annotator]
 #   screenshot-run annotate [directory] [annotator]
 #   screenshot-run fullscreen [directory] [annotator]
+#   screenshot-run annotate-file <path> [annotator]
 # Saves PNG to ~/Pictures/Screenshots, copies to clipboard (wl-copy), prints saved path.
 
 mode="${1:-region}"
-out_dir="${2:-$HOME/Pictures/Screenshots}"
-annotator="${3:-auto}"
-
-mkdir -p "$out_dir"
-ts="$(date +%Y%m%d-%H%M%S)"
-out_path="$out_dir/screenshot-$ts.png"
 
 copy_clipboard() {
     local file="$1"
@@ -22,6 +17,66 @@ copy_clipboard() {
         wl-copy --type image/png < "$file" || true
     fi
 }
+
+select_annotator() {
+    local pref="$1"
+    if [ "$pref" = "satty" ]; then
+        command -v satty >/dev/null 2>&1 && { echo "satty"; return 0; }
+        return 1
+    fi
+    if [ "$pref" = "swappy" ]; then
+        command -v swappy >/dev/null 2>&1 && { echo "swappy"; return 0; }
+        return 1
+    fi
+    if [ "$pref" = "auto" ]; then
+        if command -v satty >/dev/null 2>&1; then
+            echo "satty"
+            return 0
+        fi
+        if command -v swappy >/dev/null 2>&1; then
+            echo "swappy"
+            return 0
+        fi
+    fi
+    return 1
+}
+
+run_annotator_file() {
+    local src="$1"
+    local dst="$2"
+    local pref="$3"
+    local tool
+    tool="$(select_annotator "$pref")" || return 127
+    if [ "$tool" = "satty" ]; then
+        satty --filename "$src" --output-filename "$dst" --copy-command wl-copy
+    else
+        swappy -f "$src" -o "$dst"
+        copy_clipboard "$dst"
+    fi
+}
+
+if [ "$mode" = "annotate-file" ]; then
+    src_path="${2:-}"
+    annotator="${3:-auto}"
+    if [ -z "$src_path" ]; then
+        echo "usage: screenshot-run annotate-file <path> [annotator]" >&2
+        exit 2
+    fi
+    if [ ! -f "$src_path" ]; then
+        echo "error: file not found: $src_path" >&2
+        exit 1
+    fi
+    run_annotator_file "$src_path" "$src_path" "$annotator"
+    echo "$src_path"
+    exit 0
+fi
+
+out_dir="${2:-$HOME/Pictures/Screenshots}"
+annotator="${3:-auto}"
+
+mkdir -p "$out_dir"
+ts="$(date +%Y%m%d-%H%M%S)"
+out_path="$out_dir/screenshot-$ts.png"
 
 case "$mode" in
     fullscreen)
@@ -39,11 +94,13 @@ case "$mode" in
     annotate)
         geom="$(slurp)"
         [ -n "$geom" ] || exit 1
-        if [ "$annotator" = "satty" ] || { [ "$annotator" = "auto" ] && command -v satty >/dev/null 2>&1; }; then
-            grim -g "$geom" - | satty --filename - --output-filename "$out_path" --copy-command wl-copy
-        elif [ "$annotator" = "swappy" ] || { [ "$annotator" = "auto" ] && command -v swappy >/dev/null 2>&1; }; then
-            grim -g "$geom" - | swappy -f - -o "$out_path"
-            copy_clipboard "$out_path"
+        if tool="$(select_annotator "$annotator")"; then
+            if [ "$tool" = "satty" ]; then
+                grim -g "$geom" - | satty --filename - --output-filename "$out_path" --copy-command wl-copy
+            else
+                grim -g "$geom" - | swappy -f - -o "$out_path"
+                copy_clipboard "$out_path"
+            fi
         else
             grim -g "$geom" "$out_path"
             copy_clipboard "$out_path"
@@ -51,7 +108,7 @@ case "$mode" in
         echo "$out_path"
         ;;
     *)
-        echo "usage: screenshot-run {region|annotate|fullscreen} [directory] [annotator]" >&2
+        echo "usage: screenshot-run {region|annotate|fullscreen|annotate-file} [directory|path] [annotator]" >&2
         exit 2
         ;;
 esac

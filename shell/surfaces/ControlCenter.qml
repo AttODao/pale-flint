@@ -17,6 +17,10 @@ OverlayPanelWindow {
     property var networkService: null
     property var bluetoothService: null
     property var notificationService: null
+    property var sensorService: null
+    property var convergenceService: null
+    property var droidloomService: null
+    property var gameModeService: null
     property var displayModeService: null
     property var chargeLimitService: null
     property var extraDimOverlay: null
@@ -37,13 +41,13 @@ OverlayPanelWindow {
     signal quickNoteRequested()
     signal recorderToggleRequested()
     signal tailscaleRequested()
+    signal droidloomRequested()
 
     panelNamespace: "pale-flint-control-center"
     fadeOutDuration: Theme.motionStandard
     keysForwardTo: root.activeTab === "calendar" ? [calendarPopover] : []
     onDismissRequested: root.close()
 
-    readonly property bool nightlightEnabled: !!(Config.nightlight && Config.nightlight.enabled)
     readonly property var defaultDesktopTiles: QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES
     readonly property var resolvedTiles: {
         const rawTiles = (Config.quickSettings && ListUtil.isListLike(Config.quickSettings.tiles))
@@ -66,6 +70,20 @@ OverlayPanelWindow {
         return out;
     }
 
+    function _toggleDrawer(drawer) {
+        const prev = expandedDrawer;
+        const next = (prev === drawer) ? "" : drawer;
+        if (prev === "bluetooth" && next !== "bluetooth" && bluetoothService) {
+            bluetoothService.stopDiscovery();
+        }
+        expandedDrawer = next;
+        if (next === "wifi" && networkService) {
+            networkService.scan();
+        } else if (next === "bluetooth" && bluetoothService) {
+            bluetoothService.startDiscovery();
+        }
+    }
+
     function open(tab) {
         if (tab === "main" || tab === "calendar" || tab === "system") {
             if (expandedDrawer === "bluetooth" && bluetoothService) {
@@ -84,16 +102,11 @@ OverlayPanelWindow {
             activeTab = "main";
             expandedDrawer = "bluetooth";
             if (bluetoothService) bluetoothService.startDiscovery();
-        } else if (tab === "audio") {
-            if (expandedDrawer === "bluetooth" && bluetoothService) {
-                bluetoothService.stopDiscovery();
-            }
-            activeTab = "main";
-            expandedDrawer = "";
         } else {
             if (expandedDrawer === "bluetooth" && bluetoothService) {
                 bluetoothService.stopDiscovery();
             }
+            if (tab === "audio") activeTab = "main";
             expandedDrawer = "";
         }
         active = true;
@@ -109,11 +122,8 @@ OverlayPanelWindow {
     }
 
     function toggle(tab) {
-        if (active && (!tab || tab === activeTab)) {
-            close();
-        } else {
-            open(tab || "main");
-        }
+        if (active && (!tab || tab === activeTab)) close();
+        else open(tab || "main");
     }
 
     Surface {
@@ -122,569 +132,310 @@ OverlayPanelWindow {
         anchors.right: parent.right
         anchors.topMargin: Profile.barHeight + 8
         anchors.rightMargin: 12
-            width: 396
-            height: Math.min(parent.height - 64, mainCol.implicitHeight + 36)
-            radius: 20
-            elevation: "panel"
-            opacity: root.active ? 1.0 : 0.0
+        width: 396
+        height: Math.min(parent.height - 64, mainCol.implicitHeight + 36)
+        radius: 20
+        elevation: "panel"
+        opacity: root.active ? 1.0 : 0.0
 
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Theme.motionStandard
-                    easing.type: Easing.OutCubic
-                }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.motionStandard
+                easing.type: Easing.OutCubic
             }
+        }
 
-            Flickable {
-                anchors.fill: parent
-                anchors.margins: 18
-                contentHeight: mainCol.implicitHeight
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
+        Flickable {
+            anchors.fill: parent
+            anchors.margins: 18
+            contentHeight: mainCol.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
 
-                Column {
-                    id: mainCol
+            Column {
+                id: mainCol
+                width: parent.width
+                spacing: 14
+
+                // Header + segmented icon tabs
+                Item {
                     width: parent.width
-                    spacing: 14
+                    height: 36
 
-                    // Header + segmented icon tabs
-                    Item {
-                        width: parent.width
-                        height: 36
-
-                        Text {
-                            anchors.left: parent.left
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: root.activeTab === "calendar" ? "Calendar"
-                                : (root.activeTab === "system" ? "System" : "Control Center")
-                            color: Theme.inkHi
-                            font.family: Theme.fontSans
-                            font.pixelSize: 15
-                            font.weight: Font.DemiBold
-                        }
-
-                        Rectangle {
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            height: 36
-                            width: segRow.implicitWidth + 6
-                            radius: 18
-                            color: Theme.surfaceTonal
-
-                            Row {
-                                id: segRow
-                                anchors.centerIn: parent
-                                spacing: 3
-
-                                Repeater {
-                                    model: [
-                                        { id: "main", icon: "󰒓" },
-                                        { id: "calendar", icon: "󰃭" },
-                                        { id: "system", icon: "󰍛" }
-                                    ]
-
-                                    delegate: Rectangle {
-                                        id: tabBtn
-                                        required property var modelData
-                                        readonly property bool isOn: root.activeTab === tabBtn.modelData.id
-
-                                        width: 36
-                                        height: 30
-                                        radius: 15
-                                        color: isOn ? Theme.accent : "transparent"
-
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: tabBtn.modelData.icon
-                                            color: tabBtn.isOn ? Theme.accentFg : Theme.inkMuted
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 14
-                                        }
-
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            onClicked: root.activeTab = tabBtn.modelData.id
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    Text {
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.activeTab === "calendar" ? "Calendar"
+                            : (root.activeTab === "system" ? "System" : "Control Center")
+                        color: Theme.inkHi
+                        font.family: Theme.fontSans
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
                     }
 
-                    // ==================== MAIN TAB ====================
-                    Column {
-                        visible: root.activeTab === "main"
-                        width: parent.width
-                        spacing: 12
-
-                        // Thick 44px PillSliders
-                        PillSlider {
-                            visible: root.brightnessService !== null
-                            width: parent.width
-                            iconText: "󰃠"
-                            value: root.brightnessService ? root.brightnessService.brightness : 0.7
-                            onMoved: function(v) {
-                                if (root.brightnessService) root.brightnessService.setBrightness(v);
-                            }
-                        }
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: 36
+                        width: segRow.implicitWidth + 6
+                        radius: 18
+                        color: Theme.surfaceTonal
 
                         Row {
-                            visible: root.audioService !== null
-                            width: parent.width
-                            spacing: 8
+                            id: segRow
+                            anchors.centerIn: parent
+                            spacing: 3
 
-                            PillSlider {
-                                width: parent.width - 48
-                                iconText: (root.audioService && root.audioService.muted) ? "󰝟" : "󰕾"
-                                value: root.audioService ? root.audioService.volume : 0.5
-                                onMoved: function(v) {
-                                    if (root.audioService) root.audioService.setVolume(v);
-                                }
-                            }
+                            Repeater {
+                                model: [
+                                    { id: "main", icon: "󰒓" },
+                                    { id: "calendar", icon: "󰃭" },
+                                    { id: "system", icon: "󰍛" }
+                                ]
 
-                            // Compact per-app mixer expand/collapse button with stream count badge
-                            Rectangle {
-                                width: 40
-                                height: 44
-                                radius: 22
-                                color: ccMixerBtnArea.pressed ? Theme.surfacePress : (root.mixerExpanded ? Theme.accent : Theme.surfaceTonal)
-                                border.width: 1
-                                border.color: Theme.hairline
+                                delegate: Rectangle {
+                                    id: tabBtn
+                                    required property var modelData
+                                    readonly property bool isOn: root.activeTab === tabBtn.modelData.id
 
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: root.mixerExpanded ? "󰅃" : "󰅀"
-                                    color: root.mixerExpanded ? Theme.accentFg : Theme.inkHi
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 16
-                                }
-
-                                Rectangle {
-                                    visible: !!(root.audioService && root.audioService.appStreams && root.audioService.appStreams.length > 0)
-                                    anchors.top: parent.top
-                                    anchors.right: parent.right
-                                    anchors.topMargin: -2
-                                    anchors.rightMargin: -2
-                                    width: 16
-                                    height: 16
-                                    radius: 8
-                                    color: Theme.accent
+                                    width: 36
+                                    height: 30
+                                    radius: 15
+                                    color: isOn ? Theme.accent : "transparent"
 
                                     Text {
                                         anchors.centerIn: parent
-                                        text: (root.audioService && root.audioService.appStreams) ? String(root.audioService.appStreams.length) : ""
-                                        color: Theme.accentFg
+                                        text: tabBtn.modelData.icon
+                                        color: tabBtn.isOn ? Theme.accentFg : Theme.inkMuted
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 10
-                                        font.weight: Font.Bold
+                                        font.pixelSize: 14
                                     }
-                                }
 
-                                MouseArea {
-                                    id: ccMixerBtnArea
-                                    anchors.fill: parent
-                                    onClicked: root.mixerExpanded = !root.mixerExpanded
-                                }
-                            }
-                        }
-
-                        // Inline expandable per-app PipeWire volume mixer (Feature S)
-                        Surface {
-                            visible: root.mixerExpanded && root.audioService !== null
-                            width: parent.width
-                            implicitHeight: ccMixerCol.implicitHeight + 20
-                            elevation: "tonal"
-                            radius: Theme.radiusMd
-
-                            Column {
-                                id: ccMixerCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: 10
-                                spacing: 8
-
-                                Text {
-                                    visible: !(root.audioService && root.audioService.appStreams && root.audioService.appStreams.length > 0)
-                                    text: "No active app audio streams"
-                                    color: Theme.inkMuted
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 12
-                                }
-
-                                Repeater {
-                                    model: (root.audioService && root.audioService.appStreams) ? root.audioService.appStreams : []
-
-                                    delegate: Column {
-                                        id: ccStreamRow
-                                        required property var modelData
-                                        width: ccMixerCol.width
-                                        spacing: 4
-
-                                        Text {
-                                            text: String(ccStreamRow.modelData.title || "Application")
-                                            color: Theme.inkHi
-                                            font.family: Theme.fontSans
-                                            font.pixelSize: 12
-                                            font.weight: Font.Medium
-                                            elide: Text.ElideRight
-                                            width: parent.width
-                                        }
-
-                                        Row {
-                                            width: parent.width
-                                            spacing: 8
-
-                                            PillSlider {
-                                                width: parent.width - 52
-                                                iconText: ccStreamRow.modelData.muted ? "󰝟" : "󰕾"
-                                                value: ccStreamRow.modelData.volume
-                                                onMoved: function(v) {
-                                                    if (root.audioService) root.audioService.setStreamVolume(ccStreamRow.modelData.node, v);
-                                                }
-                                            }
-
-                                            IconButton {
-                                                iconText: ccStreamRow.modelData.muted ? "󰝟" : "󰕾"
-                                                variant: ccStreamRow.modelData.muted ? "accent" : "tonal"
-                                                buttonSize: 44
-                                                accessibleLabel: "Toggle stream mute"
-                                                onClicked: {
-                                                    if (root.audioService) root.audioService.toggleStreamMute(ccStreamRow.modelData.node);
-                                                }
-                                            }
-                                        }
+                                    TapHandler {
+                                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                                        onTapped: root.activeTab = tabBtn.modelData.id
                                     }
-                                }
-                            }
-                        }
-
-                        // 2-column ToggleTile grid (unified QuickSettingsTileGrid)
-                        QuickSettingsTileGrid {
-                            id: ccTileGrid
-                            width: parent.width
-                            tiles: root.resolvedTiles
-                            networkService: root.networkService
-                            bluetoothService: root.bluetoothService
-                            notificationService: root.notificationService
-                            customTileService: root.customTileService
-                            displayModeService: root.displayModeService
-                            chargeLimitService: root.chargeLimitService
-                            extraDimOverlay: root.extraDimOverlay
-                            tailscaleConnected: root.tailscaleConnected
-                            recordingActive: root.recordingActive
-                            showWifiBluetoothExpand: true
-                            onCloseRequested: root.close()
-                            onTailscaleRequested: root.tailscaleRequested()
-                            onClipboardRequested: root.clipboardRequested()
-                            onQuickNoteRequested: root.quickNoteRequested()
-                            onRecorderToggleRequested: root.recorderToggleRequested()
-                            onExpandDrawerRequested: function(drawer) {
-                                const prev = root.expandedDrawer;
-                                const next = (prev === drawer) ? "" : drawer;
-                                if (prev === "bluetooth" && next !== "bluetooth" && root.bluetoothService) {
-                                    root.bluetoothService.stopDiscovery();
-                                }
-                                root.expandedDrawer = next;
-                                if (next === "wifi" && root.networkService) {
-                                    root.networkService.scan();
-                                } else if (next === "bluetooth" && root.bluetoothService) {
-                                    root.bluetoothService.startDiscovery();
-                                }
-                            }
-                        }
-
-                        // Inline Wi-Fi network list drawer
-                        WifiDrawer {
-                            visible: root.expandedDrawer === "wifi" && root.networkService !== null
-                            width: parent.width
-                            networkService: root.networkService
-                            oskAutoService: root.oskAutoService
-                        }
-
-                        // Inline Bluetooth devices drawer
-                        BluetoothDrawer {
-                            visible: root.expandedDrawer === "bluetooth" && root.bluetoothService !== null
-                            width: parent.width
-                            bluetoothService: root.bluetoothService
-                        }
-
-                        // Audio output sink picker (e.g. Scarlett Solo / KURO Loopback)
-                        Surface {
-                            visible: root.audioService !== null && root.audioService.sinks.length > 0
-                            width: parent.width
-                            implicitHeight: sinkCol.implicitHeight + 20
-                            elevation: "tonal"
-                            radius: Theme.radiusMd
-
-                            Column {
-                                id: sinkCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: 10
-                                spacing: 4
-
-                                Text {
-                                    text: "Audio Output"
-                                    color: Theme.inkMuted
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 11
-                                    font.weight: Font.DemiBold
-                                    leftPadding: 6
-                                }
-
-                                Repeater {
-                                    model: root.audioService ? root.audioService.sinks : []
-
-                                    delegate: Rectangle {
-                                        id: sinkRow
-                                        required property var modelData
-                                        readonly property bool isDefault: root.audioService
-                                            && root.audioService.defaultSink === sinkRow.modelData
-
-                                        width: sinkCol.width
-                                        height: 34
-                                        radius: 10
-                                        color: isDefault ? Theme.accent : "transparent"
-
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            anchors.leftMargin: 10
-                                            anchors.rightMargin: 10
-                                            text: String(sinkRow.modelData.description || sinkRow.modelData.nickname || sinkRow.modelData.name || "Output")
-                                            color: sinkRow.isDefault ? Theme.accentFg : Theme.ink
-                                            font.family: Theme.fontSans
-                                            font.pixelSize: 13
-                                            elide: Text.ElideRight
-                                        }
-
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            onClicked: {
-                                                if (root.audioService) root.audioService.setDefaultSink(sinkRow.modelData);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // ==================== CALENDAR TAB ====================
-                    CalendarPopover {
-                        id: calendarPopover
-                        visible: root.activeTab === "calendar"
-                        width: parent.width
-                        events: root.calendarEvents
-                    }
-
-                    // ==================== SYSTEM TAB ====================
-                    Column {
-                        visible: root.activeTab === "system"
-                        width: parent.width
-                        spacing: 10
-
-                        ToggleTile {
-                            width: parent.width
-                            autoToggle: false
-                            iconText: (root.notificationService && root.notificationService.dnd) ? "󰂛" : "󰂚"
-                            title: "Do Not Disturb"
-                            subtitle: (root.notificationService && root.notificationService.dnd) ? "Silenced" : "Allow alerts"
-                            checked: root.notificationService ? root.notificationService.dnd : false
-                            onToggled: function(next) {
-                                if (root.notificationService) root.notificationService.setDnd(next);
-                            }
-                        }
-
-                        ToggleTile {
-                            visible: root.powerService !== null
-                            width: parent.width
-                            autoToggle: false
-                            iconText: "󰓅"
-                            title: "Power Profile"
-                            subtitle: root.powerService ? root.powerService.powerProfileLabel : "Balanced"
-                            checked: !!(root.powerService && root.powerService.isPerformanceProfile)
-                            onToggled: {
-                                if (root.powerService) root.powerService.cyclePowerProfile();
-                            }
-                        }
-
-                        Surface {
-                            visible: root.powerService && root.powerService.hasBattery
-                            width: parent.width
-                            implicitHeight: 48
-                            elevation: "tonal"
-                            radius: Theme.radiusMd
-
-                            Row {
-                                anchors.fill: parent
-                                anchors.leftMargin: 14
-                                anchors.rightMargin: 14
-                                spacing: 10
-
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: root.powerService ? root.powerService.batteryIcon : "󰁹"
-                                    color: Theme.inkHi
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 18
-                                }
-
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: root.powerService
-                                        ? (Math.round(root.powerService.percentage) + "%" + (root.powerService.isCharging ? " · Charging" : ""))
-                                        : ""
-                                    color: Theme.inkHi
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 13
-                                }
-                            }
-                        }
-                    }
-
-                    // Peripheral battery chips (only rendered when UPower reports peripheral batteries)
-                    Surface {
-                        visible: (root.activeTab === "main" || root.activeTab === "system")
-                            && !!(root.powerService && root.powerService.hasPeripheralBatteries)
-                        width: parent.width
-                        implicitHeight: ccPeriphFlow.implicitHeight + 18
-                        elevation: "tonal"
-                        radius: Theme.radiusMd
-
-                        Flow {
-                            id: ccPeriphFlow
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.margins: 9
-                            spacing: 6
-
-                            Repeater {
-                                model: (root.powerService && root.powerService.peripheralBatteries)
-                                    ? root.powerService.peripheralBatteries
-                                    : []
-
-                                delegate: Rectangle {
-                                    id: ccPeriphChip
-                                    required property var modelData
-                                    width: Math.min(ccPeriphFlow.width, ccPeriphRow.implicitWidth + 16)
-                                    height: 28
-                                    radius: 14
-                                    color: ccPeriphChip.modelData.low
-                                        ? Theme.dangerBg
-                                        : Theme.surfaceHigh
-                                    border.width: 1
-                                    border.color: ccPeriphChip.modelData.low ? Theme.danger : Theme.hairline
-
-                                    Row {
-                                        id: ccPeriphRow
-                                        anchors.centerIn: parent
-                                        spacing: 5
-
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: String(ccPeriphChip.modelData.iconText || "󰂯")
-                                            color: ccPeriphChip.modelData.low ? Theme.danger : Theme.inkHi
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 12
-                                        }
-
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: String(ccPeriphChip.modelData.name || "Peripheral")
-                                            color: Theme.ink
-                                            font.family: Theme.fontSans
-                                            font.pixelSize: 12
-                                            elide: Text.ElideRight
-                                            width: Math.min(implicitWidth, 110)
-                                        }
-
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: String(ccPeriphChip.modelData.percentage) + "%" + (ccPeriphChip.modelData.charging ? "󱐋" : "")
-                                            color: ccPeriphChip.modelData.low ? Theme.danger : Theme.inkHi
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 11
-                                            font.weight: Font.DemiBold
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Footer divider + Lock / Clipboard / Settings / Power
-                    Rectangle {
-                        width: parent.width
-                        height: 1
-                        color: Theme.hairline
-                    }
-
-                    Item {
-                        width: parent.width
-                        height: 40
-
-                        Row {
-                            anchors.left: parent.left
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 8
-
-                            IconButton {
-                                iconText: "󰅌"
-                                variant: "tonal"
-                                buttonSize: 38
-                                accessibleLabel: "Clipboard"
-                                onClicked: {
-                                    root.close();
-                                    root.clipboardRequested();
-                                }
-                            }
-
-                            IconButton {
-                                iconText: "󰒓"
-                                variant: "tonal"
-                                buttonSize: 38
-                                accessibleLabel: "Settings"
-                                onClicked: {
-                                    root.close();
-                                    root.settingsRequested();
-                                }
-                            }
-                        }
-
-                        Row {
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 8
-
-                            IconButton {
-                                iconText: "󰌾"
-                                variant: "tonal"
-                                buttonSize: 38
-                                accessibleLabel: "Lock"
-                                onClicked: {
-                                    root.close();
-                                    root.sessionLockRequested();
-                                }
-                            }
-
-                            IconButton {
-                                iconText: "󰐥"
-                                variant: "tonal"
-                                buttonSize: 38
-                                accessibleLabel: "Power"
-                                onClicked: {
-                                    root.close();
-                                    root.sessionMenuRequested();
                                 }
                             }
                         }
                     }
                 }
+
+                // ==================== MAIN TAB ====================
+                Column {
+                    visible: root.activeTab === "main"
+                    width: parent.width
+                    spacing: 12
+
+                    QuickSlidersAndMixer {
+                        width: parent.width
+                        audioService: root.audioService
+                        brightnessService: root.brightnessService
+                        mixerExpanded: root.mixerExpanded
+                        mixerButtonWidth: 40
+                        sliderSpacing: 12
+                        onMixerToggleRequested: root.mixerExpanded = !root.mixerExpanded
+                    }
+
+                    QuickSettingsTileGrid {
+                        id: ccTileGrid
+                        width: parent.width
+                        tiles: root.resolvedTiles
+                        networkService: root.networkService
+                        bluetoothService: root.bluetoothService
+                        notificationService: root.notificationService
+                        customTileService: root.customTileService
+                        sensorService: root.sensorService
+                        convergenceService: root.convergenceService
+                        droidloomService: root.droidloomService
+                        gameModeService: root.gameModeService
+                        oskAutoService: root.oskAutoService
+                        displayModeService: root.displayModeService
+                        chargeLimitService: root.chargeLimitService
+                        extraDimOverlay: root.extraDimOverlay
+                        tailscaleConnected: root.tailscaleConnected
+                        recordingActive: root.recordingActive
+                        showWifiBluetoothExpand: true
+                        onCloseRequested: root.close()
+                        onTailscaleRequested: root.tailscaleRequested()
+                        onDroidloomRequested: root.droidloomRequested()
+                        onClipboardRequested: root.clipboardRequested()
+                        onQuickNoteRequested: root.quickNoteRequested()
+                        onRecorderToggleRequested: root.recorderToggleRequested()
+                        onExpandDrawerRequested: function(drawer) { root._toggleDrawer(drawer); }
+                    }
+
+                    ConnectivityDrawers {
+                        width: parent.width
+                        expandedDrawer: root.expandedDrawer
+                        networkService: root.networkService
+                        bluetoothService: root.bluetoothService
+                        oskAutoService: root.oskAutoService
+                    }
+
+                    // Audio output sink picker
+                    Surface {
+                        visible: root.audioService !== null && root.audioService.sinks.length > 0
+                        width: parent.width
+                        implicitHeight: sinkCol.implicitHeight + 20
+                        elevation: "tonal"
+                        radius: Theme.radiusMd
+
+                        Column {
+                            id: sinkCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 10
+                            spacing: 4
+
+                            Text {
+                                text: "Audio Output"
+                                color: Theme.inkMuted
+                                font.family: Theme.fontSans
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                leftPadding: 6
+                            }
+
+                            Repeater {
+                                model: root.audioService ? root.audioService.sinks : []
+
+                                delegate: Rectangle {
+                                    id: sinkRow
+                                    required property var modelData
+                                    readonly property bool isDefault: root.audioService
+                                        && root.audioService.defaultSink === sinkRow.modelData
+
+                                    width: sinkCol.width
+                                    height: 34
+                                    radius: 10
+                                    color: isDefault ? Theme.accent : "transparent"
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        text: String(sinkRow.modelData.description || sinkRow.modelData.nickname || sinkRow.modelData.name || "Output")
+                                        color: sinkRow.isDefault ? Theme.accentFg : Theme.ink
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 13
+                                        elide: Text.ElideRight
+                                    }
+
+                                    TapHandler {
+                                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                                        onTapped: if (root.audioService) root.audioService.setDefaultSink(sinkRow.modelData)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ==================== CALENDAR TAB ====================
+                CalendarPopover {
+                    id: calendarPopover
+                    visible: root.activeTab === "calendar"
+                    width: parent.width
+                    events: root.calendarEvents
+                }
+
+                // ==================== SYSTEM TAB ====================
+                Column {
+                    visible: root.activeTab === "system"
+                    width: parent.width
+                    spacing: 10
+
+                    ToggleTile {
+                        width: parent.width
+                        autoToggle: false
+                        iconText: (root.notificationService && root.notificationService.dnd) ? "󰂛" : "󰂚"
+                        title: "Do Not Disturb"
+                        subtitle: (root.notificationService && root.notificationService.dnd) ? "Silenced" : "Allow alerts"
+                        checked: root.notificationService ? root.notificationService.dnd : false
+                        onToggled: function(next) {
+                            if (root.notificationService) root.notificationService.setDnd(next);
+                        }
+                    }
+
+                    ToggleTile {
+                        visible: root.powerService !== null
+                        width: parent.width
+                        autoToggle: false
+                        iconText: "󰓅"
+                        title: "Power Profile"
+                        subtitle: root.powerService ? root.powerService.powerProfileLabel : "Balanced"
+                        checked: !!(root.powerService && root.powerService.isPerformanceProfile)
+                        onToggled: {
+                            if (root.powerService) root.powerService.cyclePowerProfile();
+                        }
+                    }
+
+                    Surface {
+                        visible: root.powerService && root.powerService.hasBattery
+                        width: parent.width
+                        implicitHeight: 48
+                        elevation: "tonal"
+                        radius: Theme.radiusMd
+
+                        Row {
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 14
+                            spacing: 10
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.powerService ? root.powerService.batteryIcon : "󰁹"
+                                color: Theme.inkHi
+                                font.family: Theme.fontMono
+                                font.pixelSize: 18
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.powerService
+                                    ? (Math.round(root.powerService.percentage) + "%" + (root.powerService.isCharging ? " · Charging" : ""))
+                                    : ""
+                                color: Theme.inkHi
+                                font.family: Theme.fontSans
+                                font.pixelSize: 13
+                            }
+                        }
+                    }
+                }
+
+                PeripheralBatteryStrip {
+                    width: parent.width
+                    powerService: root.powerService
+                    active: root.activeTab === "main" || root.activeTab === "system"
+                }
+
+                ShadeFooterBar {
+                    width: parent.width
+                    buttonSize: 38
+                    barHeight: 40
+                    onClipboardRequested: {
+                        root.close();
+                        root.clipboardRequested();
+                    }
+                    onSettingsRequested: {
+                        root.close();
+                        root.settingsRequested();
+                    }
+                    onSessionLockRequested: {
+                        root.close();
+                        root.sessionLockRequested();
+                    }
+                    onSessionMenuRequested: {
+                        root.close();
+                        root.sessionMenuRequested();
+                    }
+                }
             }
+        }
     }
 }

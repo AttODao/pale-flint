@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import "../core"
 import "../core/DisplayModeModel.js" as DisplayModeModel
 import "../compositor"
@@ -13,13 +12,8 @@ Scope {
     id: root
 
     property string orientation: "normal"
-    property bool available: false
-    property string lastError: ""
-    property bool _loggedRunning: false
-    property bool _loggedFailure: false
-    property int _retryCount: 0
-    readonly property int maxRetries: 8
-    readonly property var _backoffDelaysMs: [2000, 4000, 8000, 16000, 30000]
+    readonly property alias available: daemon.available
+    readonly property alias lastError: daemon.lastError
     property bool suspended: false
     property string _deferredOrientation: ""
     property bool _monQueryInFlight: false
@@ -119,26 +113,11 @@ Scope {
         try {
             const obj = JSON.parse(raw);
             if (obj && obj.orientation) {
-                available = true;
-                lastError = "";
-                _retryCount = 0;
-                retryTimer.stop();
-                if (!_loggedRunning) {
-                    _loggedRunning = true;
-                    _loggedFailure = false;
-                    console.log("pale-flint: SensorService active (orientation=" + obj.orientation + ")");
-                }
+                daemon.markHealthy("pale-flint: SensorService active (orientation=" + obj.orientation + ")");
                 applyOrientation(String(obj.orientation));
             }
         } catch (e) {
             // Ignore malformed lines.
-        }
-    }
-
-    onEnabledChanged: {
-        if (!enabled) {
-            retryTimer.stop();
-            _retryCount = 0;
         }
     }
 
@@ -152,46 +131,12 @@ Scope {
         }
     }
 
-    Timer {
-        id: retryTimer
-        repeat: false
-        onTriggered: {
-            if (root.enabled && !watchProc.running) {
-                watchProc.running = true;
-            }
-        }
-    }
-
-    Process {
-        id: watchProc
-        running: root.enabled
-        command: [
-            "sh", "-c",
-            "if command -v pale-flint-sensor-watch >/dev/null 2>&1; then exec pale-flint-sensor-watch; " +
-            "elif [ -x ./helpers/sensor-watch ]; then exec ./helpers/sensor-watch; " +
-            "else exit 127; fi"
-        ]
-        stdout: SplitParser {
-            onRead: function(line) {
-                root._handleLine(line);
-            }
-        }
-        onExited: function(code) {
-            root.available = false;
-            if (root.enabled && code !== 0) {
-                root.lastError = "sensor-watch exited (" + code + ")";
-                if (!root._loggedFailure) {
-                    root._loggedFailure = true;
-                    root._loggedRunning = false;
-                    console.warn("pale-flint: SensorService unavailable (" + root.lastError + ")");
-                }
-                if (code !== 127 && root._retryCount < root.maxRetries) {
-                    const idx = Math.min(root._retryCount, root._backoffDelaysMs.length - 1);
-                    retryTimer.interval = root._backoffDelaysMs[idx];
-                    root._retryCount += 1;
-                    retryTimer.restart();
-                }
-            }
-        }
+    DaemonProcess {
+        id: daemon
+        active: root.enabled
+        serviceName: "SensorService"
+        binName: "pale-flint-sensor-watch"
+        fallbackPath: "./helpers/sensor-watch"
+        onLineReceived: function(line) { root._handleLine(line); }
     }
 }

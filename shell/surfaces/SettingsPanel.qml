@@ -114,341 +114,112 @@ OverlayPanelWindow {
                         }
                     }
 
-                    // Theme Mode
-                    Column {
+                    SegmentedChoiceRow {
                         width: parent.width
-                        spacing: 6
+                        title: "Appearance"
+                        optionWidth: 96
+                        fontSize: 13
+                        currentValue: Theme.mode
+                        options: [
+                            { value: "dark", label: "Dark" },
+                            { value: "light", label: "Light" }
+                        ]
+                        onSelected: function(v) { Theme.setMode(v); }
+                    }
 
-                        Text {
-                            text: "Appearance"
-                            color: Theme.inkMuted
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
-
-                        Row {
-                            spacing: 8
-                            Repeater {
-                                model: [
-                                    { id: "dark", label: "Dark" },
-                                    { id: "light", label: "Light" }
-                                ]
-                                delegate: Rectangle {
-                                    id: modeOpt
-                                    required property var modelData
-                                    readonly property bool isOn: Theme.mode === modeOpt.modelData.id
-                                    height: 36
-                                    width: 96
-                                    radius: 18
-                                    color: isOn ? Theme.accent : Theme.surfaceTonal
-                                    border.width: 1
-                                    border.color: Theme.hairline
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: modeOpt.modelData.label
-                                        color: modeOpt.isOn ? Theme.accentFg : Theme.ink
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 13
-                                        font.weight: Font.Medium
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: Theme.setMode(modeOpt.modelData.id)
-                                    }
-                                }
-                            }
+                    SegmentedChoiceRow {
+                        width: parent.width
+                        title: "Palette Preset"
+                        optionWidth: 120
+                        fontSize: 13
+                        currentValue: Theme.preset
+                        options: [
+                            { value: "monochrome", label: "Monochrome" },
+                            { value: "everforest", label: "Everforest" }
+                        ]
+                        onSelected: function(v) {
+                            Config.setStateValue("theme.customPalettePath", "");
+                            Config.setStateValue("theme.preset", v);
                         }
                     }
 
-                    // Palette Preset
-                    Column {
+                    SegmentedChoiceRow {
                         width: parent.width
-                        spacing: 6
-
-                        Text {
-                            text: "Palette Preset"
-                            color: Theme.inkMuted
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
-
-                        Row {
-                            spacing: 8
-                            Repeater {
-                                model: [
-                                    { id: "monochrome", label: "Monochrome" },
-                                    { id: "everforest", label: "Everforest" }
-                                ]
-                                delegate: Rectangle {
-                                    id: presetOpt
-                                    required property var modelData
-                                    readonly property bool isOn: Theme.preset === presetOpt.modelData.id
-                                    height: 36
-                                    width: 120
-                                    radius: 18
-                                    color: isOn ? Theme.accent : Theme.surfaceTonal
-                                    border.width: 1
-                                    border.color: Theme.hairline
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: presetOpt.modelData.label
-                                        color: presetOpt.isOn ? Theme.accentFg : Theme.ink
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 13
-                                        font.weight: Font.Medium
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: {
-                                            Config.setStateValue("theme.customPalettePath", "");
-                                            Config.setStateValue("theme.preset", presetOpt.modelData.id);
-                                        }
-                                    }
-                                }
-                            }
+                        title: "Backdrop Blur"
+                        optionWidth: 84
+                        fontSize: 13
+                        currentValue: root.blurSetting
+                        options: [
+                            { value: "auto", label: "Auto" },
+                            { value: "on", label: "On" },
+                            { value: "off", label: "Off" }
+                        ]
+                        onSelected: function(v) {
+                            Config.setStateValue("theme.blur", v === "on" ? true : (v === "off" ? false : null));
                         }
                     }
 
-                    // Backdrop Blur
-                    Column {
+                    SegmentedChoiceRow {
                         width: parent.width
-                        spacing: 6
-
-                        Text {
-                            text: "Backdrop Blur"
-                            color: Theme.inkMuted
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
-
-                        Row {
-                            spacing: 8
-                            Repeater {
-                                model: [
-                                    { id: "auto", label: "Auto" },
-                                    { id: "on", label: "On" },
-                                    { id: "off", label: "Off" }
-                                ]
-                                delegate: Rectangle {
-                                    id: blurOpt
-                                    required property var modelData
-                                    readonly property bool isOn: root.blurSetting === blurOpt.modelData.id
-                                    height: 36
-                                    width: 84
-                                    radius: 18
-                                    color: isOn ? Theme.accent : Theme.surfaceTonal
-                                    border.width: 1
-                                    border.color: Theme.hairline
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: blurOpt.modelData.label
-                                        color: blurOpt.isOn ? Theme.accentFg : Theme.ink
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 13
-                                        font.weight: Font.Medium
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: {
-                                            const v = blurOpt.modelData.id === "on" ? true
-                                                : (blurOpt.modelData.id === "off" ? false : null);
-                                            Config.setStateValue("theme.blur", v);
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        title: "Tablet Navigation"
+                        optionWidth: 124
+                        fontSize: 13
+                        currentValue: Profile.navBarMode
+                        options: [
+                            { value: "gestures", label: "Gestures" },
+                            { value: "buttons", label: "3-Button Bar" }
+                        ]
+                        onSelected: function(v) { Profile.setNavBarMode(v); }
                     }
 
-                    // Tablet Nav Mode
-                    Column {
+                    SegmentedChoiceRow {
                         width: parent.width
-                        spacing: 6
-
-                        Text {
-                            text: "Tablet Navigation"
-                            color: Theme.inkMuted
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
-
-                        Row {
-                            spacing: 8
-                            Repeater {
-                                model: [
-                                    { id: "gestures", label: "Gestures" },
-                                    { id: "buttons", label: "3-Button Bar" }
-                                ]
-                                delegate: Rectangle {
-                                    id: navOpt
-                                    required property var modelData
-                                    readonly property bool isOn: Profile.navBarMode === navOpt.modelData.id
-                                    height: 36
-                                    width: 124
-                                    radius: 18
-                                    color: isOn ? Theme.accent : Theme.surfaceTonal
-                                    border.width: 1
-                                    border.color: Theme.hairline
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: navOpt.modelData.label
-                                        color: navOpt.isOn ? Theme.accentFg : Theme.ink
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 13
-                                        font.weight: Font.Medium
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: Profile.setNavBarMode(navOpt.modelData.id)
-                                    }
-                                }
-                            }
-                        }
+                        title: "Profile / Convergence"
+                        optionHeight: 34
+                        optionWidth: 92
+                        fontSize: 13
+                        currentValue: Profile.convergenceOverride
+                        options: ["auto", "tablet", "laptop", "desktop"]
+                        onSelected: function(v) { Profile.setConvergenceOverride(v); }
                     }
 
-                    // Convergence Override
-                    Column {
-                        width: parent.width
-                        spacing: 6
-
-                        Text {
-                            text: "Profile / Convergence"
-                            color: Theme.inkMuted
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
-
-                        Row {
-                            spacing: 8
-                            Repeater {
-                                model: ["auto", "tablet", "laptop", "desktop"]
-                                delegate: Rectangle {
-                                    id: convOpt
-                                    required property string modelData
-                                    readonly property bool isOn: Profile.convergenceOverride === convOpt.modelData
-                                    height: 34
-                                    width: 92
-                                    radius: 17
-                                    color: isOn ? Theme.accent : Theme.surfaceTonal
-                                    border.width: 1
-                                    border.color: Theme.hairline
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: convOpt.modelData
-                                        color: convOpt.isOn ? Theme.accentFg : Theme.ink
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 13
-                                        font.weight: Font.Medium
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: Profile.setConvergenceOverride(convOpt.modelData)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Display Refresh Rate
-                    Column {
+                    SegmentedChoiceRow {
                         visible: !!(root.displayModeService && root.displayModeService.available && root.displayModeService.availableRates.length > 0)
                         width: parent.width
-                        spacing: 6
-
-                        Text {
-                            text: "Refresh Rate"
-                            color: Theme.inkMuted
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
-
-                        Row {
-                            spacing: 8
-                            Repeater {
-                                model: root.displayModeService ? root.displayModeService.availableRates : []
-                                delegate: Rectangle {
-                                    id: hzOpt
-                                    required property int modelData
-                                    readonly property bool isOn: root.displayModeService && root.displayModeService.currentHz === hzOpt.modelData
-                                    height: 36
-                                    width: 78
-                                    radius: 18
-                                    color: isOn ? Theme.accent : Theme.surfaceTonal
-                                    border.width: 1
-                                    border.color: Theme.hairline
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: hzOpt.modelData + " Hz"
-                                        color: hzOpt.isOn ? Theme.accentFg : Theme.ink
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 12
-                                        font.weight: Font.Medium
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: {
-                                            if (root.displayModeService) {
-                                                root.displayModeService.setRefreshRate(hzOpt.modelData);
-                                            }
-                                        }
-                                    }
-                                }
+                        title: "Refresh Rate"
+                        optionWidth: 78
+                        monospace: true
+                        fontSize: 12
+                        currentValue: root.displayModeService ? root.displayModeService.currentHz : -1
+                        options: {
+                            const rates = root.displayModeService ? root.displayModeService.availableRates : [];
+                            const out = [];
+                            for (let i = 0; i < rates.length; i++) {
+                                out.push({ value: rates[i], label: rates[i] + " Hz" });
                             }
+                            return out;
+                        }
+                        onSelected: function(v) {
+                            if (root.displayModeService) root.displayModeService.setRefreshRate(v);
                         }
                     }
 
-                    // Battery Charge Limit Threshold
-                    Column {
+                    SegmentedChoiceRow {
                         visible: !!(root.chargeLimitService && root.chargeLimitService.supported)
                         width: parent.width
-                        spacing: 6
-
-                        Text {
-                            text: "Charge Limit"
-                            color: Theme.inkMuted
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
-
-                        Row {
-                            spacing: 8
-                            Repeater {
-                                model: [75, 80, 85, 90]
-                                delegate: Rectangle {
-                                    id: chargeOpt
-                                    required property int modelData
-                                    readonly property bool isOn: root.chargeLimitService && root.chargeLimitService.targetLimit === chargeOpt.modelData
-                                    height: 36
-                                    width: 72
-                                    radius: 18
-                                    color: isOn ? Theme.accent : Theme.surfaceTonal
-                                    border.width: 1
-                                    border.color: Theme.hairline
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: chargeOpt.modelData + "%"
-                                        color: chargeOpt.isOn ? Theme.accentFg : Theme.ink
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 12
-                                        font.weight: Font.Medium
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: {
-                                            if (root.chargeLimitService) {
-                                                root.chargeLimitService.setLimit(chargeOpt.modelData);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                        title: "Charge Limit"
+                        optionWidth: 72
+                        monospace: true
+                        fontSize: 12
+                        currentValue: root.chargeLimitService ? root.chargeLimitService.targetLimit : -1
+                        options: [
+                            { value: 75, label: "75%" },
+                            { value: 80, label: "80%" },
+                            { value: 85, label: "85%" },
+                            { value: 90, label: "90%" }
+                        ]
+                        onSelected: function(v) {
+                            if (root.chargeLimitService) root.chargeLimitService.setLimit(v);
                         }
                     }
 
@@ -557,158 +328,51 @@ OverlayPanelWindow {
                         }
                     }
 
-                    // C3: Font Scale
-                    Column {
+                    SegmentedChoiceRow {
                         width: parent.width
-                        spacing: 6
-
-                        Text {
-                            text: "Font Scale"
-                            color: Theme.inkMuted
-                            font.family: Theme.fontSans
-                            font.pixelSize: Theme.px(12)
-                            font.weight: Font.DemiBold
-                        }
-
-                        Row {
-                            spacing: 8
-                            Repeater {
-                                model: [
-                                    { scale: 0.90, label: "90%" },
-                                    { scale: 1.00, label: "100%" },
-                                    { scale: 1.10, label: "110%" },
-                                    { scale: 1.20, label: "120%" }
-                                ]
-                                delegate: Rectangle {
-                                    id: fontScaleOpt
-                                    required property var modelData
-                                    readonly property bool selected: Math.abs(Theme.fontScale - modelData.scale) < 0.02
-                                    height: 36
-                                    width: fontScaleTxt.implicitWidth + 24
-                                    radius: Theme.radiusPill
-                                    color: selected ? Theme.accent : Theme.surfaceTonal
-                                    border.width: 1
-                                    border.color: selected ? Theme.accent : Theme.hairline
-
-                                    Text {
-                                        id: fontScaleTxt
-                                        anchors.centerIn: parent
-                                        text: fontScaleOpt.modelData.label
-                                        color: fontScaleOpt.selected ? Theme.accentFg : Theme.inkHi
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: Theme.px(12)
-                                        font.weight: Font.Medium
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: Theme.setFontScale(fontScaleOpt.modelData.scale)
-                                    }
-                                }
-                            }
-                        }
+                        title: "Font Scale"
+                        fontSize: Theme.px(12)
+                        useAccentText: true
+                        accentBorder: true
+                        currentValue: Theme.fontScale
+                        isSelectedFn: function(optVal, curVal) { return Math.abs(Number(curVal) - Number(optVal)) < 0.02; }
+                        options: [
+                            { value: 0.90, label: "90%" },
+                            { value: 1.00, label: "100%" },
+                            { value: 1.10, label: "110%" },
+                            { value: 1.20, label: "120%" }
+                        ]
+                        onSelected: function(v) { Theme.setFontScale(v); }
                     }
 
-                    // C3: Corner Style
-                    Column {
+                    SegmentedChoiceRow {
                         width: parent.width
-                        spacing: 6
-
-                        Text {
-                            text: "Corner Style"
-                            color: Theme.inkMuted
-                            font.family: Theme.fontSans
-                            font.pixelSize: Theme.px(12)
-                            font.weight: Font.DemiBold
-                        }
-
-                        Row {
-                            spacing: 8
-                            Repeater {
-                                model: [
-                                    { id: "sharp", label: "Sharp" },
-                                    { id: "rounded", label: "Rounded" },
-                                    { id: "pill", label: "Pill" }
-                                ]
-                                delegate: Rectangle {
-                                    id: radiusOpt
-                                    required property var modelData
-                                    readonly property bool selected: Theme.radiusStyle === modelData.id
-                                    height: 36
-                                    width: radiusTxt.implicitWidth + 24
-                                    radius: Theme.radiusPill
-                                    color: selected ? Theme.accent : Theme.surfaceTonal
-                                    border.width: 1
-                                    border.color: selected ? Theme.accent : Theme.hairline
-
-                                    Text {
-                                        id: radiusTxt
-                                        anchors.centerIn: parent
-                                        text: radiusOpt.modelData.label
-                                        color: radiusOpt.selected ? Theme.accentFg : Theme.inkHi
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: Theme.px(12)
-                                        font.weight: Font.Medium
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: Theme.setRadiusStyle(radiusOpt.modelData.id)
-                                    }
-                                }
-                            }
-                        }
+                        title: "Corner Style"
+                        fontSize: Theme.px(12)
+                        useAccentText: true
+                        accentBorder: true
+                        currentValue: Theme.radiusStyle
+                        options: [
+                            { value: "sharp", label: "Sharp" },
+                            { value: "rounded", label: "Rounded" },
+                            { value: "pill", label: "Pill" }
+                        ]
+                        onSelected: function(v) { Theme.setRadiusStyle(v); }
                     }
 
-                    // C3: Density
-                    Column {
+                    SegmentedChoiceRow {
                         width: parent.width
-                        spacing: 6
-
-                        Text {
-                            text: "Density"
-                            color: Theme.inkMuted
-                            font.family: Theme.fontSans
-                            font.pixelSize: Theme.px(12)
-                            font.weight: Font.DemiBold
-                        }
-
-                        Row {
-                            spacing: 8
-                            Repeater {
-                                model: [
-                                    { id: "compact", label: "Compact" },
-                                    { id: "comfortable", label: "Comfortable" },
-                                    { id: "spacious", label: "Spacious" }
-                                ]
-                                delegate: Rectangle {
-                                    id: densityOpt
-                                    required property var modelData
-                                    readonly property bool selected: Theme.density === modelData.id
-                                    height: 36
-                                    width: densityTxt.implicitWidth + 24
-                                    radius: Theme.radiusPill
-                                    color: selected ? Theme.accent : Theme.surfaceTonal
-                                    border.width: 1
-                                    border.color: selected ? Theme.accent : Theme.hairline
-
-                                    Text {
-                                        id: densityTxt
-                                        anchors.centerIn: parent
-                                        text: densityOpt.modelData.label
-                                        color: densityOpt.selected ? Theme.accentFg : Theme.inkHi
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: Theme.px(12)
-                                        font.weight: Font.Medium
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: Theme.setDensity(densityOpt.modelData.id)
-                                    }
-                                }
-                            }
-                        }
+                        title: "Density"
+                        fontSize: Theme.px(12)
+                        useAccentText: true
+                        accentBorder: true
+                        currentValue: Theme.density
+                        options: [
+                            { value: "compact", label: "Compact" },
+                            { value: "comfortable", label: "Comfortable" },
+                            { value: "spacious", label: "Spacious" }
+                        ]
+                        onSelected: function(v) { Theme.setDensity(v); }
                     }
 
                     // C3: Surface Opacity slider

@@ -235,5 +235,34 @@ Item {
             }
             verify(foundBarHandler);
         }
+
+        function test_profile_default_slots_and_windowed_badge_resolution() {
+            const pcSlots = BarLayoutModel.defaultSlotsForProfile(false, false);
+            compare(pcSlots.left, BarLayoutModel.DEFAULT_LEFT);
+            compare(pcSlots.center, BarLayoutModel.DEFAULT_CENTER);
+            compare(pcSlots.right, BarLayoutModel.DEFAULT_RIGHT);
+
+            const fsSlots = BarLayoutModel.defaultSlotsForProfile(true, false);
+            compare(fsSlots.left, ["clock", "notifications"]);
+            compare(fsSlots.center, ["windowTitle"]);
+            compare(fsSlots.right, ["osk", "privacy", "systemCluster"]);
+
+            const winSlots = BarLayoutModel.defaultSlotsForProfile(false, true);
+            compare(winSlots.left, ["launcher", "workspaces", "windowTitle"]);
+            compare(winSlots.center, ["clock"]);
+            verify(winSlots.right.indexOf("windowedBadge") !== -1);
+
+            compare(BarLayoutModel.normalizeModuleId("windowed-badge"), "windowedBadge");
+            compare(BarLayoutModel.normalizeModuleId("windowedBadge"), "windowedBadge");
+
+            const xhr = new XMLHttpRequest();
+            xhr.open("GET", Qt.resolvedUrl("../../shell/surfaces/StatusBar.qml"), false);
+            xhr.send();
+            const statusBarSrc = String(xhr.responseText || "");
+            verify(statusBarSrc.length > 0);
+            verify(statusBarSrc.indexOf("windowedBadge: modWindowedBadgeComp") !== -1);
+            verify(statusBarSrc.indexOf("BarLayoutModel.normalizeModuleId(modId)") !== -1);
+            verify(statusBarSrc.indexOf("MouseArea") === -1);
+        }
     }
 }

@@ -131,6 +131,7 @@ Item {
             focusSpy.clear();
 
             oskAutoService.suppressed = true;
+            compare(oskAutoService.watcherActive, false);
             compare(_oskCommands(), ["hide"]);
             compare(focusSpy.count, 1);
             compare(focusSpy.signalArguments[0][0], false);
@@ -143,6 +144,7 @@ Item {
 
             // Clearing suppression re-evaluates active focus and shows OSK
             oskAutoService.suppressed = false;
+            compare(oskAutoService.watcherActive, true);
             compare(_oskCommands(), ["show"]);
         }
     }

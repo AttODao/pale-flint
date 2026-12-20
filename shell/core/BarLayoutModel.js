@@ -39,6 +39,36 @@ var DEFAULT_RIGHT = [
     "power"
 ];
 
+var DEFAULT_TABLET_FULLSCREEN_LEFT = ["clock", "notifications"];
+var DEFAULT_TABLET_FULLSCREEN_CENTER = ["windowTitle"];
+var DEFAULT_TABLET_FULLSCREEN_RIGHT = ["osk", "privacy", "systemCluster"];
+
+var DEFAULT_TABLET_WINDOWED_LEFT = ["launcher", "workspaces", "windowTitle"];
+var DEFAULT_TABLET_WINDOWED_CENTER = ["clock"];
+var DEFAULT_TABLET_WINDOWED_RIGHT = ["windowedBadge", "osk", "privacy", "systemCluster"];
+
+function defaultSlotsForProfile(isTabletFullscreen, isTabletWindowed) {
+    if (isTabletFullscreen) {
+        return {
+            left: DEFAULT_TABLET_FULLSCREEN_LEFT,
+            center: DEFAULT_TABLET_FULLSCREEN_CENTER,
+            right: DEFAULT_TABLET_FULLSCREEN_RIGHT
+        };
+    }
+    if (isTabletWindowed) {
+        return {
+            left: DEFAULT_TABLET_WINDOWED_LEFT,
+            center: DEFAULT_TABLET_WINDOWED_CENTER,
+            right: DEFAULT_TABLET_WINDOWED_RIGHT
+        };
+    }
+    return {
+        left: DEFAULT_LEFT,
+        center: DEFAULT_CENTER,
+        right: DEFAULT_RIGHT
+    };
+}
+
 var _ALIASES = {
     "active-window": "windowTitle",
     "window-title": "windowTitle",

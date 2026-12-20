@@ -12,6 +12,7 @@ OverlayPanelWindow {
 
     property var notificationService: null
     property var mprisService: null
+    property var droidloomService: null
 
     property real _swipeStartX: 0
     property var expandedApps: ({})
@@ -46,10 +47,8 @@ OverlayPanelWindow {
 
     function isAndroidEntry(entry) {
         if (!entry) return false;
-        return !!entry.isAndroid
-            || String(entry.desktopEntry || "").toLowerCase().indexOf("droidloom") >= 0
-            || String(entry.appName || "").toLowerCase().indexOf("droidloom") >= 0
-            || String(entry.appId || "").indexOf("android.") === 0;
+        if (entry.isAndroid) return true;
+        return !!(droidloomService && droidloomService.isAndroidNotification(entry));
     }
 
     function open() {

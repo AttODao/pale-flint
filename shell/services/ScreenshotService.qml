@@ -11,10 +11,11 @@ QtObject {
     property string lastPath: ""
 
     readonly property string outputDir: {
-        if (Config.integrations && Config.integrations.screenshot && Config.integrations.screenshot.directory) {
-            return String(Config.integrations.screenshot.directory);
-        }
-        const home = Quickshell.env("HOME") || "";
+        const raw = (Config.integrations && Config.integrations.screenshot && Config.integrations.screenshot.directory)
+            ? String(Config.integrations.screenshot.directory)
+            : "";
+        if (raw.length > 0) return Config.expandHome(raw);
+        const home = Config.homeDir || Quickshell.env("HOME") || "";
         return home ? (home + "/Pictures/Screenshots") : "/tmp";
     }
     readonly property string annotator: (Config.integrations && Config.integrations.screenshot && Config.integrations.screenshot.annotator)
@@ -31,7 +32,9 @@ QtObject {
         busy = true;
         shotRunner.enqueue([
             "sh", "-c",
-            "if command -v pale-flint-screenshot-run >/dev/null 2>&1; then exec pale-flint-screenshot-run \"$1\" \"$2\" \"$3\"; else exit 127; fi",
+            "if command -v pale-flint-screenshot-run >/dev/null 2>&1; then exec pale-flint-screenshot-run \"$1\" \"$2\" \"$3\"; " +
+            "elif [ -x ./helpers/screenshot-run ]; then exec ./helpers/screenshot-run \"$1\" \"$2\" \"$3\"; " +
+            "else exit 127; fi",
             "sh", m, outputDir, annotator
         ], function(code, out) {
             const path = String(out || "").trim();
@@ -70,8 +73,10 @@ QtObject {
         }
         actionRunner.enqueue([
             "sh", "-c",
-            "if [ ! -f \"$1\" ]; then exit 1; fi; if command -v satty >/dev/null 2>&1; then exec satty --filename \"$1\" --output-filename \"$1\"; elif command -v swappy >/dev/null 2>&1; then exec swappy -f \"$1\" -o \"$1\"; else exit 127; fi",
-            "sh", p
+            "if command -v pale-flint-screenshot-run >/dev/null 2>&1; then exec pale-flint-screenshot-run annotate-file \"$1\" \"$2\"; " +
+            "elif [ -x ./helpers/screenshot-run ]; then exec ./helpers/screenshot-run annotate-file \"$1\" \"$2\"; " +
+            "else exit 127; fi",
+            "sh", p, annotator
         ], function(code) {
             root.screenshotActionCompleted("annotate", code === 0);
         });

@@ -7,6 +7,7 @@
   gnugrep,
   gnused,
   jq,
+  util-linux,
   wl-clipboard,
   iio-sensor-proxy,
   python3,
@@ -94,6 +95,7 @@ let
         coreutils
         gnugrep
         jq
+        util-linux
       ];
     }
     {

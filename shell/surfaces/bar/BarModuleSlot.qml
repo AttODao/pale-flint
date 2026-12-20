@@ -57,11 +57,11 @@ Item {
         implicitHeight: 24
         width: implicitWidth
         radius: 12
-        color: customPillArea.pressed
+        color: customTap.pressed
             ? Theme.surfacePress
-            : (customPillArea.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal)
+            : (customHover.hovered ? Theme.surfaceHigh : Theme.surfaceTonal)
         border.width: 1
-        border.color: customPillArea.containsMouse ? Theme.hairlineTop : Theme.hairline
+        border.color: customHover.hovered ? Theme.hairlineTop : Theme.hairline
 
         Row {
             id: customPillRow
@@ -88,13 +88,19 @@ Item {
             }
         }
 
-        MouseArea {
-            id: customPillArea
-            anchors.fill: parent
-            hoverEnabled: !Profile.isTablet
+        HoverHandler {
+            id: customHover
+            enabled: !Profile.isTablet
+            cursorShape: (modSlot.customData && modSlot.customData.clickable)
+                ? Qt.PointingHandCursor
+                : Qt.ArrowCursor
+        }
+
+        TapHandler {
+            id: customTap
             enabled: !!(modSlot.customData && modSlot.customData.clickable)
-            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: {
+            gesturePolicy: TapHandler.ReleaseWithinBounds
+            onTapped: {
                 if (modSlot.customBarModuleService) {
                     modSlot.customBarModuleService.triggerClick(modSlot.customName);
                 }

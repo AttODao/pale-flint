@@ -6,18 +6,59 @@ set -euo pipefail
 STATE_DIR="${PALE_FLINT_CLIPBOARD_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/pale-flint/clipboard}"
 IMG_DIR="$STATE_DIR/images"
 DB_FILE="$STATE_DIR/history.json"
+LOCK_FILE="$STATE_DIR/.lock"
 MAX_ITEMS="${PALE_FLINT_CLIPBOARD_MAX:-100}"
+
+if [[ ! "$MAX_ITEMS" =~ ^[0-9]+$ ]] || ((MAX_ITEMS < 1)); then
+  MAX_ITEMS=100
+fi
 
 mkdir -p "$STATE_DIR" "$IMG_DIR"
 if [[ ! -f "$DB_FILE" ]]; then
   printf '[]\n' > "$DB_FILE"
 fi
 
+TMP_FILES=()
+cleanup() {
+  if ((${#TMP_FILES[@]} > 0)); then
+    rm -f -- "${TMP_FILES[@]}" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT
+
+make_temp() {
+  local tmp
+  tmp="$(mktemp "$STATE_DIR/.tmp.XXXXXX")"
+  TMP_FILES+=("$tmp")
+  printf '%s\n' "$tmp"
+}
+
 write_db_atomic() {
   local tmp
-  tmp="$(mktemp "$STATE_DIR/.history.XXXXXX")"
+  tmp="$(make_temp)"
   cat > "$tmp"
   mv -f "$tmp" "$DB_FILE"
+}
+
+prune_removed_images() {
+  local list_file="$1"
+  local img_path
+  while IFS= read -r img_path; do
+    if [[ -n "$img_path" && "$img_path" == "$IMG_DIR/"* && -f "$img_path" ]]; then
+      rm -f -- "$img_path"
+    fi
+  done < "$list_file"
+}
+
+commit_bundle_locked() {
+  local bundle_file="$1"
+  local prune_file next_db
+  prune_file="$(make_temp)"
+  next_db="$(make_temp)"
+  jq -r '.prune[]?' "$bundle_file" > "$prune_file"
+  jq '.keep' "$bundle_file" > "$next_db"
+  mv -f "$next_db" "$DB_FILE"
+  prune_removed_images "$prune_file"
 }
 
 cmd_store() {
@@ -40,39 +81,49 @@ cmd_store() {
     [[ "$mime" == "image/jpeg" ]] && ext="jpg"
     [[ "$mime" == "image/webp" ]] && ext="webp"
     local img_path="$IMG_DIR/$id.$ext"
-    wl-paste --type "$mime" > "$img_path" 2>/dev/null || { rm -f "$img_path"; exit 0; }
-    [[ -s "$img_path" ]] || { rm -f "$img_path"; exit 0; }
+    wl-paste --type "$mime" > "$img_path" 2>/dev/null || { rm -f -- "$img_path"; exit 0; }
+    [[ -s "$img_path" ]] || { rm -f -- "$img_path"; exit 0; }
 
-    local size_bytes
+    local size_bytes bundle_file
     size_bytes="$(wc -c < "$img_path" | tr -d ' ')"
+    bundle_file="$(make_temp)"
+    (
+      flock -x 9
+      jq --arg id "$id" \
+         --arg mime "$mime" \
+         --arg img "$img_path" \
+         --arg preview "Image ($mime, ${size_bytes} B)" \
+         --argjson ts "$ts" \
+         --argjson max "$MAX_ITEMS" \
+         '([{id: $id, type: "image", mime: $mime, text: "", preview: $preview, imagePath: $img, timestamp: $ts}] + .) as $all
+          | {keep: $all[:$max], prune: ($all[$max:] | map(select(.type == "image" and (.imagePath // "") != "") | .imagePath))}' \
+         "$DB_FILE" > "$bundle_file"
+      commit_bundle_locked "$bundle_file"
+    ) 9>"$LOCK_FILE"
+    exit 0
+  fi
+
+  local text_file bundle_file
+  text_file="$(make_temp)"
+  cat > "$text_file"
+  # Ignore empty / whitespace-only clipboard entries without stripping trailing newlines.
+  if ! grep -q '[^[:space:]]' "$text_file"; then
+    exit 0
+  fi
+
+  bundle_file="$(make_temp)"
+  (
+    flock -x 9
     jq --arg id "$id" \
-       --arg mime "$mime" \
-       --arg img "$img_path" \
-       --arg preview "Image ($mime, ${size_bytes} B)" \
+       --rawfile text "$text_file" \
        --argjson ts "$ts" \
        --argjson max "$MAX_ITEMS" \
-       '[{id: $id, type: "image", mime: $mime, text: "", preview: $preview, imagePath: $img, timestamp: $ts}] + . | .[:$max]' \
-       "$DB_FILE" | write_db_atomic
-    exit 0
-  fi
-
-  local text
-  text="$(cat)"
-  # Ignore empty / whitespace-only clipboard entries
-  if [[ -z "${text//[[:space:]]/}" ]]; then
-    exit 0
-  fi
-
-  local preview
-  preview="$(printf '%s' "$text" | tr '\r\n\t' '   ' | cut -c1-160)"
-
-  jq --arg id "$id" \
-     --arg text "$text" \
-     --arg preview "$preview" \
-     --argjson ts "$ts" \
-     --argjson max "$MAX_ITEMS" \
-     '[{id: $id, type: "text", mime: "text/plain", text: $text, preview: $preview, imagePath: "", timestamp: $ts}] + map(select(.type != "text" or .text != $text)) | .[:$max]' \
-     "$DB_FILE" | write_db_atomic
+       '([{id: $id, type: "text", mime: "text/plain", text: $text, preview: ($text | gsub("[\r\n\t]"; " ") | .[:160]), imagePath: "", timestamp: $ts}]
+          + map(select(.type != "text" or .text != $text))) as $all
+        | {keep: $all[:$max], prune: ($all[$max:] | map(select(.type == "image" and (.imagePath // "") != "") | .imagePath))}' \
+       "$DB_FILE" > "$bundle_file"
+    commit_bundle_locked "$bundle_file"
+  ) 9>"$LOCK_FILE"
 }
 
 cmd_watch() {
@@ -80,39 +131,67 @@ cmd_watch() {
 }
 
 cmd_list() {
-  cat "$DB_FILE"
+  (
+    flock -s 9
+    cat "$DB_FILE"
+  ) 9>"$LOCK_FILE"
 }
 
 cmd_copy() {
   local target_id="${1:-}"
   [[ -n "$target_id" ]] || { echo "missing id" >&2; exit 2; }
-  local entry_type mime img_path text
-  entry_type="$(jq -r --arg id "$target_id" '.[] | select(.id == $id) | .type' "$DB_FILE" | head -n1)"
-  [[ -n "$entry_type" ]] || exit 1
+
+  local entry_file
+  entry_file="$(make_temp)"
+  (
+    flock -s 9
+    jq -j --arg id "$target_id" \
+       'first(.[] | select(.id == $id))
+        | if . == null then empty
+          elif .type == "image" then "image\n" + (.mime // "") + "\n" + (.imagePath // "")
+          else "text\n" + (.text // "")
+          end' \
+       "$DB_FILE" > "$entry_file"
+  ) 9>"$LOCK_FILE"
+
+  [[ -s "$entry_file" ]] || exit 1
+
+  local entry_type=""
+  IFS= read -r entry_type < "$entry_file" || true
   if [[ "$entry_type" == "image" ]]; then
-    mime="$(jq -r --arg id "$target_id" '.[] | select(.id == $id) | .mime' "$DB_FILE" | head -n1)"
-    img_path="$(jq -r --arg id "$target_id" '.[] | select(.id == $id) | .imagePath' "$DB_FILE" | head -n1)"
+    local mime="" img_path=""
+    {
+      IFS= read -r _ || true
+      IFS= read -r mime || true
+      IFS= read -r img_path || true
+    } < "$entry_file"
     [[ -r "$img_path" ]] && wl-copy --type "$mime" < "$img_path"
   else
-    text="$(jq -r --arg id "$target_id" '.[] | select(.id == $id) | .text' "$DB_FILE" | head -n1)"
-    printf '%s' "$text" | wl-copy
+    tail -n +2 "$entry_file" | wl-copy
   fi
 }
 
 cmd_delete() {
   local target_id="${1:-}"
   [[ -n "$target_id" ]] || { echo "missing id" >&2; exit 2; }
-  local img_path
-  img_path="$(jq -r --arg id "$target_id" '.[] | select(.id == $id) | .imagePath // ""' "$DB_FILE" | head -n1)"
-  if [[ -n "$img_path" && -f "$img_path" ]]; then
-    rm -f "$img_path"
-  fi
-  jq --arg id "$target_id" 'map(select(.id != $id))' "$DB_FILE" | write_db_atomic
+  local bundle_file
+  bundle_file="$(make_temp)"
+  (
+    flock -x 9
+    jq --arg id "$target_id" \
+       '{keep: map(select(.id != $id)),
+         prune: (map(select(.id == $id and .type == "image" and (.imagePath // "") != "") | .imagePath))}' \
+       "$DB_FILE" > "$bundle_file"
+    commit_bundle_locked "$bundle_file"
+  ) 9>"$LOCK_FILE"
 }
 
 cmd_clear() {
-  rm -f "$IMG_DIR"/* 2>/dev/null || true
-  printf '[]\n' | write_db_atomic
+  (
+    flock -x 9
+    rm -f -- "$IMG_DIR"/* 2>/dev/null || true
+    printf '[]\n' | write_db_atomic
+  ) 9>"$LOCK_FILE"
 }
 
 subcmd="${1:-list}"

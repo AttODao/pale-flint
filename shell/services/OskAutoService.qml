@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import "../core"
 import "../compositor"
 import "../core/OskAutoPolicy.js" as Policy
@@ -12,18 +11,13 @@ Scope {
     id: root
 
     property var policyState: Policy.createState()
-    property bool available: false
-    property string lastError: ""
+    readonly property alias available: daemon.available
+    readonly property alias lastError: daemon.lastError
     property bool _externalFocused: false
     property bool _shellInputFocused: false
     property var _shellInputSources: ({})
     property bool suppressed: false
     property bool _lastEffectiveFocused: false
-    property bool _loggedRunning: false
-    property bool _loggedFailure: false
-    property int _retryCount: 0
-    readonly property int maxRetries: 8
-    readonly property var _backoffDelaysMs: [2000, 4000, 8000, 16000, 30000]
 
     readonly property bool effectiveFocused: !suppressed && (_externalFocused || _shellInputFocused)
     readonly property bool autoShowEnabled: !Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false
@@ -31,7 +25,7 @@ Scope {
     readonly property int hideDelayMs: (Config.tablet && Config.tablet.osk && typeof Config.tablet.osk.hideDelayMs === "number" && Config.tablet.osk.hideDelayMs >= 0)
         ? Config.tablet.osk.hideDelayMs
         : Policy.DEFAULT_HIDE_DELAY_MS
-    readonly property bool watcherActive: Profile.isTabletDevice && autoShowEnabled
+    readonly property bool watcherActive: Profile.isTabletDevice && autoShowEnabled && !suppressed
 
     signal oskFocusChanged(bool focused)
 
@@ -120,15 +114,7 @@ Scope {
         try {
             const obj = JSON.parse(raw);
             if (obj && typeof obj.focused === "boolean") {
-                available = true;
-                lastError = "";
-                _retryCount = 0;
-                retryTimer.stop();
-                if (!_loggedRunning) {
-                    _loggedRunning = true;
-                    _loggedFailure = false;
-                    console.log("pale-flint: OskAutoService active (fcitx5 focus watcher)");
-                }
+                daemon.markHealthy("pale-flint: OskAutoService active (fcitx5 focus watcher)");
                 root._externalFocused = obj.focused;
                 root._syncFocus(Date.now());
             }
@@ -150,53 +136,12 @@ Scope {
         }
     }
 
-    onWatcherActiveChanged: {
-        if (!watcherActive) {
-            retryTimer.stop();
-            _retryCount = 0;
-        }
-    }
-
-    Timer {
-        id: retryTimer
-        repeat: false
-        onTriggered: {
-            if (root.watcherActive && !watchProc.running) {
-                watchProc.running = true;
-            }
-        }
-    }
-
-    Process {
-        id: watchProc
-        running: root.watcherActive
-        command: [
-            "sh", "-c",
-            "if command -v pale-flint-osk-focus-watch >/dev/null 2>&1; then exec pale-flint-osk-focus-watch; " +
-            "elif [ -x ./helpers/osk-focus-watch ]; then exec ./helpers/osk-focus-watch; " +
-            "else exit 127; fi"
-        ]
-        stdout: SplitParser {
-            onRead: function(line) {
-                root._handleLine(line);
-            }
-        }
-        onExited: function(code) {
-            root.available = false;
-            if (root.watcherActive && code !== 0) {
-                root.lastError = "osk-focus-watch exited (" + code + ")";
-                if (!root._loggedFailure) {
-                    root._loggedFailure = true;
-                    root._loggedRunning = false;
-                    console.warn("pale-flint: OskAutoService unavailable (" + root.lastError + ")");
-                }
-                if (code !== 127 && root._retryCount < root.maxRetries) {
-                    const idx = Math.min(root._retryCount, root._backoffDelaysMs.length - 1);
-                    retryTimer.interval = root._backoffDelaysMs[idx];
-                    root._retryCount += 1;
-                    retryTimer.restart();
-                }
-            }
-        }
+    DaemonProcess {
+        id: daemon
+        active: root.watcherActive
+        serviceName: "OskAutoService"
+        binName: "pale-flint-osk-focus-watch"
+        fallbackPath: "./helpers/osk-focus-watch"
+        onLineReceived: function(line) { root._handleLine(line); }
     }
 }

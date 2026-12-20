@@ -25,10 +25,11 @@ QtObject {
         ? String(Config.integrations.recorder.codec)
         : "hevc"
     readonly property string outputDir: {
-        if (Config.integrations && Config.integrations.recorder && Config.integrations.recorder.directory) {
-            return String(Config.integrations.recorder.directory);
-        }
-        const home = Quickshell.env("HOME") || "";
+        const raw = (Config.integrations && Config.integrations.recorder && Config.integrations.recorder.directory)
+            ? String(Config.integrations.recorder.directory)
+            : "";
+        if (raw.length > 0) return Config.expandHome(raw);
+        const home = Config.homeDir || Quickshell.env("HOME") || "";
         return home ? (home + "/Videos/Recordings") : "/tmp";
     }
 
@@ -46,7 +47,9 @@ QtObject {
         _pendingOp = "start";
         recProc.command = [
             "sh", "-c",
-            "if command -v pale-flint-recorder-run >/dev/null 2>&1; then exec pale-flint-recorder-run start \"$1\" \"$2\" \"$3\"; else exit 127; fi",
+            "if command -v pale-flint-recorder-run >/dev/null 2>&1; then exec pale-flint-recorder-run start \"$1\" \"$2\" \"$3\"; " +
+            "elif [ -x ./helpers/recorder-run ]; then exec ./helpers/recorder-run start \"$1\" \"$2\" \"$3\"; " +
+            "else exit 127; fi",
             "sh", sourceTarget, codec, outputDir
         ];
         recProc.running = true;
@@ -57,7 +60,9 @@ QtObject {
         _pendingOp = "stop";
         recProc.command = [
             "sh", "-c",
-            "if command -v pale-flint-recorder-run >/dev/null 2>&1; then exec pale-flint-recorder-run stop; else exit 127; fi"
+            "if command -v pale-flint-recorder-run >/dev/null 2>&1; then exec pale-flint-recorder-run stop; " +
+            "elif [ -x ./helpers/recorder-run ]; then exec ./helpers/recorder-run stop; " +
+            "else exit 127; fi"
         ];
         recProc.running = true;
     }

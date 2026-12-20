@@ -72,93 +72,44 @@ Scope {
                 id: lockSurface
                 color: Theme.canvas
 
-                Item {
+                AuthScreenScaffold {
                     id: lockRootItem
                     objectName: "lockRootItem"
                     anchors.fill: parent
-                    focus: true
+                    authController: pamAuth
+                    interactive: true
+                    hideDefaultBackdrop: root.useBlurredDesktop
+                    authSpacing: 24
 
-                    readonly property bool showTouchKeyboard: Profile.isTablet && pamAuth.mode !== "pin"
-                    readonly property int touchKeyboardBottomMargin: 16 + Profile.navBarHeight
-                    readonly property real keyboardReserve: lockRootItem.showTouchKeyboard
-                        ? (lockTouchKeyboard.height + lockRootItem.touchKeyboardBottomMargin + 16)
-                        : 0
-                    readonly property real authVerticalOffset: {
-                        if (!lockRootItem.showTouchKeyboard) return 0;
-                        const halfShift = -Math.round(lockRootItem.keyboardReserve / 2);
-                        const maxBottom = lockRootItem.height - lockRootItem.keyboardReserve;
-                        const clampedForBottom = maxBottom - (lockRootItem.height / 2 + lockAuthColumn.height / 2);
-                        return Math.min(halfShift, clampedForBottom);
-                    }
+                    backdropContent: [
+                        ScreencopyView {
+                            id: desktopSnapshot
+                            anchors.fill: parent
+                            captureSource: root.useBlurredDesktop ? lockSurface.screen : null
+                            live: false
+                            visible: false
+                        },
 
-                    Keys.onPressed: function(event) {
-                        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                            pamAuth.submit();
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_Backspace) {
-                            pamAuth.backspace();
-                            event.accepted = true;
-                        } else if (pamAuth.mode === "pin" && event.text && event.text.length === 1 && !event.modifiers) {
-                            const ch = event.text;
-                            if (ch >= "0" && ch <= "9") {
-                                pamAuth.appendChar(ch);
-                                event.accepted = true;
-                            }
+                        MultiEffect {
+                            anchors.fill: parent
+                            source: desktopSnapshot
+                            blurEnabled: true
+                            blur: 0.72
+                            blurMax: 48
+                            visible: root.useBlurredDesktop
+                        },
+
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: root.useBlurredDesktop
+                            color: Qt.rgba(14 / 255, 14 / 255, 16 / 255, 0.55)
                         }
-                    }
+                    ]
 
-                    // Optional PC-only static desktop snapshot + frosted blur backdrop.
-                    ScreencopyView {
-                        id: desktopSnapshot
-                        anchors.fill: parent
-                        captureSource: root.useBlurredDesktop ? lockSurface.screen : null
-                        live: false
-                        visible: false
-                    }
-
-                    MultiEffect {
-                        anchors.fill: parent
-                        source: desktopSnapshot
-                        blurEnabled: true
-                        blur: 0.72
-                        blurMax: 48
-                        visible: root.useBlurredDesktop
-                    }
-
-                    Rectangle {
-                        anchors.fill: parent
-                        visible: root.useBlurredDesktop
-                        color: Qt.rgba(14 / 255, 14 / 255, 16 / 255, 0.55)
-                    }
-
-                    // Subtle Monochrome + #211E55 horizon wash (matching pale-flint-v2.html)
-                    Rectangle {
-                        anchors.fill: parent
-                        visible: !root.useBlurredDesktop
-                        gradient: Gradient {
-                            GradientStop { position: 0.0; color: Theme.canvas }
-                            GradientStop { position: 0.65; color: Theme.canvas }
-                            GradientStop { position: 1.0; color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.isLight ? 0.14 : 0.28) }
-                        }
-                    }
-
-                    Column {
-                        id: lockAuthColumn
-                        objectName: "authColumn"
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.verticalCenterOffset: lockRootItem.authVerticalOffset
-                        spacing: 24
-
-                        ClockHero {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                        }
-
-                        Grid {
-                            id: lockMainGrid
-                            objectName: "lockMainGrid"
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            columns: (lockRootItem.width >= 900 && (root.hasMediaCard || root.hasNotificationCard)) ? 2 : 1
+                    Grid {
+                        id: lockMainGrid
+                        objectName: "lockMainGrid"
+                        columns: (lockRootItem.width >= 900 && (root.hasMediaCard || root.hasNotificationCard)) ? 2 : 1
                             columnSpacing: 28
                             rowSpacing: 16
                             verticalItemAlignment: Grid.AlignVCenter
@@ -522,31 +473,7 @@ Scope {
                             }
                         }
                     }
-
-                    TouchKeyboard {
-                        id: lockTouchKeyboard
-                        objectName: "touchKeyboard"
-                        visible: lockRootItem.showTouchKeyboard
-                        busy: pamAuth.busy
-                        width: Math.min(lockTouchKeyboard.maxBoardWidth, Math.max(300, parent.width - 32))
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: lockRootItem.touchKeyboardBottomMargin
-                        onKeyPressed: function(ch) { pamAuth.appendChar(ch); }
-                        onBackspacePressed: pamAuth.backspace()
-                        onSubmitPressed: pamAuth.submit()
-                    }
-
-                    PowerActions {
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        anchors.rightMargin: 24
-                        anchors.bottomMargin: (lockRootItem.showTouchKeyboard && lockRootItem.width < 1160)
-                            ? (lockTouchKeyboard.height + lockRootItem.touchKeyboardBottomMargin + 14)
-                            : (22 + Profile.navBarHeight)
-                    }
                 }
             }
         }
     }
-}

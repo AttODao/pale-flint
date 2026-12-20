@@ -62,10 +62,12 @@ def parse_dt(value: str) -> tuple[str, int, int, int, str, bool]:
 def parse_vevents(ics_text: str, source_name: str) -> list[dict]:
     events: list[dict] = []
     in_event = False
+    alarm_depth = 0
     cur: dict[str, str] = {}
     for line in unfold_ics(ics_text):
         if line == "BEGIN:VEVENT":
             in_event = True
+            alarm_depth = 0
             cur = {}
             continue
         if line == "END:VEVENT":
@@ -91,9 +93,18 @@ def parse_vevents(ics_text: str, source_name: str) -> list[dict]:
                         }
                     )
             in_event = False
+            alarm_depth = 0
             cur = {}
             continue
-        if not in_event or ":" not in line:
+        if not in_event:
+            continue
+        if line == "BEGIN:VALARM":
+            alarm_depth += 1
+            continue
+        if line == "END:VALARM":
+            alarm_depth = max(0, alarm_depth - 1)
+            continue
+        if alarm_depth > 0 or ":" not in line:
             continue
         key_part, val = line.split(":", 1)
         base_key = key_part.split(";", 1)[0].upper()

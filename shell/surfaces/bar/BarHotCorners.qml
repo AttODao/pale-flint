@@ -20,7 +20,6 @@ Item {
     readonly property int hotCornerDelayMs: (Config.bar && Config.bar.hotCorners && typeof Config.bar.hotCorners.delayMs === "number")
         ? Math.max(0, Math.round(Config.bar.hotCorners.delayMs))
         : 150
-
     readonly property bool cornersActive: root.showBar && !Profile.isTablet
 
     readonly property string topLeftAction: cornersActive ? resolvedHotCorners.topLeft : "none"
@@ -33,187 +32,105 @@ Item {
     readonly property bool bottomLeftEnabled: cornersActive && GestureBindings.resolveAction(bottomLeftAction).kind !== "none"
     readonly property bool bottomRightEnabled: cornersActive && GestureBindings.resolveAction(bottomRightAction).kind !== "none"
 
-    // Top-left hot corner (in-bar when bar is at top; Overlay PanelWindow when bar is at bottom).
-    MouseArea {
+    component HotCornerTrap: Item {
+        id: trap
+
+        required property string cornerNamespace
+        required property bool anchorTop
+        required property bool anchorLeft
+        required property bool cornerEnabled
+        required property bool inBar
+        required property string action
+
+        width: 4
+        height: 4
+
+        HoverHandler {
+            enabled: trap.cornerEnabled && trap.inBar
+            onHoveredChanged: {
+                if (hovered) trapTimer.restart();
+                else trapTimer.stop();
+            }
+        }
+
+        PanelWindow {
+            screen: root.targetScreen
+            visible: trap.cornerEnabled && !trap.inBar
+            anchors {
+                top: trap.anchorTop
+                bottom: !trap.anchorTop
+                left: trap.anchorLeft
+                right: !trap.anchorLeft
+            }
+            implicitWidth: 4
+            implicitHeight: 4
+            exclusiveZone: 0
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.namespace: trap.cornerNamespace
+            color: "transparent"
+
+            HoverHandler {
+                enabled: trap.cornerEnabled && !trap.inBar
+                onHoveredChanged: {
+                    if (hovered) trapTimer.restart();
+                    else trapTimer.stop();
+                }
+            }
+        }
+
+        Timer {
+            id: trapTimer
+            interval: root.hotCornerDelayMs
+            repeat: false
+            onTriggered: {
+                if (trap.cornerEnabled) {
+                    root.hotCornerTriggered(trap.action);
+                }
+            }
+        }
+    }
+
+    HotCornerTrap {
         anchors.left: parent.left
         anchors.top: parent.top
-        width: 4
-        height: 4
-        hoverEnabled: true
-        enabled: root.topLeftEnabled && !root.barAtBottom
-        onEntered: topLeftTimer.restart()
-        onExited: topLeftTimer.stop()
+        cornerNamespace: "pale-flint-hotcorner-tl"
+        anchorTop: true
+        anchorLeft: true
+        cornerEnabled: root.topLeftEnabled
+        inBar: !root.barAtBottom
+        action: root.topLeftAction
     }
 
-    PanelWindow {
-        screen: root.targetScreen
-        visible: root.topLeftEnabled && root.barAtBottom
-        anchors {
-            top: true
-            left: true
-        }
-        implicitWidth: 4
-        implicitHeight: 4
-        exclusiveZone: 0
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.namespace: "pale-flint-hotcorner-tl"
-        color: "transparent"
-
-        MouseArea {
-            anchors.fill: parent
-            hoverEnabled: true
-            enabled: root.topLeftEnabled && root.barAtBottom
-            onEntered: topLeftTimer.restart()
-            onExited: topLeftTimer.stop()
-        }
-    }
-
-    Timer {
-        id: topLeftTimer
-        interval: root.hotCornerDelayMs
-        repeat: false
-        onTriggered: {
-            if (root.topLeftEnabled) {
-                root.hotCornerTriggered(root.topLeftAction);
-            }
-        }
-    }
-
-    // Top-right hot corner (in-bar when bar is at top; Overlay PanelWindow when bar is at bottom).
-    MouseArea {
+    HotCornerTrap {
         anchors.right: parent.right
         anchors.top: parent.top
-        width: 4
-        height: 4
-        hoverEnabled: true
-        enabled: root.topRightEnabled && !root.barAtBottom
-        onEntered: topRightTimer.restart()
-        onExited: topRightTimer.stop()
+        cornerNamespace: "pale-flint-hotcorner-tr"
+        anchorTop: true
+        anchorLeft: false
+        cornerEnabled: root.topRightEnabled
+        inBar: !root.barAtBottom
+        action: root.topRightAction
     }
 
-    PanelWindow {
-        screen: root.targetScreen
-        visible: root.topRightEnabled && root.barAtBottom
-        anchors {
-            top: true
-            right: true
-        }
-        implicitWidth: 4
-        implicitHeight: 4
-        exclusiveZone: 0
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.namespace: "pale-flint-hotcorner-tr"
-        color: "transparent"
-
-        MouseArea {
-            anchors.fill: parent
-            hoverEnabled: true
-            enabled: root.topRightEnabled && root.barAtBottom
-            onEntered: topRightTimer.restart()
-            onExited: topRightTimer.stop()
-        }
-    }
-
-    Timer {
-        id: topRightTimer
-        interval: root.hotCornerDelayMs
-        repeat: false
-        onTriggered: {
-            if (root.topRightEnabled) {
-                root.hotCornerTriggered(root.topRightAction);
-            }
-        }
-    }
-
-    // Bottom-left hot corner (Overlay PanelWindow when bar is at top; in-bar when bar is at bottom).
-    MouseArea {
+    HotCornerTrap {
         anchors.left: parent.left
         anchors.bottom: parent.bottom
-        width: 4
-        height: 4
-        hoverEnabled: true
-        enabled: root.bottomLeftEnabled && root.barAtBottom
-        onEntered: bottomLeftTimer.restart()
-        onExited: bottomLeftTimer.stop()
+        cornerNamespace: "pale-flint-hotcorner-bl"
+        anchorTop: false
+        anchorLeft: true
+        cornerEnabled: root.bottomLeftEnabled
+        inBar: root.barAtBottom
+        action: root.bottomLeftAction
     }
 
-    PanelWindow {
-        screen: root.targetScreen
-        visible: root.bottomLeftEnabled && !root.barAtBottom
-        anchors {
-            bottom: true
-            left: true
-        }
-        implicitWidth: 4
-        implicitHeight: 4
-        exclusiveZone: 0
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.namespace: "pale-flint-hotcorner-bl"
-        color: "transparent"
-
-        MouseArea {
-            anchors.fill: parent
-            hoverEnabled: true
-            enabled: root.bottomLeftEnabled && !root.barAtBottom
-            onEntered: bottomLeftTimer.restart()
-            onExited: bottomLeftTimer.stop()
-        }
-    }
-
-    Timer {
-        id: bottomLeftTimer
-        interval: root.hotCornerDelayMs
-        repeat: false
-        onTriggered: {
-            if (root.bottomLeftEnabled) {
-                root.hotCornerTriggered(root.bottomLeftAction);
-            }
-        }
-    }
-
-    // Bottom-right hot corner (Overlay PanelWindow when bar is at top; in-bar when bar is at bottom).
-    MouseArea {
+    HotCornerTrap {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        width: 4
-        height: 4
-        hoverEnabled: true
-        enabled: root.bottomRightEnabled && root.barAtBottom
-        onEntered: bottomRightTimer.restart()
-        onExited: bottomRightTimer.stop()
-    }
-
-    PanelWindow {
-        screen: root.targetScreen
-        visible: root.bottomRightEnabled && !root.barAtBottom
-        anchors {
-            bottom: true
-            right: true
-        }
-        implicitWidth: 4
-        implicitHeight: 4
-        exclusiveZone: 0
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.namespace: "pale-flint-hotcorner-br"
-        color: "transparent"
-
-        MouseArea {
-            anchors.fill: parent
-            hoverEnabled: true
-            enabled: root.bottomRightEnabled && !root.barAtBottom
-            onEntered: bottomRightTimer.restart()
-            onExited: bottomRightTimer.stop()
-        }
-    }
-
-    Timer {
-        id: bottomRightTimer
-        interval: root.hotCornerDelayMs
-        repeat: false
-        onTriggered: {
-            if (root.bottomRightEnabled) {
-                root.hotCornerTriggered(root.bottomRightAction);
-            }
-        }
+        cornerNamespace: "pale-flint-hotcorner-br"
+        anchorTop: false
+        anchorLeft: false
+        cornerEnabled: root.bottomRightEnabled
+        inBar: root.barAtBottom
+        action: root.bottomRightAction
     }
 }

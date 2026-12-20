@@ -1331,6 +1331,20 @@ in
               case "''${MOCK_CONN_MODE:-ok}" in
                 ok) echo "Connection successful" ;;
                 connected_yes) echo "Connected: yes" ;;
+                other_mac_chg_then_fail)
+                  echo "[CHG] Device 11:22:33:44:55:66 Connected: yes"
+                  echo "Failed to connect: org.bluez.Error.Failed"
+                  ;;
+                other_mac_info_then_fail)
+                  echo "Device 11:22:33:44:55:66 Other Device"
+                  echo "    Connected: yes"
+                  echo "Failed to connect: org.bluez.Error.Failed"
+                  ;;
+                other_mac_then_target_chg)
+                  echo "[CHG] Device 11:22:33:44:55:66 Connected: yes"
+                  target="''${cmd#connect }"
+                  echo "[CHG] Device $target Connected: yes"
+                  ;;
                 fail) echo "Failed to connect: org.bluez.Error.Failed" ;;
               esac
               ;;
@@ -1413,6 +1427,215 @@ in
           exit 1
         fi
         grep -q 'Failed to connect' "$TMPDIR/bt4.err"
+
+        # 7. Ignore [CHG] Connected: yes from another MAC -> exit 1
+        export MOCK_BT_LOG="$TMPDIR/bt5.log"
+        : > "$MOCK_BT_LOG"
+        if MOCK_PAIR_MODE=ok MOCK_CONN_MODE=other_mac_chg_then_fail bash "$bin" "$mac" 2>"$TMPDIR/bt5.err"; then
+          echo "FAIL: expected other-MAC [CHG] Connected: yes to NOT confirm target" >&2
+          exit 1
+        fi
+        grep -q 'Failed to connect' "$TMPDIR/bt5.err"
+
+        # 8. Ignore info Connected: yes from another MAC -> exit 1
+        export MOCK_BT_LOG="$TMPDIR/bt6.log"
+        : > "$MOCK_BT_LOG"
+        if MOCK_PAIR_MODE=ok MOCK_CONN_MODE=other_mac_info_then_fail bash "$bin" "$mac" 2>"$TMPDIR/bt6.err"; then
+          echo "FAIL: expected other-MAC info Connected: yes to NOT confirm target" >&2
+          exit 1
+        fi
+        grep -q 'Failed to connect' "$TMPDIR/bt6.err"
+
+        # 9. Ignore other MAC [CHG], then succeed on target MAC [CHG] Connected: yes
+        export MOCK_BT_LOG="$TMPDIR/bt7.log"
+        : > "$MOCK_BT_LOG"
+        MOCK_PAIR_MODE=ok MOCK_CONN_MODE=other_mac_then_target_chg bash "$bin" "$mac"
+
+        touch "$out"
+      '';
+
+  clipboard-daemon =
+    let
+      pkg = self.packages.${system}.default;
+    in
+    pkgs.runCommand "pale-flint-clipboard-daemon-test"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.coreutils
+          pkgs.gnugrep
+          pkgs.jq
+          pkgs.python3
+          pkgs.util-linux
+        ];
+      }
+      ''
+        set -euo pipefail
+        [ -x "${pkg}/bin/pale-flint-clipboard-daemon" ]
+        grep -q 'util-linux' "${pkg}/bin/pale-flint-clipboard-daemon"
+
+        mkdir -p "$TMPDIR/mocks" "$TMPDIR/clip"
+        cat > "$TMPDIR/mocks/wl-paste" <<'EOF'
+        #!/bin/sh
+        if [ "''${1:-}" = "--list-types" ]; then
+          printf '%s\n' "''${MOCK_MIME:-text/plain}"
+          exit 0
+        fi
+        if [ "''${1:-}" = "--type" ]; then
+          printf '%s' "''${MOCK_IMG_BYTES:-fakepng}"
+          exit 0
+        fi
+        exit 0
+        EOF
+        cat > "$TMPDIR/mocks/wl-copy" <<'EOF'
+        #!/bin/sh
+        cat > "$MOCK_COPY_OUT"
+        EOF
+        chmod 0755 "$TMPDIR/mocks/wl-paste" "$TMPDIR/mocks/wl-copy"
+
+        export PATH="$TMPDIR/mocks:$PATH"
+        export PALE_FLINT_CLIPBOARD_DIR="$TMPDIR/clip"
+        export PALE_FLINT_CLIPBOARD_MAX=2
+        export MOCK_COPY_OUT="$TMPDIR/copied.bin"
+        bin="${self}/helpers/clipboard-daemon"
+
+        # 1. Trailing newline preservation on store + single-jq copy
+        printf 'hello world\n\n' | MOCK_MIME=text/plain bash "$bin" store
+        first_id="$(bash "$bin" list | jq -r '.[0].id')"
+        bash "$bin" copy "$first_id"
+        python3 - "$MOCK_COPY_OUT" <<'PY'
+        import sys
+        data = open(sys.argv[1], "rb").read()
+        assert data == b"hello world\n\n", f"unexpected copied bytes: {data!r}"
+        PY
+
+        # Single jq invocation check inside cmd_copy
+        copy_jq_count="$(awk '/^cmd_copy\(\)/,/^}/' "$bin" | grep -c '\bjq ')"
+        [ "$copy_jq_count" -eq 1 ]
+
+        # 2. Image pruning when overflowing MAX_ITEMS=2
+        MOCK_MIME=image/png MOCK_IMG_BYTES="img1" bash "$bin" store
+        img_path="$(bash "$bin" list | jq -r '.[0].imagePath')"
+        [ -f "$img_path" ]
+        sleep 0.01
+        printf 'second\n' | MOCK_MIME=text/plain bash "$bin" store
+        sleep 0.01
+        printf 'third\n' | MOCK_MIME=text/plain bash "$bin" store
+        [ "$(bash "$bin" list | jq 'length')" -eq 2 ]
+        [ ! -e "$img_path" ]
+
+        # 3. Concurrent store safety under flock
+        export PALE_FLINT_CLIPBOARD_MAX=20
+        for i in $(seq 1 8); do
+          (printf 'item-%s\n' "$i" | MOCK_MIME=text/plain bash "$bin" store) &
+        done
+        wait
+        bash "$bin" list | jq -e 'type == "array" and length >= 8' >/dev/null
+
+        touch "$out"
+      '';
+
+  caldav-fetch =
+    pkgs.runCommand "pale-flint-caldav-fetch-test"
+      {
+        nativeBuildInputs = [ pkgs.python3 ];
+      }
+      ''
+        set -euo pipefail
+        python3 - "${self}/helpers/caldav-fetch" <<'PY'
+        import importlib.machinery
+        import importlib.util
+        import sys
+
+        loader = importlib.machinery.SourceFileLoader("caldav_fetch", sys.argv[1])
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+
+        ics = "\r\n".join([
+            "BEGIN:VCALENDAR",
+            "BEGIN:VEVENT",
+            "UID:evt-1",
+            "SUMMARY:Design Review",
+            "DTSTART:20261220T100000",
+            "DTEND:20261220T110000",
+            "BEGIN:VALARM",
+            "ACTION:DISPLAY",
+            "SUMMARY:Alarm reminder should not overwrite",
+            "TRIGGER:-PT15M",
+            "END:VALARM",
+            "END:VEVENT",
+            "END:VCALENDAR",
+        ])
+        events = mod.parse_vevents(ics, "work")
+        assert len(events) == 1, f"expected 1 event, got {events}"
+        assert events[0]["title"] == "Design Review", f"VALARM overwrote title: {events[0]}"
+        PY
+        touch "$out"
+      '';
+
+  recorder-run =
+    pkgs.runCommand "pale-flint-recorder-run-test"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.coreutils
+        ];
+      }
+      ''
+        set -euo pipefail
+        mkdir -p "$TMPDIR/mocks" "$TMPDIR/runtime" "$TMPDIR/out"
+        cat > "$TMPDIR/mocks/gpu-screen-recorder" <<'EOF'
+        #!/bin/sh
+        exit 1
+        EOF
+        chmod 0755 "$TMPDIR/mocks/gpu-screen-recorder"
+
+        export PATH="$TMPDIR/mocks:$PATH"
+        export XDG_RUNTIME_DIR="$TMPDIR/runtime"
+        if bash "${self}/helpers/recorder-run" start focused hevc "$TMPDIR/out" >"$TMPDIR/rec.out" 2>"$TMPDIR/rec.err"; then
+          echo "FAIL: expected recorder-run to fail when gpu-screen-recorder exits immediately" >&2
+          exit 1
+        fi
+        [ ! -e "$XDG_RUNTIME_DIR/pale-flint/recorder.pid" ]
+        [ ! -e "$XDG_RUNTIME_DIR/pale-flint/recorder.out" ]
+        grep -q 'exited immediately' "$TMPDIR/rec.err"
+        touch "$out"
+      '';
+
+  screenshot-run =
+    pkgs.runCommand "pale-flint-screenshot-run-test"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.coreutils
+          pkgs.gnugrep
+        ];
+      }
+      ''
+        set -euo pipefail
+        mkdir -p "$TMPDIR/mocks"
+        touch "$TMPDIR/shot.png"
+        cat > "$TMPDIR/mocks/satty" <<'EOF'
+        #!/bin/sh
+        printf 'satty %s\n' "$*" > "$MOCK_ANNOT_LOG"
+        EOF
+        cat > "$TMPDIR/mocks/swappy" <<'EOF'
+        #!/bin/sh
+        printf 'swappy %s\n' "$*" > "$MOCK_ANNOT_LOG"
+        EOF
+        chmod 0755 "$TMPDIR/mocks/satty" "$TMPDIR/mocks/swappy"
+
+        export PATH="$TMPDIR/mocks:$PATH"
+        export MOCK_ANNOT_LOG="$TMPDIR/annot.log"
+
+        out_swappy="$(bash "${self}/helpers/screenshot-run" annotate-file "$TMPDIR/shot.png" swappy)"
+        [ "$out_swappy" = "$TMPDIR/shot.png" ]
+        grep -q "^swappy -f $TMPDIR/shot.png -o $TMPDIR/shot.png$" "$MOCK_ANNOT_LOG"
+
+        out_satty="$(bash "${self}/helpers/screenshot-run" annotate-file "$TMPDIR/shot.png" satty)"
+        [ "$out_satty" = "$TMPDIR/shot.png" ]
+        grep -q "^satty --filename $TMPDIR/shot.png --output-filename $TMPDIR/shot.png" "$MOCK_ANNOT_LOG"
 
         touch "$out"
       '';

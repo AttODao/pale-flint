@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../../shell/core"
 import "../../shell/core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
 import "../../shell/components"
 
@@ -19,6 +20,40 @@ Item {
         onMoved: function(v) {
             harness.lastMovedValue = v;
         }
+    }
+
+    QtObject {
+        id: mockNet
+        property string iconText: "󰤨"
+        property string statusText: "HomeNet"
+        property bool wifiEnabled: true
+        property int toggledTo: -1
+        function setWifiEnabled(v) { toggledTo = v ? 1 : 0; wifiEnabled = !!v; }
+    }
+
+    QtObject {
+        id: mockDisplay
+        property bool available: true
+        property int currentHz: 120
+        property var availableRates: [60, 120]
+        property int cycleCount: 0
+        function cycleRefreshRate() { cycleCount += 1; }
+    }
+
+    QuickSettingsTileGrid {
+        id: tileGrid
+        y: 100
+        visible: false
+        width: 320
+        networkService: mockNet
+        displayModeService: mockDisplay
+        tailscaleConnected: true
+        showWifiBluetoothExpand: true
+        tiles: [
+            { id: "wifi", isCustom: false, customName: "" },
+            { id: "refreshRate", isCustom: false, customName: "" },
+            { id: "windowed", isCustom: false, customName: "" }
+        ]
     }
 
     TestCase {
@@ -87,6 +122,41 @@ Item {
             harness.boundVolume = 0.85;
             fuzzyCompare(slider.value, 0.85, 0.001);
             fuzzyCompare(slider.displayValue, 0.85, 0.001);
+        }
+
+        function test_tile_grid_descriptor_map_and_control_center_forwarding() {
+            const wifiMeta = tileGrid._tileMeta("wifi");
+            compare(wifiMeta.visible, true);
+            compare(wifiMeta.title, QuickSettingsLayoutModel.tileLabel("wifi"));
+            compare(wifiMeta.subtitle, "HomeNet");
+            compare(wifiMeta.checked, true);
+            compare(wifiMeta.hasExpand, true);
+            wifiMeta.onToggle(false);
+            compare(mockNet.toggledTo, 0);
+
+            const hzMeta = tileGrid._tileMeta("refreshRate");
+            compare(hzMeta.visible, true);
+            compare(hzMeta.title, "120 Hz");
+            compare(hzMeta.checked, true);
+            hzMeta.onToggle(false);
+            compare(mockDisplay.cycleCount, 1);
+
+            const winMeta = tileGrid._tileMeta("windowed");
+            compare(winMeta.title, QuickSettingsLayoutModel.tileLabel("windowed"));
+
+            const xhr = new XMLHttpRequest();
+            xhr.open("GET", Qt.resolvedUrl("../../shell/surfaces/ControlCenter.qml"), false);
+            xhr.send();
+            const ccSrc = String(xhr.responseText || "");
+            verify(ccSrc.indexOf("sensorService: root.sensorService") !== -1);
+            verify(ccSrc.indexOf("convergenceService: root.convergenceService") !== -1);
+            verify(ccSrc.indexOf("droidloomService: root.droidloomService") !== -1);
+            verify(ccSrc.indexOf("gameModeService: root.gameModeService") !== -1);
+            verify(ccSrc.indexOf("QuickSlidersAndMixer {") !== -1);
+            verify(ccSrc.indexOf("ConnectivityDrawers {") !== -1);
+            verify(ccSrc.indexOf("PeripheralBatteryStrip {") !== -1);
+            verify(ccSrc.indexOf("ShadeFooterBar {") !== -1);
+            verify(ccSrc.indexOf("readonly property bool nightlightEnabled") === -1);
         }
     }
 }

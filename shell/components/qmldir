@@ -13,3 +13,9 @@ QuickSettingsTileGrid 1.0 QuickSettingsTileGrid.qml
 UserAvatar 1.0 UserAvatar.qml
 WifiDrawer 1.0 WifiDrawer.qml
 BluetoothDrawer 1.0 BluetoothDrawer.qml
+QuickSlidersAndMixer 1.0 QuickSlidersAndMixer.qml
+ConnectivityDrawers 1.0 ConnectivityDrawers.qml
+PeripheralBatteryStrip 1.0 PeripheralBatteryStrip.qml
+ShadeFooterBar 1.0 ShadeFooterBar.qml
+AuthScreenScaffold 1.0 AuthScreenScaffold.qml
+SegmentedChoiceRow 1.0 SegmentedChoiceRow.qml

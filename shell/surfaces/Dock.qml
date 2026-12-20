@@ -485,123 +485,75 @@ Scope {
                 anchors.centerIn: parent
                 spacing: 8
 
-                Rectangle {
-                    id: newWinBtn
-                    visible: !!(root._contextMenuItem && root._contextMenuItem.appId)
-                    height: 36
-                    width: newWinRow.implicitWidth + 20
-                    radius: Theme.radiusPill
-                    color: newWinMouse.pressed ? Theme.surfacePress : (newWinMouse.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal)
-                    border.width: 1
-                    border.color: Theme.hairline
-
-                    Row {
-                        id: newWinRow
-                        anchors.centerIn: parent
-                        spacing: 6
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "󰐕"
-                            color: Theme.inkHi
-                            font.family: Theme.fontMono
-                            font.pixelSize: 14
+                Repeater {
+                    model: [
+                        {
+                            id: "newWindow",
+                            icon: "󰐕",
+                            label: "New Window",
+                            shown: !!(root._contextMenuItem && root._contextMenuItem.appId)
+                        },
+                        {
+                            id: "float",
+                            icon: "󰖲",
+                            label: "Float / Tile",
+                            shown: !!(root._contextMenuItem && root._contextMenuItem.running && root._contextMenuItem.address)
+                        },
+                        {
+                            id: "close",
+                            icon: "󰅖",
+                            label: "Close",
+                            shown: !!(root._contextMenuItem && root._contextMenuItem.running && root._contextMenuItem.address)
                         }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "New Window"
-                            color: Theme.inkHi
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.Medium
+                    ]
+
+                    delegate: Rectangle {
+                        id: ctxBtn
+                        required property var modelData
+                        visible: !!modelData.shown
+                        height: 36
+                        width: ctxBtnRow.implicitWidth + 20
+                        radius: Theme.radiusPill
+                        color: ctxTap.pressed ? Theme.surfacePress : (ctxHover.hovered ? Theme.surfaceHigh : Theme.surfaceTonal)
+                        border.width: 1
+                        border.color: Theme.hairline
+
+                        Row {
+                            id: ctxBtnRow
+                            anchors.centerIn: parent
+                            spacing: 6
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: String(ctxBtn.modelData.icon)
+                                color: Theme.inkHi
+                                font.family: Theme.fontMono
+                                font.pixelSize: 14
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: String(ctxBtn.modelData.label)
+                                color: Theme.inkHi
+                                font.family: Theme.fontSans
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                            }
                         }
-                    }
 
-                    MouseArea {
-                        id: newWinMouse
-                        anchors.fill: parent
-                        hoverEnabled: !Profile.isTablet
-                        onClicked: root._launchNewWindow(root._contextMenuItem)
-                    }
-                }
-
-                Rectangle {
-                    id: floatBtn
-                    visible: !!(root._contextMenuItem && root._contextMenuItem.running && root._contextMenuItem.address)
-                    height: 36
-                    width: floatRow.implicitWidth + 20
-                    radius: Theme.radiusPill
-                    color: floatMouse.pressed ? Theme.surfacePress : (floatMouse.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal)
-                    border.width: 1
-                    border.color: Theme.hairline
-
-                    Row {
-                        id: floatRow
-                        anchors.centerIn: parent
-                        spacing: 6
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "󰖲"
-                            color: Theme.inkHi
-                            font.family: Theme.fontMono
-                            font.pixelSize: 14
+                        HoverHandler {
+                            id: ctxHover
+                            enabled: !Profile.isTablet
                         }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "Float / Tile"
-                            color: Theme.inkHi
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.Medium
+
+                        TapHandler {
+                            id: ctxTap
+                            gesturePolicy: TapHandler.ReleaseWithinBounds
+                            onTapped: {
+                                if (ctxBtn.modelData.id === "newWindow") root._launchNewWindow(root._contextMenuItem);
+                                else if (ctxBtn.modelData.id === "float") root._toggleFloatItem(root._contextMenuItem);
+                                else if (ctxBtn.modelData.id === "close") root._closeAppWindow(root._contextMenuItem);
+                            }
                         }
-                    }
-
-                    MouseArea {
-                        id: floatMouse
-                        anchors.fill: parent
-                        hoverEnabled: !Profile.isTablet
-                        onClicked: root._toggleFloatItem(root._contextMenuItem)
-                    }
-                }
-
-                Rectangle {
-                    id: closeBtn
-                    visible: !!(root._contextMenuItem && root._contextMenuItem.running && root._contextMenuItem.address)
-                    height: 36
-                    width: closeRow.implicitWidth + 20
-                    radius: Theme.radiusPill
-                    color: closeMouse.pressed ? Theme.surfacePress : (closeMouse.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal)
-                    border.width: 1
-                    border.color: Theme.hairline
-
-                    Row {
-                        id: closeRow
-                        anchors.centerIn: parent
-                        spacing: 6
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "󰅖"
-                            color: Theme.inkHi
-                            font.family: Theme.fontMono
-                            font.pixelSize: 14
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "Close"
-                            color: Theme.inkHi
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.Medium
-                        }
-                    }
-
-                    MouseArea {
-                        id: closeMouse
-                        anchors.fill: parent
-                        hoverEnabled: !Profile.isTablet
-                        onClicked: root._closeAppWindow(root._contextMenuItem)
                     }
                 }
             }

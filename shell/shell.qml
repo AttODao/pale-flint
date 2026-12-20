@@ -1029,6 +1029,10 @@ ShellRoot {
         networkService: networkSvc
         bluetoothService: bluetoothSvc
         notificationService: notificationSvc
+        sensorService: sensorSvc
+        convergenceService: convergenceSvc
+        droidloomService: droidloomSvc
+        gameModeService: gameModeSvc
         displayModeService: displayModeSvc
         chargeLimitService: chargeLimitSvc
         extraDimOverlay: extraDimSvc
@@ -1043,6 +1047,7 @@ ShellRoot {
         onClipboardRequested: ipcRouter.panelOpen("clipboard", "")
         onRecorderToggleRequested: ipcRouter.recorderActionRequested("toggle")
         onTailscaleRequested: ipcRouter.panelToggle("tailscale")
+        onDroidloomRequested: ipcRouter.panelToggle("droidloom")
         onQuickNoteRequested: ipcRouter.panelToggle("quick-note")
     }
 
@@ -1061,6 +1066,7 @@ ShellRoot {
         id: notificationShade
         notificationService: notificationSvc
         mprisService: mprisSvc
+        droidloomService: droidloomSvc
         onSwitchToQuickSettings: root.openOverlay("quick-settings", "", true)
     }
 
