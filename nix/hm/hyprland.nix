@@ -24,20 +24,8 @@ let
 
   ctlBin = "${cfg.package}/bin/pale-flint-ctl";
 
-  gestureShorthands = {
-    "launcher" = "launcher open apps";
-    "notifications" = "panel toggle notifications";
-    "quick-settings" = "panel toggle quick-settings";
-    "control-center" = "panel toggle control-center";
-    "recents" = "panel toggle recents";
-    "clipboard" = "panel toggle clipboard";
-    "home" = "home show";
-    "dock" = "dock peek";
-    "bar" = "bar peek";
-    "note" = "note toggle";
-    "quick-note" = "note toggle";
-    "settings" = "panel toggle settings";
-  };
+  gesturesData = builtins.fromJSON (builtins.readFile ../../shell/data/gestures.json);
+  gestureShorthands = gesturesData.shorthands;
 
   toHyprgrassLuaCmd =
     binding:

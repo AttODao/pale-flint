@@ -1,52 +1,59 @@
 .pragma library
 
+.import "FileIO.js" as FileIO
+
 // Pure gesture & 4-corner hot-corner binding resolution model (C6).
+// Defaults and shorthands are loaded from shell/data/gestures.json (single source
+// of truth shared with Nix Home Manager modules).
 
-var DEFAULT_HOT_CORNERS = {
-    topLeft: "launcher",
-    topRight: "none",
-    bottomLeft: "none",
-    bottomRight: "none"
-};
+var _RAW_DATA = FileIO.readJson(Qt.resolvedUrl("../data/gestures.json"));
+var _DATA = (_RAW_DATA && typeof _RAW_DATA === "object") ? _RAW_DATA : {};
 
-var DEFAULT_TABLET_GESTURES = {
-    swipe3Up: "panel toggle recents",
-    swipe3Down: "home show",
-    swipe3Left: "workspace next",
-    swipe3Right: "workspace prev",
-    swipe4Up: "panel toggle launcher",
-    swipe4Down: "dock peek",
-    edgeLeft: "panel toggle notifications",
-    edgeRight: "panel toggle quick-settings",
-    edgeTop: "bar peek",
-    edgeBottom: "home show",
-    bottomLeftCorner: "none",
-    bottomRightCorner: "note toggle"
-};
+var DEFAULT_HOT_CORNERS = (_DATA.defaultHotCorners && typeof _DATA.defaultHotCorners === "object")
+    ? _DATA.defaultHotCorners
+    : {};
 
-var _HOT_CORNER_SHORTHANDS = {
-    "launcher": { target: "launcher", args: ["open", "apps"] },
-    "recents": { target: "panel", args: ["toggle", "recents"] },
-    "control-center": { target: "panel", args: ["toggle", "control-center"] },
-    "notifications": { target: "panel", args: ["toggle", "notifications"] },
-    "quick-settings": { target: "panel", args: ["toggle", "quick-settings"] },
-    "clipboard": { target: "panel", args: ["toggle", "clipboard"] },
-    "home": { target: "home", args: ["show"] },
-    "dock": { target: "dock", args: ["peek"] },
-    "bar": { target: "bar", args: ["peek"] },
-    "note": { target: "note", args: ["toggle"] },
-    "quick-note": { target: "note", args: ["toggle"] },
-    "settings": { target: "panel", args: ["toggle", "settings"] }
-};
+var DEFAULT_TABLET_GESTURES = (_DATA.defaultTabletGestures && typeof _DATA.defaultTabletGestures === "object")
+    ? _DATA.defaultTabletGestures
+    : {};
+
+var _HOT_CORNER_SHORTHANDS = (function() {
+    var out = {};
+    var src = (_DATA.shorthands && typeof _DATA.shorthands === "object") ? _DATA.shorthands : {};
+    var keys = Object.keys(src);
+    for (var i = 0; i < keys.length; i++) {
+        var k = keys[i].toLowerCase();
+        var val = String(src[keys[i]] || "").trim();
+        if (!val) continue;
+        var parts = val.split(/\s+/);
+        out[k] = {
+            target: parts[0] || "",
+            args: parts.slice(1)
+        };
+    }
+    return out;
+})();
+
+function getShorthands() {
+    var out = {};
+    var keys = Object.keys(_HOT_CORNER_SHORTHANDS);
+    for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        var sh = _HOT_CORNER_SHORTHANDS[k];
+        out[k] = sh.target + (sh.args.length > 0 ? (" " + sh.args.join(" ")) : "");
+    }
+    return out;
+}
 
 function resolveHotCorners(hotCornersConfig) {
     var cfg = (hotCornersConfig && typeof hotCornersConfig === "object") ? hotCornersConfig : {};
-    return {
-        topLeft: typeof cfg.topLeft === "string" ? cfg.topLeft : DEFAULT_HOT_CORNERS.topLeft,
-        topRight: typeof cfg.topRight === "string" ? cfg.topRight : DEFAULT_HOT_CORNERS.topRight,
-        bottomLeft: typeof cfg.bottomLeft === "string" ? cfg.bottomLeft : DEFAULT_HOT_CORNERS.bottomLeft,
-        bottomRight: typeof cfg.bottomRight === "string" ? cfg.bottomRight : DEFAULT_HOT_CORNERS.bottomRight
-    };
+    var out = {};
+    var keys = Object.keys(DEFAULT_HOT_CORNERS);
+    for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        out[k] = typeof cfg[k] === "string" ? cfg[k] : DEFAULT_HOT_CORNERS[k];
+    }
+    return out;
 }
 
 function resolveTabletGestures(gesturesConfig) {

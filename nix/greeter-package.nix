@@ -36,14 +36,32 @@ stdenvNoCC.mkDerivation {
     trap 'rm -rf "$conf_dir"' EXIT
 
     conf_file="$conf_dir/hyprland.lua"
-    output_name="''${PALE_FLINT_GREETER_OUTPUT:-}"
-    output_scale="''${PALE_FLINT_GREETER_SCALE:-auto}"
-    output_transform="''${PALE_FLINT_GREETER_TRANSFORM:-0}"
+    cfg_file="''${PALE_FLINT_GREETER_CONFIG:-/etc/pale-flint/greeter.json}"
+
+    json_output=""
+    json_scale=""
+    json_transform=""
+    json_power_suspend=""
+    json_disable_input_dpms_wake=""
+    json_lid_switch=""
+
+    if [[ -n "$cfg_file" && -r "$cfg_file" ]]; then
+      json_output="$(jq -r 'if .greeter.output == null then empty else .greeter.output end' "$cfg_file" 2>/dev/null || true)"
+      json_scale="$(jq -r 'if .greeter.scale == null then empty else .greeter.scale end' "$cfg_file" 2>/dev/null || true)"
+      json_transform="$(jq -r 'if .greeter.transform == null then empty else .greeter.transform end' "$cfg_file" 2>/dev/null || true)"
+      json_power_suspend="$(jq -r 'if .greeter.powerButtonSuspend == null then empty elif .greeter.powerButtonSuspend == true then "1" elif .greeter.powerButtonSuspend == false then "0" else .greeter.powerButtonSuspend end' "$cfg_file" 2>/dev/null || true)"
+      json_disable_input_dpms_wake="$(jq -r 'if .greeter.disableInputDpmsWake == null then empty elif .greeter.disableInputDpmsWake == true then "1" elif .greeter.disableInputDpmsWake == false then "0" else .greeter.disableInputDpmsWake end' "$cfg_file" 2>/dev/null || true)"
+      json_lid_switch="$(jq -r 'if .greeter.lidSwitch.enable == null then empty elif .greeter.lidSwitch.enable == true then "1" elif .greeter.lidSwitch.enable == false then "0" else .greeter.lidSwitch.enable end' "$cfg_file" 2>/dev/null || true)"
+    fi
+
+    output_name="''${PALE_FLINT_GREETER_OUTPUT-$json_output}"
+    output_scale="''${PALE_FLINT_GREETER_SCALE:-''${json_scale:-auto}}"
+    output_transform="''${PALE_FLINT_GREETER_TRANSFORM:-''${json_transform:-0}}"
     cursor_theme="''${XCURSOR_THEME:-}"
     cursor_size="''${XCURSOR_SIZE:-24}"
-    power_suspend="''${PALE_FLINT_GREETER_POWER_SUSPEND:-1}"
-    disable_input_dpms_wake="''${PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE:-0}"
-    lid_switch="''${PALE_FLINT_GREETER_LID_SWITCH:-1}"
+    power_suspend="''${PALE_FLINT_GREETER_POWER_SUSPEND:-''${json_power_suspend:-1}}"
+    disable_input_dpms_wake="''${PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE:-''${json_disable_input_dpms_wake:-0}}"
+    lid_switch="''${PALE_FLINT_GREETER_LID_SWITCH:-''${json_lid_switch:-1}}"
 
     if [[ ! "$output_transform" =~ ^[0-7]$ ]]; then
       echo "pale-flint-greeter: invalid PALE_FLINT_GREETER_TRANSFORM '$output_transform' (expected 0-7)" >&2
@@ -159,15 +177,7 @@ stdenvNoCC.mkDerivation {
     substituteInPlace "$out/bin/pale-flint-greeter" \
       --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
 
-    makeWrapper "${pale-flint}/bin/pale-flint-greeter-ui" "$out/bin/pale-flint-greeter-ui" \
-      --prefix PATH : "${
-        lib.makeBinPath [
-          hyprland
-          pale-flint
-          coreutils
-          jq
-        ]
-      }"
+    ln -s "${pale-flint}/bin/pale-flint-greeter-ui" "$out/bin/pale-flint-greeter-ui"
 
     wrapProgram "$out/bin/pale-flint-greeter" \
       --prefix PATH : "$out/bin:${

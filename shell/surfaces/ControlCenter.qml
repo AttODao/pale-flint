@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
-import Quickshell.Wayland
 import "../core"
 import "../core/ListUtil.js" as ListUtil
 import "../core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
@@ -10,7 +8,7 @@ import "../components"
 
 // Desktop / Laptop anchored top-right Control Center (GNOME 48 + Material 3).
 // Segmented tabs: main | calendar | system.
-PanelWindow {
+OverlayPanelWindow {
     id: root
 
     property var audioService: null
@@ -28,7 +26,6 @@ PanelWindow {
     property bool tailscaleConnected: false
     property bool recordingActive: false
 
-    property bool active: false
     property string activeTab: "main" // "main" | "calendar" | "system"
     property string expandedDrawer: "" // "" | "wifi" | "bluetooth"
     property bool mixerExpanded: false
@@ -41,19 +38,10 @@ PanelWindow {
     signal recorderToggleRequested()
     signal tailscaleRequested()
 
-    visible: active
-
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
-    exclusiveZone: 0
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    WlrLayershell.namespace: "pale-flint-control-center"
-    color: "transparent"
+    panelNamespace: "pale-flint-control-center"
+    fadeOutDuration: Theme.motionStandard
+    keysForwardTo: root.activeTab === "calendar" ? [calendarPopover] : []
+    onDismissRequested: root.close()
 
     readonly property bool nightlightEnabled: !!(Config.nightlight && Config.nightlight.enabled)
     readonly property var defaultDesktopTiles: QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES
@@ -128,24 +116,12 @@ PanelWindow {
         }
     }
 
-    PopupScrim {
-        anchors.fill: parent
-        active: root.active
-        onDismissed: root.close()
-    }
-
-    Item {
-        anchors.fill: parent
-        focus: root.active
-        Keys.onEscapePressed: root.close()
-        Keys.forwardTo: root.activeTab === "calendar" ? [calendarPopover] : []
-
-        Surface {
-            id: panel
-            anchors.top: parent.top
-            anchors.right: parent.right
-            anchors.topMargin: (Config.bar && Config.bar.height ? Config.bar.height : 36) + 8
-            anchors.rightMargin: 12
+    Surface {
+        id: panel
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.topMargin: Profile.barHeight + 8
+        anchors.rightMargin: 12
             width: 396
             height: Math.min(parent.height - 64, mainCol.implicitHeight + 36)
             radius: 20
@@ -710,6 +686,5 @@ PanelWindow {
                     }
                 }
             }
-        }
     }
 }

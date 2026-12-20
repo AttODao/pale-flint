@@ -43,6 +43,8 @@ let
     ) cfg.integrations.caldav.accounts
   );
 
+  jsonFormat = pkgs.formats.json { };
+
   paletteFiles = lib.mapAttrs (
     name: spec:
     if builtins.isPath spec then
@@ -54,15 +56,7 @@ let
           jq -e . ${spec} > "$out"
         ''
     else
-      pkgs.runCommand "pale-flint-palette-${name}.json"
-        {
-          nativeBuildInputs = [ pkgs.jq ];
-          passAsFile = [ "rawJson" ];
-          rawJson = builtins.toJSON spec;
-        }
-        ''
-          jq -e . "$rawJsonPath" > "$out"
-        ''
+      jsonFormat.generate "pale-flint-palette-${name}.json" spec
   ) cfg.theme.customPalettes;
 
   baseConfig = {
@@ -109,12 +103,12 @@ let
     bar = {
       inherit (cfg.bar)
         position
+        height
         clockFormat
         privacyIndicator
         hideClockOnHome
         customModules
         ;
-      height = if cfg.bar.height == null then 36 else cfg.bar.height;
       hotCorners = {
         inherit (cfg.bar.hotCorners)
           topLeft
@@ -356,16 +350,7 @@ let
 
   finalConfig = lib.recursiveUpdate baseConfig cfg.extraSettings;
 
-  validatedConfigJson =
-    pkgs.runCommand "pale-flint-config.json"
-      {
-        nativeBuildInputs = [ pkgs.jq ];
-        passAsFile = [ "rawJson" ];
-        rawJson = builtins.toJSON finalConfig;
-      }
-      ''
-        jq -e . "$rawJsonPath" > "$out"
-      '';
+  validatedConfigJson = jsonFormat.generate "pale-flint-config.json" finalConfig;
 
   hyprlandLua = import ./hm/hyprland.nix {
     inherit lib cfg;

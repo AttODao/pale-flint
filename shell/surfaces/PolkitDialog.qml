@@ -1,29 +1,17 @@
 import QtQuick
-import Quickshell
-import Quickshell.Wayland
 import "../core"
 import "../components"
 
 // Centered monochrome Polkit authentication modal backed by PolkitService.
-PanelWindow {
+OverlayPanelWindow {
     id: root
 
     property var polkitService: null
 
     readonly property bool isActive: !!(polkitService && polkitService.isActive)
-    visible: isActive
-
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
-    exclusiveZone: 0
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: isActive ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    WlrLayershell.namespace: "pale-flint-polkit"
-    color: "transparent"
+    active: isActive
+    panelNamespace: "pale-flint-polkit"
+    onDismissRequested: root._cancel()
 
     onVisibleChanged: {
         if (visible) {
@@ -44,12 +32,6 @@ PanelWindow {
         if (root.polkitService) {
             root.polkitService.cancel();
         }
-    }
-
-    PopupScrim {
-        anchors.fill: parent
-        active: root.visible
-        onDismissed: root._cancel()
     }
 
     Surface {

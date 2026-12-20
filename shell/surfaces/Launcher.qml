@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
-import Quickshell.Wayland
 import "../core"
 import "../core/ListUtil.js" as ListUtil
 import "../core/FileIO.js" as FileIO
@@ -13,7 +11,7 @@ import "../core/LauncherCustomModel.js" as LauncherCustom
 
 // Unified Spotlight-style Launcher: Apps, /emo, /svc, /snip, custom /prefixes, and safe Calc.
 // Centered 600px (PC) / 720px (tablet) overlay with keyboard & touch navigation.
-PanelWindow {
+OverlayPanelWindow {
     id: root
 
     property var appRegistry: null
@@ -22,7 +20,6 @@ PanelWindow {
     property var tabletWindowService: null
     property var oskAutoService: null
 
-    property bool active: false
     onActiveChanged: {
         if (!active && root.oskAutoService) {
             root.oskAutoService.setShellInputFocused(false, "launcher");
@@ -33,19 +30,9 @@ PanelWindow {
     property int selectedIndex: 0
     property var emojis: []
 
-    visible: active
-
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
-    exclusiveZone: 0
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    WlrLayershell.namespace: "pale-flint-launcher"
-    color: "transparent"
+    panelNamespace: "pale-flint-launcher"
+    fadeOutDuration: Theme.motionStandard
+    onDismissRequested: root.close()
 
     readonly property var customCommands: (Config.launcher && Config.launcher.customCommands && typeof Config.launcher.customCommands === "object")
         ? Config.launcher.customCommands
@@ -313,12 +300,6 @@ PanelWindow {
         interval: 16
         repeat: false
         onTriggered: searchInput.forceActiveFocus()
-    }
-
-    PopupScrim {
-        anchors.fill: parent
-        active: root.active
-        onDismissed: root.close()
     }
 
     Surface {

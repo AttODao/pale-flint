@@ -1,9 +1,18 @@
 import QtQuick
 import QtTest
+import "../../shell/core"
 import "../../shell/core/GestureBindingsModel.js" as GestureBindings
 
 TestCase {
     name: "GestureBindingsModel"
+
+    function _readJson(relPath) {
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", Qt.resolvedUrl(relPath), false);
+        xhr.send();
+        verify(xhr.status === 0 || xhr.status === 200, "Failed to read " + relPath);
+        return JSON.parse(String(xhr.responseText || "{}"));
+    }
 
     function test_defaults_and_resolution() {
         const hc = GestureBindings.resolveHotCorners({ topRight: "panel toggle control-center" });
@@ -19,6 +28,37 @@ TestCase {
         compare(tg.edgeTop, "bar peek");
         compare(tg.edgeBottom, "home show");
         compare(tg.bottomRightCorner, "note toggle");
+    }
+
+    function test_matches_shared_gestures_json() {
+        const raw = _readJson("../../shell/data/gestures.json");
+        compare(Object.keys(GestureBindings.DEFAULT_HOT_CORNERS).sort(), Object.keys(raw.defaultHotCorners).sort());
+        for (const hk in raw.defaultHotCorners) {
+            compare(GestureBindings.DEFAULT_HOT_CORNERS[hk], raw.defaultHotCorners[hk]);
+        }
+
+        compare(Object.keys(GestureBindings.DEFAULT_TABLET_GESTURES).sort(), Object.keys(raw.defaultTabletGestures).sort());
+        for (const gk in raw.defaultTabletGestures) {
+            compare(GestureBindings.DEFAULT_TABLET_GESTURES[gk], raw.defaultTabletGestures[gk]);
+        }
+
+        const qmlShorthands = GestureBindings.getShorthands();
+        compare(Object.keys(qmlShorthands).sort(), Object.keys(raw.shorthands).sort());
+        for (const sk in raw.shorthands) {
+            compare(qmlShorthands[sk], raw.shorthands[sk]);
+        }
+    }
+
+    function test_config_defaults_bar_height_and_dock_peek_timeout() {
+        Config.resetToDefaults();
+        compare(Config.dock.peekTimeoutMs, 5000);
+        compare(Config.bar.height, null);
+        Config.loadConfigObject({ profile: "tablet", bar: { height: null } });
+        compare(Profile.barHeight, 40);
+        Config.loadConfigObject({ profile: "desktop", bar: { height: null } });
+        compare(Profile.barHeight, 36);
+        Config.loadConfigObject({ profile: "desktop", bar: { height: 42 } });
+        compare(Profile.barHeight, 42);
     }
 
     function test_resolve_action_and_hyprgrass_command() {

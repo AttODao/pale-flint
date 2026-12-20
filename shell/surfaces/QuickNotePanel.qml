@@ -1,20 +1,17 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
-import Quickshell.Wayland
 import "../core"
 import "../components"
 
 // Floating monochrome + #211E55 Quick Note markdown scratchpad (Feature J2).
 // Respects 40px StatusBar and 52px 3-button NavBar; flushes save on close.
-PanelWindow {
+OverlayPanelWindow {
     id: root
 
     property var quickNoteService: null
     property var oskAutoService: null
 
-    property bool active: false
     property bool confirmClear: false
 
     onActiveChanged: {
@@ -27,19 +24,9 @@ PanelWindow {
     readonly property bool isSaving: !!(quickNoteService && quickNoteService.saving)
     readonly property bool isDirty: !!(quickNoteService && quickNoteService.dirty)
 
-    visible: active
-
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
-    exclusiveZone: 0
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    WlrLayershell.namespace: "pale-flint-quick-note"
-    color: "transparent"
+    panelNamespace: "pale-flint-quick-note"
+    fadeOutDuration: Theme.motionStandard
+    onDismissRequested: root.close()
 
     function open() {
         confirmClear = false;
@@ -59,11 +46,6 @@ PanelWindow {
             quickNoteService.saveNow();
         }
         active = false;
-    }
-
-    function toggle() {
-        if (active) close();
-        else open();
     }
 
     Connections {
@@ -88,19 +70,8 @@ PanelWindow {
         onTriggered: root.confirmClear = false
     }
 
-    PopupScrim {
-        anchors.fill: parent
-        active: root.active
-        onDismissed: root.close()
-    }
-
-    Item {
-        anchors.fill: parent
-        focus: root.active
-        Keys.onEscapePressed: root.close()
-
-        Surface {
-            id: card
+    Surface {
+        id: card
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
             anchors.topMargin: Profile.barHeight + 16
@@ -287,6 +258,5 @@ PanelWindow {
                     }
                 }
             }
-        }
     }
 }

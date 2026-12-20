@@ -5,6 +5,9 @@ import Quickshell.Io
 Scope {
     id: root
 
+    property bool _dispatchSkipGameModeGuard: false
+    readonly property bool skipGameModeGuard: _dispatchSkipGameModeGuard
+
     signal panelToggleRequested(string name)
     signal panelOpenRequested(string name, string tab)
     signal panelCloseRequested(string name)
@@ -36,196 +39,365 @@ Scope {
     signal powerChargeLimitRequested(string action, string arg)
     signal windowPreviewRequested(string zone)
 
+    // Convert camelCase and mixed-case action names to canonical kebab-case so
+    // CLI/IpcHandler calls (e.g. micMute) and gesture/config strings (mic-mute)
+    // share the exact same dispatch path.
+    function normalizeAction(name) {
+        var s = String(name === undefined || name === null ? "" : name).trim();
+        if (!s) return "";
+        return s.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+    }
+
+    // Unified dispatcher for IpcHandler calls, internal convenience methods, and
+    // gesture/hot-corner bindings. Theme.* and Profile.* mutations live ONLY here.
+    function dispatch(target, action, args, opts) {
+        const t = String(target === undefined || target === null ? "" : target).trim().toLowerCase();
+        const act = normalizeAction(action);
+        const a = (args && typeof args !== "string" && typeof args.length === "number") ? args : [];
+        const skipGuard = !!(opts && opts.skipGameModeGuard);
+        const prevSkip = root._dispatchSkipGameModeGuard;
+        root._dispatchSkipGameModeGuard = skipGuard;
+        try {
+            if (t === "panel") {
+                const pSub = act || "toggle";
+                const pName = a.length > 0 ? String(a[0] || "") : "";
+                if (pSub === "open") {
+                    root.panelOpenRequested(pName, a.length > 1 ? String(a[1] || "") : "");
+                } else if (pSub === "close") {
+                    root.panelCloseRequested(pName);
+                } else {
+                    root.panelToggleRequested(pName);
+                }
+                return true;
+            }
+            if (t === "launcher") {
+                const lMode = (act === "open")
+                    ? (a.length > 0 && a[0] ? String(a[0]) : "apps")
+                    : (action ? String(action).trim() : "apps");
+                root.launcherOpenRequested(lMode || "apps");
+                return true;
+            }
+            if (t === "dock") {
+                root.dockActionRequested(act || "toggle");
+                return true;
+            }
+            if (t === "bar") {
+                root.barActionRequested(act || "toggle");
+                return true;
+            }
+            if (t === "home") {
+                root.homeShowRequested();
+                return true;
+            }
+            if (t === "session") {
+                if (act === "lock") {
+                    root.sessionActionRequested("lock");
+                } else {
+                    root.panelToggleRequested("session");
+                }
+                return true;
+            }
+            if (t === "monitors") {
+                root.monitorsActionRequested(act || "toggle");
+                return true;
+            }
+            if (t === "audio") {
+                root.audioActionRequested(act || "mute");
+                return true;
+            }
+            if (t === "brightness") {
+                root.brightnessActionRequested(act || "up");
+                return true;
+            }
+            if (t === "media") {
+                root.mediaActionRequested(act || "toggle");
+                return true;
+            }
+            if (t === "recorder") {
+                root.recorderActionRequested(act || "toggle");
+                return true;
+            }
+            if (t === "screenshot") {
+                root.screenshotActionRequested(act || "region");
+                return true;
+            }
+            if (t === "switcher") {
+                root.switcherActionRequested(act || "next");
+                return true;
+            }
+            if (t === "osk") {
+                root.oskActionRequested(act || "toggle");
+                return true;
+            }
+            if (t === "profile") {
+                const pMode = (act === "set")
+                    ? (a.length > 0 && a[0] ? String(a[0]) : "auto")
+                    : (act || "auto");
+                Profile.setConvergenceOverride(pMode);
+                root.profileSetRequested(pMode);
+                return true;
+            }
+            if (t === "theme") {
+                const mode = act || "toggle";
+                if (mode === "dark" || mode === "light") {
+                    Theme.setMode(mode);
+                } else {
+                    Theme.toggleMode();
+                }
+                root.themeActionRequested(Theme.mode);
+                return true;
+            }
+            if (t === "window") {
+                const wSub = act || "float";
+                if (wSub === "split-ratio") {
+                    root.windowSplitRatioRequested(a.length > 0 && a[0] ? String(a[0]) : "cycle");
+                } else if (wSub === "snap-corner") {
+                    root.windowSnapCornerRequested(a.length > 0 && a[0] ? String(a[0]) : "next");
+                } else if (wSub === "preview") {
+                    root.windowPreviewRequested(a.length > 0 && a[0] ? String(a[0]) : "maximize");
+                } else {
+                    root.windowActionRequested(wSub);
+                }
+                return true;
+            }
+            if (t === "tablet") {
+                if (act === "game-mode") {
+                    root.tabletGameModeRequested(a.length > 0 && a[0] ? String(a[0]) : "toggle");
+                } else {
+                    const tMode = (act === "mode")
+                        ? (a.length > 0 && a[0] ? String(a[0]) : "toggle")
+                        : (act || "toggle");
+                    Profile.setTabletDisplayMode(tMode);
+                    root.tabletModeRequested(Profile.tabletDisplayMode);
+                }
+                return true;
+            }
+            if (t === "workspace") {
+                const wsSub = act || "next";
+                if (wsSub === "focus") {
+                    const wsId = (a.length > 0 && a[0] !== undefined && a[0] !== null && String(a[0]) !== "")
+                        ? Number(a[0])
+                        : 0;
+                    root.workspaceActionRequested("focus", isNaN(wsId) ? 0 : wsId);
+                } else {
+                    root.workspaceActionRequested(wsSub, 0);
+                }
+                return true;
+            }
+            if (t === "slideover") {
+                let soArg = a.length > 0 && a[0] !== undefined && a[0] !== null ? String(a[0]) : "";
+                if (act === "edge" && !soArg) soArg = "toggle";
+                root.slideOverActionRequested(act || "toggle", soArg);
+                return true;
+            }
+            if (t === "note") {
+                const parts = [];
+                for (let i = 0; i < a.length; i++) {
+                    parts.push(String(a[i] === undefined || a[i] === null ? "" : a[i]));
+                }
+                root.noteActionRequested(act || "toggle", parts.join(" "));
+                return true;
+            }
+            if (t === "display") {
+                if (act === "extra-dim") {
+                    root.displayExtraDimRequested(
+                        a.length > 0 && a[0] ? String(a[0]) : "toggle",
+                        a.length > 1 && a[1] !== undefined && a[1] !== null ? String(a[1]) : ""
+                    );
+                } else {
+                    root.displayHzRequested(a.length > 0 && a[0] ? String(a[0]) : "cycle");
+                }
+                return true;
+            }
+            if (t === "power") {
+                if (act === "charge-limit" || !act) {
+                    root.powerChargeLimitRequested(
+                        a.length > 0 && a[0] ? String(a[0]) : "toggle",
+                        a.length > 1 && a[1] !== undefined && a[1] !== null ? String(a[1]) : ""
+                    );
+                    return true;
+                }
+                return false;
+            }
+            return false;
+        } finally {
+            root._dispatchSkipGameModeGuard = prevSkip;
+        }
+    }
+
     // Convenience methods so internal surfaces can invoke the same IPC contract.
-    function homeShow() { root.homeShowRequested(); }
-    function sessionLock() { root.sessionActionRequested("lock"); }
-    function dockAction(action) { root.dockActionRequested(action); }
-    function barAction(action) { root.barActionRequested(action); }
-    function panelToggle(name) { root.panelToggleRequested(name); }
-    function panelOpen(name, tab) { root.panelOpenRequested(name, tab || ""); }
-    function panelClose(name) { root.panelCloseRequested(name || ""); }
-    function launcherOpen(mode) { root.launcherOpenRequested(mode || "apps"); }
-    function switcherAction(action) { root.switcherActionRequested(action); }
+    function homeShow() { root.dispatch("home", "show", []); }
+    function sessionLock() { root.dispatch("session", "lock", []); }
+    function dockAction(action) { root.dispatch("dock", action, []); }
+    function barAction(action) { root.dispatch("bar", action, []); }
+    function panelToggle(name) { root.dispatch("panel", "toggle", [name]); }
+    function panelOpen(name, tab) { root.dispatch("panel", "open", [name, tab || ""]); }
+    function panelClose(name) { root.dispatch("panel", "close", [name || ""]); }
+    function launcherOpen(mode) { root.dispatch("launcher", "open", [mode || "apps"]); }
+    function switcherAction(action) { root.dispatch("switcher", action, []); }
 
     IpcHandler {
         target: "panel"
-        function toggle(name: string): void { root.panelToggleRequested(name); }
-        function open(name: string, tab: string): void { root.panelOpenRequested(name, tab); }
-        function close(name: string): void { root.panelCloseRequested(name); }
+        function toggle(name: string): void { root.dispatch("panel", "toggle", [name]); }
+        function open(name: string, tab: string): void { root.dispatch("panel", "open", [name, tab]); }
+        function close(name: string): void { root.dispatch("panel", "close", [name]); }
     }
 
     IpcHandler {
         target: "launcher"
-        function open(mode: string): void { root.launcherOpenRequested(mode || "apps"); }
+        function open(mode: string): void { root.dispatch("launcher", "open", [mode || "apps"]); }
     }
 
     IpcHandler {
         target: "dock"
-        function peek(): void { root.dockActionRequested("peek"); }
-        function show(): void { root.dockActionRequested("show"); }
-        function hide(): void { root.dockActionRequested("hide"); }
-        function toggle(): void { root.dockActionRequested("toggle"); }
+        function peek(): void { root.dispatch("dock", "peek", []); }
+        function show(): void { root.dispatch("dock", "show", []); }
+        function hide(): void { root.dispatch("dock", "hide", []); }
+        function toggle(): void { root.dispatch("dock", "toggle", []); }
     }
 
     IpcHandler {
         target: "bar"
-        function peek(): void { root.barActionRequested("peek"); }
-        function hide(): void { root.barActionRequested("hide"); }
-        function toggle(): void { root.barActionRequested("toggle"); }
+        function peek(): void { root.dispatch("bar", "peek", []); }
+        function hide(): void { root.dispatch("bar", "hide", []); }
+        function toggle(): void { root.dispatch("bar", "toggle", []); }
     }
 
     IpcHandler {
         target: "home"
-        function show(): void { root.homeShowRequested(); }
+        function show(): void { root.dispatch("home", "show", []); }
     }
 
     IpcHandler {
         target: "session"
-        function lock(): void { root.sessionActionRequested("lock"); }
+        function lock(): void { root.dispatch("session", "lock", []); }
     }
 
     IpcHandler {
         target: "monitors"
-        function on(): void { root.monitorsActionRequested("on"); }
-        function off(): void { root.monitorsActionRequested("off"); }
-        function toggle(): void { root.monitorsActionRequested("toggle"); }
+        function on(): void { root.dispatch("monitors", "on", []); }
+        function off(): void { root.dispatch("monitors", "off", []); }
+        function toggle(): void { root.dispatch("monitors", "toggle", []); }
     }
 
     IpcHandler {
         target: "audio"
-        function up(): void { root.audioActionRequested("up"); }
-        function down(): void { root.audioActionRequested("down"); }
-        function mute(): void { root.audioActionRequested("mute"); }
-        function micMute(): void { root.audioActionRequested("mic-mute"); }
+        function up(): void { root.dispatch("audio", "up", []); }
+        function down(): void { root.dispatch("audio", "down", []); }
+        function mute(): void { root.dispatch("audio", "mute", []); }
+        function micMute(): void { root.dispatch("audio", "micMute", []); }
     }
 
     IpcHandler {
         target: "brightness"
-        function up(): void { root.brightnessActionRequested("up"); }
-        function down(): void { root.brightnessActionRequested("down"); }
+        function up(): void { root.dispatch("brightness", "up", []); }
+        function down(): void { root.dispatch("brightness", "down", []); }
     }
 
     IpcHandler {
         target: "media"
-        function toggle(): void { root.mediaActionRequested("toggle"); }
-        function next(): void { root.mediaActionRequested("next"); }
-        function prev(): void { root.mediaActionRequested("prev"); }
+        function toggle(): void { root.dispatch("media", "toggle", []); }
+        function next(): void { root.dispatch("media", "next", []); }
+        function prev(): void { root.dispatch("media", "prev", []); }
     }
 
     IpcHandler {
         target: "recorder"
-        function toggle(): void { root.recorderActionRequested("toggle"); }
+        function toggle(): void { root.dispatch("recorder", "toggle", []); }
     }
 
     IpcHandler {
         target: "screenshot"
-        function region(): void { root.screenshotActionRequested("region"); }
-        function annotate(): void { root.screenshotActionRequested("annotate"); }
-        function fullscreen(): void { root.screenshotActionRequested("fullscreen"); }
-        function previewDismiss(): void { root.screenshotActionRequested("preview-dismiss"); }
+        function region(): void { root.dispatch("screenshot", "region", []); }
+        function annotate(): void { root.dispatch("screenshot", "annotate", []); }
+        function fullscreen(): void { root.dispatch("screenshot", "fullscreen", []); }
+        function previewDismiss(): void { root.dispatch("screenshot", "previewDismiss", []); }
     }
 
     IpcHandler {
         target: "switcher"
-        function hold(): void { root.switcherActionRequested("hold"); }
-        function next(): void { root.switcherActionRequested("next"); }
-        function prev(): void { root.switcherActionRequested("prev"); }
-        function confirm(): void { root.switcherActionRequested("confirm"); }
-        function mruNext(): void { root.switcherActionRequested("mru-next"); }
-        function mruPrev(): void { root.switcherActionRequested("mru-prev"); }
+        function hold(): void { root.dispatch("switcher", "hold", []); }
+        function next(): void { root.dispatch("switcher", "next", []); }
+        function prev(): void { root.dispatch("switcher", "prev", []); }
+        function confirm(): void { root.dispatch("switcher", "confirm", []); }
+        function mruNext(): void { root.dispatch("switcher", "mruNext", []); }
+        function mruPrev(): void { root.dispatch("switcher", "mruPrev", []); }
     }
 
     IpcHandler {
         target: "osk"
-        function toggle(): void { root.oskActionRequested("toggle"); }
-        function show(): void { root.oskActionRequested("show"); }
-        function hide(): void { root.oskActionRequested("hide"); }
-        function split(): void { root.oskActionRequested("split"); }
+        function toggle(): void { root.dispatch("osk", "toggle", []); }
+        function show(): void { root.dispatch("osk", "show", []); }
+        function hide(): void { root.dispatch("osk", "hide", []); }
+        function split(): void { root.dispatch("osk", "split", []); }
     }
 
     IpcHandler {
         target: "profile"
-        function set(mode: string): void {
-            Profile.setConvergenceOverride(mode);
-            root.profileSetRequested(mode);
-        }
+        function set(mode: string): void { root.dispatch("profile", "set", [mode]); }
     }
 
     IpcHandler {
         target: "theme"
-        function toggle(): void {
-            Theme.toggleMode();
-            root.themeActionRequested(Theme.mode);
-        }
-        function dark(): void {
-            Theme.setMode("dark");
-            root.themeActionRequested("dark");
-        }
-        function light(): void {
-            Theme.setMode("light");
-            root.themeActionRequested("light");
-        }
+        function toggle(): void { root.dispatch("theme", "toggle", []); }
+        function dark(): void { root.dispatch("theme", "dark", []); }
+        function light(): void { root.dispatch("theme", "light", []); }
     }
 
     IpcHandler {
         target: "window"
-        function float(): void { root.windowActionRequested("float"); }
-        function maximize(): void { root.windowActionRequested("maximize"); }
-        function split(): void { root.windowActionRequested("split"); }
-        function splitRatio(ratio: string): void { root.windowSplitRatioRequested(ratio || "cycle"); }
-        function splitSwap(): void { root.windowActionRequested("split-swap"); }
-        function snapCorner(corner: string): void { root.windowSnapCornerRequested(corner || "next"); }
-        function stash(): void { root.windowActionRequested("stash"); }
-        function unstash(): void { root.windowActionRequested("unstash"); }
-        function preview(zone: string): void { root.windowPreviewRequested(zone || "maximize"); }
+        function float(): void { root.dispatch("window", "float", []); }
+        function maximize(): void { root.dispatch("window", "maximize", []); }
+        function split(): void { root.dispatch("window", "split", []); }
+        function splitRatio(ratio: string): void { root.dispatch("window", "splitRatio", [ratio || "cycle"]); }
+        function splitSwap(): void { root.dispatch("window", "splitSwap", []); }
+        function snapCorner(corner: string): void { root.dispatch("window", "snapCorner", [corner || "next"]); }
+        function stash(): void { root.dispatch("window", "stash", []); }
+        function unstash(): void { root.dispatch("window", "unstash", []); }
+        function preview(zone: string): void { root.dispatch("window", "preview", [zone || "maximize"]); }
     }
 
     IpcHandler {
         target: "tablet"
-        function mode(mode: string): void {
-            Profile.setTabletDisplayMode(mode);
-            root.tabletModeRequested(Profile.tabletDisplayMode);
-        }
-        function gameMode(mode: string): void {
-            root.tabletGameModeRequested(mode || "toggle");
-        }
+        function mode(mode: string): void { root.dispatch("tablet", "mode", [mode]); }
+        function gameMode(mode: string): void { root.dispatch("tablet", "gameMode", [mode || "toggle"]); }
     }
 
     IpcHandler {
         target: "workspace"
-        function focus(id: int): void { root.workspaceActionRequested("focus", id); }
-        function next(): void { root.workspaceActionRequested("next", 0); }
-        function prev(): void { root.workspaceActionRequested("prev", 0); }
+        function focus(id: int): void { root.dispatch("workspace", "focus", [id]); }
+        function next(): void { root.dispatch("workspace", "next", []); }
+        function prev(): void { root.dispatch("workspace", "prev", []); }
     }
 
     IpcHandler {
         target: "slideover"
-        function toggle(): void { root.slideOverActionRequested("toggle", ""); }
-        function show(): void { root.slideOverActionRequested("show", ""); }
-        function hide(): void { root.slideOverActionRequested("hide", ""); }
-        function attach(address: string): void { root.slideOverActionRequested("attach", address || ""); }
-        function detach(address: string): void { root.slideOverActionRequested("detach", address || ""); }
-        function next(): void { root.slideOverActionRequested("next", ""); }
-        function prev(): void { root.slideOverActionRequested("prev", ""); }
-        function edge(side: string): void { root.slideOverActionRequested("edge", side || "toggle"); }
+        function toggle(): void { root.dispatch("slideover", "toggle", []); }
+        function show(): void { root.dispatch("slideover", "show", []); }
+        function hide(): void { root.dispatch("slideover", "hide", []); }
+        function attach(address: string): void { root.dispatch("slideover", "attach", [address || ""]); }
+        function detach(address: string): void { root.dispatch("slideover", "detach", [address || ""]); }
+        function next(): void { root.dispatch("slideover", "next", []); }
+        function prev(): void { root.dispatch("slideover", "prev", []); }
+        function edge(side: string): void { root.dispatch("slideover", "edge", [side || "toggle"]); }
     }
 
     IpcHandler {
         target: "note"
-        function toggle(): void { root.noteActionRequested("toggle", ""); }
-        function open(): void { root.noteActionRequested("open", ""); }
-        function close(): void { root.noteActionRequested("close", ""); }
-        function append(text: string): void { root.noteActionRequested("append", text || ""); }
+        function toggle(): void { root.dispatch("note", "toggle", []); }
+        function open(): void { root.dispatch("note", "open", []); }
+        function close(): void { root.dispatch("note", "close", []); }
+        function append(text: string): void { root.dispatch("note", "append", [text || ""]); }
     }
 
     IpcHandler {
         target: "display"
-        function hz(rateSpec: string): void { root.displayHzRequested(rateSpec || "cycle"); }
-        function extraDim(action: string, arg: string): void { root.displayExtraDimRequested(action || "toggle", arg || ""); }
+        function hz(rateSpec: string): void { root.dispatch("display", "hz", [rateSpec || "cycle"]); }
+        function extraDim(action: string, arg: string): void { root.dispatch("display", "extraDim", [action || "toggle", arg || ""]); }
     }
 
     IpcHandler {
         target: "power"
-        function chargeLimit(action: string, arg: string): void { root.powerChargeLimitRequested(action || "toggle", arg || ""); }
+        function chargeLimit(action: string, arg: string): void { root.dispatch("power", "chargeLimit", [action || "toggle", arg || ""]); }
     }
 }

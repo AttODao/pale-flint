@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
 import Quickshell.Wayland
 import "../core"
 import "../compositor"
@@ -12,29 +11,19 @@ import "../components"
 // using ScreencopyView (graceful fallback to AppIcon card on MockAdapter or no screencopy).
 // Smooth open/close overlay transition, swipe-up-to-dismiss physics, floating glass action pill.
 // Respects Profile.navBarHeight.
-PanelWindow {
+OverlayPanelWindow {
     id: root
 
     property var appRegistry: null
     property var tabletWindowService: null
     property var slideOverService: null
-    property bool active: false
 
     signal homeReturnRequested()
 
-    visible: root.active || recentsContent.keepVisible
-
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
-    exclusiveZone: 0
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    WlrLayershell.namespace: "pale-flint-recents"
-    color: "transparent"
+    panelNamespace: "pale-flint-recents"
+    showScrim: false
+    keepVisible: recentsContent.keepVisible
+    onDismissRequested: root.close()
 
     function _toList(val) {
         if (!val || typeof val === "string" || typeof val.length !== "number") return [];
@@ -55,10 +44,6 @@ PanelWindow {
     }
 
     readonly property bool isPortrait: CompositorAdapter.isPortrait(null)
-
-    function open() { active = true; }
-    function close() { active = false; }
-    function toggle() { active = !active; }
 
     function _findWaylandToplevel(win) {
         if (!win) return null;

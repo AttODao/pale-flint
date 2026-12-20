@@ -4,6 +4,8 @@
 }:
 
 let
+  gesturesData = builtins.fromJSON (builtins.readFile ../../shell/data/gestures.json);
+
   caldavAccountSubmodule = lib.types.submodule (
     { name, ... }:
     {
@@ -213,25 +215,25 @@ in
       hotCorners = {
         topLeft = lib.mkOption {
           type = lib.types.str;
-          default = "launcher";
+          default = gesturesData.defaultHotCorners.topLeft;
           description = "Action binding triggered by the top-left hot corner on pointer profiles (e.g. \"launcher\", \"none\", \"panel toggle recents\", or \"exec:<cmd>\").";
         };
 
         topRight = lib.mkOption {
           type = lib.types.str;
-          default = "none";
+          default = gesturesData.defaultHotCorners.topRight;
           description = "Action binding triggered by the top-right hot corner on pointer profiles.";
         };
 
         bottomLeft = lib.mkOption {
           type = lib.types.str;
-          default = "none";
+          default = gesturesData.defaultHotCorners.bottomLeft;
           description = "Action binding triggered by the bottom-left hot corner on pointer profiles.";
         };
 
         bottomRight = lib.mkOption {
           type = lib.types.str;
-          default = "none";
+          default = gesturesData.defaultHotCorners.bottomRight;
           description = "Action binding triggered by the bottom-right hot corner on pointer profiles.";
         };
 
@@ -734,73 +736,73 @@ in
       gestures = {
         swipe3Up = lib.mkOption {
           type = lib.types.str;
-          default = "panel toggle recents";
+          default = gesturesData.defaultTabletGestures.swipe3Up;
           description = "Action binding for 3-finger swipe up (\"none\", IPC command, or \"exec:<cmd>\").";
         };
 
         swipe3Down = lib.mkOption {
           type = lib.types.str;
-          default = "home show";
+          default = gesturesData.defaultTabletGestures.swipe3Down;
           description = "Action binding for 3-finger swipe down.";
         };
 
         swipe3Left = lib.mkOption {
           type = lib.types.str;
-          default = "workspace next";
+          default = gesturesData.defaultTabletGestures.swipe3Left;
           description = "Action binding for 3-finger swipe left.";
         };
 
         swipe3Right = lib.mkOption {
           type = lib.types.str;
-          default = "workspace prev";
+          default = gesturesData.defaultTabletGestures.swipe3Right;
           description = "Action binding for 3-finger swipe right.";
         };
 
         swipe4Up = lib.mkOption {
           type = lib.types.str;
-          default = "panel toggle launcher";
+          default = gesturesData.defaultTabletGestures.swipe4Up;
           description = "Action binding for 4-finger swipe up.";
         };
 
         swipe4Down = lib.mkOption {
           type = lib.types.str;
-          default = "dock peek";
+          default = gesturesData.defaultTabletGestures.swipe4Down;
           description = "Action binding for 4-finger swipe down.";
         };
 
         edgeLeft = lib.mkOption {
           type = lib.types.str;
-          default = "panel toggle notifications";
+          default = gesturesData.defaultTabletGestures.edgeLeft;
           description = "Action binding for left edge swipe (from left to right).";
         };
 
         edgeRight = lib.mkOption {
           type = lib.types.str;
-          default = "panel toggle quick-settings";
+          default = gesturesData.defaultTabletGestures.edgeRight;
           description = "Action binding for right edge swipe (from right to left).";
         };
 
         edgeTop = lib.mkOption {
           type = lib.types.str;
-          default = "bar peek";
+          default = gesturesData.defaultTabletGestures.edgeTop;
           description = "Action binding for top edge swipe (from top to bottom).";
         };
 
         edgeBottom = lib.mkOption {
           type = lib.types.str;
-          default = "home show";
+          default = gesturesData.defaultTabletGestures.edgeBottom;
           description = "Action binding for bottom edge swipe (from bottom to top).";
         };
 
         bottomLeftCorner = lib.mkOption {
           type = lib.types.str;
-          default = "none";
+          default = gesturesData.defaultTabletGestures.bottomLeftCorner;
           description = "Action binding for bottom-left corner gesture.";
         };
 
         bottomRightCorner = lib.mkOption {
           type = lib.types.str;
-          default = "note toggle";
+          default = gesturesData.defaultTabletGestures.bottomRightCorner;
           description = "Action binding for bottom-right corner gesture.";
         };
       };

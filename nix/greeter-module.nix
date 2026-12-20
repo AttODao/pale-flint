@@ -15,6 +15,8 @@ let
   ]
   ++ cfg.sessionDirs;
 
+  jsonFormat = pkgs.formats.json { };
+
   greeterConfig = {
     profile = cfg.profile;
     theme = {
@@ -24,6 +26,13 @@ let
     };
     greeter = {
       output = if cfg.output == null then "" else cfg.output;
+      scale = if cfg.scale == null then "auto" else cfg.scale;
+      transform = if cfg.transform == null then 0 else cfg.transform;
+      powerButtonSuspend = cfg.powerButtonSuspend;
+      disableInputDpmsWake = cfg.profile == "tablet";
+      lidSwitch = {
+        enable = cfg.lidSwitch.enable;
+      };
       defaultUser = if cfg.defaultUser == null then "" else cfg.defaultUser;
       defaultSession = cfg.defaultSession;
       avatarPath = if cfg.avatarPath == null then "" else cfg.avatarPath;
@@ -34,16 +43,7 @@ let
     };
   };
 
-  validatedGreeterJson =
-    pkgs.runCommand "pale-flint-greeter.json"
-      {
-        nativeBuildInputs = [ pkgs.jq ];
-        passAsFile = [ "rawJson" ];
-        rawJson = builtins.toJSON greeterConfig;
-      }
-      ''
-        jq -e . "$rawJsonPath" > "$out"
-      '';
+  validatedGreeterJson = jsonFormat.generate "pale-flint-greeter.json" greeterConfig;
 
   greeterEnv = {
     PALE_FLINT_GREETER_CONFIG = "/etc/pale-flint/greeter.json";
@@ -80,6 +80,20 @@ in
       default = null;
       example = "DP-1";
       description = "Preferred Wayland output name for the primary greeter card (null uses the first output).";
+    };
+
+    scale = lib.mkOption {
+      type = lib.types.nullOr (lib.types.either lib.types.number lib.types.str);
+      default = null;
+      example = 1.5;
+      description = "Output scale for the greeter compositor (null serializes as \"auto\").";
+    };
+
+    transform = lib.mkOption {
+      type = lib.types.nullOr (lib.types.ints.between 0 7);
+      default = null;
+      example = 1;
+      description = "Output transform (0-7) for the greeter compositor (null serializes as 0).";
     };
 
     defaultUser = lib.mkOption {

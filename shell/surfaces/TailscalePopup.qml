@@ -1,60 +1,26 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
-import Quickshell.Wayland
 import "../core"
 import "../components"
 
 // Tailscale peer & exit node modal popup matching pale-flint-v2.html.
-PanelWindow {
+OverlayPanelWindow {
     id: root
 
     property var tailscaleService: null
-    property bool active: false
 
-    visible: active
-
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
-    exclusiveZone: 0
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    WlrLayershell.namespace: "pale-flint-tailscale"
-    color: "transparent"
+    panelNamespace: "pale-flint-tailscale"
+    onDismissRequested: root.close()
 
     function open() {
         if (tailscaleService) tailscaleService.refresh();
         active = true;
     }
 
-    function close() {
-        active = false;
-    }
-
-    function toggle() {
-        if (active) close();
-        else open();
-    }
-
-    PopupScrim {
-        anchors.fill: parent
-        active: root.active
-        onDismissed: root.close()
-    }
-
-    Item {
-        anchors.fill: parent
-        focus: root.active
-        Keys.onEscapePressed: root.close()
-
-        Surface {
-            anchors.centerIn: parent
-            width: Math.min(parent.width - 32, 440)
+    Surface {
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 32, 440)
             height: Math.min(parent.height - 80 - Profile.navBarHeight, contentCol.implicitHeight + 40)
             radius: 24
             elevation: "panel"
@@ -273,6 +239,5 @@ PanelWindow {
                     }
                 }
             }
-        }
     }
 }

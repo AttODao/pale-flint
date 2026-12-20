@@ -31,6 +31,160 @@ let
       <dir>${nerd-fonts.symbols-only}/share/fonts</dir>
     </fontconfig>
   '';
+
+  mkHelper =
+    {
+      name,
+      src,
+      interpreter ? "${bash}/bin/bash",
+      origShebang ? "#!/usr/bin/env bash",
+      path ? [ ],
+      suffixOutBin ? false,
+      extraWrapArgs ? "",
+    }:
+    let
+      binPath = lib.makeBinPath path;
+      wrapArgs =
+        lib.optionalString (extraWrapArgs != "") " ${extraWrapArgs}"
+        + lib.optionalString (binPath != "") " --prefix PATH : \"${binPath}\""
+        + lib.optionalString suffixOutBin " --suffix PATH : \"$out/bin\"";
+    in
+    ''
+      install -m 0755 ${src} "$out/bin/${name}"
+      substituteInPlace "$out/bin/${name}" \
+        --replace-quiet "${origShebang}" "#!${interpreter}"${
+          lib.optionalString (wrapArgs != "") ''
+
+            wrapProgram "$out/bin/${name}"${wrapArgs}''
+        }
+    '';
+
+  mkQsWrapper =
+    {
+      name,
+      entry,
+      path,
+    }:
+    ''
+      makeWrapper "${quickshell}/bin/quickshell" "$out/bin/${name}" \
+        --set-default QML_XHR_ALLOW_FILE_READ 1 \
+        --set-default QML_XHR_ALLOW_FILE_WRITE 1 \
+        --set-default FONTCONFIG_FILE "$out/share/pale-flint/fonts.conf" \
+        --add-flags "-p" \
+        --add-flags "$out/share/pale-flint/shell/${entry}" \
+        --prefix PATH : "$out/bin:${lib.makeBinPath path}"
+    '';
+
+  helpers = [
+    {
+      name = "pale-flint-ctl";
+      src = "bin/pale-flint-ctl";
+      extraWrapArgs = ''--set-default PALE_FLINT_QS_PATH "$out/share/pale-flint/shell/shell.qml"'';
+      path = [
+        quickshell
+        coreutils
+        jq
+      ];
+    }
+    {
+      name = "pale-flint-clipboard-daemon";
+      src = "helpers/clipboard-daemon";
+      path = [
+        wl-clipboard
+        coreutils
+        gnugrep
+        jq
+      ];
+    }
+    {
+      name = "pale-flint-sensor-watch";
+      src = "helpers/sensor-watch";
+      path = [
+        iio-sensor-proxy
+        python3
+        coreutils
+      ];
+    }
+    {
+      name = "pale-flint-caldav-fetch";
+      src = "helpers/caldav-fetch";
+      interpreter = "${python3}/bin/python3";
+      origShebang = "#!/usr/bin/env python3";
+    }
+    {
+      name = "pale-flint-recorder-run";
+      src = "helpers/recorder-run";
+      path = [ coreutils ];
+    }
+    {
+      name = "pale-flint-screenshot-run";
+      src = "helpers/screenshot-run";
+      path = [
+        grim
+        slurp
+        wl-clipboard
+        coreutils
+      ];
+    }
+    {
+      name = "pale-flint-osk-focus-watch";
+      src = "helpers/osk-focus-watch";
+      path = [
+        dbus
+        coreutils
+      ];
+    }
+    {
+      name = "pale-flint-charge-limit";
+      src = "helpers/charge-limit";
+      path = [ coreutils ];
+    }
+    {
+      name = "pale-flint-power-toggle";
+      src = "helpers/power-toggle";
+      suffixOutBin = true;
+      path = [
+        bash
+        coreutils
+        jq
+      ];
+    }
+    {
+      name = "pale-flint-bt-pair";
+      src = "helpers/bt-pair";
+      path = [
+        bluez
+        coreutils
+        gnugrep
+        gnused
+      ];
+    }
+  ];
+
+  qsWrappers = [
+    {
+      name = "pale-flint";
+      entry = "shell.qml";
+      path = [
+        quickshell
+        wl-clipboard
+        libnotify
+        networkmanager
+        bluez
+        coreutils
+        jq
+      ];
+    }
+    {
+      name = "pale-flint-greeter-ui";
+      entry = "greeter.qml";
+      path = [
+        quickshell
+        python3
+        coreutils
+      ];
+    }
+  ];
 in
 stdenvNoCC.mkDerivation {
   pname = "pale-flint";
@@ -39,7 +193,7 @@ stdenvNoCC.mkDerivation {
   src = lib.cleanSourceWith {
     src = ../.;
     filter =
-      path: type:
+      path: _type:
       let
         rel = lib.removePrefix (toString ../. + "/") (toString path);
       in
@@ -61,148 +215,8 @@ stdenvNoCC.mkDerivation {
     cp -r shell "$out/share/pale-flint/shell"
     install -m 0644 "${fontconfigFile}" "$out/share/pale-flint/fonts.conf"
 
-    install -m 0755 bin/pale-flint-ctl "$out/bin/pale-flint-ctl"
-    substituteInPlace "$out/bin/pale-flint-ctl" \
-      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
-    wrapProgram "$out/bin/pale-flint-ctl" \
-      --set-default PALE_FLINT_QS_PATH "$out/share/pale-flint/shell/shell.qml" \
-      --prefix PATH : "${
-        lib.makeBinPath [
-          quickshell
-          coreutils
-          jq
-        ]
-      }"
-
-    install -m 0755 helpers/clipboard-daemon "$out/bin/pale-flint-clipboard-daemon"
-    substituteInPlace "$out/bin/pale-flint-clipboard-daemon" \
-      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
-    wrapProgram "$out/bin/pale-flint-clipboard-daemon" \
-      --prefix PATH : "${
-        lib.makeBinPath [
-          wl-clipboard
-          coreutils
-          gnugrep
-          jq
-        ]
-      }"
-
-    install -m 0755 helpers/sensor-watch "$out/bin/pale-flint-sensor-watch"
-    substituteInPlace "$out/bin/pale-flint-sensor-watch" \
-      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
-    wrapProgram "$out/bin/pale-flint-sensor-watch" \
-      --prefix PATH : "${
-        lib.makeBinPath [
-          iio-sensor-proxy
-          python3
-          coreutils
-        ]
-      }"
-
-    install -m 0755 helpers/caldav-fetch "$out/bin/pale-flint-caldav-fetch"
-    substituteInPlace "$out/bin/pale-flint-caldav-fetch" \
-      --replace-quiet "#!/usr/bin/env python3" "#!${python3}/bin/python3"
-
-    install -m 0755 helpers/recorder-run "$out/bin/pale-flint-recorder-run"
-    substituteInPlace "$out/bin/pale-flint-recorder-run" \
-      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
-    wrapProgram "$out/bin/pale-flint-recorder-run" \
-      --prefix PATH : "${
-        lib.makeBinPath [
-          coreutils
-        ]
-      }"
-
-    install -m 0755 helpers/screenshot-run "$out/bin/pale-flint-screenshot-run"
-    substituteInPlace "$out/bin/pale-flint-screenshot-run" \
-      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
-    wrapProgram "$out/bin/pale-flint-screenshot-run" \
-      --prefix PATH : "${
-        lib.makeBinPath [
-          grim
-          slurp
-          wl-clipboard
-          coreutils
-        ]
-      }"
-
-    install -m 0755 helpers/osk-focus-watch "$out/bin/pale-flint-osk-focus-watch"
-    substituteInPlace "$out/bin/pale-flint-osk-focus-watch" \
-      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
-    wrapProgram "$out/bin/pale-flint-osk-focus-watch" \
-      --prefix PATH : "${
-        lib.makeBinPath [
-          dbus
-          coreutils
-        ]
-      }"
-
-    install -m 0755 helpers/charge-limit "$out/bin/pale-flint-charge-limit"
-    substituteInPlace "$out/bin/pale-flint-charge-limit" \
-      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
-    wrapProgram "$out/bin/pale-flint-charge-limit" \
-      --prefix PATH : "${
-        lib.makeBinPath [
-          coreutils
-        ]
-      }"
-
-    install -m 0755 helpers/power-toggle "$out/bin/pale-flint-power-toggle"
-    substituteInPlace "$out/bin/pale-flint-power-toggle" \
-      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
-    wrapProgram "$out/bin/pale-flint-power-toggle" \
-      --prefix PATH : "${
-        lib.makeBinPath [
-          bash
-          coreutils
-          jq
-        ]
-      }"
-
-    install -m 0755 helpers/bt-pair "$out/bin/pale-flint-bt-pair"
-    substituteInPlace "$out/bin/pale-flint-bt-pair" \
-      --replace-quiet "#!/usr/bin/env bash" "#!${bash}/bin/bash"
-    wrapProgram "$out/bin/pale-flint-bt-pair" \
-      --prefix PATH : "${
-        lib.makeBinPath [
-          bluez
-          coreutils
-          gnugrep
-          gnused
-        ]
-      }"
-
-    makeWrapper "${quickshell}/bin/quickshell" "$out/bin/pale-flint" \
-      --set-default QML_XHR_ALLOW_FILE_READ 1 \
-      --set-default QML_XHR_ALLOW_FILE_WRITE 1 \
-      --set-default FONTCONFIG_FILE "$out/share/pale-flint/fonts.conf" \
-      --add-flags "-p" \
-      --add-flags "$out/share/pale-flint/shell/shell.qml" \
-      --prefix PATH : "$out/bin:${
-        lib.makeBinPath [
-          quickshell
-          wl-clipboard
-          libnotify
-          networkmanager
-          bluez
-          coreutils
-          jq
-        ]
-      }"
-
-    makeWrapper "${quickshell}/bin/quickshell" "$out/bin/pale-flint-greeter-ui" \
-      --set-default QML_XHR_ALLOW_FILE_READ 1 \
-      --set-default QML_XHR_ALLOW_FILE_WRITE 1 \
-      --set-default FONTCONFIG_FILE "$out/share/pale-flint/fonts.conf" \
-      --add-flags "-p" \
-      --add-flags "$out/share/pale-flint/shell/greeter.qml" \
-      --prefix PATH : "$out/bin:${
-        lib.makeBinPath [
-          quickshell
-          python3
-          coreutils
-        ]
-      }"
+    ${lib.concatMapStringsSep "\n" mkHelper helpers}
+    ${lib.concatMapStringsSep "\n" mkQsWrapper qsWrappers}
 
     runHook postInstall
   '';

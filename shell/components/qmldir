@@ -3,6 +3,7 @@ IconButton 1.0 IconButton.qml
 PillSlider 1.0 PillSlider.qml
 ToggleTile 1.0 ToggleTile.qml
 PopupScrim 1.0 PopupScrim.qml
+OverlayPanelWindow 1.0 OverlayPanelWindow.qml
 AppIcon 1.0 AppIcon.qml
 ClockHero 1.0 ClockHero.qml
 PinKeypad 1.0 PinKeypad.qml

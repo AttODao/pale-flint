@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
-import Quickshell.Wayland
 import "../core"
 import "../core/AttosJobsModel.js" as AttosJobsModel
 import "../components"
@@ -11,26 +9,14 @@ import "../components"
 // - Red shutdown-hold banner with countdown and two-step "全停止" confirmation
 // - Per-job rows with two-step stop confirmation
 // - Pause / Resume toggle with two-step confirmation
-PanelWindow {
+OverlayPanelWindow {
     id: root
 
     property var attosJobsService: null
-    property bool active: false
     property string confirmKey: "" // "", "stop-all", "pause-toggle", or "stop:<id>"
 
-    visible: active
-
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
-    exclusiveZone: 0
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    WlrLayershell.namespace: "pale-flint-attos-jobs"
-    color: "transparent"
+    panelNamespace: "pale-flint-attos-jobs"
+    onDismissRequested: root.close()
 
     function open() {
         confirmKey = "";
@@ -41,11 +27,6 @@ PanelWindow {
     function close() {
         confirmKey = "";
         active = false;
-    }
-
-    function toggle() {
-        if (active) close();
-        else open();
     }
 
     function _requestConfirmed(key, actionFn) {
@@ -65,20 +46,9 @@ PanelWindow {
         onTriggered: root.confirmKey = ""
     }
 
-    PopupScrim {
-        anchors.fill: parent
-        active: root.active
-        onDismissed: root.close()
-    }
-
-    Item {
-        anchors.fill: parent
-        focus: root.active
-        Keys.onEscapePressed: root.close()
-
-        Surface {
-            anchors.centerIn: parent
-            width: Math.min(parent.width - 32, 540)
+    Surface {
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 32, 540)
             height: Math.min(parent.height - 80 - Profile.navBarHeight, contentCol.implicitHeight + 40)
             radius: 24
             elevation: "panel"
@@ -341,6 +311,5 @@ PanelWindow {
                     }
                 }
             }
-        }
     }
 }

@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
-import Quickshell.Wayland
 import "../core"
 import "../core/ListUtil.js" as ListUtil
 import "../core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
@@ -11,7 +9,7 @@ import "../components"
 
 // Tablet Right Split Shade: thick 44px PillSliders + 2-column M3 full-pill ToggleTiles.
 // Swipe left or tap header toggle to switch smoothly to NotificationShade.
-PanelWindow {
+OverlayPanelWindow {
     id: root
 
     property var audioService: null
@@ -32,7 +30,6 @@ PanelWindow {
     property bool tailscaleConnected: false
     property bool recordingActive: false
 
-    property bool active: false
     property bool mixerExpanded: false
     property string expandedDrawer: "" // "" | "wifi" | "bluetooth"
     property real _swipeStartX: 0
@@ -47,19 +44,9 @@ PanelWindow {
     signal sessionLockRequested()
     signal sessionMenuRequested()
 
-    visible: active
-
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
-    exclusiveZone: 0
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    WlrLayershell.namespace: "pale-flint-quick-settings"
-    color: "transparent"
+    panelNamespace: "pale-flint-quick-settings"
+    fadeOutDuration: Theme.motionStandard
+    onDismissRequested: root.close()
 
     readonly property bool nightlightEnabled: !!(Config.nightlight && Config.nightlight.enabled)
     readonly property bool rotationLocked: sensorService ? sensorService.rotationLocked : Profile.rotationLocked
@@ -86,20 +73,9 @@ PanelWindow {
         else open();
     }
 
-    PopupScrim {
-        anchors.fill: parent
-        active: root.active
-        onDismissed: root.close()
-    }
-
-    Item {
-        anchors.fill: parent
-        focus: root.active
-        Keys.onEscapePressed: root.close()
-
-        Surface {
-            id: shade
-            anchors.top: parent.top
+    Surface {
+        id: shade
+        anchors.top: parent.top
             anchors.right: parent.right
             anchors.topMargin: 48
             anchors.rightMargin: 16
@@ -508,6 +484,5 @@ PanelWindow {
                     }
                 }
             }
-        }
     }
 }

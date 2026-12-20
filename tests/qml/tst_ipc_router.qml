@@ -1,0 +1,178 @@
+import QtQuick
+import QtTest
+import "../../shell/core"
+
+Item {
+    id: root
+    width: 200
+    height: 200
+
+    IpcRouter {
+        id: router
+    }
+
+    SignalSpy { id: audioSpy; target: router; signalName: "audioActionRequested" }
+    SignalSpy { id: switcherSpy; target: router; signalName: "switcherActionRequested" }
+    SignalSpy { id: windowActionSpy; target: router; signalName: "windowActionRequested" }
+    SignalSpy { id: splitRatioSpy; target: router; signalName: "windowSplitRatioRequested" }
+    SignalSpy { id: snapCornerSpy; target: router; signalName: "windowSnapCornerRequested" }
+    SignalSpy { id: gameModeSpy; target: router; signalName: "tabletGameModeRequested" }
+    SignalSpy { id: extraDimSpy; target: router; signalName: "displayExtraDimRequested" }
+    SignalSpy { id: chargeLimitSpy; target: router; signalName: "powerChargeLimitRequested" }
+    SignalSpy { id: screenshotSpy; target: router; signalName: "screenshotActionRequested" }
+    SignalSpy { id: themeSpy; target: router; signalName: "themeActionRequested" }
+    SignalSpy { id: profileSpy; target: router; signalName: "profileSetRequested" }
+    SignalSpy { id: tabletModeSpy; target: router; signalName: "tabletModeRequested" }
+    SignalSpy { id: panelToggleSpy; target: router; signalName: "panelToggleRequested" }
+    SignalSpy { id: noteSpy; target: router; signalName: "noteActionRequested" }
+
+    TestCase {
+        name: "IpcRouterDispatchTests"
+
+        property bool observedSkipGuard: false
+
+        function init() {
+            Config.resetToDefaults();
+            Profile.hardwareInputAttached = false;
+            Theme.setMode("dark");
+            audioSpy.clear();
+            switcherSpy.clear();
+            windowActionSpy.clear();
+            splitRatioSpy.clear();
+            snapCornerSpy.clear();
+            gameModeSpy.clear();
+            extraDimSpy.clear();
+            chargeLimitSpy.clear();
+            screenshotSpy.clear();
+            themeSpy.clear();
+            profileSpy.clear();
+            tabletModeSpy.clear();
+            panelToggleSpy.clear();
+            noteSpy.clear();
+            observedSkipGuard = false;
+        }
+
+        function test_kebabAndCamelNormalizationParity() {
+            verify(router.dispatch("audio", "mic-mute", []));
+            verify(router.dispatch("audio", "micMute", []));
+            compare(audioSpy.count, 2);
+            compare(audioSpy.signalArguments[0][0], "mic-mute");
+            compare(audioSpy.signalArguments[1][0], "mic-mute");
+
+            verify(router.dispatch("switcher", "mru-next", []));
+            verify(router.dispatch("switcher", "mruNext", []));
+            verify(router.dispatch("switcher", "mru-prev", []));
+            verify(router.dispatch("switcher", "mruPrev", []));
+            compare(switcherSpy.count, 4);
+            compare(switcherSpy.signalArguments[0][0], "mru-next");
+            compare(switcherSpy.signalArguments[1][0], "mru-next");
+            compare(switcherSpy.signalArguments[2][0], "mru-prev");
+            compare(switcherSpy.signalArguments[3][0], "mru-prev");
+
+            verify(router.dispatch("window", "split-ratio", ["0.65"]));
+            verify(router.dispatch("window", "splitRatio", []));
+            compare(splitRatioSpy.count, 2);
+            compare(splitRatioSpy.signalArguments[0][0], "0.65");
+            compare(splitRatioSpy.signalArguments[1][0], "cycle");
+
+            verify(router.dispatch("window", "split-swap", []));
+            verify(router.dispatch("window", "splitSwap", []));
+            compare(windowActionSpy.count, 2);
+            compare(windowActionSpy.signalArguments[0][0], "split-swap");
+            compare(windowActionSpy.signalArguments[1][0], "split-swap");
+
+            verify(router.dispatch("window", "snap-corner", ["tl"]));
+            verify(router.dispatch("window", "snapCorner", []));
+            compare(snapCornerSpy.count, 2);
+            compare(snapCornerSpy.signalArguments[0][0], "tl");
+            compare(snapCornerSpy.signalArguments[1][0], "next");
+
+            verify(router.dispatch("tablet", "game-mode", ["on"]));
+            verify(router.dispatch("tablet", "gameMode", []));
+            compare(gameModeSpy.count, 2);
+            compare(gameModeSpy.signalArguments[0][0], "on");
+            compare(gameModeSpy.signalArguments[1][0], "toggle");
+
+            verify(router.dispatch("display", "extra-dim", ["set", "0.4"]));
+            verify(router.dispatch("display", "extraDim", ["off"]));
+            compare(extraDimSpy.count, 2);
+            compare(extraDimSpy.signalArguments[0][0], "set");
+            compare(extraDimSpy.signalArguments[0][1], "0.4");
+            compare(extraDimSpy.signalArguments[1][0], "off");
+            compare(extraDimSpy.signalArguments[1][1], "");
+
+            verify(router.dispatch("power", "charge-limit", ["set", "80"]));
+            verify(router.dispatch("power", "chargeLimit", []));
+            compare(chargeLimitSpy.count, 2);
+            compare(chargeLimitSpy.signalArguments[0][0], "set");
+            compare(chargeLimitSpy.signalArguments[0][1], "80");
+            compare(chargeLimitSpy.signalArguments[1][0], "toggle");
+            compare(chargeLimitSpy.signalArguments[1][1], "");
+
+            verify(router.dispatch("screenshot", "preview-dismiss", []));
+            verify(router.dispatch("screenshot", "previewDismiss", []));
+            compare(screenshotSpy.count, 2);
+            compare(screenshotSpy.signalArguments[0][0], "preview-dismiss");
+            compare(screenshotSpy.signalArguments[1][0], "preview-dismiss");
+
+            verify(router.dispatch("note", "append", ["hello", "world"]));
+            compare(noteSpy.count, 1);
+            compare(noteSpy.signalArguments[0][0], "append");
+            compare(noteSpy.signalArguments[0][1], "hello world");
+
+            compare(router.dispatch("nonexistent", "noop", []), false);
+            compare(router.dispatch("power", "unknown", []), false);
+        }
+
+        function test_singleSourceSideEffectsAndSkipGuardOpt() {
+            verify(router.dispatch("theme", "light", []));
+            compare(Theme.mode, "light");
+            compare(themeSpy.count, 1);
+            compare(themeSpy.signalArguments[0][0], "light");
+
+            verify(router.dispatch("theme", "toggle", []));
+            compare(Theme.mode, "dark");
+
+            verify(router.dispatch("profile", "set", ["tablet"]));
+            compare(Profile.convergenceOverride, "tablet");
+            compare(profileSpy.count, 1);
+            compare(profileSpy.signalArguments[0][0], "tablet");
+
+            Config.loadConfigObject({ profile: "tablet" });
+            verify(router.dispatch("tablet", "mode", ["windowed"]));
+            compare(Profile.tabletDisplayMode, "windowed");
+            compare(tabletModeSpy.count, 1);
+            compare(tabletModeSpy.signalArguments[0][0], "windowed");
+
+            var handler = function(_name) {
+                observedSkipGuard = router.skipGameModeGuard;
+            };
+            router.panelToggleRequested.connect(handler);
+            compare(router.skipGameModeGuard, false);
+            verify(router.dispatch("panel", "toggle", ["notifications"], { skipGameModeGuard: true }));
+            compare(observedSkipGuard, true);
+            compare(router.skipGameModeGuard, false);
+            router.panelToggleRequested.disconnect(handler);
+        }
+
+        function test_ipcHandlerTargetsPreserved() {
+            const expected = [
+                "panel", "launcher", "dock", "bar", "home", "session",
+                "monitors", "audio", "brightness", "media", "recorder",
+                "screenshot", "switcher", "osk", "profile", "theme",
+                "window", "tablet", "workspace", "slideover", "note",
+                "display", "power"
+            ];
+            const found = {};
+            const kids = router.data;
+            for (let i = 0; i < kids.length; i++) {
+                if (kids[i] && kids[i].target) {
+                    found[String(kids[i].target)] = true;
+                }
+            }
+            for (let j = 0; j < expected.length; j++) {
+                verify(found[expected[j]] === true, "Missing IpcHandler target: " + expected[j]);
+            }
+        }
+    }
+}

@@ -519,6 +519,9 @@ let
     services.pale-flint-greeter = {
       enable = true;
       profile = "tablet";
+      output = "DSI-1";
+      scale = 1.5;
+      transform = 3;
       powerButtonSuspend = false;
       lidSwitch.enable = false;
     };
@@ -575,6 +578,9 @@ in
         set -euo pipefail
         cfg="${tabletHm.config.xdg.configFile."pale-flint/config.json".source}"
         greeterCfg="${tabletNixos.config.environment.etc."pale-flint/greeter.json".source}"
+        noSuspendGreeterCfg="${
+          noSuspendGreeterNixos.config.environment.etc."pale-flint/greeter.json".source
+        }"
         paletteCfg="${tabletHm.config.xdg.configFile."pale-flint/palettes/custom-night.json".source}"
 
         jq -e '
@@ -615,8 +621,10 @@ in
           .tablet.snapPreview.durationMs == 420 and
           .display.extraDim.enable == true and
           .display.extraDim.intensity == 0.4 and
+          .bar.height == null and
           .bar.privacyIndicator == true and
           .bar.hideClockOnHome == true and
+          .dock.peekTimeoutMs == 5000 and
           .bar.customModules.batteryTemp.exec == "echo 34C" and
           .bar.customModules.batteryTemp.intervalSec == 15 and
           (.quickSettings.tiles | length == 4) and
@@ -651,12 +659,27 @@ in
 
         jq -e '
           .profile == "tablet" and
+          .greeter.scale == "auto" and
+          .greeter.transform == 0 and
+          .greeter.powerButtonSuspend == true and
+          .greeter.disableInputDpmsWake == true and
+          .greeter.lidSwitch.enable == true and
           .greeter.defaultSession == "Hyprland (pale-flint)" and
           .greeter.stateFile == "/var/lib/pale-flint-greeter/last-session.json" and
           .greeter.screenOffAfterSec == null and
           .greeter.suspendAfterSec == null and
           .theme.colorOverrides.accent == "#211E55"
         ' "$greeterCfg" > /dev/null
+
+        jq -e '
+          .profile == "tablet" and
+          .greeter.output == "DSI-1" and
+          .greeter.scale == 1.5 and
+          .greeter.transform == 3 and
+          .greeter.powerButtonSuspend == false and
+          .greeter.disableInputDpmsWake == true and
+          .greeter.lidSwitch.enable == false
+        ' "$noSuspendGreeterCfg" > /dev/null
 
         grep -q 'hl.dsp.exec_cmd' "$hyprLuaPath"
         grep -q '{ "SUPER_L", M.ctl .. " switcher confirm", { release = true } }' "$hyprLuaPath"
@@ -749,6 +772,8 @@ in
           .bar.hotCorners.bottomLeft == "exec:footclient" and
           .bar.hotCorners.bottomRight == "note toggle" and
           .bar.hotCorners.delayMs == 120 and
+          .bar.height == null and
+          .dock.peekTimeoutMs == 5000 and
           .launcher.customCommands.web.mode == "url" and
           .launcher.customCommands.ssh.command == "footclient ssh {query}" and
           .launcher.snippets[0].name == "Work Email" and
@@ -765,6 +790,11 @@ in
         jq -e '
           .profile == "desktop" and
           .greeter.output == "DP-1" and
+          .greeter.scale == "auto" and
+          .greeter.transform == 0 and
+          .greeter.powerButtonSuspend == true and
+          .greeter.disableInputDpmsWake == false and
+          .greeter.lidSwitch.enable == true and
           .greeter.avatarPath == "/var/lib/AccountsService/icons/attodao" and
           .greeter.defaultSession == "Hyprland (pale-flint)" and
           .greeter.screenOffAfterSec == 45 and
@@ -832,10 +862,23 @@ in
 
         jq -e '
           .profile == "laptop" and
+          .greeter.scale == "auto" and
+          .greeter.transform == 0 and
+          .greeter.powerButtonSuspend == true and
+          .greeter.disableInputDpmsWake == false and
+          .greeter.lidSwitch.enable == true and
           .greeter.defaultUser == "" and
           .greeter.stateFile == "/var/lib/pale-flint-greeter/last-session.json" and
           .greeter.defaultSession == "Hyprland (pale-flint)"
         ' "$greeterCfg" > /dev/null
+
+        jq -e --slurpfile g "${self}/shell/data/gestures.json" '
+          .bar.hotCorners.topLeft == $g[0].defaultHotCorners.topLeft and
+          .bar.hotCorners.topRight == $g[0].defaultHotCorners.topRight and
+          .bar.hotCorners.bottomLeft == $g[0].defaultHotCorners.bottomLeft and
+          .bar.hotCorners.bottomRight == $g[0].defaultHotCorners.bottomRight and
+          .tablet.gestures == $g[0].defaultTabletGestures
+        ' "$cfg" > /dev/null
 
         touch "$out"
       '';
@@ -909,6 +952,10 @@ in
         }
 
         [ -x "${self.packages.${system}.default}/bin/pale-flint-power-toggle" ]
+        [ -L "${greeterPkg}/bin/pale-flint-greeter-ui" ]
+        [ "$(readlink "${greeterPkg}/bin/pale-flint-greeter-ui")" = "${
+          self.packages.${system}.default
+        }/bin/pale-flint-greeter-ui" ]
 
         PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_SCALE=auto \
           "$greeterBin" > "$TMPDIR/raw-auto.lua"
@@ -966,6 +1013,50 @@ in
           echo "ERROR: expected invalid PALE_FLINT_GREETER_TRANSFORM=9 to fail" >&2
           exit 1
         fi
+
+        # JSON config defaults (all PALE_FLINT_GREETER_* override vars unset)
+        cat > "$TMPDIR/greeter.json" <<'EOF'
+        {
+          "greeter": {
+            "output": "DSI-1",
+            "scale": 1.5,
+            "transform": 3,
+            "powerButtonSuspend": false,
+            "disableInputDpmsWake": true,
+            "lidSwitch": {
+              "enable": false
+            }
+          }
+        }
+        EOF
+
+        PALE_FLINT_GREETER_PRINT_CONFIG=1 \
+          PALE_FLINT_GREETER_CONFIG="$TMPDIR/greeter.json" \
+          "$greeterBin" > "$TMPDIR/raw-from-json.lua"
+        check_cfg from-json "pale-flint-power-toggle" 1 0 < "$TMPDIR/raw-from-json.lua"
+        grep -q 'output = "DSI-1", mode = "preferred", position = "auto", scale = 1.5, transform = 3' "$TMPDIR/raw-from-json.lua"
+        ! grep -q -- '--suspend' "$TMPDIR/raw-from-json.lua"
+
+        # Env vars take precedence over JSON config values
+        PALE_FLINT_GREETER_PRINT_CONFIG=1 \
+          PALE_FLINT_GREETER_CONFIG="$TMPDIR/greeter.json" \
+          PALE_FLINT_GREETER_OUTPUT="DP-2" \
+          PALE_FLINT_GREETER_SCALE=2 \
+          PALE_FLINT_GREETER_TRANSFORM=1 \
+          PALE_FLINT_GREETER_POWER_SUSPEND=1 \
+          PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE=0 \
+          PALE_FLINT_GREETER_LID_SWITCH=1 \
+          "$greeterBin" > "$TMPDIR/raw-env-overrides-json.lua"
+        check_cfg env-overrides-json "pale-flint-power-toggle --suspend" 0 1 < "$TMPDIR/raw-env-overrides-json.lua"
+        grep -q 'output = "DP-2", mode = "preferred", position = "auto", scale = 2, transform = 1' "$TMPDIR/raw-env-overrides-json.lua"
+
+        # Explicit empty PALE_FLINT_GREETER_OUTPUT clears JSON output
+        PALE_FLINT_GREETER_PRINT_CONFIG=1 \
+          PALE_FLINT_GREETER_CONFIG="$TMPDIR/greeter.json" \
+          PALE_FLINT_GREETER_OUTPUT="" \
+          "$greeterBin" > "$TMPDIR/raw-empty-output-override.lua"
+        check_cfg empty-output-override "pale-flint-power-toggle" 1 0 < "$TMPDIR/raw-empty-output-override.lua"
+        grep -q 'output = "", mode = "preferred", position = "auto", scale = 1.5, transform = 3' "$TMPDIR/raw-empty-output-override.lua"
 
         touch "$out"
       '';
@@ -1055,6 +1146,10 @@ in
       : > "$MOCK_LOG"
       MOCK_DPMS_STATE=off MOCK_SUSPEND_RC=0 "$bin" --lock --suspend
       assert_log "off-wake" 'hyprctl dispatch hl.dsp.dpms({ action = "on" })'
+
+      # 5. Wrapper appends $out/bin to PATH so pale-flint-ctl resolves outside user PATH
+      grep -qF -- "${pkg}/bin" "$bin"
+      test -x "${pkg}/bin/pale-flint-ctl"
 
       touch "$out"
     '';

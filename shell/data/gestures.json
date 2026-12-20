@@ -1,0 +1,36 @@
+{
+  "defaultHotCorners": {
+    "topLeft": "launcher",
+    "topRight": "none",
+    "bottomLeft": "none",
+    "bottomRight": "none"
+  },
+  "defaultTabletGestures": {
+    "swipe3Up": "panel toggle recents",
+    "swipe3Down": "home show",
+    "swipe3Left": "workspace next",
+    "swipe3Right": "workspace prev",
+    "swipe4Up": "panel toggle launcher",
+    "swipe4Down": "dock peek",
+    "edgeLeft": "panel toggle notifications",
+    "edgeRight": "panel toggle quick-settings",
+    "edgeTop": "bar peek",
+    "edgeBottom": "home show",
+    "bottomLeftCorner": "none",
+    "bottomRightCorner": "note toggle"
+  },
+  "shorthands": {
+    "launcher": "launcher open apps",
+    "recents": "panel toggle recents",
+    "control-center": "panel toggle control-center",
+    "notifications": "panel toggle notifications",
+    "quick-settings": "panel toggle quick-settings",
+    "clipboard": "panel toggle clipboard",
+    "home": "home show",
+    "dock": "dock peek",
+    "bar": "bar peek",
+    "note": "note toggle",
+    "quick-note": "note toggle",
+    "settings": "panel toggle settings"
+  }
+}

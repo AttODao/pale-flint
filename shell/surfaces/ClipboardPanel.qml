@@ -1,33 +1,19 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
-import Quickshell.Wayland
 import "../core"
 import "../components"
 
 // Clipboard history overlay panel (text + image previews, search, click-to-copy, delete, clear).
-PanelWindow {
+OverlayPanelWindow {
     id: root
 
     property var clipboardService: null
-    property bool active: false
     property string queryText: ""
     property int selectedIndex: 0
 
-    visible: active
-
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
-    exclusiveZone: 0
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    WlrLayershell.namespace: "pale-flint-clipboard"
-    color: "transparent"
+    panelNamespace: "pale-flint-clipboard"
+    onDismissRequested: root.close()
 
     readonly property var filteredEntries: clipboardService
         ? clipboardService.search(queryText)
@@ -56,11 +42,6 @@ PanelWindow {
         active = false;
         queryText = "";
         selectedIndex = 0;
-    }
-
-    function toggle() {
-        if (active) close();
-        else open();
     }
 
     function moveSelection(delta) {
@@ -97,12 +78,6 @@ PanelWindow {
         interval: 16
         repeat: false
         onTriggered: searchInput.forceActiveFocus()
-    }
-
-    PopupScrim {
-        anchors.fill: parent
-        active: root.active
-        onDismissed: root.close()
     }
 
     Surface {

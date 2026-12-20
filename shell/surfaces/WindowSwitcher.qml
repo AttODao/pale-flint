@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
 import Quickshell.Wayland
 import "../core"
 import "../core/ListUtil.js" as ListUtil
@@ -11,27 +10,15 @@ import "../components"
 
 // Desktop / Laptop MRU Alt-Tab Window Switcher HUD.
 // Driven via IpcRouter switcher hold|next|prev|confirm with live ScreencopyView thumbnails.
-PanelWindow {
+OverlayPanelWindow {
     id: root
 
     property var appRegistry: null
-    property bool active: false
     property int selectedIndex: 0
     property var mruOrder: []
 
-    visible: active
-
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
-    exclusiveZone: 0
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    WlrLayershell.namespace: "pale-flint-switcher"
-    color: "transparent"
+    panelNamespace: "pale-flint-switcher"
+    onDismissRequested: root.close()
 
     readonly property var orderedWindows: {
         const raw = ListUtil.toArray(CompositorAdapter.toplevels);
@@ -167,20 +154,9 @@ PanelWindow {
         }
     }
 
-    function close() {
-        active = false;
-    }
-
-    PopupScrim {
-        anchors.fill: parent
-        active: root.active
-        onDismissed: root.close()
-    }
-
     Item {
         anchors.fill: parent
         focus: root.active
-        Keys.onEscapePressed: root.close()
         Keys.onReturnPressed: root.confirmSelection()
         Keys.onEnterPressed: root.confirmSelection()
         Keys.onRightPressed: root.handleAction("next")

@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
-import Quickshell.Wayland
 import "../core"
 import "../core/ListUtil.js" as ListUtil
 import "../core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
@@ -10,7 +8,7 @@ import "../components"
 
 // Lightweight runtime settings editor persisting changes ONLY to state.json
 // (never mutates declarative Nix-managed config.json).
-PanelWindow {
+OverlayPanelWindow {
     id: root
 
     property var notificationService: null
@@ -18,21 +16,9 @@ PanelWindow {
     property var displayModeService: null
     property var chargeLimitService: null
     property var extraDimOverlay: null
-    property bool active: false
 
-    visible: active
-
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
-    exclusiveZone: 0
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    WlrLayershell.namespace: "pale-flint-settings"
-    color: "transparent"
+    panelNamespace: "pale-flint-settings"
+    onDismissRequested: root.close()
 
     readonly property bool autoRotateEnabled: !Config.tablet || Config.tablet.autoRotate !== false
     readonly property string blurSetting: {
@@ -81,23 +67,8 @@ PanelWindow {
         Config.setStateValue("quickSettings.tiles", cur);
     }
 
-    function open() { active = true; }
-    function close() { active = false; }
-    function toggle() { active = !active; }
-
-    PopupScrim {
-        anchors.fill: parent
-        active: root.active
-        onDismissed: root.close()
-    }
-
-    Item {
-        anchors.fill: parent
-        focus: root.active
-        Keys.onEscapePressed: root.close()
-
-        Surface {
-            anchors.horizontalCenter: parent.horizontalCenter
+    Surface {
+        anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
             anchors.verticalCenterOffset: -Math.round(Profile.navBarHeight / 2)
             width: Math.min(parent.width - 32, 480)
@@ -830,6 +801,5 @@ PanelWindow {
                     }
                 }
             }
-        }
     }
 }

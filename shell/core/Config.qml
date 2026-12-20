@@ -178,7 +178,7 @@ QtObject {
             },
             bar: {
                 position: "top",
-                height: 36,
+                height: null,
                 clockFormat: "HH:mm",
                 privacyIndicator: true,
                 hideClockOnHome: true,
@@ -221,7 +221,7 @@ QtObject {
                 smartAutoHide: false,
                 reserveSpace: false,
                 hideMissingPinned: false,
-                peekTimeoutMs: 4500
+                peekTimeoutMs: 5000
             },
             notifications: {
                 dnd: false

@@ -14,7 +14,6 @@ QtObject {
     property int currentHz: 0
     property var availableRates: []
     property var _monitorInfo: null
-    property bool _loggedUnavailable: false
     property bool _queryInFlight: false
     property bool _applyInFlight: false
     property int _pendingTargetHz: 0
@@ -91,7 +90,6 @@ QtObject {
             return false;
         }
         currentHz = hz;
-        Config.setStateValue("tablet.display.preferredHz", hz);
         refreshRateChanged(hz);
         return true;
     }

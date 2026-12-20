@@ -253,8 +253,7 @@ ShellRoot {
     AttosJobsService {
         id: attosJobsSvc
         onAutoOpenRequested: {
-            root.closeAllOverlays("attos-jobs");
-            attosJobsPanel.open();
+            root.openOverlay("attos-jobs", "", true);
         }
     }
 
@@ -295,103 +294,165 @@ ShellRoot {
         }
     }
 
+    readonly property var _overlayRegistry: ({
+        "launcher": {
+            item: launcher,
+            defaultTab: "apps",
+            guardKey: "",
+            openFn: function(tab) { launcher.open(tab || "apps"); },
+            closeFn: function() { launcher.close(); }
+        },
+        "control-center": {
+            item: controlCenter,
+            defaultTab: "main",
+            guardKey: "",
+            openFn: function(tab) { controlCenter.open(tab || "main"); },
+            closeFn: function() { controlCenter.close(); }
+        },
+        "calendar": {
+            registryKey: "control-center",
+            alias: true,
+            item: controlCenter,
+            defaultTab: "calendar",
+            guardKey: "",
+            isOpenFn: function() { return controlCenter.active && controlCenter.activeTab === "calendar"; },
+            openFn: function(_tab) { controlCenter.open("calendar"); },
+            closeFn: function() { controlCenter.close(); }
+        },
+        "notifications": {
+            item: notificationShade,
+            defaultTab: "",
+            guardKey: "panel:notifications",
+            openFn: function(_tab) { notificationShade.open(); },
+            closeFn: function() { notificationShade.close(); }
+        },
+        "quick-settings": {
+            item: quickSettingsShade,
+            defaultTab: "",
+            guardKey: "panel:quick-settings",
+            openFn: function(_tab) { quickSettingsShade.open(); },
+            closeFn: function() { quickSettingsShade.close(); }
+        },
+        "clipboard": {
+            item: clipboardPanel,
+            defaultTab: "",
+            guardKey: "",
+            openFn: function(_tab) { clipboardPanel.open(); },
+            closeFn: function() { clipboardPanel.close(); }
+        },
+        "recents": {
+            item: recentsOverview,
+            defaultTab: "",
+            guardKey: "",
+            openFn: function(_tab) { recentsOverview.open(); },
+            closeFn: function() { recentsOverview.close(); }
+        },
+        "switcher": {
+            item: windowSwitcher,
+            defaultTab: "",
+            guardKey: "",
+            openFn: function(_tab) { windowSwitcher.handleAction("hold"); },
+            closeFn: function() { windowSwitcher.close(); }
+        },
+        "settings": {
+            item: settingsPanel,
+            defaultTab: "",
+            guardKey: "",
+            openFn: function(_tab) { settingsPanel.open(); },
+            closeFn: function() { settingsPanel.close(); }
+        },
+        "session": {
+            item: sessionMenu,
+            defaultTab: "",
+            guardKey: "",
+            openFn: function(_tab) { sessionMenu.open(); },
+            closeFn: function() { sessionMenu.close(); }
+        },
+        "attos-jobs": {
+            item: attosJobsPanel,
+            defaultTab: "",
+            guardKey: "",
+            openFn: function(_tab) { attosJobsPanel.open(); },
+            closeFn: function() { attosJobsPanel.close(); }
+        },
+        "tailscale": {
+            item: tailscalePopup,
+            defaultTab: "",
+            guardKey: "",
+            openFn: function(_tab) { tailscalePopup.open(); },
+            closeFn: function() { tailscalePopup.close(); }
+        },
+        "quick-note": {
+            item: quickNotePanel,
+            defaultTab: "",
+            guardKey: "",
+            openFn: function(_tab) { quickNotePanel.open(); },
+            closeFn: function() { quickNotePanel.close(); }
+        }
+    })
+
+    function _overlayEntry(name) {
+        if (!name || !Object.prototype.hasOwnProperty.call(root._overlayRegistry, name)) {
+            return null;
+        }
+        return root._overlayRegistry[name];
+    }
+
     function hasAnyOverlayOpen() {
-        return !!(launcher.active
-            || controlCenter.active
-            || notificationShade.active
-            || quickSettingsShade.active
-            || clipboardPanel.active
-            || recentsOverview.active
-            || windowSwitcher.active
-            || settingsPanel.active
-            || sessionMenu.active
-            || attosJobsPanel.active
-            || tailscalePopup.active
-            || quickNotePanel.active);
+        const keys = Object.keys(root._overlayRegistry);
+        for (let i = 0; i < keys.length; i++) {
+            const entry = root._overlayRegistry[keys[i]];
+            if (entry && !entry.alias && entry.item && entry.item.active) {
+                return true;
+            }
+        }
+        return false;
     }
 
     function closeAllOverlays(exceptName) {
-        if (exceptName !== "launcher") launcher.close();
-        if (exceptName !== "control-center") controlCenter.close();
-        if (exceptName !== "notifications") notificationShade.close();
-        if (exceptName !== "quick-settings") quickSettingsShade.close();
-        if (exceptName !== "clipboard") clipboardPanel.close();
-        if (exceptName !== "recents") recentsOverview.close();
-        if (exceptName !== "switcher") windowSwitcher.close();
-        if (exceptName !== "settings") settingsPanel.close();
-        if (exceptName !== "session") sessionMenu.close();
-        if (exceptName !== "attos-jobs") attosJobsPanel.close();
-        if (exceptName !== "tailscale") tailscalePopup.close();
-        if (exceptName !== "quick-note") quickNotePanel.close();
+        const exceptEntry = root._overlayEntry(exceptName);
+        const exceptItem = exceptEntry ? exceptEntry.item : null;
+        const keys = Object.keys(root._overlayRegistry);
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            const entry = root._overlayRegistry[k];
+            if (!entry || entry.alias || !entry.item) continue;
+            if (k === exceptName || (exceptItem && entry.item === exceptItem)) continue;
+            entry.closeFn();
+        }
+    }
+
+    function openOverlay(name, tab, skipGameModeGuard) {
+        const entry = root._overlayEntry(name);
+        if (!entry) return false;
+        if (!skipGameModeGuard && entry.guardKey && !gameModeSvc.checkEdgeGesture(entry.guardKey)) return false;
+        root.closeAllOverlays(entry.registryKey || name);
+        entry.openFn(tab || entry.defaultTab || "");
+        return true;
+    }
+
+    function closeOverlay(name) {
+        if (!name || name === "all") {
+            root.closeAllOverlays("");
+            return;
+        }
+        const entry = root._overlayEntry(name);
+        if (entry) entry.closeFn();
     }
 
     function performPanelToggle(name, skipGameModeGuard) {
         const skipGuard = !!skipGameModeGuard;
-        if (name === "launcher") {
-            const wasOpen = launcher.active;
-            root.closeAllOverlays("launcher");
-            if (wasOpen) launcher.close();
-            else launcher.open("apps");
-        } else if (name === "control-center") {
-            const wasOpen = controlCenter.active;
-            root.closeAllOverlays("control-center");
-            if (wasOpen) controlCenter.close();
-            else controlCenter.open("main");
-        } else if (name === "calendar") {
-            const wasOpen = controlCenter.active && controlCenter.activeTab === "calendar";
-            root.closeAllOverlays("control-center");
-            if (wasOpen) controlCenter.close();
-            else controlCenter.open("calendar");
-        } else if (name === "notifications") {
-            const wasOpen = notificationShade.active;
-            if (!wasOpen && !skipGuard && !gameModeSvc.checkEdgeGesture("panel:notifications")) return;
-            root.closeAllOverlays("notifications");
-            if (wasOpen) notificationShade.close();
-            else notificationShade.open();
-        } else if (name === "quick-settings") {
-            const wasOpen = quickSettingsShade.active;
-            if (!wasOpen && !skipGuard && !gameModeSvc.checkEdgeGesture("panel:quick-settings")) return;
-            root.closeAllOverlays("quick-settings");
-            if (wasOpen) quickSettingsShade.close();
-            else quickSettingsShade.open();
-        } else if (name === "clipboard") {
-            const wasOpen = clipboardPanel.active;
-            root.closeAllOverlays("clipboard");
-            if (wasOpen) clipboardPanel.close();
-            else clipboardPanel.open();
-        } else if (name === "recents") {
-            const wasOpen = recentsOverview.active;
-            root.closeAllOverlays("recents");
-            if (wasOpen) recentsOverview.close();
-            else recentsOverview.open();
-        } else if (name === "settings") {
-            const wasOpen = settingsPanel.active;
-            root.closeAllOverlays("settings");
-            if (wasOpen) settingsPanel.close();
-            else settingsPanel.open();
-        } else if (name === "session") {
-            const wasOpen = sessionMenu.active;
-            root.closeAllOverlays("session");
-            if (wasOpen) sessionMenu.close();
-            else sessionMenu.open();
-        } else if (name === "attos-jobs") {
-            const wasOpen = attosJobsPanel.active;
-            root.closeAllOverlays("attos-jobs");
-            if (wasOpen) attosJobsPanel.close();
-            else attosJobsPanel.open();
-        } else if (name === "tailscale") {
-            const wasOpen = tailscalePopup.active;
-            root.closeAllOverlays("tailscale");
-            if (wasOpen) tailscalePopup.close();
-            else tailscalePopup.open();
-        } else if (name === "quick-note") {
-            const wasOpen = quickNotePanel.active;
-            root.closeAllOverlays("quick-note");
-            if (wasOpen) quickNotePanel.close();
-            else quickNotePanel.open();
-        } else if (name === "droidloom") {
+        if (name === "droidloom") {
             droidloomSvc.toggle();
+            return;
         }
+        const entry = root._overlayEntry(name);
+        if (!entry) return;
+        const wasOpen = entry.isOpenFn ? entry.isOpenFn() : !!(entry.item && entry.item.active);
+        if (!wasOpen && !skipGuard && entry.guardKey && !gameModeSvc.checkEdgeGesture(entry.guardKey)) return;
+        root.closeAllOverlays(entry.registryKey || name);
+        if (wasOpen) entry.closeFn();
+        else entry.openFn(entry.defaultTab || "");
     }
 
     function performHomeShow() {
@@ -437,96 +498,33 @@ ShellRoot {
         id: ipcRouter
 
         onPanelToggleRequested: function(name) {
-            root.performPanelToggle(name, false);
+            root.performPanelToggle(name, ipcRouter.skipGameModeGuard);
         }
 
         onPanelOpenRequested: function(name, tab) {
-            if (name === "launcher") {
-                root.closeAllOverlays("launcher");
-                launcher.open(tab || "apps");
-            } else if (name === "control-center") {
-                root.closeAllOverlays("control-center");
-                controlCenter.open(tab || "main");
-            } else if (name === "calendar") {
-                root.closeAllOverlays("control-center");
-                controlCenter.open("calendar");
-            } else if (name === "notifications") {
-                root.closeAllOverlays("notifications");
-                notificationShade.open();
-            } else if (name === "quick-settings") {
-                root.closeAllOverlays("quick-settings");
-                quickSettingsShade.open();
-            } else if (name === "clipboard") {
-                root.closeAllOverlays("clipboard");
-                clipboardPanel.open();
-            } else if (name === "recents") {
-                root.closeAllOverlays("recents");
-                recentsOverview.open();
-            } else if (name === "settings") {
-                root.closeAllOverlays("settings");
-                settingsPanel.open();
-            } else if (name === "session") {
-                root.closeAllOverlays("session");
-                sessionMenu.open();
-            } else if (name === "attos-jobs") {
-                root.closeAllOverlays("attos-jobs");
-                attosJobsPanel.open();
-            } else if (name === "tailscale") {
-                root.closeAllOverlays("tailscale");
-                tailscalePopup.open();
-            } else if (name === "quick-note") {
-                root.closeAllOverlays("quick-note");
-                quickNotePanel.open();
-            }
+            root.openOverlay(name, tab, ipcRouter.skipGameModeGuard);
         }
 
         onPanelCloseRequested: function(name) {
-            if (!name || name === "all") {
-                root.closeAllOverlays("");
-            } else if (name === "launcher") {
-                launcher.close();
-            } else if (name === "control-center" || name === "calendar") {
-                controlCenter.close();
-            } else if (name === "notifications") {
-                notificationShade.close();
-            } else if (name === "quick-settings") {
-                quickSettingsShade.close();
-            } else if (name === "clipboard") {
-                clipboardPanel.close();
-            } else if (name === "recents") {
-                recentsOverview.close();
-            } else if (name === "switcher") {
-                windowSwitcher.close();
-            } else if (name === "settings") {
-                settingsPanel.close();
-            } else if (name === "session") {
-                sessionMenu.close();
-            } else if (name === "attos-jobs") {
-                attosJobsPanel.close();
-            } else if (name === "tailscale") {
-                tailscalePopup.close();
-            } else if (name === "quick-note") {
-                quickNotePanel.close();
-            }
+            root.closeOverlay(name);
         }
 
         onLauncherOpenRequested: function(mode) {
-            root.closeAllOverlays("launcher");
-            launcher.open(mode || "apps");
+            root.openOverlay("launcher", mode || "apps", ipcRouter.skipGameModeGuard);
         }
 
         onDockActionRequested: function(action) {
-            if (action === "peek" && !gameModeSvc.checkEdgeGesture("dock:peek")) return;
+            if (!ipcRouter.skipGameModeGuard && action === "peek" && !gameModeSvc.checkEdgeGesture("dock:peek")) return;
             root.dispatchDockAction(action);
         }
 
         onBarActionRequested: function(action) {
-            if (action === "peek" && !gameModeSvc.checkEdgeGesture("bar:peek")) return;
+            if (!ipcRouter.skipGameModeGuard && action === "peek" && !gameModeSvc.checkEdgeGesture("bar:peek")) return;
             root.dispatchBarAction(action);
         }
 
         onHomeShowRequested: {
-            if (!gameModeSvc.checkEdgeGesture("home:show")) return;
+            if (!ipcRouter.skipGameModeGuard && !gameModeSvc.checkEdgeGesture("home:show")) return;
             root.performHomeShow();
         }
 
@@ -535,8 +533,7 @@ ShellRoot {
                 root.closeAllOverlays("");
                 lockScreen.lock();
             } else if (action === "menu") {
-                root.closeAllOverlays("session");
-                sessionMenu.open();
+                root.openOverlay("session", "", true);
             }
         }
 
@@ -653,23 +650,17 @@ ShellRoot {
         }
 
         onSlideOverActionRequested: function(action, arg) {
-            if ((action === "toggle" || action === "show") && !slideOverSvc.visible && !gameModeSvc.checkEdgeGesture("slideover:show")) return;
+            if (!ipcRouter.skipGameModeGuard && (action === "toggle" || action === "show") && !slideOverSvc.visible && !gameModeSvc.checkEdgeGesture("slideover:show")) return;
             root.performSlideOverAction(action, arg);
         }
 
         onNoteActionRequested: function(action, text) {
             if (action === "toggle") {
-                if (quickNotePanel.active) {
-                    quickNotePanel.close();
-                } else {
-                    root.closeAllOverlays("quick-note");
-                    quickNotePanel.open();
-                }
+                root.performPanelToggle("quick-note", ipcRouter.skipGameModeGuard);
             } else if (action === "open") {
-                root.closeAllOverlays("quick-note");
-                quickNotePanel.open();
+                root.openOverlay("quick-note", "", ipcRouter.skipGameModeGuard);
             } else if (action === "close") {
-                quickNotePanel.close();
+                root.closeOverlay("quick-note");
             } else if (action === "append") {
                 quickNoteSvc.appendText(text || "");
             }
@@ -745,106 +736,16 @@ ShellRoot {
     }
 
     function dispatchBinding(bindingStr, skipGameModeGuard) {
-        const skipGuard = !!skipGameModeGuard;
         const act = GestureBindings.resolveAction(bindingStr);
         if (!act || act.kind === "none") return;
         if (act.kind === "exec") {
             CompositorAdapter.execApp(act.command);
             return;
         }
-        const target = act.target;
         const args = act.args || [];
-        if (target === "panel") {
-            const sub = args[0] || "toggle";
-            const name = args[1] || "";
-            if (sub === "open") ipcRouter.panelOpen(name, args[2] || "");
-            else if (sub === "close") ipcRouter.panelClose(name);
-            else root.performPanelToggle(name, skipGuard);
-        } else if (target === "launcher") {
-            const mode = (args[0] === "open") ? (args[1] || "apps") : (args[0] || "apps");
-            ipcRouter.launcherOpenRequested(mode);
-        } else if (target === "home") {
-            if (skipGuard) root.performHomeShow();
-            else ipcRouter.homeShow();
-        } else if (target === "dock") {
-            if (skipGuard) root.dispatchDockAction(args[0] || "toggle");
-            else ipcRouter.dockAction(args[0] || "toggle");
-        } else if (target === "bar") {
-            if (skipGuard) root.dispatchBarAction(args[0] || "toggle");
-            else ipcRouter.barAction(args[0] || "toggle");
-        } else if (target === "note") {
-            ipcRouter.noteActionRequested(args[0] || "toggle", args.slice(1).join(" "));
-        } else if (target === "workspace") {
-            const sub = args[0] || "next";
-            if (sub === "focus" && args[1]) ipcRouter.workspaceActionRequested("focus", Number(args[1]));
-            else ipcRouter.workspaceActionRequested(sub, 0);
-        } else if (target === "screenshot") {
-            ipcRouter.screenshotActionRequested(args[0] || "region");
-        } else if (target === "recorder") {
-            ipcRouter.recorderActionRequested(args[0] || "toggle");
-        } else if (target === "slideover") {
-            if (skipGuard) root.performSlideOverAction(args[0] || "toggle", args[1] || "");
-            else ipcRouter.slideOverActionRequested(args[0] || "toggle", args[1] || "");
-        } else if (target === "osk") {
-            ipcRouter.oskActionRequested(args[0] || "toggle");
-        } else if (target === "switcher") {
-            ipcRouter.switcherAction(args[0] || "next");
-        } else if (target === "session") {
-            if (args[0] === "lock") ipcRouter.sessionLock();
-            else ipcRouter.panelToggle("session");
-        } else if (target === "audio") {
-            ipcRouter.audioActionRequested(args[0] || "mute");
-        } else if (target === "brightness") {
-            ipcRouter.brightnessActionRequested(args[0] || "up");
-        } else if (target === "media") {
-            ipcRouter.mediaActionRequested(args[0] || "toggle");
-        } else if (target === "monitors") {
-            ipcRouter.monitorsActionRequested(args[0] || "toggle");
-        } else if (target === "theme") {
-            const mode = args[0] || "toggle";
-            if (mode === "dark" || mode === "light") {
-                Theme.setMode(mode);
-            } else {
-                Theme.toggleMode();
-            }
-            ipcRouter.themeActionRequested(Theme.mode);
-        } else if (target === "profile") {
-            const pMode = (args[0] === "set") ? (args[1] || "auto") : (args[0] || "auto");
-            Profile.setConvergenceOverride(pMode);
-            ipcRouter.profileSetRequested(pMode);
-        } else if (target === "tablet") {
-            const tSub = args[0] || "mode";
-            if (tSub === "game-mode" || tSub === "gameMode") {
-                ipcRouter.tabletGameModeRequested(args[1] || "toggle");
-            } else {
-                const tMode = args[1] || "toggle";
-                Profile.setTabletDisplayMode(tMode);
-                ipcRouter.tabletModeRequested(Profile.tabletDisplayMode);
-            }
-        } else if (target === "display") {
-            const dSub = args[0] || "hz";
-            if (dSub === "extra-dim" || dSub === "extraDim") {
-                ipcRouter.displayExtraDimRequested(args[1] || "toggle", args[2] || "");
-            } else {
-                ipcRouter.displayHzRequested(args[1] || "cycle");
-            }
-        } else if (target === "power") {
-            const pSub = args[0] || "charge-limit";
-            if (pSub === "charge-limit" || pSub === "chargeLimit") {
-                ipcRouter.powerChargeLimitRequested(args[1] || "toggle", args[2] || "");
-            }
-        } else if (target === "window") {
-            const wSub = args[0] || "float";
-            if (wSub === "split-ratio" || wSub === "splitRatio") {
-                ipcRouter.windowSplitRatioRequested(args[1] || "cycle");
-            } else if (wSub === "snap-corner" || wSub === "snapCorner") {
-                ipcRouter.windowSnapCornerRequested(args[1] || "next");
-            } else if (wSub === "preview") {
-                ipcRouter.windowPreviewRequested(args[1] || "maximize");
-            } else {
-                ipcRouter.windowActionRequested(wSub);
-            }
-        }
+        const action = args.length > 0 ? args[0] : "";
+        const rest = args.length > 1 ? args.slice(1) : [];
+        ipcRouter.dispatch(act.target, action, rest, { skipGameModeGuard: !!skipGameModeGuard });
     }
 
     Variants {
@@ -879,7 +780,7 @@ ShellRoot {
             onControlCenterRequested: ipcRouter.panelToggle("control-center")
             onSystemTabRequested: ipcRouter.panelOpen("control-center", "system")
             onClipboardRequested: ipcRouter.panelToggle("clipboard")
-            onSessionMenuRequested: sessionMenu.toggle()
+            onSessionMenuRequested: root.performPanelToggle("session", true)
             onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
             onTailscaleRequested: ipcRouter.panelToggle("tailscale")
             onRecorderToggleRequested: recorderSvc.toggle()
@@ -1160,7 +1061,7 @@ ShellRoot {
         id: notificationShade
         notificationService: notificationSvc
         mprisService: mprisSvc
-        onSwitchToQuickSettings: ipcRouter.panelOpen("quick-settings", "")
+        onSwitchToQuickSettings: root.openOverlay("quick-settings", "", true)
     }
 
     QuickSettingsShade {
@@ -1182,7 +1083,7 @@ ShellRoot {
         extraDimOverlay: extraDimSvc
         tailscaleConnected: tailscaleSvc.connected
         recordingActive: recorderSvc.recording
-        onSwitchToNotifications: ipcRouter.panelOpen("notifications", "")
+        onSwitchToNotifications: root.openOverlay("notifications", "", true)
         onTailscaleRequested: ipcRouter.panelToggle("tailscale")
         onDroidloomRequested: ipcRouter.panelToggle("droidloom")
         onClipboardRequested: ipcRouter.panelOpen("clipboard", "")

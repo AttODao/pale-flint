@@ -1,21 +1,18 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
-import Quickshell.Wayland
 import "../core"
 import "../core/NotificationGroupModel.js" as NotificationGroupModel
 import "../components"
 
 // Tablet Left Split Shade: MPRIS media card (#211E55) + grouped Linux/Android notifications
 // + DND toggle + Clear All. Swipe right or tap header button to switch to Quick Settings.
-PanelWindow {
+OverlayPanelWindow {
     id: root
 
     property var notificationService: null
     property var mprisService: null
 
-    property bool active: false
     property real _swipeStartX: 0
     property var expandedApps: ({})
     property double nowMs: Date.now()
@@ -27,7 +24,9 @@ PanelWindow {
 
     signal switchToQuickSettings()
 
-    visible: active
+    panelNamespace: "pale-flint-notification-shade"
+    fadeOutDuration: Theme.motionStandard
+    onDismissRequested: root.close()
 
     Timer {
         id: relativeTimeTimer
@@ -53,18 +52,6 @@ PanelWindow {
             || String(entry.appId || "").indexOf("android.") === 0;
     }
 
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
-    exclusiveZone: 0
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    WlrLayershell.namespace: "pale-flint-notification-shade"
-    color: "transparent"
-
     function open() {
         nowMs = Date.now();
         active = true;
@@ -75,24 +62,8 @@ PanelWindow {
         active = false;
     }
 
-    function toggle() {
-        if (active) close();
-        else open();
-    }
-
-    PopupScrim {
-        anchors.fill: parent
-        active: root.active
-        onDismissed: root.close()
-    }
-
-    Item {
-        anchors.fill: parent
-        focus: root.active
-        Keys.onEscapePressed: root.close()
-
-        Surface {
-            id: shade
+    Surface {
+        id: shade
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.topMargin: 48
@@ -677,6 +648,5 @@ PanelWindow {
                     }
                 }
             }
-        }
     }
 }

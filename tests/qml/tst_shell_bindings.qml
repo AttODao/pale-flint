@@ -152,4 +152,39 @@ TestCase {
         verify(shellSrc.indexOf("DisplayModeModel.isHyprlandSessionLocked") >= 0, "shell.qml must call DisplayModeModel.isHyprlandSessionLocked");
         verify(shellSrc.indexOf("lockScreen.lock()") >= 0, "shell.qml must call lockScreen.lock()");
     }
+
+    function test_overlayRegistryAndUnifiedDispatchWiring() {
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.length > 0, "Failed to read shell/shell.qml");
+        verify(shellSrc.indexOf("readonly property var _overlayRegistry:") >= 0, "shell.qml must define _overlayRegistry");
+        verify(shellSrc.indexOf("\"switcher\": {") >= 0, "_overlayRegistry must include switcher");
+        verify(shellSrc.indexOf("onSessionMenuRequested: root.performPanelToggle(\"session\", true)") >= 0, "StatusBar.onSessionMenuRequested must route through performPanelToggle");
+        verify(shellSrc.indexOf("ipcRouter.dispatch(act.target, action, rest,") >= 0, "dispatchBinding must delegate to ipcRouter.dispatch");
+        verify(shellSrc.indexOf("Theme.toggleMode()") < 0, "shell.qml must not duplicate Theme.toggleMode()");
+        verify(shellSrc.indexOf("Profile.setConvergenceOverride(") < 0, "shell.qml must not duplicate Profile.setConvergenceOverride()");
+        verify(shellSrc.indexOf("Profile.setTabletDisplayMode(") < 0, "shell.qml must not duplicate Profile.setTabletDisplayMode()");
+
+        const ccSrc = _readRelativeFile("../../shell/surfaces/ControlCenter.qml");
+        verify(ccSrc.indexOf("anchors.topMargin: Profile.barHeight + 8") >= 0, "ControlCenter must use Profile.barHeight");
+        verify(ccSrc.indexOf("Config.bar.height") < 0, "ControlCenter must not bypass Profile.barHeight");
+
+        const dmSrc = _readRelativeFile("../../shell/services/DisplayModeService.qml");
+        verify(dmSrc.indexOf("_loggedUnavailable") < 0, "DisplayModeService must remove dead _loggedUnavailable");
+        verify(dmSrc.indexOf("preferredHz") < 0, "DisplayModeService must remove unused preferredHz state write");
+
+        const overlayBase = _readRelativeFile("../../shell/components/OverlayPanelWindow.qml");
+        verify(overlayBase.indexOf("root.active || root._fadeActive || root.keepVisible") >= 0, "OverlayPanelWindow must retain visibility during fade-out");
+        verify(overlayBase.indexOf("id: fadeOutTimer") >= 0, "OverlayPanelWindow must use a fadeOutTimer");
+
+        const migratedPanels = [
+            "AttosJobsPanel", "ClipboardPanel", "ControlCenter", "Launcher",
+            "NotificationShade", "PolkitDialog", "QuickNotePanel", "QuickSettingsShade",
+            "RecentsOverview", "SessionMenu", "SettingsPanel", "TailscalePopup",
+            "WindowSwitcher"
+        ];
+        for (let i = 0; i < migratedPanels.length; i++) {
+            const pSrc = _readRelativeFile("../../shell/surfaces/" + migratedPanels[i] + ".qml");
+            verify(pSrc.indexOf("OverlayPanelWindow {") >= 0, migratedPanels[i] + " must use OverlayPanelWindow");
+        }
+    }
 }

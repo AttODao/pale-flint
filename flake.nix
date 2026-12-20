@@ -48,19 +48,7 @@
                 nativeBuildInputs = [ pkgs.nixfmt ];
               }
               ''
-                nixfmt --check \
-                  ${self}/flake.nix \
-                  ${self}/devenv.nix \
-                  ${self}/nix/package.nix \
-                  ${self}/nix/greeter-package.nix \
-                  ${self}/nix/session-package.nix \
-                  ${self}/nix/hm-module.nix \
-                  ${self}/nix/hm/options-core.nix \
-                  ${self}/nix/hm/options-surfaces.nix \
-                  ${self}/nix/hm/hyprland.nix \
-                  ${self}/nix/nixos-module.nix \
-                  ${self}/nix/greeter-module.nix \
-                  ${self}/nix/checks.nix
+                find ${self} -name '*.nix' -exec nixfmt --check {} +
                 touch "$out"
               '';
 
