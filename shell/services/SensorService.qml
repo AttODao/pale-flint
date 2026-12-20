@@ -35,11 +35,11 @@ Scope {
     function transformForOrientation(orient) {
         switch (String(orient || "normal")) {
         case "right-up":
-            return 1;
+            return 3;
         case "bottom-up":
             return 2;
         case "left-up":
-            return 3;
+            return 1;
         case "normal":
         default:
             return 0;

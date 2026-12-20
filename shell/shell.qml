@@ -6,6 +6,7 @@ import "core/QuickSwitchModel.js" as QuickSwitch
 import "core/GestureBindingsModel.js" as GestureBindings
 import "core/ExtraDimModel.js" as DimModel
 import "core/SysmonModel.js" as SysmonModel
+import "core/DisplayModeModel.js" as DisplayModeModel
 import "core/HomeWorkspaceModel.js" as HomeWorkspaceModel
 import "compositor"
 import "components"
@@ -35,6 +36,7 @@ ShellRoot {
 
     // Tracks display DPMS-off state for BackgroundAudioService muting.
     property bool dpmsOff: false
+    property string _lockRestoreBuf: ""
 
     // MRU window address order for bottom gesture pill quick app switching.
     property var mruOrder: []
@@ -69,10 +71,32 @@ ShellRoot {
         const futabaPath = Quickshell.env("PALE_FLINT_FUTABA_COLORS")
             || (xdgConfig ? (xdgConfig + "/futaba/colors.conf") : "");
         futabaSync.outputPath = futabaPath;
+
+        const hyprSig = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "";
+        if (hyprSig.length > 0 && !lockScreen.locked) {
+            root._lockRestoreBuf = "";
+            lockRestoreCheckProc.running = true;
+        }
     }
 
     Process {
         id: atomicWriteProc
+    }
+
+    Process {
+        id: lockRestoreCheckProc
+        command: ["hyprctl", "monitors", "-j"]
+        stdout: StdioCollector {
+            onStreamFinished: root._lockRestoreBuf = text
+        }
+        onExited: function(code) {
+            const buf = root._lockRestoreBuf;
+            root._lockRestoreBuf = "";
+            if (code === 0 && !lockScreen.locked && DisplayModeModel.isHyprlandSessionLocked(buf)) {
+                console.log("pale-flint: detected active Hyprland session lock on startup; restoring LockScreen");
+                lockScreen.lock();
+            }
+        }
     }
 
     FutabaSync {

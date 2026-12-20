@@ -76,6 +76,15 @@ Item {
             _resetState();
         }
 
+        function test_transform_for_orientation() {
+            compare(sensorService.transformForOrientation("normal"), 0);
+            compare(sensorService.transformForOrientation("right-up"), 3);
+            compare(sensorService.transformForOrientation("bottom-up"), 2);
+            compare(sensorService.transformForOrientation("left-up"), 1);
+            compare(sensorService.transformForOrientation(""), 0);
+            compare(sensorService.transformForOrientation("unknown"), 0);
+        }
+
         function test_suspended_defers_orientation_and_applies_on_resume() {
             Config.loadConfigObject({
                 profile: "tablet",
@@ -95,7 +104,7 @@ Item {
             compare(adapter.commandLog.length, 1);
             compare(adapter.commandLog[0].command, "setMonitorTransform");
             compare(adapter.commandLog[0].args.monitorName, "DSI-1");
-            compare(adapter.commandLog[0].args.transform, 1);
+            compare(adapter.commandLog[0].args.transform, 3);
             compare(Profile.isPortrait, true);
             compare(orientSpy.count, 1);
         }
@@ -120,7 +129,7 @@ Item {
             sensorService.suspended = false;
             sensorService.orientation = "right-up";
             sensorService._pendingMonName = "DSI-1";
-            sensorService._pendingTransform = 1;
+            sensorService._pendingTransform = 3;
             sensorService._monQueryBuf = JSON.stringify([
                 {
                     name: "DSI-1",
@@ -146,7 +155,7 @@ Item {
             sensorService.suspended = true;
             sensorService.orientation = "left-up";
             sensorService._pendingMonName = "DSI-1";
-            sensorService._pendingTransform = 3;
+            sensorService._pendingTransform = 1;
             sensorService._monQueryBuf = JSON.stringify([
                 {
                     name: "DSI-1",
@@ -172,7 +181,7 @@ Item {
             sensorService.suspended = false;
             sensorService.orientation = "right-up";
             sensorService._pendingMonName = "DSI-1";
-            sensorService._pendingTransform = 1;
+            sensorService._pendingTransform = 3;
             sensorService._monQueryBuf = JSON.stringify([
                 {
                     name: "DSI-1",
@@ -192,7 +201,7 @@ Item {
             compare(monApplyProc.command, [
                 "hyprctl",
                 "eval",
-                "hl.monitor({ output = \"DSI-1\", mode = \"2400x1600@60\", position = \"0x0\", scale = 1.5, transform = 1 })"
+                "hl.monitor({ output = \"DSI-1\", mode = \"2400x1600@60\", position = \"0x0\", scale = 1.5, transform = 3 })"
             ]);
             compare(adapter.commandLog.length, 0);
         }

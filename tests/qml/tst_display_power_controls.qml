@@ -152,4 +152,49 @@ TestCase {
         compare(unsup.error, "invalid_json");
         compare(ChargeLimit.formatTileSubtitle(unsup, 80), "未対応");
     }
+
+    function test_is_hyprland_session_locked() {
+        compare(DisplayMode.isHyprlandSessionLocked(JSON.stringify([
+            { name: "DSI-1", solitaryBlockedBy: ["LOCK", "WINDOWED"] }
+        ])), true);
+        compare(DisplayMode.isHyprlandSessionLocked(JSON.stringify([
+            { name: "DSI-1", solitaryBlockedBy: ["WINDOWED"] },
+            { name: "HDMI-A-1", solitaryBlockedBy: ["LOCK"] }
+        ])), true);
+        compare(DisplayMode.isHyprlandSessionLocked(JSON.stringify([
+            { name: "DSI-1", solitaryBlockedBy: ["not opaque", "other overlays"] }
+        ])), false);
+        compare(DisplayMode.isHyprlandSessionLocked(JSON.stringify([
+            { name: "DSI-1", solitaryBlockedBy: null }
+        ])), false);
+        compare(DisplayMode.isHyprlandSessionLocked(JSON.stringify([
+            { name: "DSI-1" }
+        ])), false);
+
+        compare(DisplayMode.isHyprlandSessionLocked(JSON.stringify([
+            { name: "DSI-1", solitaryBlockedBy: "LOCK,WINDOWED" }
+        ])), true);
+        compare(DisplayMode.isHyprlandSessionLocked(JSON.stringify([
+            { name: "DSI-1", solitaryBlockedBy: "WINDOWED, LOCK" }
+        ])), true);
+        compare(DisplayMode.isHyprlandSessionLocked(JSON.stringify([
+            { name: "DSI-1", solitaryBlockedBy: "UNLOCKED" }
+        ])), false);
+
+        compare(DisplayMode.isHyprlandSessionLocked(""), false);
+        compare(DisplayMode.isHyprlandSessionLocked(null), false);
+        compare(DisplayMode.isHyprlandSessionLocked(undefined), false);
+        compare(DisplayMode.isHyprlandSessionLocked("{bad json"), false);
+        compare(DisplayMode.isHyprlandSessionLocked("{}"), false);
+        compare(DisplayMode.isHyprlandSessionLocked("[]"), false);
+
+        const qvList = {
+            0: {
+                name: "DSI-1",
+                solitaryBlockedBy: { 0: "WINDOWED", 1: "LOCK", length: 2 }
+            },
+            length: 1
+        };
+        compare(DisplayMode.isHyprlandSessionLocked(qvList), true);
+    }
 }

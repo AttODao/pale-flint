@@ -181,3 +181,28 @@ function buildHyprlandMonitorSpec(mon, targetHz) {
     const transform = Math.round(Number(mon.transform || 0));
     return String(mon.name) + "," + w + "x" + h + "@" + hz + "," + x + "x" + y + "," + scale + ",transform," + transform;
 }
+
+function isHyprlandSessionLocked(monitorsJson) {
+    const list = _parseMonitorsInput(monitorsJson);
+    for (let i = 0; i < list.length; i++) {
+        const mon = list[i];
+        if (!mon || typeof mon !== "object") continue;
+        const blocked = mon.solitaryBlockedBy;
+        if (blocked === null || blocked === undefined) continue;
+        if (typeof blocked === "string") {
+            const parts = blocked.split(",");
+            for (let j = 0; j < parts.length; j++) {
+                if (parts[j].trim() === "LOCK") {
+                    return true;
+                }
+            }
+        } else if (_isListLike(blocked)) {
+            for (let j = 0; j < blocked.length; j++) {
+                if (String(blocked[j] || "").trim() === "LOCK") {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}

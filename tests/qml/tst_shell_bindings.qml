@@ -142,4 +142,14 @@ TestCase {
         verify(slideSrc.length > 0, "Failed to read SlideOverBar.qml");
         verify(slideSrc.indexOf("_swipedInward") >= 0, "SlideOverBar must guard onClicked after inward swipe onReleased");
     }
+
+    function test_startupLockRestoreCheckWiring() {
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.length > 0, "Failed to read shell/shell.qml");
+        verify(shellSrc.indexOf("DisplayModeModel.js") >= 0, "shell.qml must import DisplayModeModel.js");
+        verify(shellSrc.indexOf("id: lockRestoreCheckProc") >= 0, "shell.qml must define lockRestoreCheckProc");
+        verify(shellSrc.indexOf("HYPRLAND_INSTANCE_SIGNATURE") >= 0, "shell.qml must check HYPRLAND_INSTANCE_SIGNATURE");
+        verify(shellSrc.indexOf("DisplayModeModel.isHyprlandSessionLocked") >= 0, "shell.qml must call DisplayModeModel.isHyprlandSessionLocked");
+        verify(shellSrc.indexOf("lockScreen.lock()") >= 0, "shell.qml must call lockScreen.lock()");
+    }
 }
