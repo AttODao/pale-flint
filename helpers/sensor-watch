@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # pale-flint sensor-watch helper
-# Wraps iio-sensor-proxy (`monitor-sensor`) and emits clean JSON lines:
+# Supports steinerd (`steinerctl` via PTY for immediate line flushing) and
+# falls back to iio-sensor-proxy (`monitor-sensor`). Emits clean JSON lines:
 #   {"orientation":"normal|right-up|bottom-up|left-up"}
 set -euo pipefail
 
@@ -12,6 +13,144 @@ emit_orientation() {
       ;;
   esac
 }
+
+if command -v steinerctl >/dev/null 2>&1; then
+  if status_out="$(steinerctl status 2>/dev/null)"; then
+    initial_orient=""
+    if [[ "$status_out" =~ (^|[[:space:]])Orientation=(normal|right-up|bottom-up|left-up)($|[^A-Za-z0-9_-]) ]]; then
+      initial_orient="${BASH_REMATCH[2]}"
+      emit_orientation "$initial_orient"
+    fi
+
+    if ! command -v python3 >/dev/null 2>&1; then
+      printf '{"error":"python3 not found"}\n' >&2
+      exit 127
+    fi
+
+    exec python3 -u - "$initial_orient" <<'PY'
+import errno
+import json
+import os
+import pty
+import re
+import signal
+import subprocess
+import sys
+
+ORIENT_RE = re.compile(r"\bOrientation=(normal|right-up|bottom-up|left-up)(?![A-Za-z0-9_-])")
+
+
+class _Shutdown(BaseException):
+    pass
+
+
+def _handle_signal(_signum, _frame):
+    raise _Shutdown()
+
+
+def _terminate_child(proc):
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        proc.terminate()
+    except OSError:
+        return
+    try:
+        proc.wait(timeout=2.0)
+    except subprocess.TimeoutExpired:
+        try:
+            proc.kill()
+        except OSError:
+            return
+        try:
+            proc.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def _emit_from_line(line, last_orient):
+    match = ORIENT_RE.search(line)
+    if not match:
+        return last_orient
+    val = match.group(1)
+    if val != last_orient:
+        print(json.dumps({"orientation": val}, separators=(",", ":")), flush=True)
+        return val
+    return last_orient
+
+
+def main():
+    last_orient = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else None
+
+    signal.signal(signal.SIGTERM, _handle_signal)
+    signal.signal(signal.SIGINT, _handle_signal)
+
+    master_fd, slave_fd = pty.openpty()
+    proc = None
+    shutting_down = False
+
+    try:
+        proc = subprocess.Popen(
+            ["steinerctl", "watch", "orientation"],
+            stdin=subprocess.DEVNULL,
+            stdout=slave_fd,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
+        )
+        os.close(slave_fd)
+        slave_fd = -1
+
+        buf = ""
+        while True:
+            try:
+                chunk = os.read(master_fd, 4096)
+            except OSError as exc:
+                if exc.errno == errno.EIO:
+                    break
+                if exc.errno == errno.EINTR:
+                    continue
+                raise
+            if not chunk:
+                break
+            buf += chunk.decode("utf-8", errors="replace").replace("\r", "\n")
+            while "\n" in buf:
+                line, buf = buf.split("\n", 1)
+                last_orient = _emit_from_line(line, last_orient)
+
+        if buf:
+            last_orient = _emit_from_line(buf, last_orient)
+
+        try:
+            rc = proc.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            _terminate_child(proc)
+            rc = proc.returncode if proc.returncode is not None else 0
+        return rc if rc is not None else 0
+    except (_Shutdown, BrokenPipeError):
+        shutting_down = True
+        _terminate_child(proc)
+        return 0
+    except BaseException:
+        _terminate_child(proc)
+        raise
+    finally:
+        if slave_fd >= 0:
+            try:
+                os.close(slave_fd)
+            except OSError:
+                pass
+        try:
+            os.close(master_fd)
+        except OSError:
+            pass
+        if shutting_down:
+            _terminate_child(proc)
+
+
+sys.exit(main())
+PY
+  fi
+fi
 
 if ! command -v monitor-sensor >/dev/null 2>&1; then
   printf '{"error":"monitor-sensor not found"}\n' >&2

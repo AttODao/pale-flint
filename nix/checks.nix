@@ -1321,4 +1321,167 @@ in
 
         touch "$out"
       '';
+
+  sensor-watch =
+    let
+      pkg = self.packages.${system}.default;
+    in
+    pkgs.runCommand "pale-flint-sensor-watch-test"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.coreutils
+          pkgs.python3
+          pkgs.shellcheck
+        ];
+      }
+      ''
+        set -euo pipefail
+
+        # 1. Static lint with shellcheck
+        shellcheck "${self}/helpers/sensor-watch"
+
+        mkdir -p "$TMPDIR/mocks-steiner" "$TMPDIR/mocks-iio"
+        bin="${pkg}/bin/pale-flint-sensor-watch"
+        [ -x "$bin" ]
+
+        # 2. Mock steinerctl (PTY check, initial status + streamed changes + dedup + SIGTERM cleanup)
+        cat > "$TMPDIR/mocks-steiner/steinerctl" <<EOF
+        #!${pkgs.python3}/bin/python3
+        import os
+        import signal
+        import sys
+        import time
+
+        args = sys.argv[1:]
+        if args == ["status"]:
+            if os.environ.get("MOCK_STEINER_FAIL") == "1":
+                sys.exit(1)
+            print("Sensor=accel Active=true")
+            print("Brightness=75 Orientation=normal")
+            sys.exit(0)
+
+        if args == ["watch", "orientation"]:
+            term_marker = os.environ.get("MOCK_TERM_MARKER", "")
+            pid_file = os.environ.get("MOCK_PID_FILE", "")
+            if pid_file:
+                with open(pid_file, "w", encoding="utf-8") as fh:
+                    fh.write(str(os.getpid()))
+            if not sys.stdout.isatty():
+                sys.stderr.write("ERROR: expected PTY stdout\n")
+                sys.exit(42)
+
+            def on_term(_signum, _frame):
+                if term_marker:
+                    with open(term_marker, "w", encoding="utf-8") as fh:
+                        fh.write("terminated\n")
+                sys.exit(0)
+
+            signal.signal(signal.SIGTERM, on_term)
+            # Duplicate of initial status (must be deduplicated)
+            print("Orientation=normal")
+            print("Orientation=right-up Brightness=50")
+            print("Brightness=55")
+            print("Orientation=bottom-up")
+            print("Orientation=left-up")
+            # Intentionally do NOT call sys.stdout.flush() to rely on PTY line buffering
+            while True:
+                time.sleep(0.05)
+
+        sys.exit(2)
+        EOF
+        chmod 0755 "$TMPDIR/mocks-steiner/steinerctl"
+
+        # 3. Mock monitor-sensor for iio-sensor-proxy fallback
+        printf '#!%s\n' "${pkgs.bash}/bin/bash" > "$TMPDIR/mocks-iio/monitor-sensor"
+        cat >> "$TMPDIR/mocks-iio/monitor-sensor" <<'EOF'
+        if [ "''${1:-}" != "--accel" ]; then
+          echo "unexpected monitor-sensor args: $*" >&2
+          exit 99
+        fi
+        printf '    Waiting for iio-sensor-proxy to appear\n'
+        printf '+++ iio-sensor-proxy appeared\n'
+        printf '=== Has accelerometer (orientation: right-up)\n'
+        printf '    Accelerometer orientation changed: left-up\n'
+        EOF
+        chmod 0755 "$TMPDIR/mocks-iio/monitor-sensor"
+
+        # Test A: steinerctl PTY streaming, dedup, and SIGTERM child propagation
+        export MOCK_TERM_MARKER="$TMPDIR/steiner.terminated"
+        export MOCK_PID_FILE="$TMPDIR/steiner.pid"
+        out_log="$TMPDIR/steiner.out"
+        : > "$out_log"
+        rm -f "$MOCK_TERM_MARKER" "$MOCK_PID_FILE"
+
+        PATH="$TMPDIR/mocks-steiner:$PATH" "$bin" >"$out_log" 2>"$TMPDIR/steiner.err" &
+        watcher_pid=$!
+
+        expected_steiner="$(printf '{"orientation":"normal"}\n{"orientation":"right-up"}\n{"orientation":"bottom-up"}\n{"orientation":"left-up"}')"
+        ready=0
+        for _ in $(seq 1 100); do
+          if [ "$(wc -l < "$out_log")" -ge 4 ]; then
+            ready=1
+            break
+          fi
+          if ! kill -0 "$watcher_pid" 2>/dev/null; then
+            break
+          fi
+          sleep 0.05
+        done
+
+        if [ "$ready" -ne 1 ]; then
+          echo "FAIL [steiner-ready]: did not receive 4 orientation lines in time" >&2
+          cat "$out_log" >&2 || true
+          cat "$TMPDIR/steiner.err" >&2 || true
+          kill "$watcher_pid" 2>/dev/null || true
+          wait "$watcher_pid" 2>/dev/null || true
+          exit 1
+        fi
+
+        actual_steiner="$(cat "$out_log")"
+        if [ "$actual_steiner" != "$expected_steiner" ]; then
+          echo "FAIL [steiner-output]: expected:" >&2
+          printf '%s\n' "$expected_steiner" >&2
+          echo "actual:" >&2
+          printf '%s\n' "$actual_steiner" >&2
+          kill "$watcher_pid" 2>/dev/null || true
+          wait "$watcher_pid" 2>/dev/null || true
+          exit 1
+        fi
+
+        kill -TERM "$watcher_pid"
+        wait "$watcher_pid"
+
+        for _ in $(seq 1 40); do
+          if [ -f "$MOCK_TERM_MARKER" ]; then
+            break
+          fi
+          sleep 0.05
+        done
+        if [ ! -f "$MOCK_TERM_MARKER" ]; then
+          echo "FAIL [steiner-sigterm]: mock steinerctl did not receive SIGTERM" >&2
+          exit 1
+        fi
+        if [ -f "$MOCK_PID_FILE" ]; then
+          child_pid="$(cat "$MOCK_PID_FILE")"
+          if kill -0 "$child_pid" 2>/dev/null; then
+            echo "FAIL [steiner-sigterm]: mock steinerctl PID $child_pid still alive" >&2
+            exit 1
+          fi
+        fi
+
+        # Test B: fallback to monitor-sensor when steinerctl status fails
+        # (Run unwrapped helper so mock monitor-sensor is not shadowed by wrapProgram's iio-sensor-proxy PATH prefix.)
+        actual_fallback="$(MOCK_STEINER_FAIL=1 PATH="$TMPDIR/mocks-steiner:$TMPDIR/mocks-iio:$PATH" bash "${self}/helpers/sensor-watch")"
+        expected_fallback="$(printf '{"orientation":"right-up"}\n{"orientation":"left-up"}')"
+        if [ "$actual_fallback" != "$expected_fallback" ]; then
+          echo "FAIL [fallback-iio]: expected:" >&2
+          printf '%s\n' "$expected_fallback" >&2
+          echo "actual:" >&2
+          printf '%s\n' "$actual_fallback" >&2
+          exit 1
+        fi
+
+        touch "$out"
+      '';
 }

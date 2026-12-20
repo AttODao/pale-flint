@@ -3,10 +3,11 @@ import Quickshell
 import Quickshell.Io
 import "../core"
 import "../compositor"
+import "../compositor/HyprlandLua.js" as HyprlandLua
 import "../core/DisplayModeModel.js" as Model
 
 // Display Refresh Rate Switcher service (Feature M1).
-// Queries `hyprctl monitors -j` and applies refresh rate via `hyprctl keyword monitor`.
+// Queries `hyprctl monitors -j` and applies refresh rate via `hyprctl eval 'hl.monitor(...)'`.
 QtObject {
     id: root
 
@@ -20,7 +21,9 @@ QtObject {
     property int _pendingTargetHz: 0
 
     readonly property bool enabled: !Config.tablet || !Config.tablet.display || Config.tablet.display.refreshControl !== false
-    readonly property var configuredPresets: (Config.tablet && Config.tablet.display && Array.isArray(Config.tablet.display.refreshPresets))
+    readonly property var configuredPresets: (Config.tablet && Config.tablet.display && Config.tablet.display.refreshPresets
+            && typeof Config.tablet.display.refreshPresets !== "string"
+            && typeof Config.tablet.display.refreshPresets.length === "number")
         ? Config.tablet.display.refreshPresets
         : Model.DEFAULT_REFRESH_PRESETS
 
@@ -50,13 +53,18 @@ QtObject {
     }
 
     function _applyMonitorSpec(monInfo, target) {
-        const spec = Model.buildHyprlandMonitorSpec(monInfo, target);
-        if (!spec || applyProc.running) return false;
-        applyProc.command = ["hyprctl", "keyword", "monitor", spec];
+        if (!monInfo || !monInfo.name) return false;
+        const w = Math.round(Number(monInfo.width || 0));
+        const h = Math.round(Number(monInfo.height || 0));
+        const hz = Math.round(Number(target || 0));
+        if (!isFinite(w) || w <= 0 || !isFinite(h) || h <= 0 || !isFinite(hz) || hz <= 0) return false;
+        const luaExpr = HyprlandLua.monitor(monInfo, hz);
+        if (!luaExpr || applyProc.running) return false;
+        applyProc.command = ["hyprctl", "eval", luaExpr];
         applyProc.running = true;
-        currentHz = target;
-        Config.setStateValue("tablet.display.preferredHz", target);
-        refreshRateChanged(target);
+        currentHz = hz;
+        Config.setStateValue("tablet.display.preferredHz", hz);
+        refreshRateChanged(hz);
         return true;
     }
 
@@ -89,6 +97,7 @@ QtObject {
 
     property Process _queryProc: Process {
         id: queryProc
+        objectName: "queryProc"
         stdout: StdioCollector {
             onStreamFinished: root._queryBuf = text
         }
@@ -108,7 +117,10 @@ QtObject {
             root._monitorInfo = parsed.monitor;
             root.monitorName = parsed.monitor ? String(parsed.monitor.name || "") : "";
             root.currentHz = Number(parsed.currentHz || 0);
-            root.availableRates = Array.isArray(parsed.availableRates) ? parsed.availableRates : [];
+            root.availableRates = (parsed.availableRates && typeof parsed.availableRates !== "string"
+                    && typeof parsed.availableRates.length === "number")
+                ? parsed.availableRates
+                : [];
             if (root._pendingTargetHz > 0) {
                 const pendingHz = root._pendingTargetHz;
                 root._pendingTargetHz = 0;
@@ -121,6 +133,7 @@ QtObject {
 
     property Process _applyProc: Process {
         id: applyProc
+        objectName: "applyProc"
         onExited: function(code, status) {
             if (code === 0) {
                 refreshAfterApplyTimer.restart();

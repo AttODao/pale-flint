@@ -1,6 +1,6 @@
 .pragma library
 
-// Pure Hyprland 0.57+ Lua IPC dispatch expression builders (hl.dsp.*).
+// Pure Hyprland 0.57+ Lua IPC expression builders (hl.dsp.*, hl.config, hl.monitor).
 // Kept free of Qt/Quickshell imports so qmltestrunner can test every builder offscreen.
 
 function luaQuote(value) {
@@ -284,4 +284,53 @@ function tabletLayoutStyle(gapless) {
         return "hl.config({ general = { gaps_in = 0, gaps_out = 0, border_size = 0 }, decoration = { rounding = 0 } })";
     }
     return "hl.config({ general = { gaps_in = 4, gaps_out = 8, border_size = 2 }, decoration = { rounding = 10 } })";
+}
+
+function monitor(mon, targetHz) {
+    if (!mon || typeof mon !== "object") return "";
+    var rawOutput = (mon.name !== undefined && mon.name !== null && String(mon.name).trim() !== "")
+        ? mon.name
+        : mon.output;
+    var output = (rawOutput === null || rawOutput === undefined) ? "" : String(rawOutput).trim();
+    if (!output) return "";
+
+    var w = Math.round(Number(mon.width || 0));
+    var h = Math.round(Number(mon.height || 0));
+    var hzSource = (targetHz !== undefined && targetHz !== null && targetHz !== "")
+        ? targetHz
+        : mon.refreshRate;
+    var hz = Math.round(Number(hzSource || 0));
+    var mode = (isFinite(w) && w > 0 && isFinite(h) && h > 0 && isFinite(hz) && hz > 0)
+        ? (w + "x" + h + "@" + hz)
+        : "preferred";
+
+    var hasX = mon.x !== undefined && mon.x !== null && mon.x !== "" && isFinite(Number(mon.x));
+    var hasY = mon.y !== undefined && mon.y !== null && mon.y !== "" && isFinite(Number(mon.y));
+    var position = (hasX && hasY)
+        ? (Math.round(Number(mon.x)) + "x" + Math.round(Number(mon.y)))
+        : "auto";
+
+    var scaleVal = null;
+    if (mon.scale !== undefined && mon.scale !== null && mon.scale !== "") {
+        var sc = Number(mon.scale);
+        if (isFinite(sc) && sc > 0) {
+            scaleVal = String(sc);
+        }
+    }
+
+    var transformVal = null;
+    if (mon.transform !== undefined && mon.transform !== null && mon.transform !== "") {
+        var tr = Math.round(Number(mon.transform));
+        if (isFinite(tr) && tr >= 0 && tr <= 7) {
+            transformVal = String(tr);
+        }
+    }
+
+    return "hl.monitor(" + _luaTable([
+        ["output", luaQuote(output)],
+        ["mode", luaQuote(mode)],
+        ["position", luaQuote(position)],
+        ["scale", scaleVal],
+        ["transform", transformVal]
+    ]) + ")";
 }

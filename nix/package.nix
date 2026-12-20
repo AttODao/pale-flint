@@ -94,6 +94,7 @@ stdenvNoCC.mkDerivation {
       --prefix PATH : "${
         lib.makeBinPath [
           iio-sensor-proxy
+          python3
           coreutils
         ]
       }"

@@ -53,6 +53,40 @@ TestCase {
         compare(DisplayMode.buildHyprlandMonitorSpec(null, 120), "");
     }
 
+    function test_qvariantlist_like_inputs() {
+        const monList = {
+            0: {
+                name: "DSI-1",
+                width: 3200,
+                height: 2136,
+                refreshRate: 60,
+                x: 0,
+                y: 0,
+                scale: 2,
+                transform: 0,
+                focused: true,
+                availableModes: {
+                    0: "3200x2136@60.00Hz",
+                    1: "3200x2136@120.00Hz",
+                    2: "3200x2136@144.00Hz",
+                    length: 3
+                }
+            },
+            length: 1
+        };
+        const presetList = { 0: 60, 1: 120, length: 2 };
+
+        const res = DisplayMode.parseMonitorModes(monList, "", presetList);
+        compare(res.available, true);
+        compare(res.availableRates.length, 2);
+        compare(res.availableRates[0], 60);
+        compare(res.availableRates[1], 120);
+
+        const rateList = { 0: 60, 1: 120, length: 2 };
+        compare(DisplayMode.nextRefreshRate(60, rateList), 120);
+        compare(DisplayMode.nextRefreshRate(120, rateList), 60);
+    }
+
     function test_parse_monitor_modes_preserves_dpms_status() {
         const off = DisplayMode.parseMonitorModes(JSON.stringify([
             { name: "DSI-1", width: 2400, height: 1600, refreshRate: 60, focused: true, dpmsStatus: false }

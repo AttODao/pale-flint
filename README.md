@@ -173,7 +173,7 @@ helpers/
 ├── clipboard-daemon   # Wayland clipboard history watcher
 ├── recorder-run       # gpu-screen-recorder wrapper
 ├── screenshot-run     # grim/slurp screenshot wrapper
-└── sensor-watch       # iio-sensor-proxy orientation watcher
+└── sensor-watch       # steinerd / iio-sensor-proxy orientation watcher
 nix/
 ├── package.nix        # Wrapped quickshell + QML tree + pale-flint-ctl + helpers
 ├── greeter-package.nix # Minimal Hyprland-hosted greetd greeter launcher

@@ -203,4 +203,60 @@ TestCase {
         compare(HyprlandLua.focusToplevel("class:firefox"), "hl.dsp.focus({ window = \"class:firefox\" })");
         compare(HyprlandLua.closeToplevel("title:Terminal"), "hl.dsp.window.close({ window = \"title:Terminal\" })");
     }
+
+    function test_monitor() {
+        var full = HyprlandLua.monitor({
+            name: "DSI-1",
+            width: 3200,
+            height: 2136,
+            refreshRate: 144,
+            x: 0,
+            y: 0,
+            scale: 2,
+            transform: 1
+        });
+        compare(full,
+            "hl.monitor({ output = \"DSI-1\", mode = \"3200x2136@144\", position = \"0x0\", scale = 2, transform = 1 })");
+        verify(full.indexOf("keyword") === -1, "Unexpected legacy keyword in: " + full);
+
+        // Explicit targetHz override
+        compare(HyprlandLua.monitor({
+            name: "DSI-1",
+            width: 2400,
+            height: 1600,
+            refreshRate: 60,
+            x: 100,
+            y: 200,
+            scale: 1.5,
+            transform: 0
+        }, 120),
+            "hl.monitor({ output = \"DSI-1\", mode = \"2400x1600@120\", position = \"100x200\", scale = 1.5, transform = 0 })");
+
+        // All standard transforms 0..3 plus 7, and out-of-range omitted
+        var transforms = [0, 1, 2, 3, 7];
+        for (var i = 0; i < transforms.length; i++) {
+            var tr = transforms[i];
+            compare(HyprlandLua.monitor({ name: "DSI-1", transform: tr }),
+                "hl.monitor({ output = \"DSI-1\", mode = \"preferred\", position = \"auto\", transform = " + tr + " })");
+        }
+        compare(HyprlandLua.monitor({ name: "DSI-1", transform: -1 }),
+            "hl.monitor({ output = \"DSI-1\", mode = \"preferred\", position = \"auto\" })");
+        compare(HyprlandLua.monitor({ name: "DSI-1", transform: 8 }),
+            "hl.monitor({ output = \"DSI-1\", mode = \"preferred\", position = \"auto\" })");
+
+        // Fallback preferred/auto and omitted scale when absent
+        compare(HyprlandLua.monitor({ name: "DSI-1", transform: 2 }),
+            "hl.monitor({ output = \"DSI-1\", mode = \"preferred\", position = \"auto\", transform = 2 })");
+        compare(HyprlandLua.monitor({ output: "eDP-1", scale: 0 }),
+            "hl.monitor({ output = \"eDP-1\", mode = \"preferred\", position = \"auto\" })");
+
+        // luaQuote escaping on monitor output name
+        compare(HyprlandLua.monitor({ name: "DP-\"1\"\\a", transform: 0 }),
+            "hl.monitor({ output = \"DP-\\\"1\\\"\\\\a\", mode = \"preferred\", position = \"auto\", transform = 0 })");
+
+        // Invalid inputs
+        compare(HyprlandLua.monitor(null), "");
+        compare(HyprlandLua.monitor({}), "");
+        compare(HyprlandLua.monitor({ name: "   " }), "");
+    }
 }

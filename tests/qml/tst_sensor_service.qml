@@ -189,7 +189,11 @@ Item {
 
             monQueryProc.exited(0, 0);
             compare(monApplyProc.running, true);
-            compare(monApplyProc.command, ["hyprctl", "keyword", "monitor", "DSI-1,2400x1600@60,0x0,1.5,transform,1"]);
+            compare(monApplyProc.command, [
+                "hyprctl",
+                "eval",
+                "hl.monitor({ output = \"DSI-1\", mode = \"2400x1600@60\", position = \"0x0\", scale = 1.5, transform = 1 })"
+            ]);
             compare(adapter.commandLog.length, 0);
         }
     }

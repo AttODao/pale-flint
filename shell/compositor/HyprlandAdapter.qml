@@ -307,22 +307,37 @@ Scope {
     function setMonitorTransform(monitorName, transform) {
         if (!monitorName) return;
         var mon = null;
-        for (var i = 0; i < monitors.length; i++) {
-            if (monitors[i] && String(monitors[i].name || "") === String(monitorName)) {
-                mon = monitors[i];
+        var list = _isListLike(monitors) ? monitors : [];
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] && String(list[i].name || "") === String(monitorName)) {
+                mon = list[i];
                 break;
             }
         }
+        var cfg = {
+            name: String(monitorName),
+            transform: transform
+        };
         if (mon && Number(mon.width || 0) > 0 && Number(mon.height || 0) > 0) {
             var hz = Math.round(Number(mon.refreshRate || 60));
-            var sc = (Number(mon.scale) > 0) ? Number(mon.scale) : 1;
-            var spec = monitorName + "," + Math.round(mon.width) + "x" + Math.round(mon.height)
-                + "@" + (hz > 0 ? hz : 60) + "," + Math.round(mon.x || 0) + "x" + Math.round(mon.y || 0)
-                + "," + sc + ",transform," + transform;
-            _runCmd(["hyprctl", "keyword", "monitor", spec]);
-            return;
+            cfg.width = Math.round(Number(mon.width));
+            cfg.height = Math.round(Number(mon.height));
+            cfg.refreshRate = hz > 0 ? hz : 60;
+            if (mon.x !== undefined && mon.x !== null && mon.x !== "" && isFinite(Number(mon.x))) {
+                cfg.x = Number(mon.x);
+            }
+            if (mon.y !== undefined && mon.y !== null && mon.y !== "" && isFinite(Number(mon.y))) {
+                cfg.y = Number(mon.y);
+            }
+            var sc = Number(mon.scale);
+            if (isFinite(sc) && sc > 0) {
+                cfg.scale = sc;
+            }
         }
-        _runCmd(["hyprctl", "keyword", "monitor", monitorName + ",preferred,auto,auto,transform," + transform]);
+        var expr = HyprlandLua.monitor(cfg);
+        if (expr) {
+            _runCmd(["hyprctl", "eval", expr]);
+        }
     }
 
     function oskCommand(action) {

@@ -4,8 +4,9 @@ import Quickshell.Io
 import "../core"
 import "../core/DisplayModeModel.js" as DisplayModeModel
 import "../compositor"
+import "../compositor/HyprlandLua.js" as HyprlandLua
 
-// Auto-rotation service backed by `pale-flint-sensor-watch` (iio-sensor-proxy).
+// Auto-rotation service backed by `pale-flint-sensor-watch` (steinerd / iio-sensor-proxy).
 // Respects `rotationLocked` persisted in state.json, applies Hyprland monitor
 // transforms via CompositorAdapter, updates Profile.isPortrait, and logs each
 // state transition once (never spams logs on failure).
@@ -168,9 +169,9 @@ Scope {
                         return;
                     }
                     const updated = Object.assign({}, parsed.monitor, { transform: targetTransform });
-                    const spec = DisplayModeModel.buildHyprlandMonitorSpec(updated, updated.refreshRate);
-                    if (spec) {
-                        monApplyProc.command = ["hyprctl", "keyword", "monitor", spec];
+                    const luaExpr = HyprlandLua.monitor(updated, updated.refreshRate);
+                    if (luaExpr) {
+                        monApplyProc.command = ["hyprctl", "eval", luaExpr];
                         monApplyProc.running = true;
                         return;
                     }

@@ -4,8 +4,22 @@
 
 var DEFAULT_REFRESH_PRESETS = [60, 90, 120, 144];
 
+function _isListLike(val) {
+    return !!(val && typeof val !== "string" && typeof val.length === "number");
+}
+
+function _toArray(val) {
+    if (Array.isArray(val)) return val;
+    if (!_isListLike(val)) return [];
+    const out = [];
+    for (let i = 0; i < val.length; i++) {
+        out.push(val[i]);
+    }
+    return out;
+}
+
 function _parseMonitorsInput(monitorsJson) {
-    if (Array.isArray(monitorsJson)) return monitorsJson;
+    if (_isListLike(monitorsJson)) return _toArray(monitorsJson);
     if (typeof monitorsJson === "string") {
         const trimmed = monitorsJson.trim();
         if (!trimmed) return [];
@@ -20,11 +34,12 @@ function _parseMonitorsInput(monitorsJson) {
 }
 
 function _normalizePresets(configuredPresets) {
-    if (!Array.isArray(configuredPresets) || configuredPresets.length === 0) return [];
+    const raw = _toArray(configuredPresets);
+    if (raw.length === 0) return [];
     const seen = {};
     const out = [];
-    for (let i = 0; i < configuredPresets.length; i++) {
-        const v = Math.round(Number(configuredPresets[i]));
+    for (let i = 0; i < raw.length; i++) {
+        const v = Math.round(Number(raw[i]));
         if (isFinite(v) && v > 0 && !seen[v]) {
             seen[v] = true;
             out.push(v);
@@ -93,7 +108,7 @@ function parseMonitorModes(monitorsJson, focusedName, configuredPresets) {
 
     const rateSet = {};
     const allRates = [];
-    const modes = Array.isArray(target.availableModes) ? target.availableModes : [];
+    const modes = _toArray(target.availableModes);
     const modeRe = /^(\d+)x(\d+)@(\d+(?:\.\d+)?)Hz$/i;
 
     for (let i = 0; i < modes.length; i++) {
@@ -138,18 +153,19 @@ function parseMonitorModes(monitorsJson, focusedName, configuredPresets) {
 }
 
 function nextRefreshRate(currentHz, rates) {
-    if (!Array.isArray(rates) || rates.length === 0) {
+    const list = _toArray(rates);
+    if (list.length === 0) {
         return Math.round(Number(currentHz || 0));
     }
     const cur = Math.round(Number(currentHz || 0));
-    const idx = rates.indexOf(cur);
+    const idx = list.indexOf(cur);
     if (idx >= 0) {
-        return rates[(idx + 1) % rates.length];
+        return list[(idx + 1) % list.length];
     }
-    for (let i = 0; i < rates.length; i++) {
-        if (rates[i] > cur) return rates[i];
+    for (let i = 0; i < list.length; i++) {
+        if (list[i] > cur) return list[i];
     }
-    return rates[0];
+    return list[0];
 }
 
 function buildHyprlandMonitorSpec(mon, targetHz) {
