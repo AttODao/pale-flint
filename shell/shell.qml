@@ -528,6 +528,16 @@ ShellRoot {
             root.performHomeShow();
         }
 
+        onNavActionRequested: function(action) {
+            if (action === "back") {
+                if (root.hasAnyOverlayOpen()) {
+                    root.closeAllOverlays("");
+                } else {
+                    CompositorAdapter.sendBack();
+                }
+            }
+        }
+
         onSessionActionRequested: function(action) {
             if (action === "lock") {
                 root.closeAllOverlays("");
@@ -775,12 +785,15 @@ ShellRoot {
             tailscaleConnected: tailscaleSvc.connected
             isHomeVisible: root.isHomeVisible
             anyShadeOpen: root.anyShadeOpen
+            gameModeActive: gameModeSvc.active
             onTabletPeekActiveChanged: root._syncStatusBarPeekState()
 
             onLauncherRequested: ipcRouter.launcherOpenRequested("apps")
             onCalendarRequested: ipcRouter.panelOpen("control-center", "calendar")
             onNotificationsRequested: ipcRouter.panelToggle("notifications")
             onQuickSettingsRequested: ipcRouter.panelToggle("quick-settings")
+            onNotificationsPullRequested: root.openOverlay("notifications", "", true)
+            onQuickSettingsPullRequested: root.openOverlay("quick-settings", "", true)
             onControlCenterRequested: ipcRouter.panelToggle("control-center")
             onSystemTabRequested: ipcRouter.panelOpen("control-center", "system")
             onClipboardRequested: ipcRouter.panelToggle("clipboard")
@@ -805,7 +818,11 @@ ShellRoot {
             isHomeVisible: root.isHomeVisible
             anyShadeOpen: root.anyShadeOpen
             tabletPeekActive: root.anyStatusBarPeekActive
+            gameModeActive: gameModeSvc.active
+            gameModeService: gameModeSvc
             onPeekRequested: root.dispatchBarAction("peek")
+            onNotificationsPullRequested: root.openOverlay("notifications", "", true)
+            onQuickSettingsPullRequested: root.openOverlay("quick-settings", "", true)
         }
     }
 
@@ -821,6 +838,7 @@ ShellRoot {
             tabletWindowService: tabletWindowSvc
             slideOverService: slideOverSvc
             isHomeVisible: root.isHomeVisible
+            dragRevealProgress: navBar.dockRevealProgress
             onLauncherRequested: ipcRouter.launcherOpenRequested("apps")
         }
     }

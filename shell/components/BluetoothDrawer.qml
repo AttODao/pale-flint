@@ -145,7 +145,17 @@ Surface {
             height: Math.min(Profile.isTablet ? 260 : 220, btListCol.implicitHeight)
             contentHeight: btListCol.implicitHeight
             clip: true
-            boundsBehavior: Flickable.StopAtBounds
+            boundsBehavior: Flickable.DragAndOvershootBounds
+            boundsMovement: Flickable.FollowBoundsBehavior
+            flickDeceleration: Theme.flickDeceleration
+            maximumFlickVelocity: Theme.flickMaxVelocity
+            rebound: Transition {
+                NumberAnimation {
+                    properties: "x,y"
+                    duration: Theme.elasticReboundMs
+                    easing.type: Easing.OutQuint
+                }
+            }
 
             Column {
                 id: btListCol

@@ -15,6 +15,7 @@ Scope {
     signal dockActionRequested(string action)
     signal barActionRequested(string action)
     signal homeShowRequested()
+    signal navActionRequested(string action)
     signal sessionActionRequested(string action)
     signal monitorsActionRequested(string action)
     signal audioActionRequested(string action)
@@ -87,6 +88,10 @@ Scope {
             }
             if (t === "home") {
                 root.homeShowRequested();
+                return true;
+            }
+            if (t === "nav") {
+                root.navActionRequested(act || "back");
                 return true;
             }
             if (t === "session") {
@@ -268,6 +273,11 @@ Scope {
     IpcHandler {
         target: "home"
         function show(): void { root.dispatch("home", "show", []); }
+    }
+
+    IpcHandler {
+        target: "nav"
+        function back(): void { root.dispatch("nav", "back", []); }
     }
 
     IpcHandler {

@@ -35,11 +35,14 @@ PanelWindow {
     property bool isHomeVisible: false
     property bool tabletPeekActive: false
     property bool anyShadeOpen: false
+    property bool gameModeActive: false
 
     signal launcherRequested()
     signal calendarRequested()
     signal notificationsRequested()
     signal quickSettingsRequested()
+    signal notificationsPullRequested()
+    signal quickSettingsPullRequested()
     signal controlCenterRequested()
     signal systemTabRequested()
     signal clipboardRequested()
@@ -143,12 +146,25 @@ PanelWindow {
         right: true
     }
 
+    readonly property bool tabletAlwaysVisible: !!(Config.bar && Config.bar.tabletAlwaysVisible === true)
+    readonly property bool tabletReserveSpace: !Config.bar || Config.bar.tabletReserveSpace !== false
+    readonly property int tabletSlimHeight: (Config.bar && typeof Config.bar.tabletSlimHeight === "number" && Config.bar.tabletSlimHeight > 0)
+        ? Config.bar.tabletSlimHeight
+        : 28
+    readonly property int tabletHorizontalMargin: (Config.bar && typeof Config.bar.tabletHorizontalMargin === "number" && Config.bar.tabletHorizontalMargin >= 0)
+        ? Config.bar.tabletHorizontalMargin
+        : 20
+    readonly property bool useTabletSlimBar: Profile.isTabletFullscreen && root.tabletAlwaysVisible
+
     readonly property var barState: BarLayoutModel.computeStatusBarState({
         showBar: monitorLayout.showBar,
         isTabletFullscreen: Profile.isTabletFullscreen,
         isHomeVisible: root.isHomeVisible,
         tabletPeekActive: root.tabletPeekActive,
         anyShadeOpen: root.anyShadeOpen,
+        tabletAlwaysVisible: root.tabletAlwaysVisible,
+        tabletReserveSpace: root.tabletReserveSpace,
+        gameModeActive: root.gameModeActive,
         barHeight: root.implicitHeight
     })
 
@@ -182,7 +198,7 @@ PanelWindow {
         ? Config.bar.height
         : 36
     implicitHeight: Profile.isTablet
-        ? 40
+        ? (root.useTabletSlimBar ? root.tabletSlimHeight : 40)
         : (monitorLayout.compactBar ? Math.max(28, configuredBarHeight - 8) : configuredBarHeight)
     exclusiveZone: root.barState.exclusiveZone
 
@@ -277,7 +293,62 @@ PanelWindow {
     }
 
     Item {
+        id: barContent
         anchors.fill: parent
+
+        Item {
+            id: pullDownZone
+            anchors.fill: parent
+            visible: Profile.isTablet
+
+            property bool triggered: false
+            property real pressX: 0
+
+            function _maybeTrigger() {
+                if (!pullDownDrag.active || pullDownZone.triggered) {
+                    return;
+                }
+                const dy = Math.max(0, pullDownDrag.activeTranslation.y);
+                const action = BarLayoutModel.classifyTopEdgePull(
+                    pullDownZone.pressX,
+                    pullDownZone.width,
+                    dy
+                );
+                if (action === "quick-settings") {
+                    pullDownZone.triggered = true;
+                    root.quickSettingsPullRequested();
+                } else if (action === "notifications") {
+                    pullDownZone.triggered = true;
+                    root.notificationsPullRequested();
+                }
+            }
+
+            DragHandler {
+                id: pullDownDrag
+                enabled: Profile.isTablet
+                target: null
+                xAxis.enabled: false
+                yAxis.enabled: true
+                dragThreshold: 6
+                acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
+
+                onActiveChanged: {
+                    if (active) {
+                        pullDownZone.triggered = false;
+                        pullDownZone.pressX = centroid.pressPosition.x;
+                        pullDownZone._maybeTrigger();
+                    } else {
+                        pullDownZone.triggered = false;
+                    }
+                }
+
+                onActiveTranslationChanged: pullDownZone._maybeTrigger()
+
+                onCanceled: {
+                    pullDownZone.triggered = false;
+                }
+            }
+        }
 
         BarHotCorners {
             anchors.fill: parent
@@ -304,7 +375,7 @@ PanelWindow {
         Row {
             id: leftSlotRow
             anchors.left: parent.left
-            anchors.leftMargin: Profile.isTabletFullscreen ? 14 : (Profile.isTabletWindowed ? 10 : 8)
+            anchors.leftMargin: root.useTabletSlimBar ? root.tabletHorizontalMargin : (Profile.isTabletFullscreen ? 14 : (Profile.isTabletWindowed ? 10 : 8))
             anchors.verticalCenter: parent.verticalCenter
             spacing: Profile.isTabletWindowed ? 10 : 8
 
@@ -326,7 +397,7 @@ PanelWindow {
 
         Row {
             anchors.right: parent.right
-            anchors.rightMargin: Profile.isTablet ? 10 : 8
+            anchors.rightMargin: root.useTabletSlimBar ? root.tabletHorizontalMargin : (Profile.isTablet ? 10 : 8)
             anchors.verticalCenter: parent.verticalCenter
             spacing: Profile.isTablet ? 8 : 6
 

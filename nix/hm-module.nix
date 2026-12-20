@@ -107,6 +107,10 @@ let
         clockFormat
         privacyIndicator
         hideClockOnHome
+        tabletAlwaysVisible
+        tabletSlimHeight
+        tabletHorizontalMargin
+        tabletReserveSpace
         customModules
         ;
       hotCorners = {

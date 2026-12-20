@@ -205,4 +205,55 @@ TestCase {
         verify(sessionSrc.indexOf("root.close();") >= 0, "SessionMenu must call root.close() in _runSystemctl");
         verify(sessionSrc.indexOf("active = false;") < 0, "SessionMenu must not assign active = false directly");
     }
+
+    function test_elasticOverscrollAndNavBarDockRevealWiring() {
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.length > 0, "Failed to read shell/shell.qml");
+        const blocks = _extractVariantsBlocks(shellSrc);
+        let dockBlock = "";
+        let statusBarBlock = "";
+        let triggerBlock = "";
+        for (let i = 0; i < blocks.length; i++) {
+            if (blocks[i].indexOf("id: dockVariants") >= 0) dockBlock = blocks[i];
+            if (blocks[i].indexOf("id: statusBarVariants") >= 0) statusBarBlock = blocks[i];
+            if (blocks[i].indexOf("id: statusBarTriggerVariants") >= 0) triggerBlock = blocks[i];
+        }
+        verify(dockBlock.indexOf("dragRevealProgress: navBar.dockRevealProgress") >= 0, "dockVariants must wire dragRevealProgress: navBar.dockRevealProgress");
+        verify(statusBarBlock.indexOf("gameModeActive: gameModeSvc.active") >= 0, "statusBarVariants must wire gameModeActive");
+        verify(triggerBlock.indexOf("gameModeActive: gameModeSvc.active") >= 0, "statusBarTriggerVariants must wire gameModeActive");
+        verify(triggerBlock.indexOf("gameModeService: gameModeSvc") >= 0, "statusBarTriggerVariants must wire gameModeService");
+
+        const dockSrc = _readRelativeFile("../../shell/surfaces/Dock.qml");
+        verify(dockSrc.indexOf("property real dragRevealProgress: 0") >= 0, "Dock.qml must expose dragRevealProgress");
+        const navSrc = _readRelativeFile("../../shell/surfaces/NavBar.qml");
+        verify(navSrc.indexOf("property real dockRevealProgress: 0") >= 0, "NavBar.qml must expose dockRevealProgress");
+        verify(navSrc.indexOf("BottomGesture.classifyCornerSwipe(\"bl\"") >= 0, "NavBar.qml must call classifyCornerSwipe for bl");
+        verify(navSrc.indexOf("BottomGesture.classifyCornerSwipe(\"br\"") >= 0, "NavBar.qml must call classifyCornerSwipe for br");
+
+        const scrollableFiles = [
+            "../../shell/components/BluetoothDrawer.qml",
+            "../../shell/components/WifiDrawer.qml",
+            "../../shell/surfaces/AttosJobsPanel.qml",
+            "../../shell/surfaces/ClipboardPanel.qml",
+            "../../shell/surfaces/ControlCenter.qml",
+            "../../shell/surfaces/Launcher.qml",
+            "../../shell/surfaces/NotificationShade.qml",
+            "../../shell/surfaces/QuickNotePanel.qml",
+            "../../shell/surfaces/QuickSettingsShade.qml",
+            "../../shell/surfaces/RecentsOverviewContent.qml",
+            "../../shell/surfaces/SettingsPanel.qml",
+            "../../shell/surfaces/TailscalePopup.qml",
+            "../../shell/surfaces/WindowSwitcher.qml"
+        ];
+        for (let i = 0; i < scrollableFiles.length; i++) {
+            const src = _readRelativeFile(scrollableFiles[i]);
+            verify(src.length > 0, "Failed to read " + scrollableFiles[i]);
+            verify(src.indexOf("Flickable.StopAtBounds") < 0, scrollableFiles[i] + " must not use Flickable.StopAtBounds");
+            verify(src.indexOf("Flickable.DragAndOvershootBounds") >= 0, scrollableFiles[i] + " must use Flickable.DragAndOvershootBounds");
+            verify(src.indexOf("Flickable.FollowBoundsBehavior") >= 0, scrollableFiles[i] + " must use Flickable.FollowBoundsBehavior");
+            verify(src.indexOf("Theme.flickDeceleration") >= 0, scrollableFiles[i] + " must use Theme.flickDeceleration");
+            verify(src.indexOf("Theme.flickMaxVelocity") >= 0, scrollableFiles[i] + " must use Theme.flickMaxVelocity");
+            verify(src.indexOf("Theme.elasticReboundMs") >= 0, scrollableFiles[i] + " must use Theme.elasticReboundMs");
+        }
+    }
 }

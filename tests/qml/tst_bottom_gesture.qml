@@ -7,59 +7,72 @@ TestCase {
     name: "BottomGesture"
 
     function test_constants() {
-        compare(BottomGesture.HOLD_MIN_UP_PX, 36);
+        compare(BottomGesture.HOLD_MIN_UP_PX, 44);
         compare(BottomGesture.HOLD_STILL_RADIUS_PX, 14);
-        compare(BottomGesture.HOLD_DURATION_MS, 240);
-        compare(BottomGesture.HOME_MIN_UP_PX, 18);
-        compare(BottomGesture.DOCK_PEEK_MIN_UP_PX, 6);
+        compare(BottomGesture.HOLD_DURATION_MS, 260);
+        compare(BottomGesture.HOME_MIN_UP_PX, 92);
+        compare(BottomGesture.DOCK_PEEK_MIN_UP_PX, 18);
+        compare(BottomGesture.FAST_FLICK_MIN_UP_PX, 32);
+        compare(BottomGesture.FAST_FLICK_VELOCITY_PX_MS, 0.55);
+        compare(BottomGesture.CORNER_SWIPE_MIN_PX, 28);
         compare(BottomGesture.VERTICAL_DOMINANCE_RATIO, 1.15);
     }
 
     function test_quick_swipe_up_returns_home() {
-        compare(BottomGesture.classifyRelease(0, 18, true, 48, false), "home");
-        compare(BottomGesture.classifyRelease(12, 42, true, 48, false), "home");
+        // Long upward drag (>= HOME_MIN_UP_PX = 92) returns home even with 5-arg legacy call
+        compare(BottomGesture.classifyRelease(0, 92, true, 48, false), "home");
+        compare(BottomGesture.classifyRelease(12, 110, true, 48, false), "home");
         // Diagonal where vertical >= horizontal
-        compare(BottomGesture.classifyRelease(50, 50, true, 48, false), "home");
-        compare(BottomGesture.classifyRelease(-50, 70, true, 48, false), "home");
+        compare(BottomGesture.classifyRelease(92, 92, true, 48, false), "home");
+        compare(BottomGesture.classifyRelease(-92, 100, true, 48, false), "home");
         // Still home when quickSwitch is disabled
-        compare(BottomGesture.classifyRelease(60, 60, false, 48, false), "home");
-        compare(BottomGesture.classifyRelease(0, 24, false, 48, false), "home");
+        compare(BottomGesture.classifyRelease(100, 100, false, 48, false), "home");
+        // Fast flick (>= 0.55 px/ms and dy >= 32 and dy >= |dx|) returns home
+        compare(BottomGesture.classifyRelease(0, 32, true, 48, false, 0.55), "home");
+        compare(BottomGesture.classifyRelease(18, 48, true, 48, false, 0.9), "home");
+        compare(BottomGesture.classifyRelease(-32, 32, false, 48, false, 0.7), "home");
+        // Fast flick below FAST_FLICK_MIN_UP_PX stays dock-peek (>= 18) or none (< 18)
+        compare(BottomGesture.classifyRelease(0, 31, true, 48, false, 1.2), "dock-peek");
+        compare(BottomGesture.classifyRelease(0, 17, true, 48, false, 1.2), "none");
+        // Slow drag between 18 and 91 stays dock-peek
+        compare(BottomGesture.classifyRelease(0, 48, true, 48, false, 0.35), "dock-peek");
+        compare(BottomGesture.classifyRelease(0, 91, true, 48, false, 0.54), "dock-peek");
     }
 
     function test_hold_zone_and_stillness_radius() {
-        // Below HOLD_MIN_UP_PX (36)
-        verify(!BottomGesture.isInRecentsHoldZone(0, 35));
+        // Below HOLD_MIN_UP_PX (44)
+        verify(!BottomGesture.isInRecentsHoldZone(0, 43));
         // At threshold straight up
-        verify(BottomGesture.isInRecentsHoldZone(0, 36));
+        verify(BottomGesture.isInRecentsHoldZone(0, 44));
         // Vertical dominance ratio (1.15): |dx| = 40 requires dy >= 46
         verify(!BottomGesture.isInRecentsHoldZone(40, 45));
         verify(BottomGesture.isInRecentsHoldZone(40, 46));
         verify(BottomGesture.isInRecentsHoldZone(-40, 46));
 
         // Euclidean stillness radius (14px)
-        verify(!BottomGesture.movedBeyondHoldRadius(0, 40, 0, 40));
-        verify(!BottomGesture.movedBeyondHoldRadius(0, 40, 14, 40));
-        verify(!BottomGesture.movedBeyondHoldRadius(0, 40, 9, 50)); // sqrt(81 + 100) = 13.45
-        verify(BottomGesture.movedBeyondHoldRadius(0, 40, 15, 40));
-        verify(BottomGesture.movedBeyondHoldRadius(0, 40, 10, 51));  // sqrt(100 + 121) = 14.87
+        verify(!BottomGesture.movedBeyondHoldRadius(0, 44, 0, 44));
+        verify(!BottomGesture.movedBeyondHoldRadius(0, 44, 14, 44));
+        verify(!BottomGesture.movedBeyondHoldRadius(0, 44, 9, 54)); // sqrt(81 + 100) = 13.45
+        verify(BottomGesture.movedBeyondHoldRadius(0, 44, 15, 44));
+        verify(BottomGesture.movedBeyondHoldRadius(0, 44, 10, 55));  // sqrt(100 + 121) = 14.87
     }
 
     function test_hold_recents_suppresses_home_on_release() {
         // Releasing after hold-Recents already triggered MUST return "none"
-        compare(BottomGesture.classifyRelease(0, 80, true, 48, true), "none");
+        compare(BottomGesture.classifyRelease(0, 120, true, 48, true, 1.5), "none");
         compare(BottomGesture.classifyRelease(80, 10, true, 48, true), "none");
-        compare(BottomGesture.classifyRelease(0, 12, true, 48, true), "none");
-        compare(BottomGesture.classifyRelease(0, 80, false, 48, true), "none");
+        compare(BottomGesture.classifyRelease(0, 24, true, 48, true), "none");
+        compare(BottomGesture.classifyRelease(0, 120, false, 48, true), "none");
     }
 
     function test_continuous_fast_upward_swipe_stays_home() {
         // Simulate a fast upward swipe: each sample advances > HOLD_STILL_RADIUS_PX (14px),
         // restarting the hold timer so hold never triggers before release.
         const samples = [
-            { dx: 0, dy: 40 },
-            { dx: 2, dy: 60 },
-            { dx: 4, dy: 82 },
-            { dx: 5, dy: 108 }
+            { dx: 0, dy: 46 },
+            { dx: 2, dy: 66 },
+            { dx: 4, dy: 88 },
+            { dx: 5, dy: 112 }
         ];
         let anchorX = 0;
         let anchorY = 0;
@@ -95,20 +108,50 @@ TestCase {
         compare(BottomGesture.classifyRelease(60, 0, true, 72, false), "none");
         compare(BottomGesture.classifyRelease(72, 0, true, 72, false), "mru-prev");
 
-        // Disabled quickSwitch ignores horizontal swipe
+        // Disabled quickSwitch ignores horizontal swipe and avoids dock-peek on horizontal drag
         compare(BottomGesture.classifyRelease(80, 0, false, 48, false), "none");
-        compare(BottomGesture.classifyRelease(-80, 10, false, 48, false), "dock-peek");
+        compare(BottomGesture.classifyRelease(-80, 10, false, 48, false), "none");
+        compare(BottomGesture.classifyRelease(-20, 20, false, 48, false), "dock-peek");
     }
 
     function test_small_swipe_dock_peek_and_jitter_none() {
         compare(BottomGesture.classifyRelease(0, 0, true, 48, false), "none");
-        compare(BottomGesture.classifyRelease(0, 5, true, 48, false), "none");
-        compare(BottomGesture.classifyRelease(20, 4, true, 48, false), "none");
-        compare(BottomGesture.classifyRelease(0, 6, true, 48, false), "dock-peek");
-        compare(BottomGesture.classifyRelease(0, 17, true, 48, false), "dock-peek");
-        compare(BottomGesture.classifyRelease(20, 12, true, 48, false), "dock-peek");
-        // Diagonal below HOME_MIN_UP_PX with |dx| > dy
-        compare(BottomGesture.classifyRelease(30, 18, true, 48, false), "dock-peek");
+        compare(BottomGesture.classifyRelease(0, 17, true, 48, false), "none");
+        compare(BottomGesture.classifyRelease(20, 12, true, 48, false), "none");
+        compare(BottomGesture.classifyRelease(0, 18, true, 48, false), "dock-peek");
+        compare(BottomGesture.classifyRelease(0, 91, true, 48, false), "dock-peek");
+        compare(BottomGesture.classifyRelease(24, 18, true, 48, false), "dock-peek");
+        // Diagonal below HOME_MIN_UP_PX with vertical >= |dx| * 0.75
+        compare(BottomGesture.classifyRelease(30, 23, true, 48, false), "dock-peek");
+        compare(BottomGesture.classifyRelease(30, 22, true, 48, false), "none");
+    }
+
+    function test_compute_dock_reveal_progress() {
+        compare(BottomGesture.computeDockRevealProgress(0, 0), 0.0);
+        compare(BottomGesture.computeDockRevealProgress(0, 8), 0.0);
+        fuzzyCompare(BottomGesture.computeDockRevealProgress(0, 46), 0.5, 0.001);
+        fuzzyCompare(BottomGesture.computeDockRevealProgress(0, 84), 1.0, 0.001);
+        compare(BottomGesture.computeDockRevealProgress(0, 140), 1.0);
+        // Horizontal-dominant drag yields 0
+        compare(BottomGesture.computeDockRevealProgress(40, 29), 0.0);
+        fuzzyCompare(BottomGesture.computeDockRevealProgress(40, 30), (30 - 8) / (84 - 8), 0.001);
+        fuzzyCompare(BottomGesture.computeDockRevealProgress(-40, 46), 0.5, 0.001);
+    }
+
+    function test_classify_corner_swipe() {
+        verify(BottomGesture.classifyCornerSwipe("bl", 28, 28));
+        verify(BottomGesture.classifyCornerSwipe("bl", 50, 42));
+        verify(!BottomGesture.classifyCornerSwipe("bl", 27, 28));
+        verify(!BottomGesture.classifyCornerSwipe("bl", 28, 27));
+        verify(!BottomGesture.classifyCornerSwipe("bl", -40, 40));
+
+        verify(BottomGesture.classifyCornerSwipe("br", -28, 28));
+        verify(BottomGesture.classifyCornerSwipe("br", -50, 42));
+        verify(!BottomGesture.classifyCornerSwipe("br", -27, 28));
+        verify(!BottomGesture.classifyCornerSwipe("br", -28, 27));
+        verify(!BottomGesture.classifyCornerSwipe("br", 40, 40));
+
+        verify(!BottomGesture.classifyCornerSwipe("tl", 40, 40));
     }
 
     function test_compute_pill_visual() {

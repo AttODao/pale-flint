@@ -27,6 +27,7 @@ Scope {
     property var tabletWindowService: null
     property var slideOverService: null
     property bool isHomeVisible: false
+    property real dragRevealProgress: 0
 
     readonly property string outputName: (targetScreen && targetScreen.name) ? String(targetScreen.name) : ""
     readonly property var monitorLayout: MonitorLayout.resolveMonitorConfig(
@@ -564,13 +565,15 @@ Scope {
     PanelWindow {
         id: dockWindow
         screen: root.targetScreen ? root.targetScreen : null
-        visible: ctrl.enabled && root.monitorLayout.showDock && (ctrl.isVisible || root._contextMenuVisible) && (Profile.isTabletWindowed || root.dockItems.length > 0)
+        readonly property bool dragRevealing: Profile.isTabletFullscreen && !root.isHomeVisible && !ctrl.isVisible && root.dragRevealProgress > 0
+        readonly property real clampedDragReveal: Math.max(0, Math.min(1, root.dragRevealProgress))
+        visible: ctrl.enabled && root.monitorLayout.showDock && (ctrl.isVisible || root._contextMenuVisible || dockWindow.dragRevealing) && (Profile.isTabletWindowed || root.dockItems.length > 0)
         anchors {
             bottom: true
         }
         margins.bottom: ctrl.bottomMargin
         exclusiveZone: visible ? ctrl.exclusiveZone : 0
-        WlrLayershell.layer: (ctrl.isOverlayPeek || ctrl.longPressVisible || root._contextMenuVisible) ? WlrLayer.Overlay : WlrLayer.Top
+        WlrLayershell.layer: (ctrl.isOverlayPeek || dockWindow.dragRevealing || ctrl.longPressVisible || root._contextMenuVisible) ? WlrLayer.Overlay : WlrLayer.Top
         WlrLayershell.namespace: "pale-flint-dock"
         color: "transparent"
 
@@ -583,12 +586,29 @@ Scope {
             anchors.fill: parent
             radius: Profile.isTablet ? 26 : 18
             elevation: "panel"
-            opacity: ((ctrl.isVisible || root._contextMenuVisible) && (Profile.isTabletWindowed || root.dockItems.length > 0)) ? 1.0 : 0.0
+            opacity: ((ctrl.isVisible || root._contextMenuVisible) && (Profile.isTabletWindowed || root.dockItems.length > 0))
+                ? 1.0
+                : (dockWindow.dragRevealing ? Math.min(1.0, dockWindow.clampedDragReveal * 1.15) : 0.0)
 
             Behavior on opacity {
+                enabled: !dockWindow.dragRevealing
                 NumberAnimation {
                     duration: Theme.motionFast
                     easing.type: Easing.OutCubic
+                }
+            }
+
+            transform: Translate {
+                y: dockWindow.dragRevealing
+                    ? Math.round((1.0 - dockWindow.clampedDragReveal) * (ctrl.dockHeight + ctrl.bottomMargin))
+                    : 0
+
+                Behavior on y {
+                    enabled: !dockWindow.dragRevealing
+                    NumberAnimation {
+                        duration: Theme.motionFast
+                        easing.type: Easing.OutCubic
+                    }
                 }
             }
 

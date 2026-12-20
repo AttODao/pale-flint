@@ -27,6 +27,9 @@ TestCase {
         compare(tg.swipe4Down, "dock peek");
         compare(tg.edgeTop, "bar peek");
         compare(tg.edgeBottom, "home show");
+        compare(tg.edgeLeft, "back");
+        compare(tg.edgeRight, "slideover toggle");
+        compare(tg.bottomLeftCorner, "screenshot fullscreen");
         compare(tg.bottomRightCorner, "note toggle");
     }
 
@@ -55,6 +58,14 @@ TestCase {
         compare(Config.bar.height, null);
         Config.loadConfigObject({ profile: "tablet", bar: { height: null } });
         compare(Profile.barHeight, 40);
+        compare(Config.bar.tabletAlwaysVisible, false);
+        compare(Config.bar.tabletSlimHeight, 28);
+        compare(Config.bar.tabletHorizontalMargin, 20);
+        compare(Config.bar.tabletReserveSpace, true);
+        Config.loadConfigObject({ profile: "tablet", bar: { tabletAlwaysVisible: true } });
+        compare(Profile.barHeight, 28);
+        Config.loadConfigObject({ profile: "tablet", bar: { tabletAlwaysVisible: true, tabletSlimHeight: 32 } });
+        compare(Profile.barHeight, 32);
         Config.loadConfigObject({ profile: "desktop", bar: { height: null } });
         compare(Profile.barHeight, 36);
         Config.loadConfigObject({ profile: "desktop", bar: { height: 42 } });
@@ -88,5 +99,23 @@ TestCase {
         compare(barShorthand.kind, "ipc");
         compare(barShorthand.target, "bar");
         compare(GestureBindings.toHyprgrassCommand("bar"), "pale-flint-ctl bar peek");
+
+        const backShorthand = GestureBindings.resolveAction("back");
+        compare(backShorthand.kind, "ipc");
+        compare(backShorthand.target, "nav");
+        compare(backShorthand.args[0], "back");
+        compare(GestureBindings.toHyprgrassCommand("back"), "pale-flint-ctl nav back");
+
+        const slideoverShorthand = GestureBindings.resolveAction("slideover");
+        compare(slideoverShorthand.kind, "ipc");
+        compare(slideoverShorthand.target, "slideover");
+        compare(slideoverShorthand.args[0], "toggle");
+        compare(GestureBindings.toHyprgrassCommand("slideover"), "pale-flint-ctl slideover toggle");
+
+        const ssShorthand = GestureBindings.resolveAction("screenshot-fullscreen");
+        compare(ssShorthand.kind, "ipc");
+        compare(ssShorthand.target, "screenshot");
+        compare(ssShorthand.args[0], "fullscreen");
+        compare(GestureBindings.toHyprgrassCommand("screenshot-fullscreen"), "pale-flint-ctl screenshot fullscreen");
     }
 }

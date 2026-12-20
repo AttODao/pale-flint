@@ -184,6 +184,17 @@ OverlayPanelWindow {
                 height: parent.height - 102
                 clip: true
                 spacing: 8
+                boundsBehavior: Flickable.DragAndOvershootBounds
+                boundsMovement: Flickable.FollowBoundsBehavior
+                flickDeceleration: Theme.flickDeceleration
+                maximumFlickVelocity: Theme.flickMaxVelocity
+                rebound: Transition {
+                    NumberAnimation {
+                        properties: "x,y"
+                        duration: Theme.elasticReboundMs
+                        easing.type: Easing.OutQuint
+                    }
+                }
                 model: root.filteredEntries
 
                 delegate: Surface {

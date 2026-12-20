@@ -26,6 +26,7 @@ Item {
     SignalSpy { id: panelToggleSpy; target: router; signalName: "panelToggleRequested" }
     SignalSpy { id: sessionActionSpy; target: router; signalName: "sessionActionRequested" }
     SignalSpy { id: noteSpy; target: router; signalName: "noteActionRequested" }
+    SignalSpy { id: navSpy; target: router; signalName: "navActionRequested" }
 
     TestCase {
         name: "IpcRouterDispatchTests"
@@ -51,6 +52,7 @@ Item {
             panelToggleSpy.clear();
             sessionActionSpy.clear();
             noteSpy.clear();
+            navSpy.clear();
             observedSkipGuard = false;
         }
 
@@ -131,6 +133,10 @@ Item {
             compare(panelToggleSpy.count, 1);
             compare(panelToggleSpy.signalArguments[0][0], "session");
 
+            verify(router.dispatch("nav", "back", []));
+            compare(navSpy.count, 1);
+            compare(navSpy.signalArguments[0][0], "back");
+
             compare(router.dispatch("nonexistent", "noop", []), false);
             compare(router.dispatch("power", "unknown", []), false);
         }
@@ -168,7 +174,7 @@ Item {
 
         function test_ipcHandlerTargetsPreserved() {
             const expected = [
-                "panel", "launcher", "dock", "bar", "home", "session",
+                "panel", "launcher", "dock", "bar", "home", "nav", "session",
                 "monitors", "audio", "brightness", "media", "recorder",
                 "screenshot", "switcher", "osk", "profile", "theme",
                 "window", "tablet", "workspace", "slideover", "note",

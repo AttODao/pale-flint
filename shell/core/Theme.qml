@@ -19,6 +19,9 @@ QtObject {
     readonly property int motionFast: _motion.fastMs
     readonly property int motionStandard: _motion.standardMs
     readonly property int motionEmphasized: _motion.emphasizeMs
+    readonly property int elasticReboundMs: _motion.elasticReboundMs
+    readonly property real flickDeceleration: _motion.flickDeceleration
+    readonly property real flickMaxVelocity: _motion.flickMaxVelocity
 
     readonly property real fontScale: ThemeTokens.clampFontScale(
         (Config.theme && Config.theme.fontScale !== undefined) ? Config.theme.fontScale : 1.0

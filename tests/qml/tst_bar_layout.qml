@@ -214,6 +214,96 @@ Item {
             compare(desktop.triggerVisible, false);
         }
 
+        function test_classify_top_edge_pull_and_slim_tablet_bar() {
+            compare(BarLayoutModel.classifyTopEdgePull(100, 1600, 0), "none");
+            compare(BarLayoutModel.classifyTopEdgePull(100, 1600, 11), "none");
+            compare(BarLayoutModel.classifyTopEdgePull(100, 1600, 12), "bar-peek");
+            compare(BarLayoutModel.classifyTopEdgePull(1500, 1600, 27), "bar-peek");
+            compare(BarLayoutModel.classifyTopEdgePull(0, 1600, 28), "notifications");
+            compare(BarLayoutModel.classifyTopEdgePull(1151, 1600, 28), "notifications");
+            compare(BarLayoutModel.classifyTopEdgePull(1152, 1600, 28), "quick-settings");
+            compare(BarLayoutModel.classifyTopEdgePull(1599, 1600, 60), "quick-settings");
+            // Custom rightRatio and zero-width fallback
+            compare(BarLayoutModel.classifyTopEdgePull(799, 1000, 32, 0.2), "notifications");
+            compare(BarLayoutModel.classifyTopEdgePull(800, 1000, 32, 0.2), "quick-settings");
+            compare(BarLayoutModel.classifyTopEdgePull(0, 0, 40), "notifications");
+
+            const slim = BarLayoutModel.computeStatusBarState({
+                showBar: true,
+                isTabletFullscreen: true,
+                isHomeVisible: false,
+                tabletPeekActive: false,
+                anyShadeOpen: false,
+                tabletAlwaysVisible: true,
+                tabletReserveSpace: true,
+                gameModeActive: false,
+                barHeight: 28
+            });
+            compare(slim.autoHidden, false);
+            compare(slim.visible, true);
+            compare(slim.exclusiveZone, 28);
+            compare(slim.overlayLayer, false);
+            compare(slim.triggerVisible, false);
+
+            const slimNoReserve = BarLayoutModel.computeStatusBarState({
+                showBar: true,
+                isTabletFullscreen: true,
+                isHomeVisible: false,
+                tabletPeekActive: false,
+                anyShadeOpen: false,
+                tabletAlwaysVisible: true,
+                tabletReserveSpace: false,
+                gameModeActive: false,
+                barHeight: 28
+            });
+            compare(slimNoReserve.visible, true);
+            compare(slimNoReserve.exclusiveZone, 0);
+
+            const slimHome = BarLayoutModel.computeStatusBarState({
+                showBar: true,
+                isTabletFullscreen: true,
+                isHomeVisible: true,
+                tabletPeekActive: false,
+                anyShadeOpen: false,
+                tabletAlwaysVisible: true,
+                tabletReserveSpace: true,
+                gameModeActive: false,
+                barHeight: 28
+            });
+            compare(slimHome.visible, true);
+            compare(slimHome.exclusiveZone, 0);
+
+            const slimShade = BarLayoutModel.computeStatusBarState({
+                showBar: true,
+                isTabletFullscreen: true,
+                isHomeVisible: false,
+                tabletPeekActive: false,
+                anyShadeOpen: true,
+                tabletAlwaysVisible: true,
+                tabletReserveSpace: true,
+                gameModeActive: false,
+                barHeight: 28
+            });
+            compare(slimShade.overlayLayer, true);
+            compare(slimShade.triggerVisible, false);
+
+            const slimGameMode = BarLayoutModel.computeStatusBarState({
+                showBar: true,
+                isTabletFullscreen: true,
+                isHomeVisible: false,
+                tabletPeekActive: false,
+                anyShadeOpen: false,
+                tabletAlwaysVisible: true,
+                tabletReserveSpace: true,
+                gameModeActive: true,
+                barHeight: 28
+            });
+            compare(slimGameMode.autoHidden, true);
+            compare(slimGameMode.visible, false);
+            compare(slimGameMode.exclusiveZone, 0);
+            compare(slimGameMode.triggerVisible, true);
+        }
+
         function test_ipc_bar_actions() {
             barActionSpy.clear();
             ipcRouter.barAction("peek");

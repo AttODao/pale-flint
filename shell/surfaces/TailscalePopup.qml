@@ -150,7 +150,17 @@ OverlayPanelWindow {
                     height: Math.min(320, Math.max(48, peersCol.implicitHeight))
                     contentHeight: peersCol.implicitHeight
                     clip: true
-                    boundsBehavior: Flickable.StopAtBounds
+                    boundsBehavior: Flickable.DragAndOvershootBounds
+                    boundsMovement: Flickable.FollowBoundsBehavior
+                    flickDeceleration: Theme.flickDeceleration
+                    maximumFlickVelocity: Theme.flickMaxVelocity
+                    rebound: Transition {
+                        NumberAnimation {
+                            properties: "x,y"
+                            duration: Theme.elasticReboundMs
+                            easing.type: Easing.OutQuint
+                        }
+                    }
 
                     Column {
                         id: peersCol

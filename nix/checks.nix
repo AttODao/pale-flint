@@ -624,6 +624,10 @@ in
           .bar.height == null and
           .bar.privacyIndicator == true and
           .bar.hideClockOnHome == true and
+          .bar.tabletAlwaysVisible == false and
+          .bar.tabletSlimHeight == 28 and
+          .bar.tabletHorizontalMargin == 20 and
+          .bar.tabletReserveSpace == true and
           .dock.peekTimeoutMs == 5000 and
           .bar.customModules.batteryTemp.exec == "echo 34C" and
           .bar.customModules.batteryTemp.intervalSec == 15 and
@@ -689,7 +693,7 @@ in
         grep -q 'match = { class = M.floating_class_regex }, float = true' "$hyprLuaPath"
         grep -q 'Picture-in-Picture|ピクチャーインピクチャー' "$hyprLuaPath"
         grep -q 'pattern = { kind = "edge", origin = "left", direction = "right" }, cmd = M.ctl .. " panel toggle notifications"' "$hyprLuaPath"
-        grep -q 'pattern = { kind = "edge", origin = "right", direction = "left" }, cmd = M.ctl .. " panel toggle quick-settings"' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "edge", origin = "right", direction = "left" }, cmd = M.ctl .. " slideover toggle"' "$hyprLuaPath"
         grep -q 'pattern = { kind = "edge", origin = "up", direction = "down" }, cmd = M.ctl .. " bar peek"' "$hyprLuaPath"
         grep -q 'pattern = { kind = "edge", origin = "down", direction = "up" }, cmd = M.ctl .. " dock peek"' "$hyprLuaPath"
         grep -q 'pattern = { kind = "swipe", fingers = 3, direction = "left" }, cmd = M.ctl .. " workspace next"' "$hyprLuaPath"

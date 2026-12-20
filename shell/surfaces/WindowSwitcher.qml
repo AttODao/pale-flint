@@ -183,6 +183,17 @@ OverlayPanelWindow {
                 anchors.margins: 16
                 contentWidth: cardRow.implicitWidth
                 clip: true
+                boundsBehavior: Flickable.DragAndOvershootBounds
+                boundsMovement: Flickable.FollowBoundsBehavior
+                flickDeceleration: Theme.flickDeceleration
+                maximumFlickVelocity: Theme.flickMaxVelocity
+                rebound: Transition {
+                    NumberAnimation {
+                        properties: "x,y"
+                        duration: Theme.elasticReboundMs
+                        easing.type: Easing.OutQuint
+                    }
+                }
 
                 Row {
                     id: cardRow

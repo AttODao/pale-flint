@@ -150,7 +150,17 @@ OverlayPanelWindow {
             anchors.margins: 18
             contentHeight: mainCol.implicitHeight
             clip: true
-            boundsBehavior: Flickable.StopAtBounds
+            boundsBehavior: Flickable.DragAndOvershootBounds
+            boundsMovement: Flickable.FollowBoundsBehavior
+            flickDeceleration: Theme.flickDeceleration
+            maximumFlickVelocity: Theme.flickMaxVelocity
+            rebound: Transition {
+                NumberAnimation {
+                    properties: "x,y"
+                    duration: Theme.elasticReboundMs
+                    easing.type: Easing.OutQuint
+                }
+            }
 
             Column {
                 id: mainCol

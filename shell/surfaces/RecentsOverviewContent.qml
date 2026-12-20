@@ -479,7 +479,17 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: Math.max(0, Math.round((parent.height - height) / 2))
                 interactive: contentHeight > height
-                boundsBehavior: Flickable.StopAtBounds
+                boundsBehavior: Flickable.DragAndOvershootBounds
+                boundsMovement: Flickable.FollowBoundsBehavior
+                flickDeceleration: Theme.flickDeceleration
+                maximumFlickVelocity: Theme.flickMaxVelocity
+                rebound: Transition {
+                    NumberAnimation {
+                        properties: "x,y"
+                        duration: Theme.elasticReboundMs
+                        easing.type: Easing.OutQuint
+                    }
+                }
                 clip: contentHeight > height
                 model: cardsModel
 

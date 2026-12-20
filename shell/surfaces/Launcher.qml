@@ -537,6 +537,17 @@ OverlayPanelWindow {
                 height: Math.min(360, Math.max(56, root.resultItems.length * 52))
                 clip: true
                 spacing: 4
+                boundsBehavior: Flickable.DragAndOvershootBounds
+                boundsMovement: Flickable.FollowBoundsBehavior
+                flickDeceleration: Theme.flickDeceleration
+                maximumFlickVelocity: Theme.flickMaxVelocity
+                rebound: Transition {
+                    NumberAnimation {
+                        properties: "x,y"
+                        duration: Theme.elasticReboundMs
+                        easing.type: Easing.OutQuint
+                    }
+                }
                 model: root.resultItems
 
                 delegate: Rectangle {

@@ -182,6 +182,10 @@ QtObject {
                 clockFormat: "HH:mm",
                 privacyIndicator: true,
                 hideClockOnHome: true,
+                tabletAlwaysVisible: false,
+                tabletSlimHeight: 28,
+                tabletHorizontalMargin: 20,
+                tabletReserveSpace: true,
                 hotCorners: Object.assign(GestureBindings.resolveHotCorners(null), { delayMs: 150 }),
                 modules: {
                     left: ["launcher", "workspaces", "windowTitle"],

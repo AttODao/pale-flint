@@ -10,16 +10,17 @@ import "../core/GestureBindingsModel.js" as GestureBindings
 
 // Tablet Navigation Bar (active only when Profile.isTablet):
 // - Gesture mode (navBarMode != "buttons"): full-width bottom gesture zone
-//   (WlrLayer.Overlay, exclusiveZone: 0, 28px height) using Qt6 DragHandler +
-//   TapHandler: quick swipe up -> Home, swipe up & hold -> Recents, horizontal
-//   swipe -> MRU quick switch, small swipe / center tap -> dock peek, plus
-//   configurable bottom-corner TapHandler bindings.
+//   (WlrLayer.Overlay, exclusiveZone: 0, 28px center / 56x36px corner mask) using Qt6 DragHandler +
+//   TapHandler: fast flick or long swipe up -> Home, swipe up & hold -> Recents,
+//   short swipe up -> live Dock reveal / peek, horizontal swipe -> MRU quick switch,
+//   plus configurable bottom-corner inward-diagonal DragHandler bindings.
 // - 3-Button mode (navBarMode == "buttons"): solid 52px bottom PanelWindow
 //   (exclusiveZone: 52) with Back, Home, Recents + right-aligned Dock Peek & futaba OSK buttons.
 Scope {
     id: root
 
     property var gameModeService: null
+    property real dockRevealProgress: 0
 
     signal backRequested()
     signal homeRequested()
@@ -39,6 +40,12 @@ Scope {
         ? Config.tablet.quickSwitch.swipeThresholdPx
         : QuickSwitch.DEFAULT_SWIPE_THRESHOLD_PX
 
+    onIsGestureModeChanged: {
+        if (!isGestureMode) {
+            dockRevealProgress = 0;
+        }
+    }
+
     // ==================== GESTURE PILL MODE ====================
     PanelWindow {
         id: gesturePillWindow
@@ -48,8 +55,13 @@ Scope {
             left: true
             right: true
         }
-        implicitHeight: 28
+        implicitHeight: 36
         exclusiveZone: 0
+        mask: Region {
+            item: gestureZone
+            Region { item: bottomLeftCornerZone }
+            Region { item: bottomRightCornerZone }
+        }
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "pale-flint-navbar-gesture"
         color: "transparent"
@@ -97,9 +109,9 @@ Scope {
             Item {
                 id: gestureZone
                 anchors.left: parent.left
-                anchors.leftMargin: root.bottomLeftCornerEnabled ? 48 : 0
+                anchors.leftMargin: root.bottomLeftCornerEnabled ? 56 : 0
                 anchors.right: parent.right
-                anchors.rightMargin: root.bottomRightCornerEnabled ? 48 : 0
+                anchors.rightMargin: root.bottomRightCornerEnabled ? 56 : 0
                 anchors.bottom: parent.bottom
                 height: 28
 
@@ -110,6 +122,10 @@ Scope {
                 property real _holdAnchorY: 0
                 property real _lastDx: 0
                 property real _lastDy: 0
+                property double _dragStartMs: 0
+                property double _lastSampleMs: 0
+                property real _lastSampleDy: 0
+                property real _velocityPxPerMs: 0
 
                 function _applyPillVisual(dx, dy, holdArmed, holdTriggered) {
                     const vis = BottomGesture.computePillVisual(dx, dy, holdArmed, holdTriggered);
@@ -126,6 +142,13 @@ Scope {
                     gesturePill.holdHighlighted = false;
                 }
 
+                function _resetDragMetrics() {
+                    gestureZone._dragStartMs = 0;
+                    gestureZone._lastSampleMs = 0;
+                    gestureZone._lastSampleDy = 0;
+                    gestureZone._velocityPxPerMs = 0;
+                }
+
                 function _updateDrag(dx, dy) {
                     if (BottomGesture.isInRecentsHoldZone(dx, dy)) {
                         if (!recentsHoldTimer.running) {
@@ -140,6 +163,9 @@ Scope {
                     } else {
                         recentsHoldTimer.stop();
                     }
+                    root.dockRevealProgress = gestureZone._holdTriggered
+                        ? 0
+                        : BottomGesture.computeDockRevealProgress(dx, dy);
                     gestureZone._applyPillVisual(dx, dy, recentsHoldTimer.running, gestureZone._holdTriggered);
                 }
 
@@ -155,6 +181,7 @@ Scope {
                             return;
                         }
                         gestureZone._holdTriggered = true;
+                        root.dockRevealProgress = 0;
                         if (root.gameModeService && !root.gameModeService.checkEdgeGesture("nav-recents")) {
                             return;
                         }
@@ -172,6 +199,7 @@ Scope {
 
                     onActiveChanged: {
                         if (active) {
+                            const now = Date.now();
                             gestureZone._dragCanceled = false;
                             gestureZone._holdTriggered = false;
                             gestureZone._dragActiveSincePress = true;
@@ -179,14 +207,27 @@ Scope {
                             gestureZone._holdAnchorY = 0;
                             gestureZone._lastDx = activeTranslation.x;
                             gestureZone._lastDy = -activeTranslation.y;
+                            gestureZone._dragStartMs = now;
+                            gestureZone._lastSampleMs = now;
+                            gestureZone._lastSampleDy = gestureZone._lastDy;
+                            gestureZone._velocityPxPerMs = 0;
                             gestureZone._updateDrag(gestureZone._lastDx, gestureZone._lastDy);
                         } else {
                             recentsHoldTimer.stop();
                             gestureZone._resetPillVisual();
+                            root.dockRevealProgress = 0;
+                            const now = Date.now();
+                            let releaseVel = gestureZone._velocityPxPerMs;
+                            if (gestureZone._lastSampleMs === gestureZone._dragStartMs && now > gestureZone._dragStartMs && gestureZone._lastDy > 0) {
+                                releaseVel = gestureZone._lastDy / (now - gestureZone._dragStartMs);
+                            } else if (now - gestureZone._lastSampleMs > 120) {
+                                releaseVel = 0;
+                            }
                             const wasCanceled = gestureZone._dragCanceled;
                             const holdTriggered = gestureZone._holdTriggered;
                             gestureZone._dragCanceled = false;
                             gestureZone._holdTriggered = false;
+                            gestureZone._resetDragMetrics();
                             if (wasCanceled) {
                                 return;
                             }
@@ -195,7 +236,8 @@ Scope {
                                 gestureZone._lastDy,
                                 root.quickSwitchEnabled,
                                 root.quickSwitchThresholdPx,
-                                holdTriggered
+                                holdTriggered,
+                                releaseVel
                             );
                             if (action === "none") {
                                 return;
@@ -217,15 +259,30 @@ Scope {
 
                     onActiveTranslationChanged: {
                         if (active && !gestureZone._holdTriggered) {
-                            gestureZone._lastDx = activeTranslation.x;
-                            gestureZone._lastDy = -activeTranslation.y;
-                            gestureZone._updateDrag(gestureZone._lastDx, gestureZone._lastDy);
+                            const now = Date.now();
+                            const dx = activeTranslation.x;
+                            const dy = -activeTranslation.y;
+                            const dt = now - gestureZone._lastSampleMs;
+                            if (dt >= 8) {
+                                const instVel = (dy - gestureZone._lastSampleDy) / dt;
+                                gestureZone._velocityPxPerMs = instVel > 0 ? instVel : 0;
+                                gestureZone._lastSampleMs = now;
+                                gestureZone._lastSampleDy = dy;
+                            } else if (gestureZone._lastSampleMs === gestureZone._dragStartMs && now > gestureZone._dragStartMs) {
+                                const avgVel = dy / (now - gestureZone._dragStartMs);
+                                gestureZone._velocityPxPerMs = avgVel > 0 ? avgVel : 0;
+                            }
+                            gestureZone._lastDx = dx;
+                            gestureZone._lastDy = dy;
+                            gestureZone._updateDrag(dx, dy);
                         }
                     }
 
                     onCanceled: {
                         gestureZone._dragCanceled = true;
                         recentsHoldTimer.stop();
+                        root.dockRevealProgress = 0;
+                        gestureZone._resetDragMetrics();
                         gestureZone._resetPillVisual();
                     }
                 }
@@ -263,40 +320,104 @@ Scope {
                 }
             }
 
-            // Bottom-left touch corner binding zone (C6).
+            // Bottom-left touch corner inward-diagonal swipe zone (iPadOS corner gesture).
             Item {
+                id: bottomLeftCornerZone
                 visible: root.bottomLeftCornerEnabled
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
-                width: 48
-                height: 28
+                width: root.bottomLeftCornerEnabled ? 56 : 0
+                height: 36
 
-                TapHandler {
-                    enabled: root.bottomLeftCornerEnabled
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
-                    onTapped: {
-                        if (root.gameModeService && !root.gameModeService.checkEdgeGesture("corner-bl")) return;
+                property bool _triggered: false
+
+                function _maybeTrigger() {
+                    if (!blCornerDrag.active || bottomLeftCornerZone._triggered) {
+                        return;
+                    }
+                    const dx = blCornerDrag.activeTranslation.x;
+                    const dy = -blCornerDrag.activeTranslation.y;
+                    if (BottomGesture.classifyCornerSwipe("bl", dx, dy)) {
+                        bottomLeftCornerZone._triggered = true;
+                        if (root.gameModeService && !root.gameModeService.checkEdgeGesture("corner-bl")) {
+                            return;
+                        }
                         root.gestureBindingTriggered(root.resolvedGestures.bottomLeftCorner);
+                    }
+                }
+
+                DragHandler {
+                    id: blCornerDrag
+                    enabled: root.bottomLeftCornerEnabled
+                    target: null
+                    dragThreshold: 4
+                    acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
+                    grabPermissions: PointerHandler.CanTakeOverFromAnything
+
+                    onActiveChanged: {
+                        if (active) {
+                            bottomLeftCornerZone._triggered = false;
+                            bottomLeftCornerZone._maybeTrigger();
+                        } else {
+                            bottomLeftCornerZone._triggered = false;
+                        }
+                    }
+
+                    onActiveTranslationChanged: bottomLeftCornerZone._maybeTrigger()
+
+                    onCanceled: {
+                        bottomLeftCornerZone._triggered = false;
                     }
                 }
             }
 
-            // Bottom-right touch corner binding zone (C6).
+            // Bottom-right touch corner inward-diagonal swipe zone (iPadOS corner gesture).
             Item {
+                id: bottomRightCornerZone
                 visible: root.bottomRightCornerEnabled
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                width: 48
-                height: 28
+                width: root.bottomRightCornerEnabled ? 56 : 0
+                height: 36
 
-                TapHandler {
-                    enabled: root.bottomRightCornerEnabled
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
-                    onTapped: {
-                        if (root.gameModeService && !root.gameModeService.checkEdgeGesture("corner-br")) return;
+                property bool _triggered: false
+
+                function _maybeTrigger() {
+                    if (!brCornerDrag.active || bottomRightCornerZone._triggered) {
+                        return;
+                    }
+                    const dx = brCornerDrag.activeTranslation.x;
+                    const dy = -brCornerDrag.activeTranslation.y;
+                    if (BottomGesture.classifyCornerSwipe("br", dx, dy)) {
+                        bottomRightCornerZone._triggered = true;
+                        if (root.gameModeService && !root.gameModeService.checkEdgeGesture("corner-br")) {
+                            return;
+                        }
                         root.gestureBindingTriggered(root.resolvedGestures.bottomRightCorner);
+                    }
+                }
+
+                DragHandler {
+                    id: brCornerDrag
+                    enabled: root.bottomRightCornerEnabled
+                    target: null
+                    dragThreshold: 4
+                    acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
+                    grabPermissions: PointerHandler.CanTakeOverFromAnything
+
+                    onActiveChanged: {
+                        if (active) {
+                            bottomRightCornerZone._triggered = false;
+                            bottomRightCornerZone._maybeTrigger();
+                        } else {
+                            bottomRightCornerZone._triggered = false;
+                        }
+                    }
+
+                    onActiveTranslationChanged: bottomRightCornerZone._maybeTrigger()
+
+                    onCanceled: {
+                        bottomRightCornerZone._triggered = false;
                     }
                 }
             }

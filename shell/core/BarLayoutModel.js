@@ -173,6 +173,25 @@ function formatCustomOutput(rawText, formatStr, maxLen) {
     return result;
 }
 
+function classifyTopEdgePull(x, width, dy, rightRatio) {
+    var pull = Number(dy || 0);
+    if (pull < 12) {
+        return "none";
+    }
+    if (pull < 28) {
+        return "bar-peek";
+    }
+    var ratio = (typeof rightRatio === "number" && !isNaN(rightRatio) && rightRatio > 0 && rightRatio < 1)
+        ? rightRatio
+        : 0.28;
+    var w = Number(width || 0);
+    var px = Number(x || 0);
+    if (w > 0 && px >= w * (1 - ratio)) {
+        return "quick-settings";
+    }
+    return "notifications";
+}
+
 function computeStatusBarState(opts) {
     var o = (opts && typeof opts === "object") ? opts : {};
     var showBar = o.showBar !== false;
@@ -180,7 +199,20 @@ function computeStatusBarState(opts) {
     var isHomeVisible = !!o.isHomeVisible;
     var tabletPeekActive = !!o.tabletPeekActive;
     var anyShadeOpen = !!o.anyShadeOpen;
+    var tabletAlwaysVisible = !!o.tabletAlwaysVisible;
+    var tabletReserveSpace = o.tabletReserveSpace !== false;
+    var gameModeActive = !!o.gameModeActive;
     var barHeight = (typeof o.barHeight === "number" && o.barHeight > 0) ? o.barHeight : 40;
+
+    if (isTabletFullscreen && tabletAlwaysVisible && !gameModeActive) {
+        return {
+            autoHidden: false,
+            visible: showBar,
+            exclusiveZone: (showBar && !isHomeVisible && tabletReserveSpace) ? barHeight : 0,
+            overlayLayer: anyShadeOpen,
+            triggerVisible: false
+        };
+    }
 
     var autoHidden = isTabletFullscreen && !isHomeVisible && !tabletPeekActive && !anyShadeOpen;
     var visible = showBar && !autoHidden;
