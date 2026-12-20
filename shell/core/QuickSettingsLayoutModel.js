@@ -1,5 +1,7 @@
 .pragma library
 
+.import "ListUtil.js" as ListUtil
+
 var DEFAULT_TABLET_TILES = [
     "wifi",
     "bluetooth",
@@ -81,7 +83,7 @@ var _TILE_LABELS = {
 
 function _toNameList(names) {
     var list = [];
-    if (Array.isArray(names)) {
+    if (ListUtil.isListLike(names)) {
         for (var i = 0; i < names.length; i++) {
             var n = String(names[i] || "").trim();
             if (n.length > 0) list.push(n);
@@ -99,7 +101,7 @@ function _toNameList(names) {
 
 function _toSet(items) {
     var set = {};
-    if (Array.isArray(items)) {
+    if (ListUtil.isListLike(items)) {
         for (var i = 0; i < items.length; i++) {
             var v = String(items[i] || "").trim();
             if (v.length > 0) set[v] = true;
@@ -121,9 +123,10 @@ function resolveTileOrder(configuredTiles, customTileNames, hiddenTiles) {
     var builtinSet = _toSet(KNOWN_BUILTINS);
 
     var source = [];
-    if (Array.isArray(configuredTiles) && configuredTiles.length > 0) {
-        for (var i = 0; i < configuredTiles.length; i++) {
-            source.push(String(configuredTiles[i] || "").trim());
+    var cfgArr = ListUtil.toArray(configuredTiles);
+    if (cfgArr.length > 0) {
+        for (var i = 0; i < cfgArr.length; i++) {
+            source.push(String(cfgArr[i] || "").trim());
         }
     } else {
         for (var j = 0; j < DEFAULT_TILES.length; j++) {

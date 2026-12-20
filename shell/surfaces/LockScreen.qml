@@ -5,6 +5,7 @@ import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 import "../core/LockScreenModel.js" as LockScreenModel
 import "../components"
 import "../services"
@@ -27,11 +28,12 @@ Scope {
     readonly property bool showNotifications: !Config.lockScreen || Config.lockScreen.showNotifications !== false
     readonly property bool hideNotificationContent: !Config.lockScreen || Config.lockScreen.hideNotificationContent !== false
     readonly property bool hasMediaCard: root.showMedia && !!(root.mprisService && root.mprisService.hasPlayer)
+    readonly property bool showAndroidBadge: !Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false
     readonly property var notificationSummary: (root.showNotifications
         && root.notificationService
-        && Array.isArray(root.notificationService.history)
+        && ListUtil.isListLike(root.notificationService.history)
         && root.notificationService.history.length > 0)
-        ? LockScreenModel.summarizeNotifications(root.notificationService.history, {
+        ? LockScreenModel.summarizeNotifications(ListUtil.toArray(root.notificationService.history), {
             maxItems: 3,
             hideContent: root.hideNotificationContent
         })
@@ -452,7 +454,7 @@ Scope {
                                                             spacing: 5
 
                                                             Text {
-                                                                visible: !!lockNotifRow.modelData.isAndroid
+                                                                visible: root.showAndroidBadge && !!lockNotifRow.modelData.isAndroid
                                                                 anchors.verticalCenter: parent.verticalCenter
                                                                 text: "󰀲"
                                                                 color: Theme.inkMuted
@@ -462,7 +464,7 @@ Scope {
 
                                                             Text {
                                                                 anchors.verticalCenter: parent.verticalCenter
-                                                                width: parent.width - (lockNotifRow.modelData.isAndroid ? 17 : 0)
+                                                                width: parent.width - ((root.showAndroidBadge && lockNotifRow.modelData.isAndroid) ? 17 : 0)
                                                                 text: String(lockNotifRow.modelData.appName || "Notification")
                                                                 color: Theme.inkHi
                                                                 font.family: Theme.fontSans

@@ -1,5 +1,6 @@
 import QtQuick
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 import "../compositor"
 import "../core/TabletWindowPolicy.js" as Policy
 import "../core/FreeformStashModel.js" as Stash
@@ -25,14 +26,7 @@ QtObject {
     readonly property real splitRatio: (splitPair && splitPair.splitRatio !== undefined) ? splitPair.splitRatio : 0.5
     readonly property string splitRatioLabel: Policy.formatSplitRatioLabel(splitRatio)
 
-    function _toList(val) {
-        if (!val || typeof val === "string" || typeof val.length !== "number") return [];
-        const out = [];
-        for (let i = 0; i < val.length; i++) out.push(val[i]);
-        return out;
-    }
-
-    readonly property var stashedWindows: (stashState && stashState.stashed) ? _toList(stashState.stashed) : []
+    readonly property var stashedWindows: (stashState && stashState.stashed) ? ListUtil.toArray(stashState.stashed) : []
     readonly property int stashedCount: stashedWindows.length
     readonly property string stashEdge: (Config.tablet && Config.tablet.freeform && Config.tablet.freeform.stashEdge === "left")
         ? "left"
@@ -171,15 +165,15 @@ QtObject {
     }
 
     function _floatingPatterns() {
-        if (Config.tablet && Config.tablet.floatingClassPatterns && typeof Config.tablet.floatingClassPatterns !== "string" && typeof Config.tablet.floatingClassPatterns.length === "number") {
-            return _toList(Config.tablet.floatingClassPatterns);
+        if (Config.tablet && ListUtil.isListLike(Config.tablet.floatingClassPatterns)) {
+            return ListUtil.toArray(Config.tablet.floatingClassPatterns);
         }
         return Policy.DEFAULT_FLOATING_PATTERNS;
     }
 
     function _splitPresets() {
-        if (Config.tablet && Config.tablet.split && Config.tablet.split.presets && typeof Config.tablet.split.presets !== "string" && typeof Config.tablet.split.presets.length === "number") {
-            const list = _toList(Config.tablet.split.presets);
+        if (Config.tablet && Config.tablet.split && ListUtil.isListLike(Config.tablet.split.presets)) {
+            const list = ListUtil.toArray(Config.tablet.split.presets);
             if (list.length > 0) return list;
         }
         return Policy.SPLIT_RATIOS;
@@ -195,7 +189,7 @@ QtObject {
     function _findToplevel(address) {
         const addr = String(address || "");
         if (!addr) return null;
-        const wins = _toList(CompositorAdapter.toplevels);
+        const wins = ListUtil.toArray(CompositorAdapter.toplevels);
         for (let i = 0; i < wins.length; i++) {
             if (wins[i] && String(wins[i].address || "") === addr) {
                 return wins[i];
@@ -207,18 +201,15 @@ QtObject {
     function _viewportSize() {
         const mon = CompositorAdapter.focusedMonitor;
         if (!mon) return { width: 1600, height: 1068 };
-        const transform = Number(mon.transform || 0);
-        const rotated = (transform === 1 || transform === 3 || transform === 5 || transform === 7);
-        const rawW = Number(mon.width || 1600);
-        const rawH = Number(mon.height || 1068);
+        const rect = CompositorAdapter.logicalMonitorRect(mon);
         return {
-            width: rotated ? rawH : rawW,
-            height: rotated ? rawW : rawH
+            width: rect.width > 0 ? rect.width : 1600,
+            height: rect.height > 0 ? rect.height : 1068
         };
     }
 
     function _executeCommands(commands) {
-        const list = _toList(commands);
+        const list = ListUtil.toArray(commands);
         for (let i = 0; i < list.length; i++) {
             const cmd = list[i];
             if (!cmd) continue;

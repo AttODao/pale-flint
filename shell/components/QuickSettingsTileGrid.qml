@@ -65,6 +65,7 @@ Grid {
                 : null
 
             width: grid.tileWidth
+            autoToggle: false
             visible: {
                 if (tileId === "refreshRate") {
                     return !!(grid.displayModeService && grid.displayModeService.available && grid.displayModeService.availableRates.length > 1);
@@ -156,9 +157,9 @@ Grid {
                 case "refreshRate": return (grid.displayModeService && grid.displayModeService.availableRates.length > 1)
                     ? "タップで切替"
                     : "固定";
-                case "chargeLimit": return (grid.chargeLimitService && grid.chargeLimitService.supported)
-                    ? (grid.chargeLimitService.enabled ? (grid.chargeLimitService.threshold + "% 上限") : "100%")
-                    : "非対応";
+                case "chargeLimit": return grid.chargeLimitService
+                    ? grid.chargeLimitService.tileSubtitle
+                    : "未対応";
                 case "quickNote": return "Scratchpad";
                 case "extraDim": return (grid.extraDimOverlay && grid.extraDimOverlay.dimEnabled)
                     ? (Math.round(grid.extraDimOverlay.dimIntensity * 100) + "%")
@@ -220,7 +221,6 @@ Grid {
                     if (grid.sensorService) {
                         grid.sensorService.setRotationLocked(next);
                     } else {
-                        Config.setStateValue("tablet.rotationLocked", next);
                         Config.setStateValue("tablet.autoRotate", !next);
                     }
                     break;

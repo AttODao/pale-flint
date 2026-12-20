@@ -1,5 +1,7 @@
 .pragma library
 
+.import "ListUtil.js" as ListUtil
+
 // Pure MRU quick-app-switch model for the tablet bottom gesture pill.
 // Operates strictly on application MRU order without switching workspaces,
 // ignoring minimized and stashed windows.
@@ -8,7 +10,7 @@ var DEFAULT_SWIPE_THRESHOLD_PX = 48;
 
 function _isStashed(addr, stashedAddresses) {
     if (!addr || !stashedAddresses) return false;
-    if (Array.isArray(stashedAddresses)) {
+    if (ListUtil.isListLike(stashedAddresses)) {
         for (var i = 0; i < stashedAddresses.length; i++) {
             if (String(stashedAddresses[i] || "") === addr) return true;
         }
@@ -30,7 +32,7 @@ function _isEligible(win, stashedAddresses) {
 
 function recordFocus(mruOrder, address) {
     var addr = String(address || "");
-    var list = Array.isArray(mruOrder) ? mruOrder : [];
+    var list = ListUtil.toArray(mruOrder);
     if (!addr) return list.slice();
     var out = [addr];
     for (var i = 0; i < list.length; i++) {
@@ -43,8 +45,8 @@ function recordFocus(mruOrder, address) {
 }
 
 function buildMruList(mruOrder, toplevels, stashedAddresses) {
-    var wins = Array.isArray(toplevels) ? toplevels : [];
-    var order = Array.isArray(mruOrder) ? mruOrder : [];
+    var wins = ListUtil.toArray(toplevels);
+    var order = ListUtil.toArray(mruOrder);
     var byAddr = {};
     var i;
 

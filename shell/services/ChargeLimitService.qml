@@ -34,7 +34,8 @@ QtObject {
     signal statusUpdated()
 
     property string _helperBin: ""
-    property string _outBuf: ""
+    property string _statusOutBuf: ""
+    property string _setOutBuf: ""
 
     Component.onCompleted: {
         _helperBin = _resolveHelper();
@@ -67,7 +68,7 @@ QtObject {
             return;
         }
         if (statusProc.running) return;
-        _outBuf = "";
+        _statusOutBuf = "";
         const args = [_helperBin, "status"];
         if (configuredSysfsPath.length > 0) {
             args.push(configuredSysfsPath);
@@ -81,7 +82,7 @@ QtObject {
         const clamped = Model.clampLimit(pct);
         Config.setStateValue("tablet.power.chargeLimitPercent", clamped);
         if (!supported || setProc.running) return false;
-        _outBuf = "";
+        _setOutBuf = "";
         const args = [_helperBin, "set", String(clamped)];
         if (configuredSysfsPath.length > 0) {
             args.push(configuredSysfsPath);
@@ -97,7 +98,7 @@ QtObject {
         const val = (backend === "conservation")
             ? (wantOn ? "1" : "0")
             : (wantOn ? String(targetLimit) : "100");
-        _outBuf = "";
+        _setOutBuf = "";
         const args = [_helperBin, "set", val];
         if (configuredSysfsPath.length > 0) {
             args.push(configuredSysfsPath);
@@ -114,30 +115,30 @@ QtObject {
     property Process _statusProc: Process {
         id: statusProc
         stdout: StdioCollector {
-            onStreamFinished: root._outBuf = text
+            onStreamFinished: root._statusOutBuf = text
         }
         onExited: function(code, status) {
-            if (code === 0 && root._outBuf.trim().length > 0) {
-                root._applyParsedStatus(root._outBuf);
+            if (code === 0 && root._statusOutBuf.trim().length > 0) {
+                root._applyParsedStatus(root._statusOutBuf);
             } else {
                 root.supported = false;
             }
-            root._outBuf = "";
+            root._statusOutBuf = "";
         }
     }
 
     property Process _setProc: Process {
         id: setProc
         stdout: StdioCollector {
-            onStreamFinished: root._outBuf = text
+            onStreamFinished: root._setOutBuf = text
         }
         onExited: function(code, status) {
-            if (root._outBuf.trim().length > 0) {
-                root._applyParsedStatus(root._outBuf);
+            if (root._setOutBuf.trim().length > 0) {
+                root._applyParsedStatus(root._setOutBuf);
             } else if (code !== 0) {
                 root.lastError = "helper_failed";
             }
-            root._outBuf = "";
+            root._setOutBuf = "";
         }
     }
 }

@@ -65,6 +65,47 @@ QtObject {
     }
 
     function isPortrait(mon) { return impl ? impl.isPortrait(mon) : false; }
+    function logicalMonitorRect(mon) {
+        const m = mon || focusedMonitor;
+        if (!m) {
+            return { name: "", x: 0, y: 0, width: 0, height: 0, transform: 0, rotated: false };
+        }
+        const transform = Number(m.transform || 0);
+        const roundedTransform = isFinite(transform) ? Math.round(transform) : 0;
+        const rotated = (((roundedTransform % 2) + 2) % 2) === 1;
+        const rawW = Number(m.width || 0);
+        const rawH = Number(m.height || 0);
+        return {
+            name: m.name ? String(m.name) : "",
+            x: Number(m.x || 0),
+            y: Number(m.y || 0),
+            width: rotated ? rawH : rawW,
+            height: rotated ? rawW : rawH,
+            transform: roundedTransform,
+            rotated: rotated
+        };
+    }
+    function queryMonitorsJson(callback) {
+        if (impl && impl.queryMonitorsJson) {
+            impl.queryMonitorsJson(callback);
+        } else if (typeof callback === "function") {
+            callback(false, "");
+        }
+    }
+    function applyMonitorConfig(spec, callback) {
+        if (impl && impl.applyMonitorConfig) {
+            return impl.applyMonitorConfig(spec, callback);
+        }
+        if (typeof callback === "function") callback(false);
+        return false;
+    }
+    function queryDevicesJson(callback) {
+        if (impl && impl.queryDevicesJson) {
+            impl.queryDevicesJson(callback);
+        } else if (typeof callback === "function") {
+            callback(false, "");
+        }
+    }
     function normalizeToplevel(raw) { return ToplevelModel.normalizeToplevel(raw); }
     function focusWorkspace(id, bypassGuard) {
         if (!bypassGuard && !Profile.workspaceSwitchingEnabled) return;

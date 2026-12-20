@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 import "../core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
 import "../compositor"
 import "../components"
@@ -66,7 +67,7 @@ PanelWindow {
     readonly property bool convergenceAuto: convergenceService ? convergenceService.autoSwitchEnabled : Profile.autoSwitchEnabled
     readonly property bool droidloomRunning: !!(droidloomService && droidloomService.running)
     readonly property var resolvedTiles: QuickSettingsLayoutModel.resolveTileOrder(
-        (Config.quickSettings && Array.isArray(Config.quickSettings.tiles)) ? Config.quickSettings.tiles : [],
+        (Config.quickSettings && ListUtil.isListLike(Config.quickSettings.tiles)) ? ListUtil.toArray(Config.quickSettings.tiles) : [],
         (Config.quickSettings && Config.quickSettings.customTiles) ? Config.quickSettings.customTiles : ({}),
         []
     )

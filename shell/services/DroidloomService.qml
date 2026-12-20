@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 
 // Droidloom Android container/runtime integration verified against denialwm/droidloom:
 // - User systemd unit: `droidloom.service` (configurable via `tablet.droidloom.unitName`),
@@ -22,20 +23,22 @@ Scope {
     property bool available: false
     property string statusText: "Stopped"
     property string _statusBuf: ""
+    property bool _unitConfirmedAbsent: false
 
     readonly property bool enabled: !Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.enabled !== false
+    readonly property bool shouldPoll: enabled && Profile.isTabletDevice && !_unitConfirmedAbsent
     readonly property string unitName: (Config.tablet && Config.tablet.droidloom && Config.tablet.droidloom.unitName)
         ? String(Config.tablet.droidloom.unitName)
         : "droidloom.service"
     readonly property string configuredDesktopDir: (Config.tablet && Config.tablet.droidloom && Config.tablet.droidloom.desktopDir)
         ? String(Config.tablet.droidloom.desktopDir)
         : ""
-    readonly property var notificationAppPatterns: (Config.tablet && Config.tablet.droidloom && Array.isArray(Config.tablet.droidloom.notificationAppPatterns))
-        ? Config.tablet.droidloom.notificationAppPatterns
+    readonly property var notificationAppPatterns: (Config.tablet && Config.tablet.droidloom && ListUtil.isListLike(Config.tablet.droidloom.notificationAppPatterns))
+        ? ListUtil.toArray(Config.tablet.droidloom.notificationAppPatterns)
         : ["droidloom", "android"]
 
     readonly property var androidApps: {
-        const list = (appRegistry && Array.isArray(appRegistry.apps)) ? appRegistry.apps : [];
+        const list = (appRegistry && ListUtil.isListLike(appRegistry.apps)) ? ListUtil.toArray(appRegistry.apps) : [];
         const out = [];
         for (let i = 0; i < list.length; i++) {
             if (list[i] && list[i].isAndroid) {
@@ -111,8 +114,8 @@ Scope {
         return String(entry.appId || entry.appName || "").toLowerCase();
     }
 
-    function refreshStatus() {
-        if (!enabled || statusProc.running) return;
+    function refreshStatus(force) {
+        if (!enabled || (!force && (!Profile.isTabletDevice || _unitConfirmedAbsent)) || statusProc.running) return;
         _statusBuf = "";
         statusProc.command = [
             "sh", "-c",
@@ -131,6 +134,7 @@ Scope {
 
     function start() {
         if (!enabled || actionProc.running) return;
+        _unitConfirmedAbsent = false;
         busy = true;
         statusText = "Starting…";
         actionProc.command = [
@@ -144,6 +148,7 @@ Scope {
 
     function stop() {
         if (!enabled || actionProc.running) return;
+        _unitConfirmedAbsent = false;
         busy = true;
         statusText = "Stopping…";
         actionProc.command = [
@@ -176,8 +181,8 @@ Scope {
     Timer {
         interval: 15000
         repeat: true
-        running: root.enabled
-        onTriggered: root.refreshStatus()
+        running: root.shouldPoll
+        onTriggered: root.refreshStatus(false)
     }
 
     Process {
@@ -190,6 +195,11 @@ Scope {
         onExited: function() {
             const parts = root._statusBuf.split("\t");
             root.available = (parts[0] === "available");
+            if (parts[0] === "unavailable") {
+                root._unitConfirmedAbsent = true;
+            } else if (root.available) {
+                root._unitConfirmedAbsent = false;
+            }
             const active = (parts[1] === "active" || parts[1] === "activating");
             const changed = (root.running !== active);
             root.running = active;
@@ -204,7 +214,7 @@ Scope {
         id: actionProc
         onExited: function() {
             root.busy = false;
-            root.refreshStatus();
+            root.refreshStatus(true);
             if (root.appRegistry) {
                 root.appRegistry.refreshExtraApps();
             }

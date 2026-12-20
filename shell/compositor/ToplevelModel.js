@@ -1,5 +1,7 @@
 .pragma library
 
+.import "../core/ListUtil.js" as ListUtil
+
 // Canonical toplevel normalization across live Quickshell.Hyprland (HyprlandToplevel
 // with lastIpcObject/workspace) and MockAdapter plain JS fixture objects.
 
@@ -11,10 +13,6 @@ function normalizeAddress(addr) {
     if (s.indexOf("0X") === 0) return "0x" + s.slice(2);
     if (/^[0-9a-fA-F]+$/.test(s)) return "0x" + s;
     return s;
-}
-
-function _isListLike(val) {
-    return !!(val && typeof val !== "string" && typeof val.length === "number");
 }
 
 function normalizeToplevel(raw) {
@@ -123,7 +121,7 @@ function normalizeToplevel(raw) {
 
     var x = 0;
     var y = 0;
-    if (ipc && _isListLike(ipc.at) && ipc.at.length >= 2) {
+    if (ipc && ListUtil.isListLike(ipc.at) && ipc.at.length >= 2) {
         x = Number(ipc.at[0]) || 0;
         y = Number(ipc.at[1]) || 0;
     } else {
@@ -133,7 +131,7 @@ function normalizeToplevel(raw) {
 
     var width = 0;
     var height = 0;
-    if (ipc && _isListLike(ipc.size) && ipc.size.length >= 2) {
+    if (ipc && ListUtil.isListLike(ipc.size) && ipc.size.length >= 2) {
         width = Number(ipc.size[0]) || 0;
         height = Number(ipc.size[1]) || 0;
     } else {
@@ -180,7 +178,7 @@ function normalizeToplevel(raw) {
 }
 
 function normalizeToplevelList(list) {
-    if (!_isListLike(list)) return [];
+    if (!ListUtil.isListLike(list)) return [];
     var out = [];
     for (var i = 0; i < list.length; i++) {
         var norm = normalizeToplevel(list[i]);

@@ -3,6 +3,8 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Greetd
 import "../core"
+import "../core/FileIO.js" as FileIO
+import "../core/ListUtil.js" as ListUtil
 import "../core/AuthState.js" as AuthState
 
 // Wraps Quickshell.Services.Greetd (createSession -> authMessage -> respond ->
@@ -55,23 +57,14 @@ QtObject {
 
     function loadLastState() {
         if (!stateFile || stateFile.length === 0) return;
-        try {
-            const xhr = new XMLHttpRequest();
-            xhr.open("GET", stateFile.indexOf("file://") === 0 ? stateFile : ("file://" + stateFile), false);
-            xhr.send();
-            if ((xhr.status === 0 || xhr.status === 200) && xhr.responseText && xhr.responseText.trim().length > 0) {
-                const parsed = JSON.parse(xhr.responseText);
-                if (parsed && typeof parsed === "object") {
-                    if (typeof parsed.lastUser === "string" && parsed.lastUser.length > 0) {
-                        username = parsed.lastUser;
-                    }
-                    if (typeof parsed.lastSession === "string" && parsed.lastSession.length > 0) {
-                        lastSessionName = parsed.lastSession;
-                    }
-                }
+        const parsed = FileIO.readJson(stateFile);
+        if (parsed && typeof parsed === "object") {
+            if (typeof parsed.lastUser === "string" && parsed.lastUser.length > 0) {
+                username = parsed.lastUser;
             }
-        } catch (e) {
-            // Optional greeter state file may not exist yet on first boot.
+            if (typeof parsed.lastSession === "string" && parsed.lastSession.length > 0) {
+                lastSessionName = parsed.lastSession;
+            }
         }
     }
 
@@ -129,13 +122,13 @@ QtObject {
 
     function _launchSelectedSession() {
         const sess = selectedSession;
-        const cmd = (sess && Array.isArray(sess.execArgv) && sess.execArgv.length > 0)
-            ? sess.execArgv
-            : ["start-hyprland"];
+        const execArgv = (sess && ListUtil.isListLike(sess.execArgv)) ? ListUtil.toArray(sess.execArgv) : [];
+        const cmd = execArgv.length > 0 ? execArgv : ["start-hyprland"];
         const env = [];
-        if (sess && Array.isArray(sess.desktopNames) && sess.desktopNames.length > 0) {
-            env.push("XDG_CURRENT_DESKTOP=" + sess.desktopNames.join(":"));
-            env.push("XDG_SESSION_DESKTOP=" + sess.desktopNames[0]);
+        const desktopNames = (sess && ListUtil.isListLike(sess.desktopNames)) ? ListUtil.toArray(sess.desktopNames) : [];
+        if (desktopNames.length > 0) {
+            env.push("XDG_CURRENT_DESKTOP=" + desktopNames.join(":"));
+            env.push("XDG_SESSION_DESKTOP=" + desktopNames[0]);
         }
         env.push("XDG_SESSION_TYPE=wayland");
         saveLastState();

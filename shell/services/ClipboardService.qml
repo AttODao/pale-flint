@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 import "../core/AppSearch.js" as AppSearch
 import "../core/ClipboardModel.js" as ClipboardModel
 
@@ -14,8 +15,8 @@ Scope {
 
     readonly property var pinnedIds: (Config.stateData
         && Config.stateData.clipboard
-        && Array.isArray(Config.stateData.clipboard.pinnedIds))
-        ? Config.stateData.clipboard.pinnedIds
+        && ListUtil.isListLike(Config.stateData.clipboard.pinnedIds))
+        ? ListUtil.toArray(Config.stateData.clipboard.pinnedIds)
         : []
 
     readonly property string daemonBin: Quickshell.env("PALE_FLINT_CLIPBOARD_DAEMON") || "pale-flint-clipboard-daemon"
@@ -35,10 +36,19 @@ Scope {
     }
 
     function refresh() {
-        if (!listProc.running) {
-            listProc.command = [daemonBin, "list"];
-            listProc.running = true;
-        }
+        listRunner.coalesce([daemonBin, "list"], function(code, out) {
+            const raw = String(out || "").trim();
+            if (code !== 0 || !raw) {
+                root.entries = [];
+                return;
+            }
+            try {
+                const parsed = JSON.parse(raw);
+                root.entries = ListUtil.isListLike(parsed) ? ListUtil.toArray(parsed) : [];
+            } catch (e) {
+                root.entries = [];
+            }
+        });
     }
 
     function isPinned(id) {
@@ -61,7 +71,7 @@ Scope {
     function search(query) {
         const q = String(query || "").trim();
         const pins = pinnedIds;
-        if (!Array.isArray(entries) || entries.length === 0) return [];
+        if (!ListUtil.isListLike(entries) || entries.length === 0) return [];
         if (q.length === 0) return ClipboardModel.orderEntries(entries, pins);
         const out = [];
         for (let i = 0; i < entries.length; i++) {
@@ -77,8 +87,9 @@ Scope {
 
     function copyEntry(id) {
         if (!id) return;
-        actionProc.command = [daemonBin, "copy", String(id)];
-        actionProc.running = true;
+        actionRunner.enqueue([daemonBin, "copy", String(id)], function() {
+            root.refresh();
+        });
         for (let i = 0; i < entries.length; i++) {
             if (entries[i] && entries[i].id === id) {
                 copied(String(entries[i].preview || ""));
@@ -90,8 +101,9 @@ Scope {
     function copyText(text) {
         const value = String(text || "");
         if (value.length === 0) return;
-        copyTextProc.command = ["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", value];
-        copyTextProc.running = true;
+        actionRunner.enqueue(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", value], function() {
+            root.refresh();
+        });
         copied(value.slice(0, 64));
     }
 
@@ -100,8 +112,9 @@ Scope {
         if (isPinned(id)) {
             Config.setStateValue("clipboard.pinnedIds", ClipboardModel.togglePin(pinnedIds, id));
         }
-        actionProc.command = [daemonBin, "delete", String(id)];
-        actionProc.running = true;
+        actionRunner.enqueue([daemonBin, "delete", String(id)], function() {
+            root.refresh();
+        });
     }
 
     function clearAll(includePinned) {
@@ -109,8 +122,9 @@ Scope {
             if (includePinned === true && pinnedIds.length > 0) {
                 Config.setStateValue("clipboard.pinnedIds", []);
             }
-            actionProc.command = [daemonBin, "clear"];
-            actionProc.running = true;
+            actionRunner.enqueue([daemonBin, "clear"], function() {
+                root.refresh();
+            });
             return;
         }
         const idsToDelete = ClipboardModel.filterUnpinnedForClear(entries, pinnedIds, false);
@@ -119,8 +133,9 @@ Scope {
         for (let i = 0; i < idsToDelete.length; i++) {
             cmd.push(String(idsToDelete[i]));
         }
-        actionProc.command = cmd;
-        actionProc.running = true;
+        actionRunner.enqueue(cmd, function() {
+            root.refresh();
+        });
     }
 
     Process {
@@ -128,36 +143,11 @@ Scope {
         onRunningChanged: root.daemonRunning = running
     }
 
-    Process {
-        id: listProc
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const raw = String(this.text || "").trim();
-                if (!raw) {
-                    root.entries = [];
-                    return;
-                }
-                try {
-                    const parsed = JSON.parse(raw);
-                    root.entries = Array.isArray(parsed) ? parsed : [];
-                } catch (e) {
-                    root.entries = [];
-                }
-            }
-        }
+    CommandRunner {
+        id: listRunner
     }
 
-    Process {
-        id: actionProc
-        onExited: function() {
-            root.refresh();
-        }
-    }
-
-    Process {
-        id: copyTextProc
-        onExited: function() {
-            root.refresh();
-        }
+    CommandRunner {
+        id: actionRunner
     }
 }

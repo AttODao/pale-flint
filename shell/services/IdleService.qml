@@ -44,6 +44,8 @@ Scope {
         return 0;
     }
     readonly property bool respectInhibitors: !(Config.idle && Config.idle.respectInhibitors === false)
+    readonly property string powerResumeStampFile: Quickshell.env("PALE_FLINT_POWER_STAMP_FILE")
+        || ((Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/pale-flint-power-resume-ts")
 
     signal lockRequested()
     signal dpmsChanged(bool on)
@@ -68,8 +70,13 @@ Scope {
 
     Connections {
         target: Config
-        function onReloaded() {
+        function onConfigFileReloaded() {
             root._rearmMonitors();
+        }
+        function onStateKeyChanged(key) {
+            if (key === "profile" || String(key || "").indexOf("idle.") === 0) {
+                root._rearmMonitors();
+            }
         }
     }
 
@@ -158,10 +165,20 @@ Scope {
     }
 
     Process {
+        id: resumeStampProc
+    }
+
+    Process {
         id: suspendProc
         command: ["systemctl", "suspend"]
         onExited: function(exitCode) {
             if (exitCode === 0) {
+                resumeStampProc.command = [
+                    "sh", "-c",
+                    "mkdir -p \"$(dirname \"$1\")\" && date +%s > \"$1\"",
+                    "sh", root.powerResumeStampFile
+                ];
+                resumeStampProc.running = true;
                 CompositorAdapter.setMonitorPower("", true);
                 root.dpmsChanged(true);
             }

@@ -4,6 +4,7 @@ import QtQuick
 import "ThemePalettes.js" as ThemePalettes
 import "MotionTokens.js" as MotionTokens
 import "ThemeTokens.js" as ThemeTokens
+import "FileIO.js" as FileIO
 
 QtObject {
     id: root
@@ -50,20 +51,10 @@ QtObject {
             _customPaletteData = null;
             return false;
         }
-        try {
-            const xhr = new XMLHttpRequest();
-            const url = expanded.indexOf("file://") === 0 ? expanded : ("file://" + expanded);
-            xhr.open("GET", url, false);
-            xhr.send();
-            if ((xhr.status === 0 || xhr.status === 200) && xhr.responseText && xhr.responseText.trim().length > 0) {
-                const parsed = JSON.parse(xhr.responseText);
-                if (parsed && typeof parsed === "object") {
-                    _customPaletteData = parsed;
-                    return true;
-                }
-            }
-        } catch (e) {
-            // Missing or malformed custom palette JSON falls back to built-in preset.
+        const parsed = FileIO.readJson(expanded);
+        if (parsed && typeof parsed === "object") {
+            _customPaletteData = parsed;
+            return true;
         }
         _customPaletteData = null;
         return false;

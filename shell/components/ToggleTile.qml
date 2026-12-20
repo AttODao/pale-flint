@@ -11,6 +11,7 @@ Rectangle {
     property string subtitle: ""
     property string iconText: ""
     property bool checked: false
+    property bool autoToggle: true
     property bool hasExpand: false
 
     signal toggled(bool nextChecked)
@@ -90,8 +91,11 @@ Rectangle {
             id: mainTap
             gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: {
-                root.checked = !root.checked;
-                root.toggled(root.checked);
+                const next = !root.checked;
+                if (root.autoToggle) {
+                    root.checked = next;
+                }
+                root.toggled(next);
             }
         }
     }

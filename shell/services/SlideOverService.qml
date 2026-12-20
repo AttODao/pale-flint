@@ -1,5 +1,6 @@
 import QtQuick
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 import "../compositor"
 import "../core/SlideOverModel.js" as Model
 
@@ -29,7 +30,7 @@ QtObject {
 
     property var _state: Model.createState(configuredEdge)
 
-    readonly property var stack: (_state && Array.isArray(_state.stack)) ? _state.stack : []
+    readonly property var stack: (_state && ListUtil.isListLike(_state.stack)) ? ListUtil.toArray(_state.stack) : []
     readonly property int stackCount: stack.length
     readonly property int activeIndex: (_state && typeof _state.activeIndex === "number") ? _state.activeIndex : -1
     readonly property string activeAddress: Model.activeAddress(_state)
@@ -59,14 +60,12 @@ QtObject {
     function _viewportSize() {
         const mon = CompositorAdapter.focusedMonitor;
         if (!mon) return { width: 1600, height: 1068, x: 0, y: 0 };
-        const rotated = CompositorAdapter.isPortrait(mon);
-        const rawW = Number(mon.width || 1600);
-        const rawH = Number(mon.height || 1068);
+        const rect = CompositorAdapter.logicalMonitorRect(mon);
         return {
-            width: rotated ? rawH : rawW,
-            height: rotated ? rawW : rawH,
-            x: Number(mon.x || 0),
-            y: Number(mon.y || 0)
+            width: rect.width > 0 ? rect.width : 1600,
+            height: rect.height > 0 ? rect.height : 1068,
+            x: rect.x,
+            y: rect.y
         };
     }
 

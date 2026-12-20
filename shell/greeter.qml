@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "core"
+import "core/ListUtil.js" as ListUtil
 import "core/SessionDiscovery.js" as SessionDiscovery
 import "services"
 import "surfaces"
@@ -45,8 +46,8 @@ ShellRoot {
 
     function _discoverWaylandSessions() {
         const xdg = Quickshell.env("XDG_DATA_DIRS") || "";
-        const extra = (Config.greeter && Array.isArray(Config.greeter.sessionDirs))
-            ? Config.greeter.sessionDirs
+        const extra = (Config.greeter && ListUtil.isListLike(Config.greeter.sessionDirs))
+            ? ListUtil.toArray(Config.greeter.sessionDirs)
             : [];
         const dirs = SessionDiscovery.resolveSessionDirs(xdg, extra);
         // Emit JSON array of { filePath, content } from wayland-sessions dirs in priority order.
@@ -124,7 +125,7 @@ ShellRoot {
 
     Process {
         id: hostProc
-        command: ["hostname"]
+        command: ["uname", "-n"]
         stdout: StdioCollector {
             waitForEnd: true
             onStreamFinished: {
@@ -198,8 +199,8 @@ ShellRoot {
             onStreamFinished: {
                 try {
                     const parsed = JSON.parse(this.text);
-                    if (Array.isArray(parsed)) {
-                        root._applyRawSessionEntries(parsed);
+                    if (ListUtil.isListLike(parsed)) {
+                        root._applyRawSessionEntries(ListUtil.toArray(parsed));
                     }
                 } catch (e) {
                     // Fallback to start-hyprland if discovery fails.
@@ -233,11 +234,20 @@ ShellRoot {
             color: Theme.canvas
 
             readonly property bool isPrimaryScreen: {
+                const list = ListUtil.toArray(Quickshell.screens);
                 if (root.configuredOutput.length > 0) {
-                    return modelData.name === root.configuredOutput;
+                    let found = false;
+                    for (let i = 0; i < list.length; i++) {
+                        if (list[i] && list[i].name === root.configuredOutput) {
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (found) {
+                        return modelData.name === root.configuredOutput;
+                    }
                 }
-                const list = Quickshell.screens;
-                return list.length === 0 || list[0].name === modelData.name;
+                return list.length === 0 || (list[0] && list[0].name === modelData.name);
             }
 
             GreeterView {

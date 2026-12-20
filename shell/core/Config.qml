@@ -2,6 +2,8 @@ pragma Singleton
 
 import QtQuick
 import "GestureBindingsModel.js" as GestureBindings
+import "ListUtil.js" as ListUtil
+import "FileIO.js" as FileIO
 
 QtObject {
     id: root
@@ -12,6 +14,8 @@ QtObject {
     property string statePath: ""
     property bool loaded: false
 
+    readonly property var _defaultConfigTemplate: _buildDefaultConfig()
+
     // Raw merged data exposed as reactive QML properties.
     property var configData: defaultConfig()
     property var stateData: ({})
@@ -19,27 +23,33 @@ QtObject {
 
     // Convenience reactive top-level properties.
     readonly property string profile: String(mergedData.profile || "desktop")
-    readonly property var shell: mergedData.shell || defaultConfig().shell
-    readonly property var convergence: mergedData.convergence || defaultConfig().convergence
-    readonly property var theme: mergedData.theme || defaultConfig().theme
-    readonly property var tablet: mergedData.tablet || defaultConfig().tablet
-    readonly property var bar: mergedData.bar || defaultConfig().bar
-    readonly property var quickSettings: mergedData.quickSettings || defaultConfig().quickSettings
-    readonly property var launcher: mergedData.launcher || defaultConfig().launcher
-    readonly property var monitors: mergedData.monitors || defaultConfig().monitors
-    readonly property var display: mergedData.display || defaultConfig().display
-    readonly property var dock: mergedData.dock || defaultConfig().dock
-    readonly property var idle: mergedData.idle || defaultConfig().idle
-    readonly property var nightlight: mergedData.nightlight || defaultConfig().nightlight
-    readonly property var lockScreen: mergedData.lockScreen || defaultConfig().lockScreen
-    readonly property var greeter: mergedData.greeter || defaultConfig().greeter
-    readonly property var wallpaper: mergedData.wallpaper || defaultConfig().wallpaper
-    readonly property var integrations: mergedData.integrations || defaultConfig().integrations
+    readonly property var shell: mergedData.shell || _defaultConfigTemplate.shell
+    readonly property var convergence: mergedData.convergence || _defaultConfigTemplate.convergence
+    readonly property var theme: mergedData.theme || _defaultConfigTemplate.theme
+    readonly property var tablet: mergedData.tablet || _defaultConfigTemplate.tablet
+    readonly property var bar: mergedData.bar || _defaultConfigTemplate.bar
+    readonly property var quickSettings: mergedData.quickSettings || _defaultConfigTemplate.quickSettings
+    readonly property var launcher: mergedData.launcher || _defaultConfigTemplate.launcher
+    readonly property var monitors: mergedData.monitors || _defaultConfigTemplate.monitors
+    readonly property var display: mergedData.display || _defaultConfigTemplate.display
+    readonly property var dock: mergedData.dock || _defaultConfigTemplate.dock
+    readonly property var idle: mergedData.idle || _defaultConfigTemplate.idle
+    readonly property var nightlight: mergedData.nightlight || _defaultConfigTemplate.nightlight
+    readonly property var lockScreen: mergedData.lockScreen || _defaultConfigTemplate.lockScreen
+    readonly property var greeter: mergedData.greeter || _defaultConfigTemplate.greeter
+    readonly property var wallpaper: mergedData.wallpaper || _defaultConfigTemplate.wallpaper
+    readonly property var integrations: mergedData.integrations || _defaultConfigTemplate.integrations
 
     signal reloaded()
+    signal configFileReloaded()
+    signal stateKeyChanged(string key)
     signal stateSaved(string path)
 
     function defaultConfig() {
+        return deepMerge(_defaultConfigTemplate, {});
+    }
+
+    function _buildDefaultConfig() {
         return {
             profile: "desktop",
             shell: {
@@ -74,7 +84,6 @@ QtObject {
                 homeScreenEnabled: true,
                 muteHiddenApps: true,
                 autoRotate: true,
-                rotationLocked: false,
                 homeWorkspaceId: 1,
                 homeWidgets: [
                     "clock",
@@ -305,9 +314,13 @@ QtObject {
         if (base && typeof base === "object") {
             for (k in base) {
                 if (Object.prototype.hasOwnProperty.call(base, k)) {
-                    out[k] = (base[k] && typeof base[k] === "object" && !Array.isArray(base[k]))
-                        ? deepMerge(base[k], {})
-                        : base[k];
+                    if (ListUtil.isListLike(base[k])) {
+                        out[k] = ListUtil.toArray(base[k]);
+                    } else if (base[k] && typeof base[k] === "object") {
+                        out[k] = deepMerge(base[k], {});
+                    } else {
+                        out[k] = base[k];
+                    }
                 }
             }
         }
@@ -315,8 +328,10 @@ QtObject {
             for (k in overlay) {
                 if (!Object.prototype.hasOwnProperty.call(overlay, k)) continue;
                 const val = overlay[k];
-                if (val && typeof val === "object" && !Array.isArray(val)
-                        && out[k] && typeof out[k] === "object" && !Array.isArray(out[k])) {
+                if (ListUtil.isListLike(val)) {
+                    out[k] = ListUtil.toArray(val);
+                } else if (val && typeof val === "object"
+                        && out[k] && typeof out[k] === "object" && !ListUtil.isListLike(out[k])) {
                     out[k] = deepMerge(out[k], val);
                 } else if (val !== undefined) {
                     out[k] = val;
@@ -326,33 +341,26 @@ QtObject {
         return out;
     }
 
-    function _readJsonFile(path) {
-        if (!path || path.length === 0) return null;
-        try {
-            const xhr = new XMLHttpRequest();
-            xhr.open("GET", path.indexOf("file://") === 0 ? path : ("file://" + path), false);
-            xhr.send();
-            if (xhr.status === 0 || xhr.status === 200) {
-                if (xhr.responseText && xhr.responseText.trim().length > 0) {
-                    return JSON.parse(xhr.responseText);
-                }
-            }
-        } catch (e) {
-            // Missing or unreadable optional config/state file falls back to defaults.
+    function _normalizeLegacyTabletRotation(raw) {
+        if (!raw || typeof raw !== "object" || !raw.tablet || typeof raw.tablet !== "object") {
+            return raw;
         }
-        return null;
+        const tab = raw.tablet;
+        if (tab.autoRotate === undefined && tab.rotationLocked !== undefined) {
+            const out = deepMerge(raw, {});
+            out.tablet.autoRotate = !tab.rotationLocked;
+            delete out.tablet.rotationLocked;
+            return out;
+        }
+        return raw;
+    }
+
+    function _readJsonFile(path) {
+        return FileIO.readJson(path);
     }
 
     function _writeJsonFile(path, obj) {
-        if (!path || path.length === 0) return false;
-        try {
-            const xhr = new XMLHttpRequest();
-            xhr.open("PUT", path.indexOf("file://") === 0 ? path : ("file://" + path), false);
-            xhr.send(JSON.stringify(obj, null, 2) + "\n");
-            return true;
-        } catch (e) {
-            return false;
-        }
+        return FileIO.writeJson(path, obj);
     }
 
     function expandHome(path) {
@@ -372,12 +380,13 @@ QtObject {
     }
 
     function reload() {
-        var loadedCfg = _readJsonFile(configPath);
-        var loadedState = _readJsonFile(statePath);
-        configData = deepMerge(defaultConfig(), loadedCfg || {});
+        var loadedCfg = _normalizeLegacyTabletRotation(_readJsonFile(configPath));
+        var loadedState = _normalizeLegacyTabletRotation(_readJsonFile(statePath));
+        configData = deepMerge(_defaultConfigTemplate, loadedCfg || {});
         stateData = loadedState || {};
         mergedData = deepMerge(configData, stateData);
         loaded = true;
+        configFileReloaded();
         reloaded();
     }
 
@@ -386,6 +395,7 @@ QtObject {
         stateData = {};
         mergedData = defaultConfig();
         loaded = true;
+        configFileReloaded();
         reloaded();
     }
 
@@ -412,26 +422,44 @@ QtObject {
 
     // Apply a runtime override ONLY to stateData (never mutating config.json).
     function setStateValue(dottedKey, value) {
-        var parts = dottedKey.split(".");
+        var effectiveKey = String(dottedKey || "");
+        var effectiveValue = value;
+        var clearLegacyRotationLocked = false;
+        if (effectiveKey === "tablet.rotationLocked") {
+            effectiveKey = "tablet.autoRotate";
+            effectiveValue = !value;
+            clearLegacyRotationLocked = true;
+        } else if (effectiveKey === "tablet.autoRotate") {
+            clearLegacyRotationLocked = true;
+        }
+
+        var parts = effectiveKey.split(".");
         var patch = {};
         var cur = patch;
         for (let i = 0; i < parts.length - 1; i++) {
             cur[parts[i]] = {};
             cur = cur[parts[i]];
         }
-        cur[parts[parts.length - 1]] = value;
+        cur[parts[parts.length - 1]] = effectiveValue;
 
-        stateData = deepMerge(stateData, patch);
+        var nextState = deepMerge(stateData, patch);
+        if (clearLegacyRotationLocked && nextState.tablet && typeof nextState.tablet === "object") {
+            delete nextState.tablet.rotationLocked;
+        }
+        stateData = nextState;
         mergedData = deepMerge(configData, stateData);
         saveState();
+        stateKeyChanged(effectiveKey);
         reloaded();
     }
 
     // Apply an in-memory declarative config object (useful for tests & hot reload).
     function loadConfigObject(obj) {
-        configData = deepMerge(defaultConfig(), obj || {});
+        var normalized = _normalizeLegacyTabletRotation(obj || {});
+        configData = deepMerge(_defaultConfigTemplate, normalized || {});
         mergedData = deepMerge(configData, stateData);
         loaded = true;
+        configFileReloaded();
         reloaded();
     }
 }

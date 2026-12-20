@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../core"
 
 Scope {
     id: root
@@ -28,11 +29,26 @@ Scope {
         const clamped = Math.max(0.02, Math.min(1.0, nextVal));
         brightness = clamped;
         const pct = Math.round(clamped * 100);
-        writeProc.command = [
+        writeRunner.coalesce([
             "sh", "-c",
-            "if command -v brightnessctl >/dev/null 2>&1; then brightnessctl -q set " + pct + "%; fi"
-        ];
-        writeProc.running = true;
+            "if command -v brightnessctl >/dev/null 2>&1; then " +
+            "  brightnessctl -q set \"$1%\"; " +
+            "else " +
+            "  for d in /sys/class/backlight/*; do " +
+            "    if [ -w \"$d/brightness\" ] && [ -r \"$d/max_brightness\" ]; then " +
+            "      max=$(cat \"$d/max_brightness\" 2>/dev/null); " +
+            "      if [ -n \"$max\" ] && [ \"$max\" -gt 0 ]; then " +
+            "        val=$(( (max * $1 + 50) / 100 )); " +
+            "        [ \"$val\" -lt 1 ] && val=1; " +
+            "        [ \"$val\" -gt \"$max\" ] && val=$max; " +
+            "        printf '%s\\n' \"$val\" > \"$d/brightness\"; " +
+            "        exit 0; " +
+            "      fi; " +
+            "    fi; " +
+            "  done; " +
+            "fi",
+            "sh", String(pct)
+        ]);
         osdRequested(_brightnessIcon(clamped), pct + "%", clamped, false, true);
     }
 
@@ -77,7 +93,7 @@ Scope {
         }
     }
 
-    Process {
-        id: writeProc
+    CommandRunner {
+        id: writeRunner
     }
 }

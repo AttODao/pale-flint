@@ -1,5 +1,8 @@
 .pragma library
 
+.import "ListUtil.js" as ListUtil
+.import "AppIdentityModel.js" as AppIdentity
+
 // N1 — Systemd App Launch Scoping helpers (pure JS, testable in qmltestrunner).
 // Ensures GUI apps launched from pale-flint run in their own systemd user unit/scope
 // (uwsm app -t service or systemd-run --user --scope --slice=app.slice) so they
@@ -70,17 +73,8 @@ function sanitizeUnitHint(hint) {
     return s || "app";
 }
 
-function _toList(val) {
-    if (!val || typeof val === "string" || typeof val.length !== "number") return [];
-    var out = [];
-    for (var i = 0; i < val.length; i++) {
-        out.push(val[i]);
-    }
-    return out;
-}
-
 function _normalizeArgv(commandArgv) {
-    if (!commandArgv || typeof commandArgv === "string" || typeof commandArgv.length !== "number") return [];
+    if (!ListUtil.isListLike(commandArgv)) return [];
     var out = [];
     for (var i = 0; i < commandArgv.length; i++) {
         var item = commandArgv[i];
@@ -128,52 +122,6 @@ function buildScopedLaunchArgv(mode, commandArgv, unitHint, caps, suffixOpt) {
     return argv;
 }
 
-function _stripDesktop(s) {
-    return String(s || "").trim().toLowerCase().replace(/\.desktop$/, "");
-}
-
-function _stem(s) {
-    var cleaned = _stripDesktop(s);
-    var parts = cleaned.split(".");
-    return parts.length > 0 ? parts[parts.length - 1] : cleaned;
-}
-
-function _execBasename(execStr) {
-    var tokens = String(execStr || "").trim().split(/\s+/);
-    for (var i = 0; i < tokens.length; i++) {
-        var tok = tokens[i].replace(/^["']|["']$/g, "");
-        if (!tok || tok === "env" || tok.indexOf("=") > 0) continue;
-        var slash = tok.lastIndexOf("/");
-        return (slash >= 0 ? tok.slice(slash + 1) : tok).toLowerCase();
-    }
-    return "";
-}
-
-function _expandAliases(key) {
-    var cleaned = _stripDesktop(key);
-    var stem = _stem(key);
-    var out = [];
-    function add(val) {
-        var s = _stripDesktop(val);
-        if (!s) return;
-        for (var i = 0; i < out.length; i++) {
-            if (out[i] === s) return;
-        }
-        out.push(s);
-    }
-    add(cleaned);
-    if (cleaned === "footclient" || stem === "footclient") {
-        add("foot");
-        add("org.codeberg.dnkl.foot");
-        add("org.codeberg.dnkl.footclient");
-    } else if (cleaned === "foot" || stem === "foot") {
-        add("footclient");
-        add("org.codeberg.dnkl.foot");
-        add("org.codeberg.dnkl.footclient");
-    }
-    return out;
-}
-
 function _isSpecialToplevel(tl) {
     if (!tl || typeof tl !== "object") return false;
     var wsName = String(tl.workspaceName || (tl.workspace && tl.workspace.name) || "");
@@ -188,23 +136,23 @@ function _isSpecialToplevel(tl) {
 // Qt6 QVariantList-safe; prefers non-special workspace windows over special:* stashed
 // windows while still returning stashed windows so they can be unstashed & resumed.
 function findMatchingToplevel(appOrId, toplevels) {
-    var list = _toList(toplevels);
+    var list = ListUtil.toArray(toplevels);
     if (list.length === 0 || !appOrId) return null;
 
     var primarySet = {};
     var secondarySet = {};
 
     function addPrimary(val) {
-        var aliases = _expandAliases(val);
+        var aliases = AppIdentity.expandAliases(val, false);
         for (var i = 0; i < aliases.length; i++) {
             primarySet[aliases[i]] = true;
-            var st = _stem(aliases[i]);
+            var st = AppIdentity.stem(aliases[i]);
             if (st) secondarySet[st] = true;
         }
     }
 
     function addSecondary(val) {
-        var s = _stripDesktop(val);
+        var s = AppIdentity.stripDesktop(val);
         if (s) secondarySet[s] = true;
     }
 
@@ -215,7 +163,7 @@ function findMatchingToplevel(appOrId, toplevels) {
         if (appOrId.startupWMClass) addPrimary(appOrId.startupWMClass);
         if (appOrId.startupClass) addPrimary(appOrId.startupClass);
         if (appOrId.execString) {
-            var bin = _execBasename(appOrId.execString);
+            var bin = AppIdentity.execBasename(appOrId.execString);
             if (bin) addPrimary(bin);
         }
         if (appOrId.name) addSecondary(appOrId.name);
@@ -244,9 +192,9 @@ function findMatchingToplevel(appOrId, toplevels) {
         for (var f = 0; f < fields.length; f++) {
             var fv = fields[f];
             if (fv === undefined || fv === null) continue;
-            var s = _stripDesktop(fv);
+            var s = AppIdentity.stripDesktop(fv);
             if (!s) continue;
-            var aliases = _expandAliases(s);
+            var aliases = AppIdentity.expandAliases(s, false);
             for (var a = 0; a < aliases.length; a++) {
                 if (primarySet[aliases[a]]) {
                     matchScore = 2;
@@ -254,7 +202,7 @@ function findMatchingToplevel(appOrId, toplevels) {
                 }
             }
             if (matchScore === 2) break;
-            var fStem = _stem(s);
+            var fStem = AppIdentity.stem(s);
             if (primarySet[fStem] || secondarySet[s] || (fStem && secondarySet[fStem])) {
                 if (matchScore < 1) matchScore = 1;
             }

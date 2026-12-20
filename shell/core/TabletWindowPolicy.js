@@ -1,5 +1,7 @@
 .pragma library
 
+.import "ListUtil.js" as ListUtil
+
 // Pure state-machine policy for Android-like default maximized windows on tablet.
 // Exempts dialogs, portals, PiP, and configured floatingClassPatterns, while
 // supporting 2-split (vertical in portrait, horizontal in landscape) and freeform
@@ -78,7 +80,8 @@ function splitEdges(isPortrait) {
 
 function matchesFloatingPattern(toplevel, patterns) {
     if (!toplevel) return true;
-    var list = (Array.isArray(patterns) && patterns.length > 0) ? patterns : DEFAULT_FLOATING_PATTERNS;
+    var patArr = ListUtil.toArray(patterns);
+    var list = patArr.length > 0 ? patArr : DEFAULT_FLOATING_PATTERNS;
     var haystack = (
         String(toplevel.appId || "") + " " +
         String(toplevel.className || "") + " " +
@@ -341,7 +344,8 @@ function transitionSetSplitRatio(state, ratio) {
 
 function transitionCycleSplitRatio(state, presets) {
     var st = state || createState();
-    var list = (Array.isArray(presets) && presets.length > 0) ? presets : SPLIT_RATIOS;
+    var presetArr = ListUtil.toArray(presets);
+    var list = presetArr.length > 0 ? presetArr : SPLIT_RATIOS;
     var cur = (st.splitPair && st.splitPair.splitRatio !== undefined)
         ? normalizeSplitRatio(st.splitPair.splitRatio)
         : 0.5;

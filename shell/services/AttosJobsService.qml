@@ -1,6 +1,8 @@
 import QtQuick
 import Quickshell.Io
 import "../core"
+import "../core/FileIO.js" as FileIO
+import "../core/ListUtil.js" as ListUtil
 import "../core/AttosJobsModel.js" as AttosJobsModel
 
 // Polls Config.integrations.attosJobs.statusFile (/run/attos-jobs/status.json)
@@ -30,7 +32,7 @@ QtObject {
     property bool paused: false
     property int shutdownCountdownSec: 0
     property var items: []
-    readonly property int count: Array.isArray(items) ? items.length : 0
+    readonly property int count: ListUtil.isListLike(items) ? items.length : 0
 
     property var _graceState: AttosJobsModel.createGraceState(Date.now(), loginGraceSec)
 
@@ -44,18 +46,10 @@ QtObject {
 
     function pollNow() {
         if (!enabled || !statusFile) return;
-        try {
-            const xhr = new XMLHttpRequest();
-            xhr.open("GET", statusFile.indexOf("file://") === 0 ? statusFile : ("file://" + statusFile), false);
-            xhr.send();
-            if ((xhr.status === 0 || xhr.status === 200) && xhr.responseText) {
-                applyRawStatus(xhr.responseText, Date.now());
-            } else {
-                available = false;
-                items = [];
-                preparingForShutdown = false;
-            }
-        } catch (e) {
+        const raw = FileIO.readText(statusFile);
+        if (raw !== null && raw.length > 0) {
+            applyRawStatus(raw, Date.now());
+        } else {
             available = false;
             items = [];
             preparingForShutdown = false;

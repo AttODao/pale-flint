@@ -1,9 +1,10 @@
 import QtQuick
-import Quickshell.Io
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 
 // Polls `tailscale status --json` and `tailscale debug prefs` to list peers
 // (attofort, attodesk, attolap, attobox), toggle up/down, and switch exit nodes.
+// Stops polling once the `tailscale` binary is confirmed absent until an explicit action.
 QtObject {
     id: root
 
@@ -20,27 +21,52 @@ QtObject {
     property string activeExitNodeId: ""
     property string activeExitNodeName: ""
     property bool busy: false
+    property bool _binaryAbsent: false
+
+    readonly property bool shouldPoll: enabled && !_binaryAbsent
 
     Component.onCompleted: {
         if (enabled) refresh();
     }
 
-    function refresh() {
-        if (!enabled) return;
-        if (!statusProc.running) {
-            statusProc.command = ["tailscale", "status", "--json"];
-            statusProc.running = true;
-        }
-        if (!prefsProc.running) {
-            prefsProc.command = ["tailscale", "debug", "prefs"];
-            prefsProc.running = true;
-        }
+    function refresh(force) {
+        if (!enabled || (!force && _binaryAbsent)) return;
+        statusRunner.coalesce([
+            "sh", "-c",
+            "if command -v tailscale >/dev/null 2>&1; then exec tailscale status --json; else exit 127; fi"
+        ], function(code, out) {
+            if (code === 127) {
+                root._binaryAbsent = true;
+                root.available = false;
+                root.connected = false;
+                return;
+            }
+            if (code === 0) {
+                root._binaryAbsent = false;
+                root._parseStatus(out);
+            } else {
+                root._parseStatus(out);
+            }
+        });
+        prefsRunner.coalesce([
+            "sh", "-c",
+            "if command -v tailscale >/dev/null 2>&1; then exec tailscale debug prefs; else exit 127; fi"
+        ], function(code, out) {
+            if (code === 127) {
+                root._binaryAbsent = true;
+                return;
+            }
+            root._parsePrefs(out);
+        });
     }
 
     function setUp(up) {
+        _binaryAbsent = false;
         busy = true;
-        actionProc.command = ["tailscale", up ? "up" : "down"];
-        actionProc.running = true;
+        actionRunner.enqueue(["tailscale", up ? "up" : "down"], function() {
+            root.busy = actionRunner.busy || actionRunner.pendingCount > 0;
+            root.refresh(true);
+        });
     }
 
     function toggleUp() {
@@ -48,10 +74,13 @@ QtObject {
     }
 
     function setExitNode(nodeIpOrId) {
+        _binaryAbsent = false;
         busy = true;
         const target = String(nodeIpOrId || "");
-        actionProc.command = ["tailscale", "set", "--exit-node=" + target];
-        actionProc.running = true;
+        actionRunner.enqueue(["tailscale", "set", "--exit-node=" + target], function() {
+            root.busy = actionRunner.busy || actionRunner.pendingCount > 0;
+            root.refresh(true);
+        });
     }
 
     function clearExitNode() {
@@ -67,7 +96,7 @@ QtObject {
             connected = backendState === "Running";
 
             if (obj.Self && typeof obj.Self === "object") {
-                const ips = Array.isArray(obj.Self.TailscaleIPs) ? obj.Self.TailscaleIPs : [];
+                const ips = ListUtil.isListLike(obj.Self.TailscaleIPs) ? ListUtil.toArray(obj.Self.TailscaleIPs) : [];
                 selfNode = {
                     id: String(obj.Self.ID || ""),
                     name: String(obj.Self.HostName || ""),
@@ -83,7 +112,7 @@ QtObject {
                     if (!Object.prototype.hasOwnProperty.call(obj.Peer, key)) continue;
                     const p = obj.Peer[key];
                     if (!p) continue;
-                    const ips = Array.isArray(p.TailscaleIPs) ? p.TailscaleIPs : [];
+                    const ips = ListUtil.isListLike(p.TailscaleIPs) ? ListUtil.toArray(p.TailscaleIPs) : [];
                     const isExitActive = !!p.ExitNode;
                     const name = String(p.HostName || p.DNSName || key);
                     if (isExitActive) activeExitName = name;
@@ -124,29 +153,19 @@ QtObject {
     property Timer _pollTimer: Timer {
         interval: root.pollIntervalMs
         repeat: true
-        running: root.enabled
-        onTriggered: root.refresh()
+        running: root.shouldPoll
+        onTriggered: root.refresh(false)
     }
 
-    property Process _statusProc: Process {
-        id: statusProc
-        stdout: StdioCollector {
-            onStreamFinished: root._parseStatus(text)
-        }
+    property CommandRunner _statusRunner: CommandRunner {
+        id: statusRunner
     }
 
-    property Process _prefsProc: Process {
-        id: prefsProc
-        stdout: StdioCollector {
-            onStreamFinished: root._parsePrefs(text)
-        }
+    property CommandRunner _prefsRunner: CommandRunner {
+        id: prefsRunner
     }
 
-    property Process _actionProc: Process {
-        id: actionProc
-        onExited: function(code, status) {
-            root.busy = false;
-            root.refresh();
-        }
+    property CommandRunner _actionRunner: CommandRunner {
+        id: actionRunner
     }
 }

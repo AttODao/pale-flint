@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 import "../core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
 import "../components"
 
@@ -57,14 +58,15 @@ PanelWindow {
     readonly property bool nightlightEnabled: !!(Config.nightlight && Config.nightlight.enabled)
     readonly property var defaultDesktopTiles: QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES
     readonly property var resolvedTiles: {
-        const cfgTiles = (Config.quickSettings && Array.isArray(Config.quickSettings.tiles) && Config.quickSettings.tiles.length > 0)
-            ? Config.quickSettings.tiles
-            : defaultDesktopTiles;
+        const rawTiles = (Config.quickSettings && ListUtil.isListLike(Config.quickSettings.tiles))
+            ? ListUtil.toArray(Config.quickSettings.tiles)
+            : [];
+        const cfgTiles = rawTiles.length > 0 ? rawTiles : defaultDesktopTiles;
         const customMap = (Config.quickSettings && Config.quickSettings.customTiles)
             ? Config.quickSettings.customTiles
             : ({});
         const base = QuickSettingsLayoutModel.resolveTileOrder(cfgTiles, customMap, []);
-        if (Config.quickSettings && Array.isArray(Config.quickSettings.tiles) && Config.quickSettings.tiles.length > 0) {
+        if (rawTiles.length > 0) {
             return base;
         }
         const keys = Object.keys(customMap);
@@ -511,6 +513,7 @@ PanelWindow {
 
                         ToggleTile {
                             width: parent.width
+                            autoToggle: false
                             iconText: (root.notificationService && root.notificationService.dnd) ? "󰂛" : "󰂚"
                             title: "Do Not Disturb"
                             subtitle: (root.notificationService && root.notificationService.dnd) ? "Silenced" : "Allow alerts"
@@ -523,10 +526,11 @@ PanelWindow {
                         ToggleTile {
                             visible: root.powerService !== null
                             width: parent.width
+                            autoToggle: false
                             iconText: "󰓅"
                             title: "Power Profile"
-                            subtitle: root.powerService ? root.powerService.powerProfile : "balanced"
-                            checked: root.powerService && root.powerService.powerProfile === "performance"
+                            subtitle: root.powerService ? root.powerService.powerProfileLabel : "Balanced"
+                            checked: !!(root.powerService && root.powerService.isPerformanceProfile)
                             onToggled: {
                                 if (root.powerService) root.powerService.cyclePowerProfile();
                             }

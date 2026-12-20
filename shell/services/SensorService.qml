@@ -4,7 +4,6 @@ import Quickshell.Io
 import "../core"
 import "../core/DisplayModeModel.js" as DisplayModeModel
 import "../compositor"
-import "../compositor/HyprlandLua.js" as HyprlandLua
 
 // Auto-rotation service backed by `pale-flint-sensor-watch` (steinerd / iio-sensor-proxy).
 // Respects `rotationLocked` persisted in state.json, applies Hyprland monitor
@@ -21,11 +20,9 @@ Scope {
     property int _retryCount: 0
     readonly property int maxRetries: 8
     readonly property var _backoffDelaysMs: [2000, 4000, 8000, 16000, 30000]
-    property string _pendingMonName: ""
-    property int _pendingTransform: 0
-    property string _monQueryBuf: ""
     property bool suspended: false
     property string _deferredOrientation: ""
+    property bool _monQueryInFlight: false
 
     readonly property bool rotationLocked: Profile.rotationLocked
     readonly property bool enabled: Profile.isTabletDevice && !rotationLocked
@@ -52,13 +49,34 @@ Scope {
     }
 
     function setRotationLocked(locked) {
-        const next = !!locked;
-        Config.setStateValue("tablet.rotationLocked", next);
-        Config.setStateValue("tablet.autoRotate", !next);
+        Config.setStateValue("tablet.autoRotate", !locked);
     }
 
     function toggleRotationLock() {
         setRotationLocked(!rotationLocked);
+    }
+
+    function _handleMonitorsQueryResult(targetMon, targetTransform, ok, rawJson) {
+        if (root.suspended) {
+            root._deferredOrientation = root.orientation;
+            return;
+        }
+        if (ok && rawJson && targetMon) {
+            const parsed = DisplayModeModel.parseMonitorModes(rawJson, targetMon, []);
+            if (parsed.available && parsed.monitor) {
+                if (parsed.monitor.dpmsStatus === false) {
+                    root._deferredOrientation = root.orientation;
+                    return;
+                }
+                const updated = Object.assign({}, parsed.monitor, { transform: targetTransform });
+                if (CompositorAdapter.applyMonitorConfig(updated)) {
+                    return;
+                }
+            }
+        }
+        if (targetMon) {
+            CompositorAdapter.setMonitorTransform(targetMon, targetTransform);
+        }
     }
 
     function applyOrientation(orient) {
@@ -78,14 +96,13 @@ Scope {
         const mon = CompositorAdapter.focusedMonitor;
         const monName = mon ? String(mon.name || "") : "";
         if (monName.length > 0) {
-            const sig = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "";
-            if (sig) {
-                _pendingMonName = monName;
-                _pendingTransform = transform;
-                if (!monQueryProc.running) {
-                    _monQueryBuf = "";
-                    monQueryProc.command = ["hyprctl", "monitors", "-j"];
-                    monQueryProc.running = true;
+            if (CompositorAdapter.backend === "hyprland" && (Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "")) {
+                if (!_monQueryInFlight) {
+                    _monQueryInFlight = true;
+                    CompositorAdapter.queryMonitorsJson(function(ok, text) {
+                        root._monQueryInFlight = false;
+                        root._handleMonitorsQueryResult(monName, transform, ok, text);
+                    });
                 }
             } else {
                 CompositorAdapter.setMonitorTransform(monName, transform);
@@ -143,50 +160,6 @@ Scope {
                 watchProc.running = true;
             }
         }
-    }
-
-    Process {
-        id: monQueryProc
-        objectName: "monQueryProc"
-        stdout: StdioCollector {
-            onStreamFinished: root._monQueryBuf = text
-        }
-        onExited: function(code) {
-            const targetMon = root._pendingMonName;
-            const targetTransform = root._pendingTransform;
-            root._pendingMonName = "";
-            if (root.suspended) {
-                root._monQueryBuf = "";
-                root._deferredOrientation = root.orientation;
-                return;
-            }
-            if (code === 0 && root._monQueryBuf && targetMon) {
-                const parsed = DisplayModeModel.parseMonitorModes(root._monQueryBuf, targetMon, []);
-                root._monQueryBuf = "";
-                if (parsed.available && parsed.monitor) {
-                    if (parsed.monitor.dpmsStatus === false) {
-                        root._deferredOrientation = root.orientation;
-                        return;
-                    }
-                    const updated = Object.assign({}, parsed.monitor, { transform: targetTransform });
-                    const luaExpr = HyprlandLua.monitor(updated, updated.refreshRate);
-                    if (luaExpr) {
-                        monApplyProc.command = ["hyprctl", "eval", luaExpr];
-                        monApplyProc.running = true;
-                        return;
-                    }
-                }
-            }
-            root._monQueryBuf = "";
-            if (targetMon) {
-                CompositorAdapter.setMonitorTransform(targetMon, targetTransform);
-            }
-        }
-    }
-
-    Process {
-        id: monApplyProc
-        objectName: "monApplyProc"
     }
 
     Process {

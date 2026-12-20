@@ -1,5 +1,7 @@
 .pragma library
 
+.import "ListUtil.js" as ListUtil
+
 // Pure layout & filtering helper for the iPadOS-style Recents App Switcher grid.
 
 var CARD_HEADER_HEIGHT = 40;
@@ -90,9 +92,10 @@ function computeGridMetrics(viewportWidth, viewportHeight, windowCount, isPortra
 }
 
 function filterVisibleWindows(windows, dismissedMap) {
-    if (!Array.isArray(windows) || windows.length === 0) return [];
+    var winList = ListUtil.toArray(windows);
+    if (winList.length === 0) return [];
     if (!dismissedMap || typeof dismissedMap !== "object") {
-        return windows.slice();
+        return winList;
     }
 
     var dismissed = {};

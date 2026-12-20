@@ -2,6 +2,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../core"
+import "../core/ListUtil.js" as ListUtil
+import "../core/AppIdentityModel.js" as AppIdentity
 import "../compositor"
 import "../core/AppSearch.js" as AppSearch
 import "../core/AppLaunchModel.js" as AppLaunchModel
@@ -17,13 +19,8 @@ Scope {
     property var extraDesktopDirs: []
     property var extraApps: []
     property var tabletWindowService: null
-
-    function _toList(val) {
-        if (!val || typeof val === "string" || typeof val.length !== "number") return [];
-        const out = [];
-        for (let i = 0; i < val.length; i++) out.push(val[i]);
-        return out;
-    }
+    property var slideOverService: null
+    property var _pendingLaunchIntent: null
 
     // Cached launch scoping capabilities probed once at startup (N1).
     property bool hasUwsm: false
@@ -59,7 +56,7 @@ Scope {
         }
     }
 
-    readonly property var pinnedIds: Config.dock ? _toList(Config.dock.pinnedApps) : []
+    readonly property var pinnedIds: Config.dock ? ListUtil.toArray(Config.dock.pinnedApps) : []
 
     readonly property var usageCounts: (Config.stateData
         && Config.stateData.launcher
@@ -86,7 +83,7 @@ Scope {
             seen[entryId] = true;
             const execStr = String(entry.execString || "");
             const wmClass = String(entry.startupClass || "");
-            const cats = _toList(entry.categories);
+            const cats = ListUtil.toArray(entry.categories);
             let droidloomCat = false;
             for (let c = 0; c < cats.length; c++) {
                 if (String(cats[c] || "").toLowerCase().indexOf("droidloom") >= 0) {
@@ -97,7 +94,6 @@ Scope {
             const isAndroidEntry = entryId.toLowerCase().indexOf("droidloom-") === 0
                 || droidloomCat
                 || execStr.indexOf("droidloomctl") >= 0;
-            const showAndroidBadge = !Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false;
             result.push({
                 id: entryId,
                 name: String(entry.name || entryId),
@@ -109,12 +105,12 @@ Scope {
                 startupWMClass: wmClass,
                 noDisplay: false,
                 pinned: !!pinnedSet[entryId],
-                isAndroid: showAndroidBadge && isAndroidEntry,
+                isAndroid: isAndroidEntry,
                 entry: entry
             });
         }
 
-        const extraList = _toList(extraApps);
+        const extraList = ListUtil.toArray(extraApps);
         for (let j = 0; j < extraList.length; j++) {
             const ex = extraList[j];
             if (!ex || !ex.id || seen[ex.id] || ex.noDisplay) continue;
@@ -143,55 +139,80 @@ Scope {
 
     onExtraDesktopDirsChanged: refreshExtraApps()
 
-    function _stripDesktop(s) {
-        return String(s || "").trim().toLowerCase().replace(/\.desktop$/, "");
+    Timer {
+        id: launchIntentTimer
+        interval: 5000
+        repeat: false
+        onTriggered: root._pendingLaunchIntent = null
     }
 
-    function _stem(s) {
-        const cleaned = _stripDesktop(s);
-        const parts = cleaned.split(".");
-        return parts.length > 0 ? parts[parts.length - 1] : cleaned;
-    }
-
-    function _execBasename(execStr) {
-        const tokens = String(execStr || "").trim().split(/\s+/);
-        for (let i = 0; i < tokens.length; i++) {
-            const tok = tokens[i].replace(/^["']|["']$/g, "");
-            if (!tok || tok === "env" || tok.indexOf("=") > 0) continue;
-            const slash = tok.lastIndexOf("/");
-            return (slash >= 0 ? tok.slice(slash + 1) : tok).toLowerCase();
+    Connections {
+        target: CompositorAdapter
+        function onToplevelOpened(toplevel) {
+            const intent = root._pendingLaunchIntent;
+            if (!intent || !toplevel || !toplevel.address) return;
+            root._pendingLaunchIntent = null;
+            launchIntentTimer.stop();
+            const addr = String(toplevel.address);
+            root._applyWindowIntent(intent.action, addr, intent.activeBefore || "");
         }
-        return "";
+    }
+
+    onAppResumed: function() {
+        if (root._pendingLaunchIntent !== null) {
+            root._pendingLaunchIntent = null;
+            launchIntentTimer.stop();
+        }
+    }
+
+    function _applyWindowIntent(action, addr, activeBefore) {
+        if (!addr) return;
+        if (action === "split") {
+            if (root.tabletWindowService) {
+                root.tabletWindowService.enterSplit(addr, activeBefore || "");
+            } else {
+                CompositorAdapter.focusToplevel(addr);
+                CompositorAdapter.snapToplevel(addr, "left");
+            }
+        } else if (action === "maximize") {
+            if (root.tabletWindowService) {
+                root.tabletWindowService.maximize(addr);
+            } else {
+                CompositorAdapter.setMaximized(addr, true);
+            }
+        } else if (action === "freeform") {
+            if (root.tabletWindowService) {
+                root.tabletWindowService.toggleFreeform(addr);
+            } else {
+                CompositorAdapter.setFloating(addr, true);
+            }
+        } else if (action === "slideover") {
+            if (root.slideOverService) {
+                root.slideOverService.attach(addr);
+            }
+        }
+    }
+
+    function _focusAndRaiseToplevel(existing, wasStashed) {
+        const addr = String(existing.address);
+        const activeWsId = (CompositorAdapter.activeWorkspace && typeof CompositorAdapter.activeWorkspace.id === "number")
+            ? CompositorAdapter.activeWorkspace.id
+            : -1;
+        if (!wasStashed
+                && !ToplevelModel.isSpecialWorkspace(existing)
+                && typeof existing.workspaceId === "number"
+                && existing.workspaceId > 0
+                && existing.workspaceId !== activeWsId) {
+            CompositorAdapter.focusWorkspace(existing.workspaceId, true);
+        }
+        CompositorAdapter.focusToplevel(addr);
     }
 
     function byId(appId) {
         const key = String(appId || "").trim();
         if (!key) return null;
-        const stripped = _stripDesktop(key);
-        const stem = _stem(key);
-
-        // 1. Exact ID match
-        for (let i = 0; i < apps.length; i++) {
-            if (apps[i].id === key) return apps[i];
-        }
-        // 2. Case-insensitive / .desktop-stripped ID match
-        for (let i = 0; i < apps.length; i++) {
-            if (_stripDesktop(apps[i].id) === stripped) return apps[i];
-        }
-        // 3. startupWMClass match
-        for (let i = 0; i < apps.length; i++) {
-            const wm = _stripDesktop(apps[i].startupWMClass || "");
-            if (wm && (wm === stripped || _stem(wm) === stem)) return apps[i];
-        }
-        // 4. Lowercase stem match (e.g. dev.zed.Zed <-> zed)
-        for (let i = 0; i < apps.length; i++) {
-            if (_stem(apps[i].id) === stem) return apps[i];
-        }
-        // 5. Binary basename of execString match
-        for (let i = 0; i < apps.length; i++) {
-            const bin = _execBasename(apps[i].execString);
-            if (bin && (bin === stripped || bin === stem)) return apps[i];
-        }
+        const matched = AppIdentity.matchApp(key, apps);
+        if (matched) return matched;
 
         const direct = DesktopEntries.byId(key) || DesktopEntries.heuristicLookup(key);
         if (direct) {
@@ -232,7 +253,7 @@ Scope {
 
     function _extractCommandArgv(app) {
         if (!app) return [];
-        const rawCmd = (app.entry && app.entry.command) ? _toList(app.entry.command) : [];
+        const rawCmd = (app.entry && app.entry.command) ? ListUtil.toArray(app.entry.command) : [];
         if (rawCmd.length > 0) {
             const out = [];
             for (let i = 0; i < rawCmd.length; i++) {
@@ -247,6 +268,34 @@ Scope {
         return [];
     }
 
+    function launchWithIntent(appOrId, intent) {
+        const app = (typeof appOrId === "string") ? byId(appOrId) : appOrId;
+        const appId = app ? String(app.id || "") : String(appOrId || "");
+        if (!appId) return false;
+        const action = (intent && typeof intent === "object")
+            ? String(intent.action || "")
+            : String(intent || "");
+        const activeBefore = (intent && typeof intent === "object" && intent.activeBefore)
+            ? String(intent.activeBefore)
+            : ((CompositorAdapter.activeToplevel && CompositorAdapter.activeToplevel.address)
+                ? String(CompositorAdapter.activeToplevel.address)
+                : "");
+        if (action.length > 0) {
+            _pendingLaunchIntent = {
+                action: action,
+                appId: appId,
+                activeBefore: activeBefore
+            };
+            launchIntentTimer.restart();
+        }
+        const ok = launchApp(app || appId);
+        if (!ok && _pendingLaunchIntent !== null) {
+            _pendingLaunchIntent = null;
+            launchIntentTimer.stop();
+        }
+        return ok;
+    }
+
     function launchApp(appOrId, options) {
         const app = (typeof appOrId === "string") ? byId(appOrId) : appOrId;
         const appId = app ? app.id : String(appOrId || "");
@@ -258,9 +307,6 @@ Scope {
             if (existing && existing.address) {
                 const addr = String(existing.address);
                 recordUsage(appId);
-                const activeWsId = (CompositorAdapter.activeWorkspace && typeof CompositorAdapter.activeWorkspace.id === "number")
-                    ? CompositorAdapter.activeWorkspace.id
-                    : -1;
                 let wasStashed = false;
                 if (tabletWindowService) {
                     const stashedMap = tabletWindowService.stashedAddressMap();
@@ -276,25 +322,12 @@ Scope {
                         ? tabletWindowService.windowModeFor(addr)
                         : "";
                     const isFreeform = wasStashed || (winMode === "freeform") || !!existing.floating;
-                    if (!wasStashed
-                            && !ToplevelModel.isSpecialWorkspace(existing)
-                            && typeof existing.workspaceId === "number"
-                            && existing.workspaceId > 0
-                            && existing.workspaceId !== activeWsId) {
-                        CompositorAdapter.focusWorkspace(existing.workspaceId, true);
-                    }
-                    CompositorAdapter.focusToplevel(addr);
+                    _focusAndRaiseToplevel(existing, wasStashed);
                     if (!inActiveSplit && !isFreeform && !existing.fullscreen && !existing.maximized) {
                         tabletWindowService.maximize(addr);
                     }
                 } else {
-                    if (!ToplevelModel.isSpecialWorkspace(existing)
-                            && typeof existing.workspaceId === "number"
-                            && existing.workspaceId > 0
-                            && existing.workspaceId !== activeWsId) {
-                        CompositorAdapter.focusWorkspace(existing.workspaceId, true);
-                    }
-                    CompositorAdapter.focusToplevel(addr);
+                    _focusAndRaiseToplevel(existing, false);
                 }
                 appResumed(appId, addr);
                 appLaunched(appId);
@@ -352,7 +385,7 @@ Scope {
     }
 
     function refreshExtraApps() {
-        const extraDirs = _toList(extraDesktopDirs);
+        const extraDirs = ListUtil.toArray(extraDesktopDirs);
         if (extraDirs.length === 0) {
             extraApps = [];
             return;
@@ -368,13 +401,21 @@ Scope {
             "for d in \"$@\"; do [ -d \"$d\" ] || continue; " +
             "for f in \"$d\"/*.desktop; do [ -r \"$f\" ] || continue; " +
             "id=$(basename \"$f\" .desktop); " +
-            "name=$(grep -m1 '^Name=' \"$f\" | cut -d= -f2-); " +
-            "exec_s=$(grep -m1 '^Exec=' \"$f\" | cut -d= -f2-); " +
-            "icon=$(grep -m1 '^Icon=' \"$f\" | cut -d= -f2-); " +
-            "nodisp=$(grep -m1 '^NoDisplay=' \"$f\" | cut -d= -f2-); " +
-            "cats=$(grep -m1 '^Categories=' \"$f\" | cut -d= -f2-); " +
-            "dm=$(grep -m1 '^X-Droidloom-Managed=' \"$f\" | cut -d= -f2-); " +
-            "printf '%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' \"$id\" \"$name\" \"$exec_s\" \"$icon\" \"$nodisp\" \"$cats\" \"$dm\"; " +
+            "awk -v id=\"$id\" '" +
+            "BEGIN { in_entry=0 } " +
+            "{ sub(/\\r$/, \"\"); gsub(/\\t/, \" \"); } " +
+            "/^\\[Desktop Entry\\][[:space:]]*$/ { in_entry=1; next } " +
+            "/^\\[/ { if (in_entry) exit; next } " +
+            "!in_entry { next } " +
+            "/^Name=/ && !name { name=substr($0, 6) } " +
+            "/^Exec=/ && !exec_s { exec_s=substr($0, 6) } " +
+            "/^Icon=/ && !icon { icon=substr($0, 6) } " +
+            "/^NoDisplay=/ && !nodisp { nodisp=substr($0, 11) } " +
+            "/^Categories=/ && !cats { cats=substr($0, 12) } " +
+            "/^X-Droidloom-Managed=/ && !dm { dm=substr($0, 21) } " +
+            "/^StartupWMClass=/ && !wm { wm=substr($0, 16) } " +
+            "END { printf \"%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n\", id, name, exec_s, icon, nodisp, cats, dm, wm }" +
+            "' \"$f\"; " +
             "done; done",
             "sh"
         ].concat(dirs);
@@ -400,6 +441,7 @@ Scope {
                     name: parts[1] || parts[0],
                     execString: parts[2] || "",
                     icon: parts[3] || "",
+                    startupWMClass: parts[7] || "",
                     isAndroid: lowerId.indexOf("droidloom") >= 0
                         || lowerExec.indexOf("droidloomctl") >= 0
                         || lowerCats.indexOf("droidloom") >= 0

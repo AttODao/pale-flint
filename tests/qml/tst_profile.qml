@@ -101,4 +101,52 @@ TestCase {
         verify(Profile.isTabletFullscreen);
         verify(!Profile.workspaceSwitchingEnabled);
     }
+
+    function test_autoRotateSingleSourceOfTruthAndSignals() {
+        var fileReloadCount = 0;
+        var lastStateKey = "";
+        var onFileReload = function() { fileReloadCount++; };
+        var onStateKey = function(k) { lastStateKey = k; };
+        Config.configFileReloaded.connect(onFileReload);
+        Config.stateKeyChanged.connect(onStateKey);
+
+        try {
+            compare(Config.tablet.autoRotate, true);
+            compare(Profile.rotationLocked, false);
+
+            // Legacy config.json with rotationLocked only
+            Config.loadConfigObject({
+                profile: "tablet",
+                tablet: { rotationLocked: true }
+            });
+            compare(Config.tablet.autoRotate, false);
+            compare(Profile.rotationLocked, true);
+            verify(fileReloadCount > 0);
+
+            // Explicit autoRotate takes precedence over legacy rotationLocked
+            Config.loadConfigObject({
+                profile: "tablet",
+                tablet: { rotationLocked: true, autoRotate: true }
+            });
+            compare(Profile.rotationLocked, false);
+
+            const beforeStateReloads = fileReloadCount;
+            Config.setStateValue("tablet.rotationLocked", true);
+            compare(fileReloadCount, beforeStateReloads);
+            compare(lastStateKey, "tablet.autoRotate");
+            compare(Config.stateData.tablet.autoRotate, false);
+            compare(Config.stateData.tablet.rotationLocked, undefined);
+            compare(Profile.rotationLocked, true);
+
+            Config.setStateValue("tablet.autoRotate", true);
+            compare(fileReloadCount, beforeStateReloads);
+            compare(lastStateKey, "tablet.autoRotate");
+            compare(Config.stateData.tablet.autoRotate, true);
+            compare(Config.stateData.tablet.rotationLocked, undefined);
+            compare(Profile.rotationLocked, false);
+        } finally {
+            Config.configFileReloaded.disconnect(onFileReload);
+            Config.stateKeyChanged.disconnect(onStateKey);
+        }
+    }
 }

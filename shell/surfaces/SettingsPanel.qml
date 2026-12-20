@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 import "../core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
 import "../components"
 
@@ -46,10 +47,10 @@ PanelWindow {
         : QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES
 
     readonly property var activeQsTiles: {
-        const cfg = (Config.quickSettings && Array.isArray(Config.quickSettings.tiles) && Config.quickSettings.tiles.length > 0)
-            ? Config.quickSettings.tiles
-            : defaultQsTiles;
-        return cfg;
+        const raw = (Config.quickSettings && ListUtil.isListLike(Config.quickSettings.tiles))
+            ? ListUtil.toArray(Config.quickSettings.tiles)
+            : [];
+        return raw.length > 0 ? raw : defaultQsTiles;
     }
 
     readonly property var allQsTileIds: {
@@ -229,7 +230,10 @@ PanelWindow {
                                     }
                                     MouseArea {
                                         anchors.fill: parent
-                                        onClicked: Config.setStateValue("theme.preset", presetOpt.modelData.id)
+                                        onClicked: {
+                                            Config.setStateValue("theme.customPalettePath", "");
+                                            Config.setStateValue("theme.preset", presetOpt.modelData.id);
+                                        }
                                     }
                                 }
                             }
@@ -530,6 +534,7 @@ PanelWindow {
 
                         ToggleTile {
                             width: Math.floor((parent.width - 10) / 2)
+                            autoToggle: false
                             iconText: "󰑓"
                             title: "Auto-Rotate"
                             subtitle: root.autoRotateEnabled ? "On" : "Locked"
@@ -541,6 +546,7 @@ PanelWindow {
 
                         ToggleTile {
                             width: Math.floor((parent.width - 10) / 2)
+                            autoToggle: false
                             iconText: (root.notificationService && root.notificationService.dnd) ? "󰂛" : "󰂚"
                             title: "Do Not Disturb"
                             subtitle: (root.notificationService && root.notificationService.dnd) ? "On" : "Off"
@@ -553,6 +559,7 @@ PanelWindow {
 
                         ToggleTile {
                             width: Math.floor((parent.width - 10) / 2)
+                            autoToggle: false
                             iconText: "󰌌"
                             title: "Auto OSK"
                             subtitle: (root.oskAutoService ? root.oskAutoService.autoShowEnabled : (!Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false))
@@ -568,6 +575,7 @@ PanelWindow {
                         }
                         ToggleTile {
                             width: Math.floor((parent.width - 10) / 2)
+                            autoToggle: false
                             iconText: "󰾆"
                             title: "Reduced Motion"
                             subtitle: Theme.reducedMotion ? "On" : "Off"

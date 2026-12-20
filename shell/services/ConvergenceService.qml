@@ -1,11 +1,11 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import "../core"
 import "../core/ConvergenceModel.js" as ConvergenceModel
+import "../compositor"
 
-// Watches hardware keyboard/pointer attachment via `hyprctl devices -j` when
-// running on a tablet device with convergence auto-switch enabled. Explicitly
+// Watches hardware keyboard/pointer attachment via CompositorAdapter.queryDevicesJson
+// when running on a tablet device with convergence auto-switch enabled. Explicitly
 // ignores `futaba` virtual keyboard and non-user-input devices.
 Scope {
     id: root
@@ -14,7 +14,7 @@ Scope {
     property int physicalPointerCount: 0
     property var attachedKeyboards: []
     property var attachedPointers: []
-    property string _buf: ""
+    property bool _queryInFlight: false
 
     readonly property bool autoSwitchEnabled: Profile.autoSwitchEnabled
     readonly property bool keepTabletGestures: Profile.keepTabletGestures
@@ -52,9 +52,19 @@ Scope {
 
     function refresh() {
         if (!Profile.isTabletDevice || !autoSwitchEnabled) return;
-        if (probeProc.running) return;
-        _buf = "";
-        probeProc.running = true;
+        if (_queryInFlight) return;
+        _queryInFlight = true;
+        CompositorAdapter.queryDevicesJson(function(ok, text) {
+            root._queryInFlight = false;
+            if (ok && String(text || "").trim().length > 0) {
+                try {
+                    const parsed = JSON.parse(text);
+                    root.applyDevicesObject(parsed);
+                } catch (e) {
+                    // Ignore parse errors when compositor is unavailable.
+                }
+            }
+        });
     }
 
     Component.onCompleted: {
@@ -69,26 +79,5 @@ Scope {
         repeat: true
         running: Profile.isTabletDevice && root.autoSwitchEnabled
         onTriggered: root.refresh()
-    }
-
-    Process {
-        id: probeProc
-        command: ["hyprctl", "devices", "-j"]
-        stdout: SplitParser {
-            onRead: function(line) {
-                root._buf += line + "\n";
-            }
-        }
-        onExited: function(code) {
-            if (code === 0 && root._buf.trim().length > 0) {
-                try {
-                    const parsed = JSON.parse(root._buf);
-                    root.applyDevicesObject(parsed);
-                } catch (e) {
-                    // Ignore parse errors when Hyprland is not running.
-                }
-            }
-            root._buf = "";
-        }
     }
 }

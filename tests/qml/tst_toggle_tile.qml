@@ -51,6 +51,7 @@ Item {
             Config.loadConfigObject({ profile: "tablet" });
             Profile.hardwareInputAttached = false;
             tile.checked = false;
+            tile.autoToggle = true;
             tile.hasExpand = true;
             toggledSpy.clear();
             expandSpy.clear();
@@ -87,6 +88,20 @@ Item {
             compare(expandSpy.count, 1);
             compare(toggledSpy.count, 0);
             compare(tile.checked, false);
+        }
+
+        function test_controlled_mode_does_not_mutate_checked() {
+            const mainArea = _findByObjectName(tile, "toggleTileMain");
+            verify(mainArea !== null);
+
+            tile.autoToggle = false;
+            tile.checked = false;
+
+            mouseClick(mainArea);
+            wait(10);
+            compare(tile.checked, false);
+            compare(toggledSpy.count, 1);
+            compare(toggledSpy.signalArguments[0][0], true);
         }
     }
 }

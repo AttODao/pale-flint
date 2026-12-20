@@ -4,6 +4,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../core/ListUtil.js" as ListUtil
+import "../core/FileIO.js" as FileIO
 import "../compositor"
 import "../components"
 import "../core/AppSearch.js" as AppSearch
@@ -19,8 +21,6 @@ PanelWindow {
     property var clipboardService: null
     property var tabletWindowService: null
     property var oskAutoService: null
-
-    property var _pendingLaunchIntent: null
 
     property bool active: false
     onActiveChanged: {
@@ -50,8 +50,8 @@ PanelWindow {
     readonly property var customCommands: (Config.launcher && Config.launcher.customCommands && typeof Config.launcher.customCommands === "object")
         ? Config.launcher.customCommands
         : ({})
-    readonly property var configuredSnippets: (Config.launcher && Array.isArray(Config.launcher.snippets))
-        ? Config.launcher.snippets
+    readonly property var configuredSnippets: (Config.launcher && ListUtil.isListLike(Config.launcher.snippets))
+        ? ListUtil.toArray(Config.launcher.snippets)
         : []
 
     readonly property var customMatch: LauncherCustom.parseCustomPrefix(queryText, customCommands)
@@ -172,19 +172,10 @@ PanelWindow {
     Component.onCompleted: _loadEmojis()
 
     function _loadEmojis() {
-        try {
-            const xhr = new XMLHttpRequest();
-            xhr.open("GET", Qt.resolvedUrl("../data/emojis.json"), false);
-            xhr.send();
-            if (xhr.status === 0 || xhr.status === 200) {
-                const parsed = JSON.parse(xhr.responseText);
-                if (Array.isArray(parsed)) {
-                    emojis = parsed;
-                    return;
-                }
-            }
-        } catch (e) {
-            // Fallback below
+        const parsed = FileIO.readJson(Qt.resolvedUrl("../data/emojis.json"));
+        if (ListUtil.isListLike(parsed)) {
+            emojis = ListUtil.toArray(parsed);
+            return;
         }
         emojis = [
             { char: "😀", name: "grinning face", keywords: ["smile", "happy"], category: "smileys" },
@@ -250,48 +241,12 @@ PanelWindow {
 
     function _launchWithIntent(item, action) {
         if (!item) return;
-        const activeBefore = (CompositorAdapter.activeToplevel && CompositorAdapter.activeToplevel.address)
-            ? String(CompositorAdapter.activeToplevel.address)
-            : "";
-        _pendingLaunchIntent = {
-            action: action,
-            appId: String(item.id || ""),
-            activeBefore: activeBefore
-        };
-        launchIntentTimer.restart();
-        if (appRegistry) appRegistry.launchApp(item);
-        close();
-    }
-
-    Timer {
-        id: launchIntentTimer
-        interval: 3000
-        repeat: false
-        onTriggered: root._pendingLaunchIntent = null
-    }
-
-    Connections {
-        target: CompositorAdapter
-        function onToplevelOpened(toplevel) {
-            const intent = root._pendingLaunchIntent;
-            if (!intent || !toplevel || !toplevel.address) return;
-            root._pendingLaunchIntent = null;
-            launchIntentTimer.stop();
-            const addr = String(toplevel.address);
-            if (intent.action === "split") {
-                if (root.tabletWindowService) {
-                    root.tabletWindowService.enterSplit(addr, intent.activeBefore);
-                } else {
-                    CompositorAdapter.snapToplevel(addr, "left");
-                }
-            } else if (intent.action === "freeform") {
-                if (root.tabletWindowService) {
-                    root.tabletWindowService.toggleFreeform(addr);
-                } else {
-                    CompositorAdapter.setFloating(addr, true);
-                }
-            }
+        if (appRegistry && typeof appRegistry.launchWithIntent === "function") {
+            appRegistry.launchWithIntent(item, action);
+        } else if (appRegistry) {
+            appRegistry.launchApp(item);
         }
+        close();
     }
 
     function activateSelected() {
@@ -635,7 +590,9 @@ PanelWindow {
                             appId: rowItem.isAppRow ? String(rowItem.modelData.id || "") : ""
                             label: rowItem.isAppRow ? String(rowItem.modelData.name || "") : ""
                             iconSource: rowItem.isAppRow ? (rowItem.modelData.iconSource || "") : ""
-                            isAndroid: rowItem.isAppRow && !!rowItem.modelData.isAndroid
+                            isAndroid: rowItem.isAppRow
+                                && (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false)
+                                && !!rowItem.modelData.isAndroid
                             iconSize: 32
                         }
 

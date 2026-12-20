@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 import "../compositor"
 import "../components"
 
@@ -13,8 +14,8 @@ PanelWindow {
 
     property var notificationService: null
 
-    readonly property var toastList: (notificationService && Array.isArray(notificationService.toasts))
-        ? notificationService.toasts
+    readonly property var toastList: (notificationService && ListUtil.isListLike(notificationService.toasts))
+        ? ListUtil.toArray(notificationService.toasts)
         : []
     readonly property bool suppressed: !!(notificationService && (notificationService.dnd || notificationService.fullscreenSuppress))
 
@@ -73,8 +74,8 @@ PanelWindow {
 
         const entryKey = String(notif.desktopEntry || "").toLowerCase();
         const appKey = String(notif.appName || "").toLowerCase();
-        const toplevels = CompositorAdapter.toplevels;
-        if (Array.isArray(toplevels)) {
+        const toplevels = ListUtil.toArray(CompositorAdapter.toplevels);
+        if (toplevels.length > 0) {
             for (let j = 0; j < toplevels.length; j++) {
                 const w = toplevels[j];
                 if (!w || !w.address) continue;

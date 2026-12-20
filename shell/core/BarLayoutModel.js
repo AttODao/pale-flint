@@ -1,5 +1,7 @@
 .pragma library
 
+.import "ListUtil.js" as ListUtil
+
 var KNOWN_BAR_MODULES = [
     "launcher",
     "workspaces",
@@ -61,7 +63,7 @@ function normalizeModuleId(raw) {
 
 function _toNameSet(names) {
     var set = {};
-    if (Array.isArray(names)) {
+    if (ListUtil.isListLike(names)) {
         for (var i = 0; i < names.length; i++) {
             var n = String(names[i] || "").trim();
             if (n.length > 0) set[n] = true;
@@ -78,9 +80,8 @@ function _toNameSet(names) {
 }
 
 function resolveSlotModules(configuredList, fallbackList, customModuleNames, options) {
-    var source = (Array.isArray(configuredList) && configuredList.length > 0)
-        ? configuredList
-        : (Array.isArray(fallbackList) ? fallbackList : []);
+    var cfgArr = ListUtil.toArray(configuredList);
+    var source = cfgArr.length > 0 ? cfgArr : ListUtil.toArray(fallbackList);
     var customSet = _toNameSet(customModuleNames);
     var isTabletFullscreen = !!(options && options.isTabletFullscreen === true);
 

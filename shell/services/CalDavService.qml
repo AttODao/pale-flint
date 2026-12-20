@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 
 // Radicale CalDAV calendar fetcher backed by Nix-wrapped pale-flint-caldav-fetch.
 // Reads runtime passwordFile inside helper (never Nix store, never logged) and
@@ -10,8 +11,8 @@ QtObject {
     id: root
 
     readonly property bool enabled: !!(Config.integrations && Config.integrations.caldav && Config.integrations.caldav.enabled)
-    readonly property var sources: (Config.integrations && Config.integrations.caldav && Array.isArray(Config.integrations.caldav.sources))
-        ? Config.integrations.caldav.sources
+    readonly property var sources: (Config.integrations && Config.integrations.caldav && ListUtil.isListLike(Config.integrations.caldav.sources))
+        ? ListUtil.toArray(Config.integrations.caldav.sources)
         : []
     readonly property int pollIntervalMs: (Config.integrations && Config.integrations.caldav && typeof Config.integrations.caldav.pollIntervalSec === "number")
         ? Math.max(30, Config.integrations.caldav.pollIntervalSec) * 1000
@@ -104,7 +105,7 @@ QtObject {
             if (code === 0) {
                 try {
                     const parsed = JSON.parse(root._lastStdout || "[]");
-                    if (Array.isArray(parsed)) {
+                    if (ListUtil.isListLike(parsed)) {
                         for (let i = 0; i < parsed.length; i++) {
                             const ev = parsed[i];
                             if (ev && typeof ev === "object" && !ev.color && root._currentSourceColor) {

@@ -1,5 +1,7 @@
 .pragma library
 
+.import "ListUtil.js" as ListUtil
+
 // Pure peripheral battery classification & formatting helpers (zero Quickshell imports, qmltestrunner-safe).
 
 // UPowerDeviceType numeric enum values (freedesktop UPower / Quickshell.Services.UPower):
@@ -121,9 +123,9 @@ function _normalizePercentage(raw) {
 }
 
 function extractPeripheralBatteries(devices) {
-    var list = Array.isArray(devices)
-        ? devices
-        : ((devices && Array.isArray(devices.values)) ? devices.values : []);
+    var list = ListUtil.isListLike(devices)
+        ? ListUtil.toArray(devices)
+        : ((devices && ListUtil.isListLike(devices.values)) ? ListUtil.toArray(devices.values) : []);
 
     var out = [];
     for (var i = 0; i < list.length; i++) {
@@ -159,11 +161,12 @@ function extractPeripheralBatteries(devices) {
 }
 
 function formatCompactSummary(peripherals) {
-    if (!Array.isArray(peripherals) || peripherals.length === 0) return "";
+    var list = ListUtil.toArray(peripherals);
+    if (list.length === 0) return "";
     var parts = [];
-    var limit = Math.min(2, peripherals.length);
+    var limit = Math.min(2, list.length);
     for (var i = 0; i < limit; i++) {
-        var p = peripherals[i];
+        var p = list[i];
         if (!p) continue;
         var icon = String(p.iconText || "󰂯");
         var pct = Math.max(0, Math.min(100, Math.round(Number(p.percentage) || 0)));

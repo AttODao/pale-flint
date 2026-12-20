@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 import "../core/MonitorLayoutModel.js" as MonitorLayout
 import "../compositor"
 import "../components"
@@ -42,23 +43,19 @@ Scope {
         root.appRegistry ? root.appRegistry.apps : []
     )
 
-    function _isListLike(val) {
-        return !!(val && typeof val !== "string" && typeof val.length === "number");
-    }
-
     readonly property var screenRect: {
         const mons = CompositorAdapter.monitors;
-        if (_isListLike(mons) && root.outputName.length > 0) {
+        if (ListUtil.isListLike(mons) && root.outputName.length > 0) {
             for (let i = 0; i < mons.length; i++) {
                 const m = mons[i];
                 if (m && String(m.name || "") === root.outputName) {
-                    const portrait = CompositorAdapter.isPortrait(m);
+                    const rect = CompositorAdapter.logicalMonitorRect(m);
                     return {
                         name: root.outputName,
-                        x: Number(m.x) || 0,
-                        y: Number(m.y) || 0,
-                        width: portrait ? (Number(m.height) || 0) : (Number(m.width) || 0),
-                        height: portrait ? (Number(m.width) || 0) : (Number(m.height) || 0)
+                        x: rect.x,
+                        y: rect.y,
+                        width: rect.width,
+                        height: rect.height
                     };
                 }
             }
@@ -74,7 +71,7 @@ Scope {
 
     readonly property int activeWorkspaceId: {
         const mons = CompositorAdapter.monitors;
-        if (_isListLike(mons) && root.outputName.length > 0) {
+        if (ListUtil.isListLike(mons) && root.outputName.length > 0) {
             for (let i = 0; i < mons.length; i++) {
                 const m = mons[i];
                 if (m && String(m.name || "") === root.outputName && m.activeWorkspace && typeof m.activeWorkspace.id === "number") {
@@ -114,7 +111,6 @@ Scope {
         onTriggered: ctrl.onPeekTimeout(expectedGeneration)
     }
 
-    property var _pendingLaunchIntent: null
     property var _hoveredItem: null
     property real _hoveredCenterX: 0
     property bool _contextMenuVisible: false
@@ -159,60 +155,9 @@ Scope {
         _closeContextMenu();
     }
 
-    Timer {
-        id: launchIntentTimer
-        interval: 5000
-        repeat: false
-        onTriggered: root._pendingLaunchIntent = null
-    }
-
-    Connections {
-        target: CompositorAdapter
-        function onToplevelOpened(toplevel) {
-            if (!root._pendingLaunchIntent || !toplevel || !toplevel.address) return;
-            const intent = root._pendingLaunchIntent;
-            root._pendingLaunchIntent = null;
-            launchIntentTimer.stop();
-            const addr = String(toplevel.address);
-            if (intent.action === "split") {
-                if (root.tabletWindowService) {
-                    root.tabletWindowService.enterSplit(addr, intent.activeBefore || "");
-                } else {
-                    CompositorAdapter.focusToplevel(addr);
-                    CompositorAdapter.snapToplevel(addr, "left");
-                }
-            } else if (intent.action === "maximize") {
-                if (root.tabletWindowService) {
-                    root.tabletWindowService.maximize(addr);
-                } else {
-                    CompositorAdapter.setMaximized(addr, true);
-                }
-            } else if (intent.action === "freeform") {
-                if (root.tabletWindowService) {
-                    root.tabletWindowService.toggleFreeform(addr);
-                } else {
-                    CompositorAdapter.setFloating(addr, true);
-                }
-            } else if (intent.action === "slideover") {
-                if (root.slideOverService) {
-                    root.slideOverService.attach(addr);
-                }
-            }
-        }
-    }
-
     function _launchWithIntent(appId, action) {
-        const activeBefore = (CompositorAdapter.activeToplevel && CompositorAdapter.activeToplevel.address)
-            ? String(CompositorAdapter.activeToplevel.address)
-            : "";
-        _pendingLaunchIntent = {
-            action: action,
-            appId: String(appId || ""),
-            activeBefore: activeBefore
-        };
-        launchIntentTimer.restart();
-        if (root.appRegistry) {
-            root.appRegistry.launchApp(appId);
+        if (root.appRegistry && typeof root.appRegistry.launchWithIntent === "function") {
+            root.appRegistry.launchWithIntent(appId, action);
         } else {
             CompositorAdapter.execApp(appId);
         }
@@ -238,7 +183,7 @@ Scope {
                 let wsName = item.workspaceName ? String(item.workspaceName) : "";
                 if (typeof item.workspaceId !== "number") {
                     const wins = CompositorAdapter.toplevels;
-                    if (_isListLike(wins)) {
+                    if (ListUtil.isListLike(wins)) {
                         for (let i = 0; i < wins.length; i++) {
                             const w = wins[i];
                             if (w && String(w.address || "") === String(item.address)) {

@@ -1,4 +1,5 @@
 import QtQuick
+import "FileIO.js" as FileIO
 
 QtObject {
     id: root
@@ -56,14 +57,6 @@ QtObject {
     }
 
     function _writeViaXhr(path, content) {
-        try {
-            const xhr = new XMLHttpRequest();
-            const url = path.indexOf("file://") === 0 ? path : ("file://" + path);
-            xhr.open("PUT", url, false);
-            xhr.send(content);
-            return true;
-        } catch (e) {
-            return false;
-        }
+        return FileIO.writeText(path, content);
     }
 }

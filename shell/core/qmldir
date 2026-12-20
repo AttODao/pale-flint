@@ -47,3 +47,7 @@ AppLaunchFeedbackModel 1.0 AppLaunchFeedbackModel.js
 NetworkListModel 1.0 NetworkListModel.js
 BluetoothDeviceModel 1.0 BluetoothDeviceModel.js
 BackgroundAudioModel 1.0 BackgroundAudioModel.js
+ListUtil 1.0 ListUtil.js
+FileIO 1.0 FileIO.js
+CommandRunner 1.0 CommandRunner.qml
+AppIdentityModel 1.0 AppIdentityModel.js

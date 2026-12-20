@@ -23,6 +23,12 @@ Scope {
 
     readonly property int powerProfile: PowerProfiles.profile
     readonly property bool hasPerformanceProfile: PowerProfiles.hasPerformanceProfile
+    readonly property bool isPerformanceProfile: powerProfile === PowerProfile.Performance
+    readonly property string powerProfileLabel: {
+        if (powerProfile === PowerProfile.PowerSaver) return "Power Saver";
+        if (powerProfile === PowerProfile.Performance) return "Performance";
+        return "Balanced";
+    }
 
     readonly property string batteryIcon: {
         if (!hasBattery) return "󰚥";

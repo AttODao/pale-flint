@@ -1,5 +1,7 @@
 import QtQuick
 import "../core"
+import "../core/ListUtil.js" as ListUtil
+import "../core/AppIdentityModel.js" as AppIdentity
 import "../core/Geometry.js" as Geometry
 
 // Pure, touch-safe Dock state controller (zero Quickshell imports so qmltestrunner runs offscreen).
@@ -41,23 +43,12 @@ QtObject {
         return 4500;
     }
 
-    function _isListLike(val) {
-        return !!(val && typeof val !== "string" && typeof val.length === "number");
-    }
-
-    function _toList(val) {
-        if (!_isListLike(val)) return [];
-        const out = [];
-        for (let i = 0; i < val.length; i++) out.push(val[i]);
-        return out;
-    }
-
     readonly property var pinnedApps: {
-        if (Config.dock && _isListLike(Config.dock.pinned)) {
-            return _toList(Config.dock.pinned);
+        if (Config.dock && ListUtil.isListLike(Config.dock.pinned)) {
+            return ListUtil.toArray(Config.dock.pinned);
         }
-        if (Config.dock && _isListLike(Config.dock.pinnedApps)) {
-            return _toList(Config.dock.pinnedApps);
+        if (Config.dock && ListUtil.isListLike(Config.dock.pinnedApps)) {
+            return ListUtil.toArray(Config.dock.pinnedApps);
         }
         return [];
     }
@@ -225,7 +216,7 @@ QtObject {
 
     // Determine whether any visible non-special toplevel on the active workspace covers the dock band.
     function computeHasCoveringWindow(toplevels, activeWorkspaceId, screenRect, dockBandHeight) {
-        const list = _toList(toplevels);
+        const list = ListUtil.toArray(toplevels);
         if (list.length === 0) {
             return false;
         }
@@ -252,7 +243,6 @@ QtObject {
             const tlWsId = (typeof tl.workspaceId === "number")
                 ? tl.workspaceId
                 : ((tl.workspace && typeof tl.workspace.id === "number") ? tl.workspace.id : -1);
-            if (tlWsId < 0 && wsName.indexOf("special:") === 0) continue;
             if (typeof activeWorkspaceId === "number" && activeWorkspaceId > 0 && tlWsId > 0 && tlWsId !== activeWorkspaceId) {
                 continue;
             }
@@ -284,58 +274,11 @@ QtObject {
         return false;
     }
 
-    function _stripDesktop(s) {
-        return String(s || "").trim().toLowerCase().replace(/\.desktop$/, "");
-    }
-
-    function _stem(s) {
-        const cleaned = _stripDesktop(s);
-        const parts = cleaned.split(".");
-        return parts.length > 0 ? parts[parts.length - 1] : cleaned;
-    }
-
-    function _execBasename(execStr) {
-        const tokens = String(execStr || "").trim().split(/\s+/);
-        for (let i = 0; i < tokens.length; i++) {
-            const tok = tokens[i].replace(/^["']|["']$/g, "");
-            if (!tok || tok === "env" || tok.indexOf("=") > 0) continue;
-            const slash = tok.lastIndexOf("/");
-            return (slash >= 0 ? tok.slice(slash + 1) : tok).toLowerCase();
-        }
-        return "";
-    }
-
-    function _windowAliasesFor(name) {
-        const cleaned = _stripDesktop(name);
-        const stem = _stem(name);
-        const out = [];
-        function addUnique(val) {
-            const s = _stripDesktop(val);
-            if (!s) return;
-            for (let i = 0; i < out.length; i++) {
-                if (out[i] === s) return;
-            }
-            out.push(s);
-        }
-        addUnique(cleaned);
-        addUnique(stem);
-        if (cleaned === "footclient" || stem === "footclient") {
-            addUnique("foot");
-            addUnique("org.codeberg.dnkl.foot");
-            addUnique("org.codeberg.dnkl.footclient");
-        } else if (cleaned === "foot" || stem === "foot") {
-            addUnique("footclient");
-            addUnique("org.codeberg.dnkl.foot");
-            addUnique("org.codeberg.dnkl.footclient");
-        }
-        return out;
-    }
-
     function _markSeenKeys(seen, candidateKeys) {
         for (let i = 0; i < candidateKeys.length; i++) {
             const raw = candidateKeys[i];
             if (!raw) continue;
-            const aliases = _windowAliasesFor(raw);
+            const aliases = AppIdentity.expandAliases(raw, true);
             for (let j = 0; j < aliases.length; j++) {
                 seen[aliases[j]] = true;
             }
@@ -349,7 +292,7 @@ QtObject {
         for (let i = 0; i < candidateKeys.length; i++) {
             const raw = candidateKeys[i];
             if (!raw) continue;
-            const aliases = _windowAliasesFor(raw);
+            const aliases = AppIdentity.expandAliases(raw, true);
             for (let j = 0; j < aliases.length; j++) {
                 const bucket = runningByClass[aliases[j]];
                 if (!bucket) continue;
@@ -378,54 +321,39 @@ QtObject {
         return matched;
     }
 
-    function _matchInstalledApp(appId, installedApps) {
-        const apps = _toList(installedApps);
-        if (apps.length === 0) return null;
-        const key = String(appId || "").trim();
-        if (!key) return null;
-        const stripped = _stripDesktop(key);
-        const stem = _stem(key);
-
-        for (let i = 0; i < apps.length; i++) {
-            const a = apps[i];
-            if (a && String(a.id || "") === key) return a;
-        }
-        for (let i = 0; i < apps.length; i++) {
-            const a = apps[i];
-            if (a && _stripDesktop(a.id) === stripped) return a;
-        }
-        for (let i = 0; i < apps.length; i++) {
-            const a = apps[i];
-            if (!a) continue;
-            const wm = _stripDesktop(a.startupWMClass || a.startupClass || "");
-            if (wm && (wm === stripped || _stem(wm) === stem)) return a;
-        }
-        for (let i = 0; i < apps.length; i++) {
-            const a = apps[i];
-            if (a && _stem(a.id) === stem) return a;
-        }
-        for (let i = 0; i < apps.length; i++) {
-            const a = apps[i];
-            if (!a) continue;
-            const bin = _execBasename(a.execString);
-            if (bin && (bin === stripped || bin === stem)) return a;
-        }
-        return null;
+    function _buildDockItem(appId, matchedApp, wins, isPinned, extraKey) {
+        const key = extraKey !== undefined ? extraKey : AppIdentity.stripDesktop(appId);
+        return {
+            appId: matchedApp ? String(matchedApp.id) : appId,
+            label: (wins.length > 0 && wins[0].title)
+                ? String(wins[0].title)
+                : (matchedApp && matchedApp.name ? String(matchedApp.name) : appId),
+            iconSource: matchedApp ? String(matchedApp.iconSource || "") : "",
+            pinned: !!isPinned,
+            running: wins.length > 0,
+            windowCount: wins.length,
+            address: wins.length > 0 ? String(wins[0].address || "") : "",
+            workspaceId: (wins.length > 0 && typeof wins[0].workspaceId === "number") ? wins[0].workspaceId : -1,
+            workspaceName: (wins.length > 0 && wins[0].workspaceName) ? String(wins[0].workspaceName) : "",
+            isAndroid: (matchedApp && !!matchedApp.isAndroid)
+                || key.indexOf("droidloom") >= 0
+                || key.indexOf("android.") === 0
+        };
     }
 
     // Merge pinned apps with running toplevels (pinned first, then unpinned running apps).
     // Optional installedApps enables XDG icon resolution, hideMissingPinned filtering,
     // and graceful fallback to the first 6 installed apps when no configured pins exist on host.
     function computeItems(toplevels, installedApps) {
-        const list = _toList(toplevels);
-        const installed = _toList(installedApps);
-        const pins = _toList(pinnedApps);
+        const list = ListUtil.toArray(toplevels);
+        const installed = ListUtil.toArray(installedApps);
+        const pins = ListUtil.toArray(pinnedApps);
         const hideMissing = !!(Config.dock && Config.dock.hideMissingPinned === true);
         const runningByClass = {};
         for (let i = 0; i < list.length; i++) {
             const win = list[i];
             if (!win) continue;
-            const key = _stripDesktop(win.className || win["class"] || win.appId || "");
+            const key = AppIdentity.stripDesktop(win.className || win["class"] || win.appId || "");
             if (!key) continue;
             if (!runningByClass[key]) {
                 runningByClass[key] = [];
@@ -440,13 +368,13 @@ QtObject {
         for (let p = 0; p < pins.length; p++) {
             const appId = String(pins[p] || "");
             if (!appId) continue;
-            const key = _stripDesktop(appId);
-            const matchedApp = _matchInstalledApp(appId, installed);
+            const key = AppIdentity.stripDesktop(appId);
+            const matchedApp = AppIdentity.matchApp(appId, installed);
             const candidateKeys = [
                 appId,
                 matchedApp ? String(matchedApp.id || "") : "",
                 matchedApp ? String(matchedApp.startupWMClass || matchedApp.startupClass || "") : "",
-                matchedApp ? _execBasename(matchedApp.execString) : ""
+                matchedApp ? AppIdentity.execBasename(matchedApp.execString) : ""
             ];
             const wins = _collectRunningWindows(candidateKeys, runningByClass);
 
@@ -462,22 +390,7 @@ QtObject {
                 if (wc) _markSeenKeys(seen, [wc]);
             }
 
-            items.push({
-                appId: matchedApp ? String(matchedApp.id) : appId,
-                label: (wins.length > 0 && wins[0].title)
-                    ? String(wins[0].title)
-                    : (matchedApp && matchedApp.name ? String(matchedApp.name) : appId),
-                iconSource: matchedApp ? String(matchedApp.iconSource || "") : "",
-                pinned: true,
-                running: wins.length > 0,
-                windowCount: wins.length,
-                address: wins.length > 0 ? String(wins[0].address || "") : "",
-                workspaceId: (wins.length > 0 && typeof wins[0].workspaceId === "number") ? wins[0].workspaceId : -1,
-                workspaceName: (wins.length > 0 && wins[0].workspaceName) ? String(wins[0].workspaceName) : "",
-                isAndroid: (matchedApp && !!matchedApp.isAndroid)
-                    || key.indexOf("droidloom") >= 0
-                    || key.indexOf("android.") === 0
-            });
+            items.push(_buildDockItem(appId, matchedApp, wins, true, key));
         }
 
         // If built-in/configured pins matched zero installed apps and zero running windows,
@@ -495,7 +408,7 @@ QtObject {
                 const candidateKeys = [
                     fId,
                     String(app.startupWMClass || app.startupClass || ""),
-                    _execBasename(app.execString)
+                    AppIdentity.execBasename(app.execString)
                 ];
                 const wins = _collectRunningWindows(candidateKeys, runningByClass);
                 _markSeenKeys(seen, candidateKeys);
@@ -503,18 +416,7 @@ QtObject {
                     const wc = wins[wi] ? String(wins[wi].className || wins[wi]["class"] || wins[wi].appId || "") : "";
                     if (wc) _markSeenKeys(seen, [wc]);
                 }
-                items.push({
-                    appId: fId,
-                    label: (wins.length > 0 && wins[0].title) ? String(wins[0].title) : String(app.name || fId),
-                    iconSource: String(app.iconSource || ""),
-                    pinned: true,
-                    running: wins.length > 0,
-                    windowCount: wins.length,
-                    address: wins.length > 0 ? String(wins[0].address || "") : "",
-                    workspaceId: (wins.length > 0 && typeof wins[0].workspaceId === "number") ? wins[0].workspaceId : -1,
-                    workspaceName: (wins.length > 0 && wins[0].workspaceName) ? String(wins[0].workspaceName) : "",
-                    isAndroid: !!app.isAndroid
-                });
+                items.push(_buildDockItem(fId, app, wins, true, ""));
             }
         }
 
@@ -522,9 +424,9 @@ QtObject {
             const w = list[j];
             if (!w) continue;
             const rawId = String(w.className || w["class"] || w.appId || "");
-            const k = _stripDesktop(rawId);
+            const k = AppIdentity.stripDesktop(rawId);
             if (!k) continue;
-            const aliases = _windowAliasesFor(rawId);
+            const aliases = AppIdentity.expandAliases(rawId, true);
             let alreadySeen = false;
             for (let ai = 0; ai < aliases.length; ai++) {
                 if (seen[aliases[ai]]) {
@@ -535,7 +437,7 @@ QtObject {
             if (alreadySeen) continue;
             _markSeenKeys(seen, [rawId]);
             const ws = _collectRunningWindows([rawId], runningByClass);
-            const matchedRunning = _matchInstalledApp(rawId, installed);
+            const matchedRunning = AppIdentity.matchApp(rawId, installed);
             items.push({
                 appId: rawId,
                 label: w.title ? String(w.title) : (matchedRunning && matchedRunning.name ? String(matchedRunning.name) : rawId),

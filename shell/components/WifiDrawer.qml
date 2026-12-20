@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 import "../core/NetworkListModel.js" as NetworkListModel
 
 // Touch-friendly inline Wi-Fi drawer shared by QuickSettingsShade and ControlCenter.
@@ -54,8 +55,8 @@ Surface {
         }
     }
 
-    readonly property var entries: (networkService && Array.isArray(networkService.wifiEntries))
-        ? networkService.wifiEntries
+    readonly property var entries: (networkService && ListUtil.isListLike(networkService.wifiEntries))
+        ? ListUtil.toArray(networkService.wifiEntries)
         : []
     readonly property int rowHeight: Profile.isTablet ? 48 : 38
     readonly property string errorText: (networkService && networkService.lastError)

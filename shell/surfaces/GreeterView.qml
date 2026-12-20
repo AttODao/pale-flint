@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 import "../components"
 
 // Greeter surface matching pale-flint-v2.html:
@@ -190,10 +191,10 @@ Item {
                     id: sessionRows
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 6
-                    visible: Array.isArray(root.sessions) && root.sessions.length > 0
+                    visible: ListUtil.isListLike(root.sessions) && root.sessions.length > 0
 
                     readonly property var groupedRows: {
-                        const list = Array.isArray(root.sessions) ? root.sessions : [];
+                        const list = ListUtil.toArray(root.sessions);
                         const maxRowWidth = cardCol.width;
                         const rows = [];
                         let cur = [];

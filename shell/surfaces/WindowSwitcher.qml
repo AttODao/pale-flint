@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 import "../compositor"
 import "../compositor/ToplevelModel.js" as ToplevelModel
 import "../components"
@@ -33,7 +34,7 @@ PanelWindow {
     color: "transparent"
 
     readonly property var orderedWindows: {
-        const raw = Array.isArray(CompositorAdapter.toplevels) ? CompositorAdapter.toplevels : [];
+        const raw = ListUtil.toArray(CompositorAdapter.toplevels);
         const byAddr = {};
         for (let i = 0; i < raw.length; i++) {
             const w = raw[i];

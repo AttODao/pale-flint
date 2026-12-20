@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 import "../compositor"
 import "../core/BackgroundAudioModel.js" as BackgroundAudioModel
 
@@ -28,13 +29,9 @@ Scope {
     property var _pendingActions: []
     property bool _syncPending: false
 
-    function _isListLike(val) {
-        return !!(val && typeof val !== "string" && typeof val.length === "number");
-    }
-
     function _collectAndroidAppIds() {
         const ids = {};
-        if (root.droidloomService && _isListLike(root.droidloomService.androidApps)) {
+        if (root.droidloomService && ListUtil.isListLike(root.droidloomService.androidApps)) {
             const dlApps = root.droidloomService.androidApps;
             for (let i = 0; i < dlApps.length; i++) {
                 const a = dlApps[i];
@@ -43,7 +40,7 @@ Scope {
                 if (a.startupWMClass) ids[String(a.startupWMClass).toLowerCase()] = true;
             }
         }
-        if (root.appRegistry && _isListLike(root.appRegistry.apps)) {
+        if (root.appRegistry && ListUtil.isListLike(root.appRegistry.apps)) {
             const regApps = root.appRegistry.apps;
             for (let j = 0; j < regApps.length; j++) {
                 const r = regApps[j];
@@ -163,13 +160,13 @@ Scope {
     }
 
     function _applyActions(actions) {
-        if (!_isListLike(actions) || actions.length === 0) return;
+        if (!ListUtil.isListLike(actions) || actions.length === 0) return;
         if (typeof root._commandHandler === "function") {
             root._commandHandler(actions);
             return;
         }
         if (applyProc.running) {
-            const queued = _isListLike(root._pendingActions) ? root._pendingActions.slice() : [];
+            const queued = ListUtil.isListLike(root._pendingActions) ? ListUtil.toArray(root._pendingActions) : [];
             for (let i = 0; i < actions.length; i++) {
                 queued.push(actions[i]);
             }
@@ -311,7 +308,7 @@ Scope {
     Process {
         id: applyProc
         onExited: function() {
-            if (_isListLike(root._pendingActions) && root._pendingActions.length > 0) {
+            if (ListUtil.isListLike(root._pendingActions) && root._pendingActions.length > 0) {
                 const next = root._pendingActions.slice();
                 root._pendingActions = [];
                 root._applyActions(next);

@@ -1,5 +1,7 @@
 .pragma library
 
+.import "ListUtil.js" as ListUtil
+
 // Pure system monitor parsing & formatting helpers (zero Quickshell imports, qmltestrunner-safe).
 
 function parseProcStat(text, prevSample) {
@@ -152,7 +154,7 @@ function isSysmonEnabledInBar(barConfig) {
     var slots = [barConfig.modules.left, barConfig.modules.center, barConfig.modules.right];
     for (var s = 0; s < slots.length; s++) {
         var list = slots[s];
-        if (!Array.isArray(list)) continue;
+        if (!ListUtil.isListLike(list)) continue;
         for (var i = 0; i < list.length; i++) {
             if (String(list[i] || "").trim() === "sysmon") {
                 return true;

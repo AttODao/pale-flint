@@ -23,18 +23,6 @@ Item {
         name: "SensorServiceTests"
 
         property var adapter: null
-        property var monQueryProc: null
-        property var monApplyProc: null
-
-        function _findChild(obj, name) {
-            const list = obj && obj.data ? obj.data : [];
-            for (let i = 0; i < list.length; i++) {
-                if (list[i] && list[i].objectName === name) {
-                    return list[i];
-                }
-            }
-            return null;
-        }
 
         function _resetState() {
             Config.resetToDefaults();
@@ -43,16 +31,7 @@ Item {
             sensorService.suspended = false;
             sensorService._deferredOrientation = "";
             sensorService.orientation = "normal";
-            sensorService._pendingMonName = "";
-            sensorService._pendingTransform = 0;
-            sensorService._monQueryBuf = "";
-
-            monQueryProc = _findChild(sensorService, "monQueryProc");
-            monApplyProc = _findChild(sensorService, "monApplyProc");
-            verify(monQueryProc !== null);
-            verify(monApplyProc !== null);
-            monApplyProc.running = false;
-            monApplyProc.command = [];
+            sensorService._monQueryInFlight = false;
 
             adapter = CompositorAdapter.selectBackend("mock");
             verify(adapter !== null);
@@ -128,9 +107,7 @@ Item {
         function test_mon_query_skips_transform_when_dpms_off() {
             sensorService.suspended = false;
             sensorService.orientation = "right-up";
-            sensorService._pendingMonName = "DSI-1";
-            sensorService._pendingTransform = 3;
-            sensorService._monQueryBuf = JSON.stringify([
+            const rawJson = JSON.stringify([
                 {
                     name: "DSI-1",
                     width: 2400,
@@ -144,9 +121,7 @@ Item {
                 }
             ]);
 
-            monQueryProc.exited(0, 0);
-            compare(monApplyProc.running, false);
-            compare(monApplyProc.command.length, 0);
+            sensorService._handleMonitorsQueryResult("DSI-1", 3, true, rawJson);
             compare(adapter.commandLog.length, 0);
             compare(sensorService._deferredOrientation, "right-up");
         }
@@ -154,9 +129,7 @@ Item {
         function test_mon_query_skips_transform_when_suspended() {
             sensorService.suspended = true;
             sensorService.orientation = "left-up";
-            sensorService._pendingMonName = "DSI-1";
-            sensorService._pendingTransform = 1;
-            sensorService._monQueryBuf = JSON.stringify([
+            const rawJson = JSON.stringify([
                 {
                     name: "DSI-1",
                     width: 2400,
@@ -170,19 +143,15 @@ Item {
                 }
             ]);
 
-            monQueryProc.exited(0, 0);
-            compare(monApplyProc.running, false);
-            compare(monApplyProc.command.length, 0);
+            sensorService._handleMonitorsQueryResult("DSI-1", 1, true, rawJson);
             compare(adapter.commandLog.length, 0);
             compare(sensorService._deferredOrientation, "left-up");
         }
 
-        function test_mon_query_applies_hyprctl_when_active_and_dpms_on() {
+        function test_mon_query_applies_monitor_config_when_active_and_dpms_on() {
             sensorService.suspended = false;
             sensorService.orientation = "right-up";
-            sensorService._pendingMonName = "DSI-1";
-            sensorService._pendingTransform = 3;
-            sensorService._monQueryBuf = JSON.stringify([
+            const rawJson = JSON.stringify([
                 {
                     name: "DSI-1",
                     width: 2400,
@@ -196,14 +165,29 @@ Item {
                 }
             ]);
 
-            monQueryProc.exited(0, 0);
-            compare(monApplyProc.running, true);
-            compare(monApplyProc.command, [
-                "hyprctl",
-                "eval",
+            sensorService._handleMonitorsQueryResult("DSI-1", 3, true, rawJson);
+            compare(adapter.commandLog.length, 1);
+            compare(adapter.commandLog[0].command, "applyMonitorConfig");
+            compare(
+                adapter.commandLog[0].args.luaExpr,
                 "hl.monitor({ output = \"DSI-1\", mode = \"2400x1600@60\", position = \"0x0\", scale = 1.5, transform = 3 })"
-            ]);
-            compare(adapter.commandLog.length, 0);
+            );
+        }
+
+        function test_set_rotation_locked_writes_only_auto_rotate() {
+            Config.loadConfigObject({
+                profile: "tablet",
+                tablet: { autoRotate: true }
+            });
+            sensorService.setRotationLocked(true);
+            compare(Config.stateData.tablet.autoRotate, false);
+            compare(Config.stateData.tablet.rotationLocked, undefined);
+            compare(Profile.rotationLocked, true);
+
+            sensorService.setRotationLocked(false);
+            compare(Config.stateData.tablet.autoRotate, true);
+            compare(Config.stateData.tablet.rotationLocked, undefined);
+            compare(Profile.rotationLocked, false);
         }
     }
 }

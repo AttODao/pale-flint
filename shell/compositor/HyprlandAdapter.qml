@@ -1,8 +1,8 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
-import Quickshell.Io
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 import "ToplevelModel.js" as ToplevelModel
 import "HyprlandLua.js" as HyprlandLua
 
@@ -53,6 +53,18 @@ Scope {
         target: Hyprland
         function onRawEvent(event) {
             const evName = (event && event.name) ? String(event.name) : "";
+            if (evName === "changefloatingmode") {
+                const evData = (event && event.data !== undefined && event.data !== null) ? String(event.data) : "";
+                const parts = evData.split(",");
+                const addr = parts.length > 0 ? ToplevelModel.normalizeAddress(parts[0]) : "";
+                if (addr) {
+                    delete root._floatingMirror[addr];
+                    delete root._pinnedMirror[addr];
+                } else {
+                    root._floatingMirror = ({});
+                    root._pinnedMirror = ({});
+                }
+            }
             if (evName === "openwindow"
                     || evName === "closewindow"
                     || evName === "movewindow"
@@ -70,10 +82,6 @@ Scope {
         }
     }
 
-    function _isListLike(val) {
-        return !!(val && typeof val !== "string" && typeof val.length === "number");
-    }
-
     function _refreshToplevels() {
         if (typeof Hyprland.refreshToplevels === "function") {
             Hyprland.refreshToplevels();
@@ -82,7 +90,7 @@ Scope {
     }
 
     function _diffToplevels() {
-        const list = _isListLike(toplevels) ? toplevels : [];
+        const list = ListUtil.isListLike(toplevels) ? toplevels : [];
         const nextMap = {};
         const prevMap = _knownAddresses || {};
         for (let i = 0; i < list.length; i++) {
@@ -108,7 +116,7 @@ Scope {
 
     function _findToplevel(address) {
         const target = ToplevelModel.normalizeAddress(address);
-        const list = _isListLike(toplevels) ? toplevels : [];
+        const list = ListUtil.isListLike(toplevels) ? toplevels : [];
         for (let i = 0; i < list.length; i++) {
             if (list[i] && String(list[i].address || "") === target) {
                 return list[i];
@@ -117,12 +125,20 @@ Scope {
         return null;
     }
 
-    Process {
-        id: helperProc
+    CommandRunner {
+        id: helperRunner
     }
 
-    Process {
-        id: styleProc
+    CommandRunner {
+        id: styleRunner
+    }
+
+    CommandRunner {
+        id: monitorsQueryRunner
+    }
+
+    CommandRunner {
+        id: devicesQueryRunner
     }
 
     function _dispatch(expr) {
@@ -131,9 +147,50 @@ Scope {
         }
     }
 
-    function _runCmd(argv) {
-        helperProc.command = argv;
-        helperProc.running = true;
+    function _runCmd(argv, onDone) {
+        helperRunner.enqueue(argv, onDone);
+    }
+
+    function queryMonitorsJson(callback) {
+        const sig = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "";
+        if (!sig) {
+            if (typeof callback === "function") callback(false, "");
+            return;
+        }
+        monitorsQueryRunner.enqueue(["hyprctl", "monitors", "-j"], function(code, out) {
+            const text = String(out || "");
+            if (typeof callback === "function") {
+                callback(code === 0 && text.trim().length > 0, text);
+            }
+        });
+    }
+
+    function applyMonitorConfig(spec, callback) {
+        const expr = (typeof spec === "string")
+            ? spec
+            : HyprlandLua.monitor(spec, spec ? spec.refreshRate : undefined);
+        if (!expr) {
+            if (typeof callback === "function") callback(false);
+            return false;
+        }
+        _runCmd(["hyprctl", "eval", expr], function(code) {
+            if (typeof callback === "function") callback(code === 0);
+        });
+        return true;
+    }
+
+    function queryDevicesJson(callback) {
+        const sig = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "";
+        if (!sig) {
+            if (typeof callback === "function") callback(false, "");
+            return;
+        }
+        devicesQueryRunner.coalesce(["hyprctl", "devices", "-j"], function(code, out) {
+            const text = String(out || "");
+            if (typeof callback === "function") {
+                callback(code === 0 && text.trim().length > 0, text);
+            }
+        });
     }
 
     function isPortrait(mon) {
@@ -209,8 +266,7 @@ Scope {
         if (maximized && address) {
             _dispatch(HyprlandLua.focusToplevel(address));
         }
-        var targetInternal = maximized ? (Profile.isTabletFullscreen ? 2 : 1) : 0;
-        _dispatch(HyprlandLua.fullscreenState(targetInternal, 0, address));
+        _dispatch(HyprlandLua.maximizeState(maximized, Profile.isTabletFullscreen, address));
         _refreshToplevels();
     }
 
@@ -307,7 +363,7 @@ Scope {
     function setMonitorTransform(monitorName, transform) {
         if (!monitorName) return;
         var mon = null;
-        var list = _isListLike(monitors) ? monitors : [];
+        var list = ListUtil.isListLike(monitors) ? monitors : [];
         for (var i = 0; i < list.length; i++) {
             if (list[i] && String(list[i].name || "") === String(monitorName)) {
                 mon = list[i];
@@ -352,9 +408,7 @@ Scope {
     function setTabletGaplessStyle(gapless) {
         var expr = HyprlandLua.tabletLayoutStyle(!!gapless);
         if (!expr) return;
-        styleProc.running = false;
-        styleProc.command = ["hyprctl", "eval", expr];
-        styleProc.running = true;
+        styleRunner.coalesce(["hyprctl", "eval", expr]);
     }
 
     function execApp(command) {

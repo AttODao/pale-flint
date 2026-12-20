@@ -1,6 +1,9 @@
 import QtQuick
 import "../core"
+import "../core/FileIO.js" as FileIO
+import "../core/ListUtil.js" as ListUtil
 import "ToplevelModel.js" as ToplevelModel
+import "HyprlandLua.js" as HyprlandLua
 
 QtObject {
     id: root
@@ -14,6 +17,10 @@ QtObject {
     property var activeToplevel: null
     property var commandLog: []
     property bool tabletGaplessStyle: false
+    property bool mockMonitorsQueryOk: true
+    property string mockMonitorsJson: ""
+    property bool mockDevicesQueryOk: true
+    property var mockDevicesObj: null
 
     signal stateUpdated()
     signal toplevelOpened(var toplevel)
@@ -34,17 +41,10 @@ QtObject {
     function loadFixture(path) {
         fixturePath = path || "";
         if (!fixturePath) return false;
-        try {
-            const xhr = new XMLHttpRequest();
-            const url = fixturePath.indexOf("file://") === 0 ? fixturePath : ("file://" + fixturePath);
-            xhr.open("GET", url, false);
-            xhr.send();
-            if ((xhr.status === 0 || xhr.status === 200) && xhr.responseText) {
-                loadFixtureObject(JSON.parse(xhr.responseText));
-                return true;
-            }
-        } catch (e) {
-            // Fixture failed to load.
+        const parsed = FileIO.readJson(fixturePath);
+        if (parsed && typeof parsed === "object") {
+            loadFixtureObject(parsed);
+            return true;
         }
         return false;
     }
@@ -134,12 +134,49 @@ QtObject {
         stateUpdated();
     }
 
+    function queryMonitorsJson(callback) {
+        _record("queryMonitorsJson", {});
+        if (typeof callback !== "function") return;
+        if (!mockMonitorsQueryOk) {
+            callback(false, "");
+            return;
+        }
+        const json = (mockMonitorsJson && mockMonitorsJson.length > 0)
+            ? mockMonitorsJson
+            : JSON.stringify(monitors || []);
+        callback(true, json);
+    }
+
+    function applyMonitorConfig(spec, callback) {
+        const luaExpr = (typeof spec === "string")
+            ? spec
+            : HyprlandLua.monitor(spec, spec ? spec.refreshRate : undefined);
+        if (!luaExpr) {
+            if (typeof callback === "function") callback(false);
+            return false;
+        }
+        _record("applyMonitorConfig", { spec: spec, luaExpr: luaExpr });
+        if (typeof callback === "function") callback(true);
+        return true;
+    }
+
+    function queryDevicesJson(callback) {
+        _record("queryDevicesJson", {});
+        if (typeof callback !== "function") return;
+        if (!mockDevicesQueryOk) {
+            callback(false, "");
+            return;
+        }
+        const payload = mockDevicesObj || { keyboards: [], mice: [] };
+        callback(true, JSON.stringify(payload));
+    }
+
     function stepWorkspace(delta) {
         const step = Number(delta) || 0;
         if (step === 0) return;
         const curId = (activeWorkspace && typeof activeWorkspace.id === "number") ? activeWorkspace.id : 1;
         let targetId = Math.max(1, curId + (step > 0 ? 1 : -1));
-        if (Array.isArray(workspaces) && workspaces.length > 0) {
+        if (ListUtil.isListLike(workspaces) && workspaces.length > 0) {
             let idx = -1;
             for (let i = 0; i < workspaces.length; i++) {
                 if (workspaces[i].id === curId) {

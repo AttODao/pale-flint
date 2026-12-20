@@ -147,7 +147,7 @@ TestCase {
         const shellSrc = _readRelativeFile("../../shell/shell.qml");
         verify(shellSrc.length > 0, "Failed to read shell/shell.qml");
         verify(shellSrc.indexOf("DisplayModeModel.js") >= 0, "shell.qml must import DisplayModeModel.js");
-        verify(shellSrc.indexOf("id: lockRestoreCheckProc") >= 0, "shell.qml must define lockRestoreCheckProc");
+        verify(shellSrc.indexOf("CompositorAdapter.queryMonitorsJson") >= 0, "shell.qml must call CompositorAdapter.queryMonitorsJson");
         verify(shellSrc.indexOf("HYPRLAND_INSTANCE_SIGNATURE") >= 0, "shell.qml must check HYPRLAND_INSTANCE_SIGNATURE");
         verify(shellSrc.indexOf("DisplayModeModel.isHyprlandSessionLocked") >= 0, "shell.qml must call DisplayModeModel.isHyprlandSessionLocked");
         verify(shellSrc.indexOf("lockScreen.lock()") >= 0, "shell.qml must call lockScreen.lock()");

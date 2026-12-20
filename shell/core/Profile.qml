@@ -17,7 +17,14 @@ QtObject {
     readonly property string convergenceOverride: String((Config.convergence && Config.convergence.override) || "auto")
     readonly property bool autoSwitchEnabled: !Config.convergence || Config.convergence.autoSwitch !== false
     readonly property bool keepTabletGestures: isTabletDevice && (!Config.convergence || Config.convergence.keepTabletGestures !== false)
-    readonly property bool rotationLocked: !!(Config.tablet && (Config.tablet.rotationLocked === true || Config.tablet.autoRotate === false))
+    readonly property bool rotationLocked: {
+        const t = Config.tablet;
+        if (!t) return false;
+        if (t.autoRotate !== undefined) {
+            return t.autoRotate === false;
+        }
+        return t.rotationLocked === true;
+    }
 
     readonly property string activeProfile: {
         if (convergenceOverride === "tablet" || convergenceOverride === "desktop" || convergenceOverride === "laptop") {
