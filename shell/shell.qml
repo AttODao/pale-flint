@@ -388,6 +388,13 @@ ShellRoot {
             guardKey: "",
             openFn: function(_tab) { quickNotePanel.open(); },
             closeFn: function() { quickNotePanel.close(); }
+        },
+        "multitask": {
+            item: multitaskMenu,
+            defaultTab: "",
+            guardKey: "",
+            openFn: function(_tab) { multitaskMenu.open(); },
+            closeFn: function() { multitaskMenu.close(); }
         }
     })
 
@@ -840,6 +847,14 @@ ShellRoot {
             isHomeVisible: root.isHomeVisible
             dragRevealProgress: navBar.dockRevealProgress
             onLauncherRequested: ipcRouter.launcherOpenRequested("apps")
+            onDockDragZoneChanged: function(zone) {
+                if (zone && zone !== "cancel") {
+                    snapPreviewOverlay.showZone(zone, 0.5, true);
+                } else {
+                    snapPreviewOverlay.hide();
+                }
+            }
+            onDockDragEnded: snapPreviewOverlay.hide()
         }
     }
 
@@ -857,6 +872,25 @@ ShellRoot {
         onNotificationsRequested: ipcRouter.panelToggle("notifications")
         onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
         onSpotlightRequested: ipcRouter.launcherOpen("apps")
+    }
+
+    MultitaskMenu {
+        id: multitaskMenu
+        tabletWindowService: tabletWindowSvc
+        slideOverService: slideOverSvc
+        isHomeVisible: root.isHomeVisible
+        gameModeActive: gameModeSvc.active
+        anyShadeOpen: root.anyShadeOpen
+    }
+
+    SplitDivider {
+        id: splitDivider
+        tabletWindowService: tabletWindowSvc
+        isHomeVisible: root.isHomeVisible
+        onPreviewZoneRequested: function(zone, ratio) {
+            snapPreviewOverlay.showZone(zone, ratio, true);
+        }
+        onPreviewHideRequested: snapPreviewOverlay.hide()
     }
 
     FreeformHeader {
@@ -945,9 +979,9 @@ ShellRoot {
             return list[0];
         }
 
-        function showZone(zone, ratio) {
+        function showZone(zone, ratio, persistent) {
             const ov = _targetOverlay();
-            return ov ? ov.showZone(zone, ratio) : false;
+            return ov ? ov.showZone(zone, ratio, persistent) : false;
         }
 
         function hide() {

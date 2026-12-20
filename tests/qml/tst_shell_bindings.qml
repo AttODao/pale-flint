@@ -282,4 +282,24 @@ TestCase {
         verify(launcherSrc.indexOf("anchors.verticalCenter: Profile.isTablet ? undefined : parent.verticalCenter") >= 0,
                "Launcher.qml must keep centered layout on desktop/laptop");
     }
+
+    function test_waveP3MultitaskDividerAndDockDragWiring() {
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.length > 0, "Failed to read shell/shell.qml");
+        verify(shellSrc.indexOf("MultitaskMenu {") >= 0, "shell.qml must instantiate MultitaskMenu");
+        verify(shellSrc.indexOf("SplitDivider {") >= 0, "shell.qml must instantiate SplitDivider");
+        verify(shellSrc.indexOf("\"multitask\": {") >= 0, "_overlayRegistry must include multitask");
+        verify(shellSrc.indexOf("onPreviewZoneRequested:") >= 0, "SplitDivider must wire previewZoneRequested");
+        verify(shellSrc.indexOf("onPreviewHideRequested: snapPreviewOverlay.hide()") >= 0, "SplitDivider must wire previewHideRequested");
+        verify(shellSrc.indexOf("snapPreviewOverlay.showZone(zone, ratio, true)") >= 0, "SplitDivider must use persistent snap preview");
+
+        const blocks = _extractVariantsBlocks(shellSrc);
+        let dockBlock = "";
+        for (let i = 0; i < blocks.length; i++) {
+            if (blocks[i].indexOf("id: dockVariants") >= 0) dockBlock = blocks[i];
+        }
+        verify(dockBlock.length > 0, "Missing dockVariants block");
+        verify(dockBlock.indexOf("onDockDragZoneChanged:") >= 0, "dockVariants must wire onDockDragZoneChanged");
+        verify(dockBlock.indexOf("onDockDragEnded: snapPreviewOverlay.hide()") >= 0, "dockVariants must wire onDockDragEnded");
+    }
 }

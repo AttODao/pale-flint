@@ -75,4 +75,25 @@ TestCase {
         compare(soL.y, 40 + 12);
         compare(soL.y + soL.height, 1068 - 52 - 12);
     }
+
+    function test_splitAliasesAndPortraitRatios() {
+        compare(SnapPreview.normalizeZone("split-left"), "left");
+        compare(SnapPreview.normalizeZone("split-right"), "right");
+        compare(SnapPreview.normalizeZone("split-top"), "top");
+        compare(SnapPreview.normalizeZone("split-bottom"), "bottom");
+        compare(SnapPreview.normalizeZone("maximize-primary"), "maximize");
+        compare(SnapPreview.normalizeZone("maximize-secondary"), "maximize");
+
+        const top33 = SnapPreview.computeZoneRect("split-top", 1068, 1600, 28, 0, { splitRatio: 0.33, margin: 12 });
+        const bot33 = SnapPreview.computeZoneRect("split-bottom", 1068, 1600, 28, 0, { splitRatio: 0.33, margin: 12 });
+        const top67 = SnapPreview.computeZoneRect("split-top", 1068, 1600, 28, 0, { splitRatio: 0.67, margin: 12 });
+        compare(top33.zone, "top");
+        compare(bot33.zone, "bottom");
+        verify(top33.height < top67.height);
+        verify(top33.y + top33.height < bot33.y);
+
+        const maxPri = SnapPreview.computeZoneRect("maximize-primary", 1600, 1068, 28, 0, { margin: 12 });
+        compare(maxPri.zone, "maximize");
+        compare(maxPri.label, "Maximize");
+    }
 }

@@ -459,6 +459,12 @@ in
         description = "Default windowing policy for normal application windows on the tablet profile.";
       };
 
+      legacyFreeformHeader = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Show the legacy wide floating FreeformHeader toolbar instead of relying solely on the compact top-center multitasking menu.";
+      };
+
       floatingClassPatterns = lib.mkOption {
         type = lib.types.listOf lib.types.str;
         default = [

@@ -166,6 +166,7 @@ let
       inherit (cfg.tablet)
         displayMode
         defaultWindowMode
+        legacyFreeformHeader
         floatingClassPatterns
         autoRotate
         homeScreenEnabled

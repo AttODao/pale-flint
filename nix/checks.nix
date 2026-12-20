@@ -587,6 +587,7 @@ in
           .profile == "tablet" and
           .tablet.displayMode == "fullscreen" and
           .tablet.defaultWindowMode == "maximized" and
+          .tablet.legacyFreeformHeader == false and
           .tablet.navBarMode == "buttons" and
           .tablet.muteHiddenApps == true and
           .tablet.homeGrid.columnsLandscape == 6 and

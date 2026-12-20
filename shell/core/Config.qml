@@ -81,6 +81,7 @@ QtObject {
             tablet: {
                 displayMode: "fullscreen",
                 defaultWindowMode: "maximized",
+                legacyFreeformHeader: false,
                 navBarMode: "gestures",
                 homeScreenEnabled: true,
                 muteHiddenApps: true,

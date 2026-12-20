@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import "../core"
 import "../core/ListUtil.js" as ListUtil
 import "../core/MonitorLayoutModel.js" as MonitorLayout
+import "../core/DockDragModel.js" as DockDragModel
 import "../compositor"
 import "../components"
 import "../services"
@@ -37,6 +38,8 @@ Scope {
     )
 
     signal launcherRequested()
+    signal dockDragZoneChanged(string zone)
+    signal dockDragEnded()
 
     readonly property alias controller: ctrl
     readonly property var dockItems: ctrl.computeItems(
@@ -117,6 +120,12 @@ Scope {
     property real _hoveredCenterX: 0
     property bool _contextMenuVisible: false
     property var _contextMenuItem: null
+    property bool _dragActive: false
+    property bool _dragCanceled: false
+    property var _dragItem: null
+    property string _dragZone: ""
+    property real _dragGlobalX: 0
+    property real _dragGlobalY: 0
 
     function _openContextMenu(item) {
         if (Profile.isTablet || !item) return;
@@ -218,6 +227,28 @@ Scope {
         ctrl.onAppLaunched();
     }
 
+    function _resolveItemIconSource(item) {
+        if (!item) return "";
+        const src = String(item.iconSource || "");
+        if (src.length > 0) return src;
+        if (root.appRegistry && item.appId) {
+            const looked = root.appRegistry.byId(item.appId);
+            if (looked && looked.iconSource) return String(looked.iconSource);
+        }
+        return "";
+    }
+
+    function _snapshotDockItem(item) {
+        if (!item) return null;
+        return {
+            appId: String(item.appId || ""),
+            label: String(item.label || ""),
+            iconSource: root._resolveItemIconSource(item),
+            address: String(item.address || ""),
+            isAndroid: !!item.isAndroid
+        };
+    }
+
     function _splitApp(appId, address) {
         if (address && address.length > 0) {
             if (tabletWindowService) {
@@ -233,6 +264,102 @@ Scope {
             _launchWithIntent(appId, "split");
         }
         ctrl.onAppLaunched();
+    }
+
+    function _splitAppSecondary(appId, address) {
+        const portrait = Profile.isPortrait || CompositorAdapter.isPortrait(null);
+        if (address && address.length > 0) {
+            if (tabletWindowService) {
+                const activeAddr = (CompositorAdapter.activeToplevel && CompositorAdapter.activeToplevel.address !== address)
+                    ? String(CompositorAdapter.activeToplevel.address)
+                    : "";
+                if (activeAddr) {
+                    tabletWindowService.enterSplit(activeAddr, address);
+                } else {
+                    tabletWindowService.enterSplit(address, "");
+                }
+            } else {
+                CompositorAdapter.focusToplevel(address);
+                CompositorAdapter.snapToplevel(address, portrait ? "down" : "right");
+            }
+        } else if (appId && appId.length > 0) {
+            _launchWithIntent(appId, "split-secondary");
+        }
+        ctrl.onAppLaunched();
+    }
+
+    function _handleDockDrop(item, zone) {
+        if (!item || !zone || zone === "cancel") return;
+        const appId = String(item.appId || "");
+        const address = String(item.address || "");
+        if (zone === "split-left" || zone === "split-top") {
+            _splitApp(appId, address);
+        } else if (zone === "split-right" || zone === "split-bottom") {
+            _splitAppSecondary(appId, address);
+        } else if (zone === "slideover-left" || zone === "slideover-right") {
+            const targetEdge = (zone === "slideover-left") ? "left" : "right";
+            if (root.slideOverService) {
+                root.slideOverService.setEdge(targetEdge);
+            }
+            if (address.length > 0 && root.slideOverService) {
+                root.slideOverService.attach(address);
+            } else if (appId.length > 0) {
+                _launchWithIntent(appId, zone);
+            }
+            ctrl.onAppLaunched();
+        }
+    }
+
+    function _updateDockDrag(sourceItem, modelItem, localX, localY, dx, dy) {
+        if (!Profile.isTablet || !sourceItem) return;
+        if (!root._dragActive) {
+            if (!DockDragModel.shouldActivateDrag(dx, dy)) return;
+            root._dragActive = true;
+            root._dragItem = root._snapshotDockItem(modelItem);
+            ctrl.closeLongPressMenu();
+            peekTimer.stop();
+        }
+        const vpW = root.screenRect.width > 0 ? root.screenRect.width : 1600;
+        const vpH = root.screenRect.height > 0 ? root.screenRect.height : 1068;
+        const dockWinX = Math.round((vpW - dockWindow.width) / 2);
+        const dockWinY = vpH - ctrl.bottomMargin - dockWindow.height;
+        const winPt = sourceItem.mapToItem(dockSurface, localX, localY);
+        const gx = dockWinX + winPt.x;
+        const gy = dockWinY + winPt.y;
+        root._dragGlobalX = gx;
+        root._dragGlobalY = gy;
+        const isPortrait = Profile.isPortrait || CompositorAdapter.isPortrait(null);
+        const dockBandH = ctrl.dockHeight + ctrl.bottomMargin;
+        const nextZone = DockDragModel.classifyDropZone(gx, gy, vpW, vpH, dockBandH, isPortrait);
+        if (nextZone !== root._dragZone) {
+            root._dragZone = nextZone;
+            root.dockDragZoneChanged(nextZone);
+        }
+    }
+
+    function _clearDockDrag() {
+        const wasActive = root._dragActive;
+        root._dragActive = false;
+        root._dragItem = null;
+        root._dragZone = "";
+        if (wasActive) {
+            root.dockDragEnded();
+        }
+    }
+
+    function _finishDockDrag() {
+        const canceled = root._dragCanceled;
+        const wasActive = root._dragActive;
+        const item = root._dragItem;
+        const zone = root._dragZone;
+        root._dragCanceled = false;
+        root._clearDockDrag();
+        if (!wasActive) return;
+        if (!canceled && zone && zone !== "cancel") {
+            root._handleDockDrop(item, zone);
+        } else if (ctrl.isOverlayPeek) {
+            ctrl.peek();
+        }
     }
 
     function _freeformApp(appId, address) {
@@ -602,7 +729,7 @@ Scope {
             onTriggered: dockWindow._hideAnimating = false
         }
 
-        visible: ctrl.enabled && root.monitorLayout.showDock && (dockWindow.dockShown || dockWindow.dragRevealing || dockWindow._hideAnimating)
+        visible: ctrl.enabled && root.monitorLayout.showDock && (dockWindow.dockShown || dockWindow.dragRevealing || dockWindow._hideAnimating || root._dragActive)
         anchors {
             bottom: true
         }
@@ -713,21 +840,13 @@ Scope {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 appId: dockSlot.modelData.appId
                                 label: dockSlot.modelData.label
-                                iconSource: {
-                                    const src = String(dockSlot.modelData.iconSource || "");
-                                    if (src.length > 0) return src;
-                                    if (root.appRegistry && dockSlot.modelData.appId) {
-                                        const looked = root.appRegistry.byId(dockSlot.modelData.appId);
-                                        if (looked && looked.iconSource) return String(looked.iconSource);
-                                    }
-                                    return "";
-                                }
+                                iconSource: root._resolveItemIconSource(dockSlot.modelData)
                                 iconSize: dockWindow.itemSize
                                 isAndroid: (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false) && !!dockSlot.modelData.isAndroid
                                 badgeCount: root.notificationService
                                     ? root.notificationService.badgeCountFor(dockSlot.modelData.appId)
                                     : 0
-                                scale: iconMouse.pressed ? 0.92 : 1.0
+                                scale: (iconMouse.pressed && !root._dragActive) ? 0.92 : 1.0
 
                                 Behavior on scale {
                                     NumberAnimation {
@@ -766,6 +885,7 @@ Scope {
                                     }
                                 }
                                 onClicked: function(mouse) {
+                                    if (root._dragActive) return;
                                     if (!Profile.isTablet && mouse.button === Qt.RightButton) {
                                         root._openContextMenu(dockSlot.modelData);
                                     } else {
@@ -774,9 +894,43 @@ Scope {
                                     }
                                 }
                                 onPressAndHold: function(mouse) {
+                                    if (root._dragActive || dockDrag.active) return;
                                     if (Profile.isTablet || mouse.button === Qt.LeftButton) {
                                         ctrl.openLongPressMenu(dockSlot.modelData.appId, dockSlot.modelData.address);
                                     }
+                                }
+                            }
+
+                            DragHandler {
+                                id: dockDrag
+                                enabled: Profile.isTablet
+                                target: null
+                                dragThreshold: 12
+                                acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
+                                grabPermissions: PointerHandler.CanTakeOverFromAnything
+
+                                onActiveChanged: {
+                                    if (active) {
+                                        root._dragCanceled = false;
+                                        root._dragZone = "";
+                                        const localX = centroid.pressPosition.x + activeTranslation.x;
+                                        const localY = centroid.pressPosition.y + activeTranslation.y;
+                                        root._updateDockDrag(dockItem, dockSlot.modelData, localX, localY, activeTranslation.x, activeTranslation.y);
+                                    } else {
+                                        root._finishDockDrag();
+                                    }
+                                }
+
+                                onActiveTranslationChanged: {
+                                    if (!active) return;
+                                    const localX = centroid.pressPosition.x + activeTranslation.x;
+                                    const localY = centroid.pressPosition.y + activeTranslation.y;
+                                    root._updateDockDrag(dockItem, dockSlot.modelData, localX, localY, activeTranslation.x, activeTranslation.y);
+                                }
+
+                                onCanceled: {
+                                    root._dragCanceled = true;
+                                    root._clearDockDrag();
                                 }
                             }
                         }
@@ -804,6 +958,46 @@ Scope {
                     anchors.verticalCenter: parent.verticalCenter
                     onClicked: root.launcherRequested()
                 }
+            }
+        }
+    }
+
+    // Full-screen click-through ghost icon overlay during tablet Dock drag-to-split / Slide Over.
+    PanelWindow {
+        id: dragGhostWindow
+        screen: root.targetScreen ? root.targetScreen : null
+        visible: Profile.isTablet && root._dragActive && root._dragItem !== null
+        anchors {
+            top: true
+            bottom: true
+            left: true
+            right: true
+        }
+        exclusiveZone: 0
+        mask: Region {}
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        WlrLayershell.namespace: "pale-flint-dock-drag-ghost"
+        color: "transparent"
+
+        readonly property int topReservePx: (!Profile.isTabletFullscreen || (Config.bar && Config.bar.tabletAlwaysVisible === true && (!Config.bar || Config.bar.tabletReserveSpace !== false)))
+            ? Profile.barHeight
+            : 0
+
+        Item {
+            anchors.fill: parent
+
+            AppIcon {
+                x: Math.round(root._dragGlobalX - width / 2)
+                y: Math.round(root._dragGlobalY - dragGhostWindow.topReservePx - height / 2)
+                appId: root._dragItem ? String(root._dragItem.appId || "") : ""
+                label: root._dragItem ? String(root._dragItem.label || "") : ""
+                iconSource: root._dragItem ? String(root._dragItem.iconSource || "") : ""
+                iconSize: dockWindow.itemSize + 8
+                isAndroid: !!(root._dragItem && root._dragItem.isAndroid)
+                badgeCount: 0
+                opacity: 0.92
+                scale: 1.06
             }
         }
     }

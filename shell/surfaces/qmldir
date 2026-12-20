@@ -32,3 +32,5 @@ SnapPreviewOverlay 1.0 SnapPreviewOverlay.qml
 ExtraDimOverlay 1.0 ExtraDimOverlay.qml
 AppLaunchOverlay 1.0 AppLaunchOverlay.qml
 AppLaunchOverlayContent 1.0 AppLaunchOverlayContent.qml
+MultitaskMenu 1.0 MultitaskMenu.qml
+SplitDivider 1.0 SplitDivider.qml

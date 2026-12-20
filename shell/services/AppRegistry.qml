@@ -182,6 +182,18 @@ Scope {
                 CompositorAdapter.focusToplevel(addr);
                 CompositorAdapter.snapToplevel(addr, "left");
             }
+        } else if (action === "split-secondary") {
+            if (root.tabletWindowService) {
+                if (activeBefore && activeBefore !== addr) {
+                    root.tabletWindowService.enterSplit(activeBefore, addr);
+                } else {
+                    root.tabletWindowService.enterSplit(addr, "");
+                }
+            } else {
+                const isPortrait = Profile.isPortrait || CompositorAdapter.isPortrait(null);
+                CompositorAdapter.focusToplevel(addr);
+                CompositorAdapter.snapToplevel(addr, isPortrait ? "down" : "right");
+            }
         } else if (action === "maximize") {
             if (root.tabletWindowService) {
                 root.tabletWindowService.maximize(addr);
@@ -196,6 +208,11 @@ Scope {
             }
         } else if (action === "slideover") {
             if (root.slideOverService) {
+                root.slideOverService.attach(addr);
+            }
+        } else if (action === "slideover-left" || action === "slideover-right") {
+            if (root.slideOverService) {
+                root.slideOverService.setEdge(action === "slideover-left" ? "left" : "right");
                 root.slideOverService.attach(addr);
             }
         }

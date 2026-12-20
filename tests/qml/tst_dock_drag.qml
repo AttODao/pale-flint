@@ -1,0 +1,120 @@
+import QtQuick
+import QtTest
+import "../../shell/core"
+import "../../shell/core/DockDragModel.js" as DockDrag
+import "../../shell/compositor"
+import "../../shell/services"
+
+TestCase {
+    id: testCase
+    name: "DockDragTests"
+
+    TabletWindowService {
+        id: tabletWinSvc
+    }
+
+    SlideOverService {
+        id: slideOverSvc
+        tabletWindowService: tabletWinSvc
+    }
+
+    AppRegistry {
+        id: appReg
+        tabletWindowService: tabletWinSvc
+        slideOverService: slideOverSvc
+    }
+
+    function _readRelativeFile(path) {
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", Qt.resolvedUrl(path), false);
+        xhr.send();
+        return (xhr.status === 0 || xhr.status === 200) ? String(xhr.responseText || "") : "";
+    }
+
+    function init() {
+        Config.resetToDefaults();
+        CompositorAdapter.selectBackend("mock");
+        tabletWinSvc.reset();
+        slideOverSvc.reset();
+    }
+
+    function test_activationThreshold() {
+        compare(DockDrag.DRAG_ACTIVATE_UP_PX, 28);
+        compare(DockDrag.shouldActivateDrag(0, -27), false);
+        compare(DockDrag.shouldActivateDrag(0, -28), true);
+        compare(DockDrag.shouldActivateDrag(40, -32), true);
+        compare(DockDrag.shouldActivateDrag(0, 20), false);
+        compare(DockDrag.shouldActivateDrag(0, NaN), false);
+    }
+
+    function test_classifyDropZoneLandscape() {
+        const w = 1600;
+        const h = 1068;
+        const band = 102;
+        // Near dock band + 36px buffer cancels.
+        compare(DockDrag.classifyDropZone(100, h - band - 36, w, h, band, false), "cancel");
+        compare(DockDrag.classifyDropZone(800, h - 10, w, h, band, false), "cancel");
+
+        compare(DockDrag.classifyDropZone(100, 400, w, h, band, false), "split-left");
+        compare(DockDrag.classifyDropZone(383, 400, w, h, band, false), "split-left");
+        compare(DockDrag.classifyDropZone(500, 400, w, h, band, false), "slideover-left");
+        compare(DockDrag.classifyDropZone(799, 400, w, h, band, false), "slideover-left");
+        compare(DockDrag.classifyDropZone(800, 400, w, h, band, false), "slideover-right");
+        compare(DockDrag.classifyDropZone(1216, 400, w, h, band, false), "slideover-right");
+        compare(DockDrag.classifyDropZone(1217, 400, w, h, band, false), "split-right");
+    }
+
+    function test_classifyDropZonePortrait() {
+        const w = 1068;
+        const h = 1600;
+        const band = 102;
+        compare(DockDrag.classifyDropZone(500, h - band - 36, w, h, band, true), "cancel");
+        compare(DockDrag.classifyDropZone(500, 200, w, h, band, true), "split-top");
+        compare(DockDrag.classifyDropZone(500, 560, w, h, band, true), "slideover-right");
+        compare(DockDrag.classifyDropZone(500, 1041, w, h, band, true), "split-bottom");
+    }
+
+    function test_appRegistrySecondarySplitAndSlideOverEdgeIntents() {
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: { displayMode: "fullscreen" }
+        });
+        CompositorAdapter.impl.loadFixtureObject({
+            monitors: [{ name: "DSI-1", width: 1600, height: 1068, focused: true, activeWorkspaceId: 1 }],
+            workspaces: [{ id: 1, name: "1", active: true }],
+            toplevels: [
+                { address: "0xpri", className: "floorp", title: "Floorp", workspaceId: 1, focused: true },
+                { address: "0xsec", className: "foot", title: "Foot", workspaceId: 1, focused: false }
+            ]
+        });
+
+        appReg._applyWindowIntent("split-secondary", "0xsec", "0xpri");
+        verify(tabletWinSvc.isSplitActive);
+        compare(tabletWinSvc.splitPair.primary, "0xpri");
+        compare(tabletWinSvc.splitPair.secondary, "0xsec");
+
+        appReg._applyWindowIntent("slideover-left", "0xsec", "0xpri");
+        compare(slideOverSvc.edge, "left");
+        compare(slideOverSvc.activeAddress, "0xsec");
+
+        appReg._applyWindowIntent("slideover-right", "0xsec", "0xpri");
+        compare(slideOverSvc.edge, "right");
+        compare(slideOverSvc.activeAddress, "0xsec");
+    }
+
+    function test_dockQmlDragInvariants() {
+        const dockSrc = _readRelativeFile("../../shell/surfaces/Dock.qml");
+        verify(dockSrc.length > 0);
+        verify(dockSrc.indexOf("DockDragModel.js") >= 0);
+        verify(dockSrc.indexOf("signal dockDragZoneChanged(string zone)") >= 0);
+        verify(dockSrc.indexOf("signal dockDragEnded()") >= 0);
+        verify(dockSrc.indexOf("pale-flint-dock-drag-ghost") >= 0);
+        verify(dockSrc.indexOf("mask: Region {}") >= 0);
+        verify(dockSrc.indexOf("dragThreshold: 12") >= 0);
+        verify(dockSrc.indexOf("pressAndHoldInterval: 420") >= 0);
+        verify(dockSrc.indexOf("DockDragModel.shouldActivateDrag(") >= 0);
+        verify(dockSrc.indexOf("DockDragModel.classifyDropZone(") >= 0);
+        verify(dockSrc.indexOf("slideOverService.setEdge(targetEdge)") >= 0);
+        verify(dockSrc.indexOf("Array.isArray(") < 0);
+    }
+}

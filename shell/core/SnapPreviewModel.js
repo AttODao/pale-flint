@@ -32,7 +32,11 @@ function normalizeZone(zone) {
     if (z === "tr") return "top-right";
     if (z === "bl") return "bottom-left";
     if (z === "br") return "bottom-right";
-    if (z === "max" || z === "full" || z === "fullscreen") return "maximize";
+    if (z === "split-left") return "left";
+    if (z === "split-right") return "right";
+    if (z === "split-top") return "top";
+    if (z === "split-bottom") return "bottom";
+    if (z === "max" || z === "full" || z === "fullscreen" || z === "maximize-primary" || z === "maximize-secondary") return "maximize";
     for (var i = 0; i < VALID_ZONES.length; i++) {
         if (VALID_ZONES[i] === z) return z;
     }
@@ -89,6 +93,8 @@ function computeZoneRect(zone, viewportW, viewportH, topBarH, navBarH, opts) {
     var remW = Math.max(60, usableW - gap - halfW);
     var halfH = Math.max(60, Math.round((usableH - gap) * 0.5));
     var remH = Math.max(60, usableH - gap - halfH);
+    var splitHalfH = Math.max(60, Math.round((usableH - gap) * ratio));
+    var splitRemH = Math.max(60, usableH - gap - splitHalfH);
 
     if (z === "maximize") {
         x = minX;
@@ -109,12 +115,12 @@ function computeZoneRect(zone, viewportW, viewportH, topBarH, navBarH, opts) {
         x = minX;
         y = minY;
         w = usableW;
-        h = halfH;
+        h = splitHalfH;
     } else if (z === "bottom") {
         x = minX;
-        y = minY + halfH + gap;
+        y = minY + splitHalfH + gap;
         w = usableW;
-        h = remH;
+        h = splitRemH;
     } else if (z === "top-left") {
         x = minX;
         y = minY;

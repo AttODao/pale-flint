@@ -26,7 +26,11 @@ PanelWindow {
     readonly property bool inSplit: !!(tabletWindowService && tabletWindowService.isSplitActive)
     readonly property bool isPortrait: Profile.isPortrait || CompositorAdapter.isPortrait(null)
 
-    visible: Profile.isTablet && !isHomeVisible && winAddress.length > 0 && (Profile.isTabletWindowed || winFloating || inSplit)
+    visible: Profile.isTablet
+        && !isHomeVisible
+        && winAddress.length > 0
+        && !!(Config.tablet && Config.tablet.legacyFreeformHeader === true)
+        && (Profile.isTabletWindowed || winFloating || inSplit)
 
     anchors {
         top: true

@@ -39,7 +39,7 @@ PanelWindow {
     // Empty input region guarantees 100% click-through for touch and pointer input.
     mask: Region {}
 
-    function showZone(zone, ratio) {
+    function showZone(zone, ratio, persistent) {
         if (!enabledByConfig) return false;
         const mon = CompositorAdapter.focusedMonitor;
         const monPortrait = mon ? CompositorAdapter.isPortrait(mon) : false;
@@ -77,8 +77,12 @@ PanelWindow {
         currentZone = rect.zone;
         previewRect = rect;
         active = true;
-        hideTimer.interval = Theme.reducedMotion ? Math.min(previewDurationMs, 240) : previewDurationMs;
-        hideTimer.restart();
+        if (persistent === true) {
+            hideTimer.stop();
+        } else {
+            hideTimer.interval = Theme.reducedMotion ? Math.min(previewDurationMs, 240) : previewDurationMs;
+            hideTimer.restart();
+        }
         return true;
     }
 
