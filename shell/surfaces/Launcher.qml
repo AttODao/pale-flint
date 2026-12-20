@@ -306,14 +306,14 @@ OverlayPanelWindow {
         id: panel
         readonly property int maxTabletListHeight: Math.min(360, Math.max(56, Math.round(parent.height * 0.50) - 160))
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: Profile.isTablet ? parent.top : undefined
-        anchors.topMargin: Profile.isTablet ? (Profile.barHeight + 36) : 0
-        anchors.verticalCenter: Profile.isTablet ? undefined : parent.verticalCenter
-        anchors.verticalCenterOffset: Profile.isTablet ? 0 : -32
-        width: Math.min(parent.width - 32, Profile.isTablet ? 720 : 600)
+        y: Profile.isTablet
+            ? (Profile.barHeight + 36)
+            : Math.max(24, Math.round((parent.height - height) / 2) - 32)
+        width: Math.max(0, Math.min(parent.width - 32, Profile.isTablet ? 720 : 600))
         implicitHeight: Profile.isTablet
-            ? Math.min(Math.round(parent.height * 0.50), contentCol.implicitHeight + 40)
-            : Math.min(parent.height - 96 - Profile.navBarHeight, contentCol.implicitHeight + 32)
+            ? Math.max(0, Math.min(Math.round(parent.height * 0.50), contentCol.implicitHeight + 40))
+            : Math.max(0, Math.min(parent.height - 96 - Profile.navBarHeight, contentCol.implicitHeight + 32))
+        height: implicitHeight
         transformOrigin: Item.Top
         scale: root.active ? 1.0 : 0.96
         opacity: root.active ? 1.0 : 0.0
@@ -342,7 +342,6 @@ OverlayPanelWindow {
                 easing.type: Easing.OutQuint
             }
         }
-        height: implicitHeight
         radius: Profile.isTablet ? 26 : 22
         elevation: "panel"
 

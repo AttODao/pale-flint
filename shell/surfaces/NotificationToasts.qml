@@ -105,7 +105,7 @@ PanelWindow {
     }
     margins.top: Profile.isTablet ? (Profile.barHeight + 8) : 44
     margins.right: Profile.isTablet ? 0 : 12
-    exclusiveZone: 0
+    exclusiveZone: -1
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "pale-flint-toasts"
     color: "transparent"

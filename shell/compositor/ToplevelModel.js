@@ -68,21 +68,26 @@ function normalizeToplevel(raw) {
 
     var fullscreen = false;
     var maximized = false;
+    var trueFullscreen = false;
     if (ipc && ipc.fullscreen !== undefined) {
         if (typeof ipc.fullscreen === "number") {
             fullscreen = ipc.fullscreen > 0;
             maximized = ipc.fullscreen === 1;
+            trueFullscreen = ipc.fullscreen === 2;
         } else {
             fullscreen = !!ipc.fullscreen;
             maximized = raw.maximized !== undefined ? !!raw.maximized : false;
+            trueFullscreen = (raw.trueFullscreen !== undefined) ? !!raw.trueFullscreen : (fullscreen && !maximized);
         }
     } else {
         if (typeof raw.fullscreen === "number") {
             fullscreen = raw.fullscreen > 0;
             maximized = (raw.maximized !== undefined) ? !!raw.maximized : (raw.fullscreen === 1);
+            trueFullscreen = raw.fullscreen === 2;
         } else {
             fullscreen = !!raw.fullscreen;
             maximized = !!raw.maximized;
+            trueFullscreen = (raw.trueFullscreen !== undefined) ? !!raw.trueFullscreen : (fullscreen && !maximized);
         }
     }
 
@@ -164,6 +169,7 @@ function normalizeToplevel(raw) {
         initialFloating: initialFloating,
         fullscreen: fullscreen,
         maximized: maximized,
+        trueFullscreen: trueFullscreen,
         pinned: pinned,
         focused: focused,
         workspaceId: workspaceId,

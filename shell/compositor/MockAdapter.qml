@@ -1,5 +1,6 @@
 import QtQuick
 import "../core"
+import "../core/BarLayoutModel.js" as BarLayoutModel
 import "../core/FileIO.js" as FileIO
 import "../core/ListUtil.js" as ListUtil
 import "ToplevelModel.js" as ToplevelModel
@@ -262,7 +263,11 @@ QtObject {
     }
 
     function setMaximized(address, maximized) {
-        const trueFs = !!(maximized && Profile.isTabletFullscreen);
+        const trueFs = !!(maximized && BarLayoutModel.shouldUseTrueFullscreen(
+            Profile.isTabletFullscreen,
+            !!(Config.bar && Config.bar.tabletAlwaysVisible === true),
+            !Config.bar || Config.bar.tabletReserveSpace !== false
+        ));
         const internalMode = maximized ? (trueFs ? 2 : 1) : 0;
         _record("setMaximized", {
             address: address,
@@ -274,6 +279,7 @@ QtObject {
             if (toplevels[i].address === address) {
                 toplevels[i].maximized = !!maximized;
                 toplevels[i].fullscreen = !!maximized;
+                toplevels[i].trueFullscreen = trueFs;
                 break;
             }
         }

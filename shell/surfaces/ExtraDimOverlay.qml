@@ -45,7 +45,7 @@ PanelWindow {
         right: true
     }
 
-    exclusiveZone: 0
+    exclusiveZone: -1
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     WlrLayershell.namespace: "pale-flint-extra-dim"

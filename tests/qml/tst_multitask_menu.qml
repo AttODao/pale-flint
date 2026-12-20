@@ -27,12 +27,20 @@ TestCase {
         compare(MultitaskModel.resolveWindowMode({ floating: true }, true, true), "slideover");
     }
 
-    function test_computePillTopMarginAvoidsSlimStatusBar() {
-        compare(MultitaskModel.computePillTopMargin(true, true, 28, true), 32);
-        compare(MultitaskModel.computePillTopMargin(true, true, 40, true), 44);
-        compare(MultitaskModel.computePillTopMargin(true, false, 28, true), 6);
-        compare(MultitaskModel.computePillTopMargin(true, true, 28, false), 6);
-        compare(MultitaskModel.computePillTopMargin(false, false, 40, true), 6);
+    function test_computePillAndPopoverTopMargins() {
+        compare(MultitaskModel.computePillTopMargin(true, true, 28, true), 0);
+        compare(MultitaskModel.computePillTopMargin(true, true, 40, true), 0);
+        compare(MultitaskModel.computePillTopMargin(true, false, 28, true), 4);
+        compare(MultitaskModel.computePillTopMargin(true, true, 28, false), 4);
+        compare(MultitaskModel.computePillTopMargin(false, false, 40, true), 44);
+        compare(MultitaskModel.computePillTopMargin(false, false, 0, true), 44);
+
+        compare(MultitaskModel.computePopoverTopMargin(true, true, 28, true), 36);
+        compare(MultitaskModel.computePopoverTopMargin(true, true, 40, true), 48);
+        compare(MultitaskModel.computePopoverTopMargin(true, false, 28, true), 40);
+        compare(MultitaskModel.computePopoverTopMargin(true, true, 28, false), 40);
+        compare(MultitaskModel.computePopoverTopMargin(false, false, 40, true), 78);
+        compare(MultitaskModel.computePopoverTopMargin(false, false, 0, true), 78);
     }
 
     function test_buildActionsPerModeAndSlideOverToggle() {
@@ -78,11 +86,23 @@ TestCase {
         verify(menuSrc.indexOf("pale-flint-multitask-menu") >= 0);
         verify(menuSrc.indexOf("OverlayPanelWindow {") >= 0);
         verify(menuSrc.indexOf("implicitWidth: 64") >= 0);
-        verify(menuSrc.indexOf("implicitHeight: 30") >= 0);
+        verify(menuSrc.indexOf("implicitHeight: root.embedInSlimBar ? Math.max(28, Profile.barHeight) : 30") >= 0);
+        verify(menuSrc.indexOf("exclusiveZone: -1") >= 0);
+        verify(menuSrc.indexOf("WlrLayershell.layer: WlrLayer.Overlay") >= 0);
+        verify(menuSrc.indexOf("anchors.topMargin: root.popoverTopMargin") >= 0);
         verify(menuSrc.indexOf("Math.max(48, Profile.minTouchTarget)") >= 0);
         verify(menuSrc.indexOf("Array.isArray(") < 0);
         verify(menuSrc.indexOf("Profile.isTablet") >= 0);
         verify(menuSrc.indexOf("!gameModeActive") >= 0);
+        verify(menuSrc.indexOf("!(barAlwaysVisible && trueFullscreenActive)") >= 0);
         verify(menuSrc.indexOf("!anyShadeOpen") >= 0);
+        verify(menuSrc.indexOf("!anyOverlayOpen") >= 0);
+        verify(menuSrc.indexOf("!dockPeeking") >= 0);
+
+        const winTitleSrc = _readRelativeFile("../../shell/surfaces/bar/modules/WindowTitleModule.qml");
+        verify(winTitleSrc.length > 0);
+        verify(winTitleSrc.indexOf("hideForMultitaskPill") >= 0);
+        verify(winTitleSrc.indexOf("bar.useTabletSlimBar") >= 0);
+        verify(winTitleSrc.indexOf("!hideForMultitaskPill") >= 0);
     }
 }

@@ -586,4 +586,58 @@ TestCase {
         });
         compare(retryCmds.length, 0);
     }
+
+    function test_slim_bar_mode_uses_maximized_not_true_fullscreen() {
+        Config.loadConfigObject({
+            profile: "tablet",
+            bar: {
+                tabletAlwaysVisible: true,
+                tabletSlimHeight: 28,
+                tabletReserveSpace: true
+            },
+            tablet: {
+                defaultWindowMode: "maximized",
+                navBarMode: "gestures",
+                floatingClassPatterns: ["polkit", "xdg-desktop-portal", "pip", "picture-in-picture"]
+            }
+        });
+        CompositorAdapter.impl.openToplevel({
+            address: "0xe01",
+            appId: "floorp",
+            title: "Floorp",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2,
+            focused: true
+        });
+        compare(svc.windowModeFor("0xe01"), "maximized");
+        const log = CompositorAdapter.impl.commandLog;
+        verify(log.length >= 1);
+        compare(log[log.length - 1].command, "setMaximized");
+        compare(log[log.length - 1].args.address, "0xe01");
+        compare(log[log.length - 1].args.maximized, true);
+        compare(log[log.length - 1].args.trueFullscreen, false);
+        compare(log[log.length - 1].args.internalMode, 1);
+        compare(CompositorAdapter.impl.toplevels[0].trueFullscreen, false);
+
+        // When tabletReserveSpace is false, tablet apps fall back to true fullscreen (internal = 2).
+        Config.loadConfigObject({
+            profile: "tablet",
+            bar: {
+                tabletAlwaysVisible: true,
+                tabletSlimHeight: 28,
+                tabletReserveSpace: false
+            },
+            tablet: {
+                defaultWindowMode: "maximized",
+                navBarMode: "gestures",
+                floatingClassPatterns: ["polkit", "xdg-desktop-portal", "pip", "picture-in-picture"]
+            }
+        });
+        CompositorAdapter.setMaximized("0xe01", true);
+        const logAfter = CompositorAdapter.impl.commandLog;
+        compare(logAfter[logAfter.length - 1].args.trueFullscreen, true);
+        compare(logAfter[logAfter.length - 1].args.internalMode, 2);
+        compare(CompositorAdapter.impl.toplevels[0].trueFullscreen, true);
+    }
 }

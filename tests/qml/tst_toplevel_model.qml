@@ -63,6 +63,15 @@ TestCase {
         });
         compare(trueFs.fullscreen, true);
         compare(trueFs.maximized, false);
+        compare(trueFs.trueFullscreen, true);
+
+        var maxWin = ToplevelModel.normalizeToplevel({
+            address: "0xmax",
+            lastIpcObject: { "class": "floorp", fullscreen: 1, floating: false, pinned: false }
+        });
+        compare(maxWin.fullscreen, true);
+        compare(maxWin.maximized, true);
+        compare(maxWin.trueFullscreen, false);
 
         var normalWin = ToplevelModel.normalizeToplevel({
             address: "0xnorm",
@@ -70,8 +79,65 @@ TestCase {
         });
         compare(normalWin.fullscreen, false);
         compare(normalWin.maximized, false);
+        compare(normalWin.trueFullscreen, false);
         compare(normalWin.floating, true);
         compare(normalWin.pinned, true);
+
+        // Raw numeric fallbacks
+        var rawMax = ToplevelModel.normalizeToplevel({ address: "0xrmax", fullscreen: 1 });
+        compare(rawMax.fullscreen, true);
+        compare(rawMax.maximized, true);
+        compare(rawMax.trueFullscreen, false);
+
+        var rawFs = ToplevelModel.normalizeToplevel({ address: "0xrfs", fullscreen: 2 });
+        compare(rawFs.fullscreen, true);
+        compare(rawFs.maximized, false);
+        compare(rawFs.trueFullscreen, true);
+
+        // Boolean fallbacks (ipc.fullscreen boolean + raw.fullscreen boolean)
+        var ipcBoolFs = ToplevelModel.normalizeToplevel({
+            address: "0xibfs",
+            maximized: false,
+            lastIpcObject: { fullscreen: true }
+        });
+        compare(ipcBoolFs.trueFullscreen, true);
+
+        var ipcBoolMax = ToplevelModel.normalizeToplevel({
+            address: "0xibmax",
+            maximized: true,
+            lastIpcObject: { fullscreen: true }
+        });
+        compare(ipcBoolMax.trueFullscreen, false);
+
+        var ipcExplicitOverride = ToplevelModel.normalizeToplevel({
+            address: "0xibov",
+            maximized: true,
+            trueFullscreen: true,
+            lastIpcObject: { fullscreen: true }
+        });
+        compare(ipcExplicitOverride.trueFullscreen, true);
+
+        var rawBoolFs = ToplevelModel.normalizeToplevel({
+            address: "0xrbfs",
+            fullscreen: true,
+            maximized: false
+        });
+        compare(rawBoolFs.trueFullscreen, true);
+
+        var rawBoolMax = ToplevelModel.normalizeToplevel({
+            address: "0xrbmax",
+            fullscreen: true,
+            maximized: true
+        });
+        compare(rawBoolMax.trueFullscreen, false);
+
+        var rawBoolExplicit = ToplevelModel.normalizeToplevel({
+            address: "0xrbov",
+            fullscreen: true,
+            maximized: true,
+            trueFullscreen: true
+        });
+        compare(rawBoolExplicit.trueFullscreen, true);
     }
 
     function test_normalizeMockAdapterShape() {

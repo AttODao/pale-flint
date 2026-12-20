@@ -9,7 +9,7 @@ import "../compositor"
 import "../components"
 
 // Subtle iPadOS-style top-center `•••` multitasking pill and dismissible mode popover.
-// Keeps input pass-through closed by pairing a tiny Top-layer pill PanelWindow with an
+// Keeps input pass-through closed by pairing a tiny Overlay-layer pill PanelWindow with an
 // OverlayPanelWindow popover (outside-tap scrim + Escape dismissal).
 Scope {
     id: root
@@ -19,6 +19,9 @@ Scope {
     property bool isHomeVisible: false
     property bool gameModeActive: false
     property bool anyShadeOpen: false
+    property bool trueFullscreenActive: false
+    property bool dockPeeking: false
+    property bool anyOverlayOpen: false
 
     readonly property bool active: popoverWindow.active
     readonly property var activeWin: CompositorAdapter.activeToplevel
@@ -36,21 +39,28 @@ Scope {
 
     readonly property bool barAlwaysVisible: !!(Config.bar && Config.bar.tabletAlwaysVisible === true)
     readonly property bool barReserveSpace: !Config.bar || Config.bar.tabletReserveSpace !== false
-    // PanelWindow uses default ExclusionMode.Normal, so avoid double-counting StatusBar exclusiveZone.
-    readonly property bool statusBarReservesSpace: !Profile.isTabletFullscreen || (barAlwaysVisible && barReserveSpace)
-    readonly property int screenPillTopMargin: MultitaskModel.computePillTopMargin(
+    readonly property bool embedInSlimBar: Profile.isTabletFullscreen && barAlwaysVisible && barReserveSpace && !trueFullscreenActive && !gameModeActive
+    readonly property int pillTopMargin: MultitaskModel.computePillTopMargin(
         Profile.isTabletFullscreen,
-        barAlwaysVisible,
+        barAlwaysVisible && !trueFullscreenActive,
         Profile.barHeight,
         barReserveSpace
     )
-    readonly property int pillTopMargin: statusBarReservesSpace ? 4 : screenPillTopMargin
+    readonly property int popoverTopMargin: MultitaskModel.computePopoverTopMargin(
+        Profile.isTabletFullscreen,
+        barAlwaysVisible && !trueFullscreenActive,
+        Profile.barHeight,
+        barReserveSpace
+    )
 
     readonly property bool pillVisible: Profile.isTablet
         && !isHomeVisible
         && winAddress.length > 0
         && !gameModeActive
+        && !(barAlwaysVisible && trueFullscreenActive)
         && !anyShadeOpen
+        && !anyOverlayOpen
+        && !dockPeeking
 
     readonly property string windowMode: MultitaskModel.resolveWindowMode(activeWin, isSplitActive, isSlideOverActive)
     readonly property var actions: MultitaskModel.buildActions(windowMode, slideOverEnabled)
@@ -157,14 +167,14 @@ Scope {
         margins {
             top: root.pillTopMargin
         }
-        exclusiveZone: 0
-        WlrLayershell.layer: WlrLayer.Top
+        exclusiveZone: -1
+        WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         WlrLayershell.namespace: "pale-flint-multitask-pill"
         color: "transparent"
 
         implicitWidth: 64
-        implicitHeight: 30
+        implicitHeight: root.embedInSlimBar ? Math.max(28, Profile.barHeight) : 30
 
         Item {
             anchors.fill: parent
@@ -228,7 +238,7 @@ Scope {
         Surface {
             id: menuCard
             anchors.top: parent.top
-            anchors.topMargin: root.pillTopMargin + 34
+            anchors.topMargin: root.popoverTopMargin
             anchors.horizontalCenter: parent.horizontalCenter
             width: Math.min(264, Math.max(216, parent.width - 32))
             height: cardCol.implicitHeight + 20

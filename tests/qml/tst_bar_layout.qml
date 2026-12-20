@@ -302,6 +302,50 @@ Item {
             compare(slimGameMode.visible, false);
             compare(slimGameMode.exclusiveZone, 0);
             compare(slimGameMode.triggerVisible, true);
+
+            const slimPeek = BarLayoutModel.computeStatusBarState({
+                showBar: true,
+                isTabletFullscreen: true,
+                isHomeVisible: false,
+                tabletPeekActive: true,
+                anyShadeOpen: false,
+                tabletAlwaysVisible: true,
+                tabletReserveSpace: true,
+                gameModeActive: false,
+                trueFullscreenActive: false,
+                barHeight: 28
+            });
+            compare(slimPeek.autoHidden, false);
+            compare(slimPeek.visible, true);
+            compare(slimPeek.exclusiveZone, 28);
+            compare(slimPeek.overlayLayer, true);
+            compare(slimPeek.triggerVisible, false);
+
+            const slimTrueFs = BarLayoutModel.computeStatusBarState({
+                showBar: true,
+                isTabletFullscreen: true,
+                isHomeVisible: false,
+                tabletPeekActive: false,
+                anyShadeOpen: false,
+                tabletAlwaysVisible: true,
+                tabletReserveSpace: true,
+                gameModeActive: false,
+                trueFullscreenActive: true,
+                barHeight: 28
+            });
+            compare(slimTrueFs.autoHidden, true);
+            compare(slimTrueFs.visible, false);
+            compare(slimTrueFs.exclusiveZone, 0);
+            compare(slimTrueFs.overlayLayer, false);
+            compare(slimTrueFs.triggerVisible, true);
+
+            compare(BarLayoutModel.shouldUseTrueFullscreen(false, false, true), false);
+            compare(BarLayoutModel.shouldUseTrueFullscreen(false, true, true), false);
+            compare(BarLayoutModel.shouldUseTrueFullscreen(true, false, true), true);
+            compare(BarLayoutModel.shouldUseTrueFullscreen(true, false, false), true);
+            compare(BarLayoutModel.shouldUseTrueFullscreen(true, true, false), true);
+            compare(BarLayoutModel.shouldUseTrueFullscreen(true, true, true), false);
+            compare(BarLayoutModel.shouldUseTrueFullscreen(true, true, undefined), false);
         }
 
         function test_ipc_bar_actions() {
@@ -353,6 +397,20 @@ Item {
             verify(statusBarSrc.indexOf("windowedBadge: modWindowedBadgeComp") !== -1);
             verify(statusBarSrc.indexOf("BarLayoutModel.normalizeModuleId(modId)") !== -1);
             verify(statusBarSrc.indexOf("MouseArea") === -1);
+            verify(statusBarSrc.indexOf("trueFullscreenActive: root.trueFullscreenActive") !== -1);
+            verify(statusBarSrc.indexOf("y: root.barAtBottom ? 0 : (parent.height - height)") !== -1);
+            verify(statusBarSrc.indexOf("anchors.top: root.barAtBottom") === -1);
+            verify(statusBarSrc.indexOf("anchors.bottom: root.barAtBottom") === -1);
+
+            const trigXhr = new XMLHttpRequest();
+            trigXhr.open("GET", Qt.resolvedUrl("../../shell/surfaces/StatusBarPeekTrigger.qml"), false);
+            trigXhr.send();
+            const trigSrc = String(trigXhr.responseText || "");
+            verify(trigSrc.length > 0);
+            verify(trigSrc.indexOf("BarLayoutModel.computeStatusBarState({") !== -1);
+            verify(trigSrc.indexOf("trueFullscreenActive: root.trueFullscreenActive") !== -1);
+            verify(trigSrc.indexOf("implicitHeight: 20") !== -1);
+            verify(trigSrc.indexOf("exclusiveZone: -1") !== -1);
         }
     }
 }

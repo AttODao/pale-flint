@@ -40,7 +40,7 @@ PanelWindow {
         left: true
         right: true
     }
-    exclusiveZone: 0
+    exclusiveZone: -1
     WlrLayershell.layer: WlrLayer.Bottom
     WlrLayershell.keyboardFocus: (root.isHomeVisible && (content.activeFolder !== null || content.quickActionApp !== null)) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     WlrLayershell.namespace: "pale-flint-home"

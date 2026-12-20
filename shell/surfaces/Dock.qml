@@ -42,6 +42,7 @@ Scope {
     signal dockDragEnded()
 
     readonly property alias controller: ctrl
+    readonly property bool overlayPeeking: ctrl.isOverlayPeek
     readonly property var dockItems: ctrl.computeItems(
         CompositorAdapter.toplevels,
         root.appRegistry ? root.appRegistry.apps : [],
@@ -413,7 +414,7 @@ Scope {
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: root._contextMenuVisible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         WlrLayershell.namespace: "pale-flint-dock-scrim"
-        exclusiveZone: 0
+        exclusiveZone: -1
         color: "transparent"
 
         Item {
@@ -802,7 +803,10 @@ Scope {
                     buttonSize: 48
                     accessibleLabel: "Launcher"
                     anchors.verticalCenter: parent.verticalCenter
-                    onClicked: root.launcherRequested()
+                    onClicked: {
+                        ctrl.onAppLaunched();
+                        root.launcherRequested();
+                    }
                 }
 
                 Rectangle {
@@ -956,7 +960,10 @@ Scope {
                     buttonSize: 48
                     accessibleLabel: "App Library"
                     anchors.verticalCenter: parent.verticalCenter
-                    onClicked: root.launcherRequested()
+                    onClicked: {
+                        ctrl.onAppLaunched();
+                        root.launcherRequested();
+                    }
                 }
             }
         }
@@ -973,23 +980,19 @@ Scope {
             left: true
             right: true
         }
-        exclusiveZone: 0
+        exclusiveZone: -1
         mask: Region {}
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         WlrLayershell.namespace: "pale-flint-dock-drag-ghost"
         color: "transparent"
 
-        readonly property int topReservePx: (!Profile.isTabletFullscreen || (Config.bar && Config.bar.tabletAlwaysVisible === true && (!Config.bar || Config.bar.tabletReserveSpace !== false)))
-            ? Profile.barHeight
-            : 0
-
         Item {
             anchors.fill: parent
 
             AppIcon {
                 x: Math.round(root._dragGlobalX - width / 2)
-                y: Math.round(root._dragGlobalY - dragGhostWindow.topReservePx - height / 2)
+                y: Math.round(root._dragGlobalY - height / 2)
                 appId: root._dragItem ? String(root._dragItem.appId || "") : ""
                 label: root._dragItem ? String(root._dragItem.label || "") : ""
                 iconSource: root._dragItem ? String(root._dragItem.iconSource || "") : ""

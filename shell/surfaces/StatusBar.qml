@@ -36,6 +36,7 @@ PanelWindow {
     property bool tabletPeekActive: false
     property bool anyShadeOpen: false
     property bool gameModeActive: false
+    property bool trueFullscreenActive: false
 
     signal launcherRequested()
     signal calendarRequested()
@@ -165,6 +166,7 @@ PanelWindow {
         tabletAlwaysVisible: root.tabletAlwaysVisible,
         tabletReserveSpace: root.tabletReserveSpace,
         gameModeActive: root.gameModeActive,
+        trueFullscreenActive: root.trueFullscreenActive,
         barHeight: root.implicitHeight
     })
 
@@ -285,8 +287,7 @@ PanelWindow {
             visible: !(Profile.isTabletFullscreen && root.isHomeVisible)
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.top: root.barAtBottom ? parent.top : undefined
-            anchors.bottom: root.barAtBottom ? undefined : parent.bottom
+            y: root.barAtBottom ? 0 : (parent.height - height)
             height: 1
             color: Theme.hairline
         }

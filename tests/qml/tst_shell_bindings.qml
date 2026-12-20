@@ -270,17 +270,81 @@ TestCase {
         const homeContentSrc = _readRelativeFile("../../shell/surfaces/HomeScreenContent.qml");
         verify(homeContentSrc.indexOf("Array.isArray(") < 0, "HomeScreenContent.qml must not use Array.isArray");
         verify(homeContentSrc.indexOf("Flickable.DragAndOvershootBounds") >= 0, "HomeScreenContent.qml must use elastic ListView");
+        verify(homeContentSrc.indexOf("dragThreshold: 12") >= 0, "HomeScreenContent spotlightDrag must use dragThreshold: 12");
+        verify(homeContentSrc.indexOf("grabPermissions: PointerHandler.CanTakeOverFromAnything") >= 0,
+               "HomeScreenContent spotlightDrag must use CanTakeOverFromAnything");
 
         const launcherSrc = _readRelativeFile("../../shell/surfaces/Launcher.qml");
         verify(launcherSrc.indexOf("OverlayPanelWindow {") >= 0, "Launcher.qml must keep OverlayPanelWindow root");
-        verify(launcherSrc.indexOf("anchors.top: Profile.isTablet ? parent.top : undefined") >= 0,
-               "Launcher.qml must top-anchor on tablet");
-        verify(launcherSrc.indexOf("anchors.topMargin: Profile.isTablet ? (Profile.barHeight + 36) : 0") >= 0,
-               "Launcher.qml must use Profile.barHeight + 36 topMargin on tablet");
+        const panelStart = launcherSrc.indexOf("id: panel");
+        verify(panelStart >= 0, "Launcher.qml must define panel item");
+        const panelEnd = launcherSrc.indexOf("Column {", panelStart);
+        verify(panelEnd > panelStart, "Launcher.qml panel must contain Column");
+        const panelBlock = launcherSrc.slice(panelStart, panelEnd);
+        verify(panelBlock.indexOf("y: Profile.isTablet") >= 0,
+               "Launcher.qml panel must position vertically via y: Profile.isTablet");
+        verify(panelBlock.indexOf("anchors.top:") < 0 && panelBlock.indexOf("anchors.verticalCenter:") < 0,
+               "Launcher.qml panel must NOT bind conflicting anchors.top + anchors.verticalCenter");
+        verify(panelBlock.indexOf("height: implicitHeight") >= 0,
+               "Launcher.qml panel must bind height: implicitHeight");
         verify(launcherSrc.indexOf("parent.height * 0.50") >= 0,
                "Launcher.qml must cap tablet height to 50% viewport");
-        verify(launcherSrc.indexOf("anchors.verticalCenter: Profile.isTablet ? undefined : parent.verticalCenter") >= 0,
-               "Launcher.qml must keep centered layout on desktop/laptop");
+
+        const overlayWinSrc = _readRelativeFile("../../shell/components/OverlayPanelWindow.qml");
+        verify(overlayWinSrc.indexOf("exclusiveZone: -1") >= 0,
+               "OverlayPanelWindow.qml must use exclusiveZone: -1");
+
+        const dockSrc = _readRelativeFile("../../shell/surfaces/Dock.qml");
+        verify(dockSrc.indexOf("readonly property bool overlayPeeking: ctrl.isOverlayPeek") >= 0,
+               "Dock.qml must expose overlayPeeking");
+        const scrimIdx = dockSrc.indexOf("id: scrimWindow");
+        verify(scrimIdx >= 0, "Dock.qml must define scrimWindow");
+        const scrimBlock = dockSrc.slice(scrimIdx, dockSrc.indexOf("id: pointerRevealTrigger", scrimIdx));
+        verify(scrimBlock.indexOf("exclusiveZone: -1") >= 0,
+               "Dock.qml scrimWindow must use exclusiveZone: -1");
+        const ghostIdx = dockSrc.indexOf("id: dragGhostWindow");
+        verify(ghostIdx >= 0, "Dock.qml must define dragGhostWindow");
+        const ghostBlock = dockSrc.slice(ghostIdx);
+        verify(ghostBlock.indexOf("exclusiveZone: -1") >= 0,
+               "Dock.qml dragGhostWindow must use exclusiveZone: -1");
+        verify(ghostBlock.indexOf("topReservePx") < 0,
+               "Dock.qml dragGhostWindow must not subtract topReservePx");
+
+        const fullOverlayFiles = [
+            "../../shell/surfaces/ExtraDimOverlay.qml",
+            "../../shell/surfaces/AppLaunchOverlay.qml",
+            "../../shell/surfaces/HomeScreen.qml",
+            "../../shell/surfaces/NotificationToasts.qml"
+        ];
+        for (let i = 0; i < fullOverlayFiles.length; i++) {
+            const ovSrc = _readRelativeFile(fullOverlayFiles[i]);
+            verify(ovSrc.length > 0, "Failed to read " + fullOverlayFiles[i]);
+            verify(ovSrc.indexOf("exclusiveZone: -1") >= 0,
+                   fullOverlayFiles[i] + " must use exclusiveZone: -1");
+        }
+
+        const openOvStart = shellSrc.indexOf("function openOverlay(");
+        verify(openOvStart >= 0, "shell.qml must define openOverlay");
+        const openOvBlock = shellSrc.slice(openOvStart, shellSrc.indexOf("function closeOverlay(", openOvStart));
+        verify(openOvBlock.indexOf("root.dispatchDockAction(\"hide\")") >= 0,
+               "shell.qml openOverlay must dismiss Dock via dispatchDockAction(\"hide\")");
+
+        const toggleStart = shellSrc.indexOf("function performPanelToggle(");
+        verify(toggleStart >= 0, "shell.qml must define performPanelToggle");
+        const toggleBlock = shellSrc.slice(toggleStart, shellSrc.indexOf("function performHomeShow(", toggleStart));
+        verify(toggleBlock.indexOf("root.dispatchDockAction(\"hide\")") >= 0,
+               "shell.qml performPanelToggle must dismiss Dock when opening");
+
+        verify(shellSrc.indexOf("activeWindowTrueFullscreen") >= 0,
+               "shell.qml must define activeWindowTrueFullscreen");
+        verify(shellSrc.indexOf("fullscreenSuppress: root.activeWindowTrueFullscreen || gameModeSvc.suppressToasts") >= 0,
+               "shell.qml must suppress toasts only on true fullscreen or game mode");
+        verify(shellSrc.indexOf("readonly property bool anyOverlayActive:") >= 0,
+               "shell.qml must define anyOverlayActive");
+        verify(shellSrc.indexOf("property bool anyDockPeeking: false") >= 0,
+               "shell.qml must define anyDockPeeking");
+        verify(shellSrc.indexOf("onLauncherRequested: ipcRouter.launcherOpen(\"apps\")") >= 0,
+               "shell.qml must wire onLauncherRequested to ipcRouter.launcherOpen(\"apps\")");
     }
 
     function test_waveP3MultitaskDividerAndDockDragWiring() {

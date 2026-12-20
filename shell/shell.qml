@@ -30,9 +30,9 @@ ShellRoot {
         return true;
     }
 
-    // Active fullscreen window suppresses non-critical notification toasts.
-    readonly property bool activeWindowFullscreen: !!(CompositorAdapter.activeToplevel
-        && CompositorAdapter.activeToplevel.fullscreen)
+    // Active true-fullscreen (internal = 2) window suppresses non-critical notification toasts.
+    readonly property bool activeWindowTrueFullscreen: !!(CompositorAdapter.activeToplevel
+        && CompositorAdapter.activeToplevel.trueFullscreen)
 
     // Tracks display DPMS-off state for BackgroundAudioService muting.
     property bool dpmsOff: false
@@ -133,7 +133,7 @@ ShellRoot {
 
     NotificationService {
         id: notificationSvc
-        fullscreenSuppress: root.activeWindowFullscreen || gameModeSvc.suppressToasts
+        fullscreenSuppress: root.activeWindowTrueFullscreen || gameModeSvc.suppressToasts
     }
 
     PolkitService {
@@ -433,6 +433,7 @@ ShellRoot {
         const entry = root._overlayEntry(name);
         if (!entry) return false;
         if (!skipGameModeGuard && entry.guardKey && !gameModeSvc.checkEdgeGesture(entry.guardKey)) return false;
+        root.dispatchDockAction("hide");
         root.closeAllOverlays(entry.registryKey || name);
         entry.openFn(tab || entry.defaultTab || "");
         return true;
@@ -457,6 +458,9 @@ ShellRoot {
         if (!entry) return;
         const wasOpen = entry.isOpenFn ? entry.isOpenFn() : !!(entry.item && entry.item.active);
         if (!wasOpen && !skipGuard && entry.guardKey && !gameModeSvc.checkEdgeGesture(entry.guardKey)) return;
+        if (!wasOpen) {
+            root.dispatchDockAction("hide");
+        }
         root.closeAllOverlays(entry.registryKey || name);
         if (wasOpen) entry.closeFn();
         else entry.openFn(entry.defaultTab || "");
@@ -720,7 +724,23 @@ ShellRoot {
     readonly property bool anyShadeOpen: !!(notificationShade.active
         || quickSettingsShade.active
         || controlCenter.active)
+    readonly property bool anyOverlayActive: !!(
+        launcher.active
+        || controlCenter.active
+        || notificationShade.active
+        || quickSettingsShade.active
+        || clipboardPanel.active
+        || recentsOverview.active
+        || windowSwitcher.active
+        || settingsPanel.active
+        || sessionMenu.active
+        || attosJobsPanel.active
+        || tailscalePopup.active
+        || quickNotePanel.active
+        || multitaskMenu.active
+    )
     property bool anyStatusBarPeekActive: false
+    property bool anyDockPeeking: false
 
     function _syncStatusBarPeekState() {
         const list = statusBarVariants.instances;
@@ -736,6 +756,20 @@ ShellRoot {
         root.anyStatusBarPeekActive = any;
     }
 
+    function _syncDockPeekState() {
+        const list = dockVariants.instances;
+        let any = false;
+        if (list) {
+            for (let i = 0; i < list.length; i++) {
+                if (list[i] && list[i].overlayPeeking) {
+                    any = true;
+                    break;
+                }
+            }
+        }
+        root.anyDockPeeking = any;
+    }
+
     function dispatchBarAction(action) {
         const list = statusBarVariants.instances;
         if (!list) return;
@@ -749,11 +783,13 @@ ShellRoot {
 
     function dispatchDockAction(action) {
         const list = dockVariants.instances;
+        if (!list) return;
         for (let i = 0; i < list.length; i++) {
             if (list[i] && list[i].handleAction) {
                 list[i].handleAction(action);
             }
         }
+        root._syncDockPeekState();
     }
 
     function dispatchBinding(bindingStr, skipGameModeGuard) {
@@ -793,9 +829,10 @@ ShellRoot {
             isHomeVisible: root.isHomeVisible
             anyShadeOpen: root.anyShadeOpen
             gameModeActive: gameModeSvc.active
+            trueFullscreenActive: root.activeWindowTrueFullscreen
             onTabletPeekActiveChanged: root._syncStatusBarPeekState()
 
-            onLauncherRequested: ipcRouter.launcherOpenRequested("apps")
+            onLauncherRequested: ipcRouter.launcherOpen("apps")
             onCalendarRequested: ipcRouter.panelOpen("control-center", "calendar")
             onNotificationsRequested: ipcRouter.panelToggle("notifications")
             onQuickSettingsRequested: ipcRouter.panelToggle("quick-settings")
@@ -826,6 +863,7 @@ ShellRoot {
             anyShadeOpen: root.anyShadeOpen
             tabletPeekActive: root.anyStatusBarPeekActive
             gameModeActive: gameModeSvc.active
+            trueFullscreenActive: root.activeWindowTrueFullscreen
             gameModeService: gameModeSvc
             onPeekRequested: root.dispatchBarAction("peek")
             onNotificationsPullRequested: root.openOverlay("notifications", "", true)
@@ -846,7 +884,8 @@ ShellRoot {
             slideOverService: slideOverSvc
             isHomeVisible: root.isHomeVisible
             dragRevealProgress: navBar.dockRevealProgress
-            onLauncherRequested: ipcRouter.launcherOpenRequested("apps")
+            onOverlayPeekingChanged: root._syncDockPeekState()
+            onLauncherRequested: ipcRouter.launcherOpen("apps")
             onDockDragZoneChanged: function(zone) {
                 if (zone && zone !== "cancel") {
                     snapPreviewOverlay.showZone(zone, 0.5, true);
@@ -881,6 +920,9 @@ ShellRoot {
         isHomeVisible: root.isHomeVisible
         gameModeActive: gameModeSvc.active
         anyShadeOpen: root.anyShadeOpen
+        trueFullscreenActive: root.activeWindowTrueFullscreen
+        dockPeeking: root.anyDockPeeking
+        anyOverlayOpen: root.anyOverlayActive
     }
 
     SplitDivider {

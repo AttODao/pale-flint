@@ -21,7 +21,7 @@ PanelWindow {
     margins.top: Profile.isTablet ? 64 : 56
     implicitWidth: 280
     implicitHeight: 74
-    exclusiveZone: 0
+    exclusiveZone: -1
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     WlrLayershell.namespace: "pale-flint-app-launch"

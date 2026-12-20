@@ -10,7 +10,8 @@ Item {
         ? String(CompositorAdapter.activeToplevel.title || "")
         : ""
     readonly property bool hideOnTabletHome: Profile.isTabletFullscreen && !!(bar && bar.isHomeVisible)
-    readonly property bool moduleVisible: !hideOnTabletHome && titleText.length > 0
+    readonly property bool hideForMultitaskPill: Profile.isTabletFullscreen && !!(bar && bar.useTabletSlimBar && !bar.isHomeVisible)
+    readonly property bool moduleVisible: !hideOnTabletHome && !hideForMultitaskPill && titleText.length > 0
     readonly property real maxTitleWidth: Profile.isTabletFullscreen
         ? ((bar && bar.width > 0) ? bar.width * 0.4 : 240)
         : (Profile.isTabletWindowed ? 240 : 260)

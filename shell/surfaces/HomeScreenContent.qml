@@ -207,7 +207,8 @@ Item {
         enabled: root.isHomeVisible && root.activeFolder === null && root.quickActionApp === null
         xAxis.enabled: false
         yAxis.enabled: true
-        dragThreshold: 8
+        dragThreshold: 12
+        grabPermissions: PointerHandler.CanTakeOverFromAnything
         acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
 
         onActiveChanged: {

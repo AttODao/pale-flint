@@ -192,6 +192,11 @@ function classifyTopEdgePull(x, width, dy, rightRatio) {
     return "notifications";
 }
 
+function shouldUseTrueFullscreen(isTabletFullscreen, tabletAlwaysVisible, tabletReserveSpace) {
+    if (!isTabletFullscreen) return false;
+    return !(!!tabletAlwaysVisible && tabletReserveSpace !== false);
+}
+
 function computeStatusBarState(opts) {
     var o = (opts && typeof opts === "object") ? opts : {};
     var showBar = o.showBar !== false;
@@ -202,14 +207,15 @@ function computeStatusBarState(opts) {
     var tabletAlwaysVisible = !!o.tabletAlwaysVisible;
     var tabletReserveSpace = o.tabletReserveSpace !== false;
     var gameModeActive = !!o.gameModeActive;
+    var trueFullscreenActive = !!o.trueFullscreenActive;
     var barHeight = (typeof o.barHeight === "number" && o.barHeight > 0) ? o.barHeight : 40;
 
-    if (isTabletFullscreen && tabletAlwaysVisible && !gameModeActive) {
+    if (isTabletFullscreen && tabletAlwaysVisible && !gameModeActive && !trueFullscreenActive) {
         return {
             autoHidden: false,
             visible: showBar,
             exclusiveZone: (showBar && !isHomeVisible && tabletReserveSpace) ? barHeight : 0,
-            overlayLayer: anyShadeOpen,
+            overlayLayer: anyShadeOpen || tabletPeekActive,
             triggerVisible: false
         };
     }

@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import "../core"
+import "../core/BarLayoutModel.js" as BarLayoutModel
 import "../core/ListUtil.js" as ListUtil
 import "ToplevelModel.js" as ToplevelModel
 import "HyprlandLua.js" as HyprlandLua
@@ -266,7 +267,12 @@ Scope {
         if (maximized && address) {
             _dispatch(HyprlandLua.focusToplevel(address));
         }
-        _dispatch(HyprlandLua.maximizeState(maximized, Profile.isTabletFullscreen, address));
+        const trueFs = BarLayoutModel.shouldUseTrueFullscreen(
+            Profile.isTabletFullscreen,
+            !!(Config.bar && Config.bar.tabletAlwaysVisible === true),
+            !Config.bar || Config.bar.tabletReserveSpace !== false
+        );
+        _dispatch(HyprlandLua.maximizeState(maximized, trueFs, address));
         _refreshToplevels();
     }
 

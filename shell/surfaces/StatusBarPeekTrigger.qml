@@ -17,6 +17,7 @@ PanelWindow {
     property bool anyShadeOpen: false
     property bool tabletPeekActive: false
     property bool gameModeActive: false
+    property bool trueFullscreenActive: false
     property var gameModeService: null
 
     signal peekRequested()
@@ -24,12 +25,20 @@ PanelWindow {
     signal quickSettingsPullRequested()
 
     readonly property bool tabletAlwaysVisible: !!(Config.bar && Config.bar.tabletAlwaysVisible === true)
+    readonly property bool tabletReserveSpace: !Config.bar || Config.bar.tabletReserveSpace !== false
 
-    visible: Profile.isTabletFullscreen
-        && (!root.tabletAlwaysVisible || root.gameModeActive)
-        && !root.isHomeVisible
-        && !root.anyShadeOpen
-        && !root.tabletPeekActive
+    visible: BarLayoutModel.computeStatusBarState({
+        showBar: true,
+        isTabletFullscreen: Profile.isTabletFullscreen,
+        isHomeVisible: root.isHomeVisible,
+        tabletPeekActive: root.tabletPeekActive,
+        anyShadeOpen: root.anyShadeOpen,
+        tabletAlwaysVisible: root.tabletAlwaysVisible,
+        tabletReserveSpace: root.tabletReserveSpace,
+        gameModeActive: root.gameModeActive,
+        trueFullscreenActive: root.trueFullscreenActive,
+        barHeight: Profile.barHeight
+    }).triggerVisible
 
     anchors {
         top: true
@@ -37,8 +46,8 @@ PanelWindow {
         right: true
     }
 
-    implicitHeight: 12
-    exclusiveZone: 0
+    implicitHeight: 20
+    exclusiveZone: -1
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     WlrLayershell.namespace: "pale-flint-statusbar-trigger"
