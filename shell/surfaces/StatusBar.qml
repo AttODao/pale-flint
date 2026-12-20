@@ -37,6 +37,8 @@ PanelWindow {
     property bool anyShadeOpen: false
     property bool gameModeActive: false
     property bool trueFullscreenActive: false
+    property bool hasActiveToplevel: false
+    property bool multitaskActive: false
 
     signal launcherRequested()
     signal calendarRequested()
@@ -52,6 +54,7 @@ PanelWindow {
     signal tailscaleRequested()
     signal recorderToggleRequested()
     signal homeRequested()
+    signal multitaskRequested()
     signal hotCornerTriggered(string action)
 
     readonly property var customModuleNames: (Config.bar && Config.bar.customModules && typeof Config.bar.customModules === "object")
@@ -393,6 +396,61 @@ PanelWindow {
             Repeater {
                 model: root.centerModules
                 delegate: barModuleSlotDelegate
+            }
+        }
+
+        Item {
+            id: statusBarMultitaskPill
+            objectName: "statusBarMultitaskPill"
+            z: 1
+            anchors.centerIn: parent
+            visible: root.useTabletSlimBar
+                && !root.isHomeVisible
+                && root.hasActiveToplevel
+                && !root.gameModeActive
+            width: 72
+            height: Math.max(28, barContent.height)
+
+            Rectangle {
+                id: statusBarMultitaskPillVisual
+                objectName: "statusBarMultitaskPillVisual"
+                anchors.centerIn: parent
+                width: 48
+                height: 18
+                radius: 9
+                color: statusBarMultitaskTap.pressed ? Theme.surfacePress : Theme.surfaceHigh
+                border.width: 1
+                border.color: root.multitaskActive ? Theme.accent : Theme.hairlineTop
+                scale: statusBarMultitaskTap.pressed ? 0.94 : 1.0
+
+                Behavior on scale {
+                    NumberAnimation {
+                        duration: Theme.motionFast
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 4
+
+                    Repeater {
+                        model: 3
+                        delegate: Rectangle {
+                            width: 4
+                            height: 4
+                            radius: 2
+                            color: root.multitaskActive ? Theme.accent : Theme.inkHi
+                        }
+                    }
+                }
+            }
+
+            TapHandler {
+                id: statusBarMultitaskTap
+                objectName: "statusBarMultitaskTap"
+                gesturePolicy: TapHandler.ReleaseWithinBounds
+                onTapped: root.multitaskRequested()
             }
         }
 

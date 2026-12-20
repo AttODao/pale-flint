@@ -724,7 +724,7 @@ ShellRoot {
     readonly property bool anyShadeOpen: !!(notificationShade.active
         || quickSettingsShade.active
         || controlCenter.active)
-    readonly property bool anyOverlayActive: !!(
+    readonly property bool anyOverlayExceptMultitask: !!(
         launcher.active
         || controlCenter.active
         || notificationShade.active
@@ -737,8 +737,8 @@ ShellRoot {
         || attosJobsPanel.active
         || tailscalePopup.active
         || quickNotePanel.active
-        || multitaskMenu.active
     )
+    readonly property bool anyOverlayActive: anyOverlayExceptMultitask || multitaskMenu.active
     property bool anyStatusBarPeekActive: false
     property bool anyDockPeeking: false
 
@@ -830,6 +830,8 @@ ShellRoot {
             anyShadeOpen: root.anyShadeOpen
             gameModeActive: gameModeSvc.active
             trueFullscreenActive: root.activeWindowTrueFullscreen
+            hasActiveToplevel: !!(CompositorAdapter.activeToplevel && String(CompositorAdapter.activeToplevel.address || "").length > 0)
+            multitaskActive: multitaskMenu.active
             onTabletPeekActiveChanged: root._syncStatusBarPeekState()
 
             onLauncherRequested: ipcRouter.launcherOpen("apps")
@@ -846,6 +848,7 @@ ShellRoot {
             onTailscaleRequested: ipcRouter.panelToggle("tailscale")
             onRecorderToggleRequested: recorderSvc.toggle()
             onHomeRequested: root.performHomeShow()
+            onMultitaskRequested: root.performPanelToggle("multitask", true)
             onHotCornerTriggered: function(action) {
                 root.dispatchBinding(action);
             }
@@ -922,7 +925,7 @@ ShellRoot {
         anyShadeOpen: root.anyShadeOpen
         trueFullscreenActive: root.activeWindowTrueFullscreen
         dockPeeking: root.anyDockPeeking
-        anyOverlayOpen: root.anyOverlayActive
+        anyOverlayOpen: root.anyOverlayExceptMultitask
     }
 
     SplitDivider {

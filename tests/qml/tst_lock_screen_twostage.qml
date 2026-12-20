@@ -55,6 +55,7 @@ Item {
     }
 
     TestCase {
+        id: testCase
         name: "LockScreenTwoStage"
         when: windowShown
 
@@ -284,6 +285,31 @@ Item {
             compare(powerOverlay.visible, false);
         }
 
+        function _readRelativeFile(path) {
+            const xhr = new XMLHttpRequest();
+            xhr.open("GET", Qt.resolvedUrl(path), false);
+            xhr.send();
+            return (xhr.status === 0 || xhr.status === 200) ? String(xhr.responseText || "") : "";
+        }
+
+        function _findObjectRecursive(obj, name, visited) {
+            if (!obj) return null;
+            const seen = visited || [];
+            if (seen.indexOf(obj) >= 0) return null;
+            seen.push(obj);
+            if (obj.objectName === name) return obj;
+            const lists = [obj.children, obj.data, obj.resources];
+            for (let l = 0; l < lists.length; l++) {
+                const list = lists[l];
+                if (!list || typeof list.length !== "number") continue;
+                for (let i = 0; i < list.length; i++) {
+                    const found = _findObjectRecursive(list[i], name, seen);
+                    if (found) return found;
+                }
+            }
+            return null;
+        }
+
         function test_keypress_on_cover_forwards_first_digit_and_escape_returns() {
             lockScreen.lock();
             const surf = _createSurface(1280, 800);
@@ -309,5 +335,59 @@ Item {
             wait(20);
             compare(lockScreen.stage, "cover");
         }
+
+        function test_auth_stage_power_actions_invoke_systemctl() {
+            const powerSrc = _readRelativeFile("../../shell/components/PowerActions.qml");
+            verify(powerSrc.length > 0);
+            verify(powerSrc.indexOf("loginctl") < 0, "PowerActions.qml must not reference loginctl");
+
+            lockScreen.lock();
+            compare(lockScreen.twoStageEnabled, true);
+            lockScreen.revealAuth();
+            compare(lockScreen.stage, "auth");
+            compare(lockScreen.powerMenuOpen, false);
+
+            const surf = _createSurface(1280, 800);
+            const dragHandler = _findObjectRecursive(surf, "lockAuthDragHandler");
+            verify(dragHandler !== null && dragHandler.parent && dragHandler.parent.enabled === true && dragHandler.parent.z === 1);
+
+            const powerRow = _findObjectRecursive(surf, "powerActionsRow");
+            verify(powerRow !== null && powerRow.visible === true);
+            const powerProc = _findObjectRecursive(powerRow, "powerActionProc");
+            verify(powerProc !== null);
+
+            const suspendSpy = createTemporaryObject(signalSpyComponent, testCase, { target: powerRow, signalName: "suspendRequested" });
+            const rebootSpy = createTemporaryObject(signalSpyComponent, testCase, { target: powerRow, signalName: "rebootRequested" });
+            const poweroffSpy = createTemporaryObject(signalSpyComponent, testCase, { target: powerRow, signalName: "poweroffRequested" });
+            const runningSpy = createTemporaryObject(signalSpyComponent, testCase, { target: powerProc, signalName: "runningChanged" });
+            verify(suspendSpy !== null && rebootSpy !== null && poweroffSpy !== null && runningSpy !== null);
+
+            const cases = [
+                { name: "powerBtn_suspend", verb: "suspend", spy: suspendSpy, expectedRunningChanges: 1 },
+                { name: "powerBtn_reboot", verb: "reboot", spy: rebootSpy, expectedRunningChanges: 3 },
+                { name: "powerBtn_poweroff", verb: "poweroff", spy: poweroffSpy, expectedRunningChanges: 5 }
+            ];
+
+            for (let i = 0; i < cases.length; i++) {
+                const c = cases[i];
+                const btn = _findObjectRecursive(powerRow, c.name);
+                verify(btn !== null, "Missing " + c.name);
+                compare(btn.visible, true);
+                verify(btn.width >= 48, c.name + " width must be >= 48 on tablet, got " + btn.width);
+                verify(btn.height >= 48, c.name + " height must be >= 48 on tablet, got " + btn.height);
+
+                mouseClick(btn);
+                wait(10);
+                compare(c.spy.count, 1);
+                compare(powerProc.command, ["systemctl", c.verb]);
+                compare(powerProc.running, true);
+                compare(runningSpy.count, c.expectedRunningChanges);
+            }
+        }
+    }
+
+    Component {
+        id: signalSpyComponent
+        SignalSpy {}
     }
 }

@@ -94,6 +94,20 @@ TestCase {
         compare(rawFs.maximized, false);
         compare(rawFs.trueFullscreen, true);
 
+        // Hyprland bitmask fullscreen === 3 (maximized | trueFullscreen)
+        var ipcBitmask3 = ToplevelModel.normalizeToplevel({
+            address: "0xbit3",
+            lastIpcObject: { "class": "floorp", fullscreen: 3, floating: false, pinned: false }
+        });
+        compare(ipcBitmask3.fullscreen, true);
+        compare(ipcBitmask3.maximized, true);
+        compare(ipcBitmask3.trueFullscreen, true);
+
+        var rawBitmask3 = ToplevelModel.normalizeToplevel({ address: "0xrbit3", fullscreen: 3 });
+        compare(rawBitmask3.fullscreen, true);
+        compare(rawBitmask3.maximized, true);
+        compare(rawBitmask3.trueFullscreen, true);
+
         // Boolean fallbacks (ipc.fullscreen boolean + raw.fullscreen boolean)
         var ipcBoolFs = ToplevelModel.normalizeToplevel({
             address: "0xibfs",

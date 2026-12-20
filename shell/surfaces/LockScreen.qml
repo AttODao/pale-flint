@@ -134,6 +134,7 @@ Scope {
 
     function _runSystemctl(subcmd) {
         powerMenuOpen = false;
+        powerProc.running = false;
         powerProc.command = ["systemctl", subcmd];
         powerProc.running = true;
     }

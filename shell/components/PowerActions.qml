@@ -4,13 +4,14 @@ import QtQuick
 import Quickshell.Io
 import "../core"
 
-// Circular Suspend / Reboot / Poweroff icon buttons via loginctl
+// Circular Suspend / Reboot / Poweroff icon buttons via systemctl
 // shared by LockScreen and GreeterView.
 Row {
     id: root
+    objectName: "powerActionsRow"
 
     property bool handleDirectly: true
-    property int buttonSize: 42
+    property int buttonSize: Profile.isTablet ? 48 : 42
 
     signal suspendRequested()
     signal rebootRequested()
@@ -20,11 +21,13 @@ Row {
 
     Process {
         id: powerProc
+        objectName: "powerActionProc"
     }
 
-    function _runLoginctl(verb) {
+    function _runSystemctl(verb) {
         if (!handleDirectly) return;
-        powerProc.command = ["loginctl", verb];
+        powerProc.running = false;
+        powerProc.command = ["systemctl", verb];
         powerProc.running = true;
     }
 
@@ -37,6 +40,7 @@ Row {
 
         Rectangle {
             id: btn
+            objectName: "powerBtn_" + btn.modelData.id
             required property var modelData
 
             width: root.buttonSize
@@ -65,17 +69,18 @@ Row {
 
             TapHandler {
                 id: btnTap
+                grabPermissions: PointerHandler.CanTakeOverFromAnything
                 gesturePolicy: TapHandler.ReleaseWithinBounds
                 onTapped: {
                     if (btn.modelData.id === "suspend") {
                         root.suspendRequested();
-                        root._runLoginctl("suspend");
+                        root._runSystemctl("suspend");
                     } else if (btn.modelData.id === "reboot") {
                         root.rebootRequested();
-                        root._runLoginctl("reboot");
+                        root._runSystemctl("reboot");
                     } else if (btn.modelData.id === "poweroff") {
                         root.poweroffRequested();
-                        root._runLoginctl("poweroff");
+                        root._runSystemctl("poweroff");
                     }
                 }
             }

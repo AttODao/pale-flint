@@ -359,12 +359,26 @@ TestCase {
 
         const blocks = _extractVariantsBlocks(shellSrc);
         let dockBlock = "";
+        let statusBarBlock = "";
         for (let i = 0; i < blocks.length; i++) {
             if (blocks[i].indexOf("id: dockVariants") >= 0) dockBlock = blocks[i];
+            if (blocks[i].indexOf("id: statusBarVariants") >= 0) statusBarBlock = blocks[i];
         }
         verify(dockBlock.length > 0, "Missing dockVariants block");
         verify(dockBlock.indexOf("onDockDragZoneChanged:") >= 0, "dockVariants must wire onDockDragZoneChanged");
         verify(dockBlock.indexOf("onDockDragEnded: snapPreviewOverlay.hide()") >= 0, "dockVariants must wire onDockDragEnded");
+
+        verify(shellSrc.indexOf("readonly property bool anyOverlayExceptMultitask:") >= 0,
+               "shell.qml must define anyOverlayExceptMultitask");
+        verify(shellSrc.indexOf("anyOverlayOpen: root.anyOverlayExceptMultitask") >= 0,
+               "MultitaskMenu must bind anyOverlayOpen to root.anyOverlayExceptMultitask");
+        verify(statusBarBlock.length > 0, "Missing statusBarVariants block");
+        verify(statusBarBlock.indexOf("hasActiveToplevel:") >= 0,
+               "statusBarVariants must bind hasActiveToplevel");
+        verify(statusBarBlock.indexOf("multitaskActive: multitaskMenu.active") >= 0,
+               "statusBarVariants must bind multitaskActive: multitaskMenu.active");
+        verify(statusBarBlock.indexOf("onMultitaskRequested: root.performPanelToggle(\"multitask\", true)") >= 0,
+               "statusBarVariants must wire onMultitaskRequested to performPanelToggle(\"multitask\", true)");
     }
 
     function test_waveP4MotionLayoutAndToastBannerWiring() {

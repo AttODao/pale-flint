@@ -53,20 +53,23 @@ Scope {
         barReserveSpace
     )
 
-    readonly property bool pillVisible: Profile.isTablet
+    readonly property bool menuAvailable: Profile.isTablet
         && !isHomeVisible
         && winAddress.length > 0
         && !gameModeActive
-        && !(barAlwaysVisible && trueFullscreenActive)
         && !anyShadeOpen
         && !anyOverlayOpen
         && !dockPeeking
+
+    readonly property bool pillVisible: menuAvailable
+        && !embedInSlimBar
+        && !(barAlwaysVisible && trueFullscreenActive)
 
     readonly property string windowMode: MultitaskModel.resolveWindowMode(activeWin, isSplitActive, isSlideOverActive)
     readonly property var actions: MultitaskModel.buildActions(windowMode, slideOverEnabled)
 
     function open() {
-        if (!pillVisible) return;
+        if (!menuAvailable) return;
         popoverWindow.open();
     }
 
@@ -149,8 +152,8 @@ Scope {
         }
     }
 
-    onPillVisibleChanged: {
-        if (!pillVisible && active) {
+    onMenuAvailableChanged: {
+        if (!menuAvailable && active) {
             close();
         }
     }
@@ -167,14 +170,14 @@ Scope {
         margins {
             top: root.pillTopMargin
         }
-        exclusiveZone: -1
+        exclusiveZone: Profile.isTabletFullscreen ? 0 : -1
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         WlrLayershell.namespace: "pale-flint-multitask-pill"
         color: "transparent"
 
         implicitWidth: 64
-        implicitHeight: root.embedInSlimBar ? Math.max(28, Profile.barHeight) : 30
+        implicitHeight: 30
 
         Item {
             anchors.fill: parent

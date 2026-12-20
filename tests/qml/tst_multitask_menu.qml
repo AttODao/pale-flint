@@ -86,18 +86,33 @@ TestCase {
         verify(menuSrc.indexOf("pale-flint-multitask-menu") >= 0);
         verify(menuSrc.indexOf("OverlayPanelWindow {") >= 0);
         verify(menuSrc.indexOf("implicitWidth: 64") >= 0);
-        verify(menuSrc.indexOf("implicitHeight: root.embedInSlimBar ? Math.max(28, Profile.barHeight) : 30") >= 0);
-        verify(menuSrc.indexOf("exclusiveZone: -1") >= 0);
+        verify(menuSrc.indexOf("implicitHeight: 30") >= 0);
+        verify(menuSrc.indexOf("exclusiveZone: Profile.isTabletFullscreen ? 0 : -1") >= 0);
         verify(menuSrc.indexOf("WlrLayershell.layer: WlrLayer.Overlay") >= 0);
         verify(menuSrc.indexOf("anchors.topMargin: root.popoverTopMargin") >= 0);
         verify(menuSrc.indexOf("Math.max(48, Profile.minTouchTarget)") >= 0);
         verify(menuSrc.indexOf("Array.isArray(") < 0);
+        verify(menuSrc.indexOf("readonly property bool menuAvailable:") >= 0);
+        verify(menuSrc.indexOf("if (!menuAvailable) return;") >= 0);
+        verify(menuSrc.indexOf("onMenuAvailableChanged:") >= 0);
+        const pillVisIdx = menuSrc.indexOf("readonly property bool pillVisible:");
+        verify(pillVisIdx >= 0);
+        const pillVisBlock = menuSrc.slice(pillVisIdx, menuSrc.indexOf("readonly property string windowMode:", pillVisIdx));
+        verify(pillVisBlock.indexOf("menuAvailable") >= 0);
+        verify(pillVisBlock.indexOf("!embedInSlimBar") >= 0);
+        verify(pillVisBlock.indexOf("!(barAlwaysVisible && trueFullscreenActive)") >= 0);
         verify(menuSrc.indexOf("Profile.isTablet") >= 0);
         verify(menuSrc.indexOf("!gameModeActive") >= 0);
-        verify(menuSrc.indexOf("!(barAlwaysVisible && trueFullscreenActive)") >= 0);
         verify(menuSrc.indexOf("!anyShadeOpen") >= 0);
         verify(menuSrc.indexOf("!anyOverlayOpen") >= 0);
         verify(menuSrc.indexOf("!dockPeeking") >= 0);
+
+        const statusBarSrc = _readRelativeFile("../../shell/surfaces/StatusBar.qml");
+        verify(statusBarSrc.length > 0);
+        verify(statusBarSrc.indexOf("statusBarMultitaskPill") >= 0);
+        verify(statusBarSrc.indexOf("multitaskRequested") >= 0);
+        const statusBarNorm = statusBarSrc.replace(/\s+/g, " ");
+        verify(statusBarNorm.indexOf("useTabletSlimBar && !root.isHomeVisible && root.hasActiveToplevel && !root.gameModeActive") >= 0);
 
         const winTitleSrc = _readRelativeFile("../../shell/surfaces/bar/modules/WindowTitleModule.qml");
         verify(winTitleSrc.length > 0);

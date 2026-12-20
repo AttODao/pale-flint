@@ -72,8 +72,8 @@ function normalizeToplevel(raw) {
     if (ipc && ipc.fullscreen !== undefined) {
         if (typeof ipc.fullscreen === "number") {
             fullscreen = ipc.fullscreen > 0;
-            maximized = ipc.fullscreen === 1;
-            trueFullscreen = ipc.fullscreen === 2;
+            maximized = (ipc.fullscreen === 1 || ipc.fullscreen === 3);
+            trueFullscreen = (ipc.fullscreen === 2 || ipc.fullscreen === 3);
         } else {
             fullscreen = !!ipc.fullscreen;
             maximized = raw.maximized !== undefined ? !!raw.maximized : false;
@@ -82,8 +82,8 @@ function normalizeToplevel(raw) {
     } else {
         if (typeof raw.fullscreen === "number") {
             fullscreen = raw.fullscreen > 0;
-            maximized = (raw.maximized !== undefined) ? !!raw.maximized : (raw.fullscreen === 1);
-            trueFullscreen = raw.fullscreen === 2;
+            maximized = (raw.maximized !== undefined) ? !!raw.maximized : (raw.fullscreen === 1 || raw.fullscreen === 3);
+            trueFullscreen = (raw.fullscreen === 2 || raw.fullscreen === 3);
         } else {
             fullscreen = !!raw.fullscreen;
             maximized = !!raw.maximized;
