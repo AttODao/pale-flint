@@ -419,6 +419,24 @@ in
         default = false;
         description = "Whether the dock reserves an exclusive Wayland layer-shell zone.";
       };
+
+      showRecentsDivider = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Separate pinned dock apps from recent and running apps with a vertical divider on tablet.";
+      };
+
+      maxRecentApps = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 3;
+        description = "Maximum target size of the recent section on tablet dock (non-running MRU apps fill remaining slots; live running windows are never hidden).";
+      };
+
+      showAppLibraryButton = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Show a trailing App Library / Spotlight button in the tablet fullscreen dock.";
+      };
     };
 
     tablet = {

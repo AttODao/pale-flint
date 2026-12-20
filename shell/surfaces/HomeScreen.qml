@@ -24,10 +24,12 @@ PanelWindow {
 
     property alias currentPage: content.currentPage
     property alias activeFolder: content.activeFolder
+    property alias quickActionApp: content.quickActionApp
 
     signal calendarRequested()
     signal notificationsRequested()
     signal attosJobsRequested()
+    signal spotlightRequested()
     signal appLaunched(string appId)
 
     visible: Profile.homeScreenEnabled
@@ -40,7 +42,7 @@ PanelWindow {
     }
     exclusiveZone: 0
     WlrLayershell.layer: WlrLayer.Bottom
-    WlrLayershell.keyboardFocus: (root.isHomeVisible && content.activeFolder !== null) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (root.isHomeVisible && (content.activeFolder !== null || content.quickActionApp !== null)) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     WlrLayershell.namespace: "pale-flint-home"
     color: "transparent"
 
@@ -76,6 +78,7 @@ PanelWindow {
         onCalendarRequested: root.calendarRequested()
         onNotificationsRequested: root.notificationsRequested()
         onAttosJobsRequested: root.attosJobsRequested()
+        onSpotlightRequested: root.spotlightRequested()
         onAppLaunched: function(appId) { root.appLaunched(appId); }
     }
 }

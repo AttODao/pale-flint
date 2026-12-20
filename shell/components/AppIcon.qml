@@ -69,7 +69,7 @@ Item {
         width: Math.max(18, badgeText.implicitWidth + 8)
         height: 18
         radius: 9
-        color: Theme.accent
+        color: Theme.badgeStyle === "accent" ? Theme.accent : Theme.danger
         border.width: 1
         border.color: Theme.hairlineTop
 

@@ -856,6 +856,7 @@ ShellRoot {
         onCalendarRequested: ipcRouter.panelOpen("control-center", "calendar")
         onNotificationsRequested: ipcRouter.panelToggle("notifications")
         onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
+        onSpotlightRequested: ipcRouter.launcherOpen("apps")
     }
 
     FreeformHeader {

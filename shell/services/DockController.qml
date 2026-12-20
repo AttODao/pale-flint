@@ -28,6 +28,11 @@ QtObject {
     readonly property bool autoHide: !!(Config.dock && Config.dock.autoHide === true)
     readonly property bool smartAutoHide: !!(Config.dock && Config.dock.smartAutoHide === true)
     readonly property bool reserveSpace: !!(Config.dock && Config.dock.reserveSpace === true)
+    readonly property bool showRecentsDivider: !Config.dock || Config.dock.showRecentsDivider !== false
+    readonly property int maxRecentApps: (Config.dock && typeof Config.dock.maxRecentApps === "number" && Config.dock.maxRecentApps > 0)
+        ? Math.round(Config.dock.maxRecentApps)
+        : 3
+    readonly property bool showAppLibraryButton: !Config.dock || Config.dock.showAppLibraryButton !== false
     readonly property bool pointerAutoHideActive: enabled
         && !Profile.isTablet
         && Profile.interactionMode === "pointer"
@@ -321,7 +326,7 @@ QtObject {
         return matched;
     }
 
-    function _buildDockItem(appId, matchedApp, wins, isPinned, extraKey) {
+    function _buildDockItem(appId, matchedApp, wins, isPinned, extraKey, sectionName, dividerBefore) {
         const key = extraKey !== undefined ? extraKey : AppIdentity.stripDesktop(appId);
         return {
             appId: matchedApp ? String(matchedApp.id) : appId,
@@ -330,6 +335,8 @@ QtObject {
                 : (matchedApp && matchedApp.name ? String(matchedApp.name) : appId),
             iconSource: matchedApp ? String(matchedApp.iconSource || "") : "",
             pinned: !!isPinned,
+            section: sectionName || (isPinned ? "pinned" : "recent"),
+            showDividerBefore: !!dividerBefore,
             running: wins.length > 0,
             windowCount: wins.length,
             address: wins.length > 0 ? String(wins[0].address || "") : "",
@@ -341,12 +348,16 @@ QtObject {
         };
     }
 
-    // Merge pinned apps with running toplevels (pinned first, then unpinned running apps).
-    // Optional installedApps enables XDG icon resolution, hideMissingPinned filtering,
-    // and graceful fallback to the first 6 installed apps when no configured pins exist on host.
-    function computeItems(toplevels, installedApps) {
+    // Merge pinned apps, unpinned running toplevels, and (on tablet) MRU recentAppIds.
+    // Pinned items are tagged section: "pinned". Unpinned running windows always remain
+    // visible in section: "recent"; non-running recentAppIds fill remaining slots up to
+    // maxRecentApps so total recent items stay bounded at max(runningUnpinnedCount, maxRecentApps).
+    // The first item in section: "recent" gets showDividerBefore: true when pinnedCount > 0.
+    // The 3rd recentAppIds argument is optional for backward compatibility.
+    function computeItems(toplevels, installedApps, recentAppIds) {
         const list = ListUtil.toArray(toplevels);
         const installed = ListUtil.toArray(installedApps);
+        const recents = ListUtil.toArray(recentAppIds);
         const pins = ListUtil.toArray(pinnedApps);
         const hideMissing = !!(Config.dock && Config.dock.hideMissingPinned === true);
         const runningByClass = {};
@@ -390,7 +401,7 @@ QtObject {
                 if (wc) _markSeenKeys(seen, [wc]);
             }
 
-            items.push(_buildDockItem(appId, matchedApp, wins, true, key));
+            items.push(_buildDockItem(appId, matchedApp, wins, true, key, "pinned", false));
         }
 
         // If built-in/configured pins matched zero installed apps and zero running windows,
@@ -416,9 +427,12 @@ QtObject {
                     const wc = wins[wi] ? String(wins[wi].className || wins[wi]["class"] || wins[wi].appId || "") : "";
                     if (wc) _markSeenKeys(seen, [wc]);
                 }
-                items.push(_buildDockItem(fId, app, wins, true, ""));
+                items.push(_buildDockItem(fId, app, wins, true, "", "pinned", false));
             }
         }
+
+        const pinnedCount = items.length;
+        const recentItems = [];
 
         for (let j = 0; j < list.length; j++) {
             const w = list[j];
@@ -435,14 +449,22 @@ QtObject {
                 }
             }
             if (alreadySeen) continue;
-            _markSeenKeys(seen, [rawId]);
-            const ws = _collectRunningWindows([rawId], runningByClass);
             const matchedRunning = AppIdentity.matchApp(rawId, installed);
-            items.push({
+            const runKeys = [
+                rawId,
+                matchedRunning ? String(matchedRunning.id || "") : "",
+                matchedRunning ? String(matchedRunning.startupWMClass || matchedRunning.startupClass || "") : "",
+                matchedRunning ? AppIdentity.execBasename(matchedRunning.execString) : ""
+            ];
+            _markSeenKeys(seen, runKeys);
+            const ws = _collectRunningWindows([rawId], runningByClass);
+            recentItems.push({
                 appId: rawId,
                 label: w.title ? String(w.title) : (matchedRunning && matchedRunning.name ? String(matchedRunning.name) : rawId),
                 iconSource: matchedRunning ? String(matchedRunning.iconSource || "") : "",
                 pinned: false,
+                section: "recent",
+                showDividerBefore: false,
                 running: true,
                 workspaceId: (typeof w.workspaceId === "number") ? w.workspaceId : -1,
                 workspaceName: w.workspaceName ? String(w.workspaceName) : "",
@@ -452,6 +474,50 @@ QtObject {
                     || k.indexOf("droidloom") >= 0
                     || k.indexOf("android.") === 0
             });
+        }
+
+        // On tablet, fill remaining recent slots up to maxRecentApps with installed non-running MRU apps.
+        // Live unpinned running windows are never hidden, so recent count <= max(runningUnpinnedCount, maxRecentApps).
+        // Desktop/laptop docks keep pinned + running windows only to avoid visual regressions.
+        if (Profile.isTablet && recents.length > 0 && installed.length > 0) {
+            const runningUnpinnedCount = recentItems.length;
+            const nonRunningBudget = Math.max(0, maxRecentApps - runningUnpinnedCount);
+            let addedRecents = 0;
+            for (let r = 0; r < recents.length && addedRecents < nonRunningBudget; r++) {
+                const rId = String(recents[r] || "").trim();
+                if (!rId) continue;
+                const matchedRecent = AppIdentity.matchApp(rId, installed);
+                if (!matchedRecent || !matchedRecent.id) continue;
+                const rKeys = [
+                    rId,
+                    String(matchedRecent.id || ""),
+                    String(matchedRecent.startupWMClass || matchedRecent.startupClass || ""),
+                    AppIdentity.execBasename(matchedRecent.execString)
+                ];
+                let recentSeen = false;
+                for (let ci = 0; ci < rKeys.length && !recentSeen; ci++) {
+                    if (!rKeys[ci]) continue;
+                    const rAliases = AppIdentity.expandAliases(rKeys[ci], true);
+                    for (let rai = 0; rai < rAliases.length; rai++) {
+                        if (seen[rAliases[rai]]) {
+                            recentSeen = true;
+                            break;
+                        }
+                    }
+                }
+                if (recentSeen) continue;
+                _markSeenKeys(seen, rKeys);
+                const rKey = AppIdentity.stripDesktop(matchedRecent.id);
+                recentItems.push(_buildDockItem(String(matchedRecent.id), matchedRecent, [], false, rKey, "recent", false));
+                addedRecents++;
+            }
+        }
+
+        if (recentItems.length > 0 && pinnedCount > 0) {
+            recentItems[0].showDividerBefore = true;
+        }
+        for (let ri = 0; ri < recentItems.length; ri++) {
+            items.push(recentItems[ri]);
         }
 
         return items;

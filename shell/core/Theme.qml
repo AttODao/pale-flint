@@ -36,6 +36,7 @@ QtObject {
     readonly property real surfaceOpacity: ThemeTokens.clampSurfaceOpacity(
         (Config.theme && Config.theme.surfaceOpacity !== undefined) ? Config.theme.surfaceOpacity : 0.92
     )
+    readonly property string badgeStyle: (Config.theme && Config.theme.badgeStyle === "accent") ? "accent" : "alert"
 
     readonly property string customPalettePath: String((Config.theme && Config.theme.customPalettePath) || "")
     property var _customPaletteData: null

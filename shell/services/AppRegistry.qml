@@ -58,11 +58,19 @@ Scope {
 
     readonly property var pinnedIds: Config.dock ? ListUtil.toArray(Config.dock.pinnedApps) : []
 
+    readonly property int maxRecentHistory: 8
+
     readonly property var usageCounts: (Config.stateData
         && Config.stateData.launcher
         && Config.stateData.launcher.usage)
         ? Config.stateData.launcher.usage
         : ({})
+
+    readonly property var recentAppIds: (Config.stateData
+        && Config.stateData.launcher
+        && ListUtil.isListLike(Config.stateData.launcher.recentApps))
+        ? ListUtil.toArray(Config.stateData.launcher.recentApps)
+        : []
 
     readonly property var apps: {
         const result = [];
@@ -251,6 +259,42 @@ Scope {
         Config.setStateValue("launcher.usage", next);
     }
 
+    function recordRecent(appId) {
+        const raw = String(appId || "").trim();
+        if (!raw) return;
+        const matched = byId(raw);
+        const canonical = (matched && matched.id) ? String(matched.id) : raw;
+        const canonicalNorm = AppIdentity.stripDesktop(canonical);
+        const cur = recentAppIds;
+        if (cur.length > 0 && cur.length <= maxRecentHistory
+                && AppIdentity.stripDesktop(cur[0]) === canonicalNorm) {
+            let clean = true;
+            const check = {};
+            check[canonicalNorm] = true;
+            for (let j = 1; j < cur.length; j++) {
+                const norm = AppIdentity.stripDesktop(cur[j]);
+                if (!norm || check[norm]) {
+                    clean = false;
+                    break;
+                }
+                check[norm] = true;
+            }
+            if (clean) return;
+        }
+        const next = [canonical];
+        const seen = {};
+        seen[canonicalNorm] = true;
+        for (let i = 0; i < cur.length && next.length < maxRecentHistory; i++) {
+            const item = String(cur[i] || "").trim();
+            if (!item) continue;
+            const norm = AppIdentity.stripDesktop(item);
+            if (!norm || seen[norm]) continue;
+            seen[norm] = true;
+            next.push(item);
+        }
+        Config.setStateValue("launcher.recentApps", next);
+    }
+
     function _extractCommandArgv(app) {
         if (!app) return [];
         const rawCmd = (app.entry && app.entry.command) ? ListUtil.toArray(app.entry.command) : [];
@@ -307,6 +351,7 @@ Scope {
             if (existing && existing.address) {
                 const addr = String(existing.address);
                 recordUsage(appId);
+                recordRecent(appId);
                 let wasStashed = false;
                 if (tabletWindowService) {
                     const stashedMap = tabletWindowService.stashedAddressMap();
@@ -336,6 +381,7 @@ Scope {
         }
 
         recordUsage(appId);
+        recordRecent(appId);
 
         const scopeMode = (Config.shell && Config.shell.launchAppsAsSystemdServices)
             ? String(Config.shell.launchAppsAsSystemdServices)

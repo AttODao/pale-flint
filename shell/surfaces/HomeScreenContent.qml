@@ -24,11 +24,16 @@ Item {
 
     property int currentPage: 0
     property var activeFolder: null
-    property real _dragStartX: 0
+    property var quickActionApp: null
+    property bool _syncingPageFromView: false
+    property real _spotlightStartX: 0
+    property real _spotlightStartY: 0
+    property bool _spotlightFired: false
 
     signal calendarRequested()
     signal notificationsRequested()
     signal attosJobsRequested()
+    signal spotlightRequested()
     signal appLaunched(string appId)
 
     readonly property bool isPortrait: Profile.isPortrait || (height > width && width > 0)
@@ -77,14 +82,36 @@ Item {
     }
 
     onPagesChanged: {
-        if (currentPage >= pages.length) {
-            currentPage = Math.max(0, pages.length - 1);
+        const maxIdx = Math.max(0, pages.length - 1);
+        if (currentPage > maxIdx) {
+            currentPage = maxIdx;
+        }
+        if (pageListView.count > 0 && pageListView.currentIndex !== currentPage) {
+            pageListView.positionViewAtIndex(Math.min(currentPage, pageListView.count - 1), ListView.Beginning);
+        }
+    }
+
+    onCurrentPageChanged: {
+        const maxIdx = Math.max(0, pages.length - 1);
+        const clamped = Math.max(0, Math.min(currentPage, maxIdx));
+        if (clamped !== currentPage) {
+            currentPage = clamped;
+            return;
+        }
+        if (!root._syncingPageFromView && pageListView.count > clamped && pageListView.currentIndex !== clamped) {
+            if (Theme.reducedMotion) {
+                pageListView.positionViewAtIndex(clamped, ListView.Beginning);
+            } else {
+                pageListView.currentIndex = clamped;
+            }
         }
     }
 
     onIsHomeVisibleChanged: {
         if (!isHomeVisible) {
             activeFolder = null;
+            quickActionApp = null;
+            _spotlightFired = false;
         } else {
             const now = new Date();
             clockTime = DateFormat.formatTime(now);
@@ -107,11 +134,22 @@ Item {
     }
 
     function openFolder(folderEntry) {
+        quickActionApp = null;
         activeFolder = HomeLayoutModel.expandFolder(folderEntry);
     }
 
     function closeFolder() {
         activeFolder = null;
+    }
+
+    function openQuickActions(appEntry) {
+        if (!appEntry || appEntry.isFolder) return;
+        activeFolder = null;
+        quickActionApp = appEntry.app || appEntry;
+    }
+
+    function closeQuickActions() {
+        quickActionApp = null;
     }
 
     function nextPage() {
@@ -122,6 +160,16 @@ Item {
         if (currentPage > 0) currentPage--;
     }
 
+    function _checkSpotlightPull(dx, dy) {
+        if (_spotlightFired) return false;
+        if (HomeLayoutModel.shouldTriggerSpotlightPull(dx, dy)) {
+            _spotlightFired = true;
+            spotlightRequested();
+            return true;
+        }
+        return false;
+    }
+
     function _launch(appEntry) {
         if (!appEntry) return;
         const target = appEntry.app || appEntry;
@@ -130,8 +178,59 @@ Item {
         } else if (target.id) {
             CompositorAdapter.execApp(target.execString || target.id);
         }
+        closeQuickActions();
         closeFolder();
         appLaunched(String(target.id || ""));
+    }
+
+    function _launchQuickAction(action) {
+        const target = quickActionApp;
+        if (!target) return;
+        const appId = String(target.id || "");
+        if (appRegistry && typeof appRegistry.launchWithIntent === "function") {
+            appRegistry.launchWithIntent(target, action);
+        } else if (appRegistry && typeof appRegistry.launchApp === "function") {
+            appRegistry.launchApp(target);
+        } else if (appId.length > 0) {
+            CompositorAdapter.execApp(target.execString || appId);
+        }
+        closeQuickActions();
+        closeFolder();
+        appLaunched(appId);
+    }
+
+    // Vertical downward pull anywhere on Home opens Spotlight.
+    DragHandler {
+        id: spotlightDrag
+        objectName: "homeSpotlightDrag"
+        target: null
+        enabled: root.isHomeVisible && root.activeFolder === null && root.quickActionApp === null
+        xAxis.enabled: false
+        yAxis.enabled: true
+        dragThreshold: 8
+        acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
+
+        onActiveChanged: {
+            if (active) {
+                root._spotlightStartX = centroid.pressPosition.x;
+                root._spotlightStartY = centroid.pressPosition.y;
+                root._spotlightFired = false;
+                root._checkSpotlightPull(
+                    centroid.position.x - root._spotlightStartX,
+                    centroid.position.y - root._spotlightStartY
+                );
+            } else {
+                root._spotlightFired = false;
+            }
+        }
+
+        onActiveTranslationChanged: {
+            if (!active) return;
+            root._checkSpotlightPull(
+                centroid.position.x - root._spotlightStartX,
+                centroid.position.y - root._spotlightStartY
+            );
+        }
     }
 
     // Main content container strictly inset from StatusBar, Dock, and 52px NavBar.
@@ -730,116 +829,167 @@ Item {
             anchors.bottomMargin: 12
             clip: true
 
-            DragHandler {
-                id: pageSwipe
-                target: null
-                yAxis.enabled: false
-                onActiveChanged: {
-                    if (active) {
-                        root._dragStartX = centroid.position.x;
-                    } else {
-                        const dx = centroid.position.x - root._dragStartX;
-                        if (dx < -64) root.nextPage();
-                        else if (dx > 64) root.prevPage();
+            ListView {
+                id: pageListView
+                objectName: "homePageListView"
+                anchors.fill: parent
+                orientation: ListView.Horizontal
+                flickableDirection: Flickable.HorizontalFlick
+                snapMode: ListView.SnapOneItem
+                highlightRangeMode: ListView.StrictlyEnforceRange
+                preferredHighlightBegin: 0
+                preferredHighlightEnd: width
+                highlightMoveDuration: Theme.reducedMotion ? 0 : 280
+                boundsBehavior: Flickable.DragAndOvershootBounds
+                boundsMovement: Flickable.FollowBoundsBehavior
+                flickDeceleration: Theme.flickDeceleration
+                maximumFlickVelocity: Theme.flickMaxVelocity
+                rebound: Transition {
+                    NumberAnimation {
+                        properties: "x,y"
+                        duration: Theme.elasticReboundMs
+                        easing.type: Easing.OutQuint
                     }
                 }
-            }
+                clip: true
+                interactive: root.isHomeVisible && root.activeFolder === null && root.quickActionApp === null
+                model: root.pages
 
-            Grid {
-                id: appGrid
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                columns: root.metrics.appColumns
-                columnSpacing: root.metrics.appColGap
-                rowSpacing: root.metrics.appRowGap
+                onCurrentIndexChanged: {
+                    if (currentIndex >= 0 && currentIndex < root.pages.length && root.currentPage !== currentIndex) {
+                        root._syncingPageFromView = true;
+                        root.currentPage = currentIndex;
+                        root._syncingPageFromView = false;
+                    }
+                }
 
-                readonly property real cellWidth: Math.max(
-                    72,
-                    Math.floor((width - (columns - 1) * columnSpacing) / Math.max(1, columns))
-                )
+                delegate: Item {
+                    id: pageDelegate
+                    required property var modelData
+                    width: pageListView.width
+                    height: pageListView.height
 
-                Repeater {
-                    model: root.currentEntries
+                    Grid {
+                        id: appGrid
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        columns: root.metrics.appColumns
+                        columnSpacing: root.metrics.appColGap
+                        rowSpacing: root.metrics.appRowGap
 
-                    delegate: Item {
-                        id: tile
-                        required property var modelData
-                        width: appGrid.cellWidth
-                        height: root.metrics.appRowHeight
+                        readonly property real cellWidth: Math.max(
+                            72,
+                            Math.floor((width - (columns - 1) * columnSpacing) / Math.max(1, columns))
+                        )
 
-                        Column {
-                            anchors.centerIn: parent
-                            spacing: 8
+                        Repeater {
+                            model: root._toList(pageDelegate.modelData)
 
-                            // Folder squircle preview (2x2 mini dots)
-                            Rectangle {
-                                visible: !!tile.modelData.isFolder
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: 60
-                                height: 60
-                                radius: 16
-                                color: Theme.surfaceTonal
-                                border.width: 1
-                                border.color: Theme.hairline
+                            delegate: Item {
+                                id: tile
+                                required property var modelData
+                                width: appGrid.cellWidth
+                                height: root.metrics.appRowHeight
 
-                                Grid {
-                                    anchors.fill: parent
-                                    anchors.margins: 10
-                                    columns: 2
-                                    rows: 2
-                                    spacing: 5
+                                Column {
+                                    anchors.centerIn: parent
+                                    spacing: 8
+                                    scale: tileMouse.pressed ? 0.90 : 1.0
 
-                                    Repeater {
-                                        model: 4
-                                        delegate: Rectangle {
-                                            required property int index
-                                            width: 17
-                                            height: 17
-                                            radius: 5
-                                            color: index === 0 ? Theme.accent : Theme.inkFaint
-                                            opacity: (tile.modelData.apps && index < tile.modelData.apps.length) ? 0.9 : 0.35
+                                    Behavior on scale {
+                                        NumberAnimation {
+                                            duration: Theme.motionFast
+                                            easing.type: Easing.OutCubic
                                         }
                                     }
+
+                                    // Folder squircle preview (2x2 real mini AppIcons)
+                                    Rectangle {
+                                        objectName: "homeFolderPreview"
+                                        visible: !!tile.modelData.isFolder
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: 60
+                                        height: 60
+                                        radius: 16
+                                        color: Theme.surfaceTonal
+                                        border.width: 1
+                                        border.color: Theme.hairline
+
+                                        Grid {
+                                            anchors.fill: parent
+                                            anchors.margins: 8
+                                            columns: 2
+                                            rows: 2
+                                            spacing: 4
+
+                                            Repeater {
+                                                model: root._toList(tile.modelData.apps).slice(0, 4)
+                                                delegate: AppIcon {
+                                                    required property var modelData
+                                                    appId: String((modelData && modelData.id) || "")
+                                                    label: String((modelData && modelData.name) || "")
+                                                    iconSource: String((modelData && modelData.iconSource) || "")
+                                                    iconSize: 20
+                                                    badgeCount: 0
+                                                    isAndroid: false
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Standard Linux or Droidloom Android app squircle
+                                    AppIcon {
+                                        visible: !tile.modelData.isFolder
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        appId: String(tile.modelData.id || "")
+                                        label: String(tile.modelData.name || "")
+                                        iconSource: String(tile.modelData.iconSource || "")
+                                        iconSize: 60
+                                        isAndroid: root.showAndroidBadge && !!tile.modelData.isAndroid
+                                        badgeCount: root.notificationService
+                                            ? root.notificationService.badgeCountFor(String(tile.modelData.id || ""))
+                                            : 0
+                                    }
+
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: Math.max(72, tile.width - 8)
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: String(tile.modelData.name || "")
+                                        color: Theme.ink
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                    }
                                 }
-                            }
 
-                            // Standard Linux or Droidloom Android app squircle
-                            AppIcon {
-                                visible: !tile.modelData.isFolder
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                appId: String(tile.modelData.id || "")
-                                label: String(tile.modelData.name || "")
-                                iconSource: String(tile.modelData.iconSource || "")
-                                iconSize: 60
-                                isAndroid: root.showAndroidBadge && !!tile.modelData.isAndroid
-                                badgeCount: root.notificationService
-                                    ? root.notificationService.badgeCountFor(String(tile.modelData.id || ""))
-                                    : 0
-                            }
-
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: Math.max(72, tile.width - 8)
-                                horizontalAlignment: Text.AlignHCenter
-                                text: String(tile.modelData.name || "")
-                                color: Theme.ink
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
-                                font.weight: Font.Medium
-                                wrapMode: Text.Wrap
-                                maximumLineCount: 2
-                                elide: Text.ElideRight
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                if (tile.modelData.isFolder) {
-                                    root.openFolder(tile.modelData);
-                                } else {
-                                    root._launch(tile.modelData);
+                                MouseArea {
+                                    id: tileMouse
+                                    anchors.fill: parent
+                                    pressAndHoldInterval: 420
+                                    property bool _held: false
+                                    onPressed: _held = false
+                                    onPressAndHold: {
+                                        if (!tile.modelData.isFolder) {
+                                            _held = true;
+                                            root.openQuickActions(tile.modelData);
+                                        }
+                                    }
+                                    onClicked: {
+                                        if (_held) {
+                                            _held = false;
+                                            return;
+                                        }
+                                        if (tile.modelData.isFolder) {
+                                            root.openFolder(tile.modelData);
+                                        } else {
+                                            root._launch(tile.modelData);
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -987,6 +1137,104 @@ Item {
                         MouseArea {
                             anchors.fill: parent
                             onClicked: root._launch(fTile.modelData)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ==================== LONG-PRESS QUICK ACTIONS POPOVER ====================
+    PopupScrim {
+        anchors.fill: parent
+        active: root.isHomeVisible && root.quickActionApp !== null
+        onDismissed: root.closeQuickActions()
+    }
+
+    Surface {
+        id: quickActionPopup
+        objectName: "homeQuickActionPopup"
+        opacity: (root.isHomeVisible && root.quickActionApp !== null) ? 1.0 : 0.0
+        visible: opacity > 0.01
+        enabled: root.isHomeVisible && root.quickActionApp !== null
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 32, Math.max(268, quickActionCol.implicitWidth + 36))
+        height: quickActionCol.implicitHeight + 28
+        radius: 26
+        elevation: "panel"
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.reducedMotion ? 0 : 180
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        Column {
+            id: quickActionCol
+            anchors.centerIn: parent
+            spacing: 12
+
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 8
+
+                AppIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    appId: root.quickActionApp ? String(root.quickActionApp.id || "") : ""
+                    label: root.quickActionApp ? String(root.quickActionApp.name || "") : ""
+                    iconSource: root.quickActionApp ? String(root.quickActionApp.iconSource || "") : ""
+                    iconSize: 28
+                    badgeCount: 0
+                    isAndroid: false
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, 240)
+                    text: root.quickActionApp ? String(root.quickActionApp.name || root.quickActionApp.id || "") : ""
+                    color: Theme.inkHi
+                    font.family: Theme.fontSans
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                    maximumLineCount: 1
+                    elide: Text.ElideRight
+                }
+            }
+
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 14
+
+                Repeater {
+                    model: [
+                        { action: "split", label: "Split View", icon: "󰤼" },
+                        { action: "slideover", label: "Slide Over", icon: "󰯌" },
+                        { action: "freeform", label: "Launch Floating", icon: "󰖲" }
+                    ]
+
+                    delegate: Column {
+                        id: qaBtn
+                        required property var modelData
+                        spacing: 6
+
+                        IconButton {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            iconText: String(qaBtn.modelData.icon || "")
+                            variant: "tonal"
+                            buttonSize: 48
+                            accessibleLabel: String(qaBtn.modelData.label || "")
+                            onClicked: root._launchQuickAction(String(qaBtn.modelData.action || ""))
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: String(qaBtn.modelData.label || "")
+                            color: Theme.ink
+                            font.family: Theme.fontSans
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                            horizontalAlignment: Text.AlignHCenter
                         }
                     }
                 }

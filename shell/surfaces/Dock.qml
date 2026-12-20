@@ -41,7 +41,8 @@ Scope {
     readonly property alias controller: ctrl
     readonly property var dockItems: ctrl.computeItems(
         CompositorAdapter.toplevels,
-        root.appRegistry ? root.appRegistry.apps : []
+        root.appRegistry ? root.appRegistry.apps : [],
+        root.appRegistry ? root.appRegistry.recentAppIds : []
     )
 
     readonly property var screenRect: {
@@ -204,6 +205,9 @@ Scope {
                 }
             }
             CompositorAdapter.focusToplevel(item.address);
+            if (root.appRegistry && typeof root.appRegistry.recordRecent === "function" && item.appId) {
+                root.appRegistry.recordRecent(item.appId);
+            }
         } else if (item.appId && item.appId.length > 0) {
             if (root.appRegistry) {
                 root.appRegistry.launchApp(item.appId);
@@ -351,7 +355,7 @@ Scope {
                 spacing: 10
 
                 IconButton {
-                    iconText: "󰯌"
+                    iconText: "󰤼"
                     variant: "tonal"
                     buttonSize: 44
                     accessibleLabel: "Split"
@@ -565,14 +569,45 @@ Scope {
     PanelWindow {
         id: dockWindow
         screen: root.targetScreen ? root.targetScreen : null
+        readonly property bool dockShown: (ctrl.isVisible || root._contextMenuVisible) && (Profile.isTabletWindowed || root.dockItems.length > 0)
         readonly property bool dragRevealing: Profile.isTabletFullscreen && !root.isHomeVisible && !ctrl.isVisible && root.dragRevealProgress > 0
         readonly property real clampedDragReveal: Math.max(0, Math.min(1, root.dragRevealProgress))
-        visible: ctrl.enabled && root.monitorLayout.showDock && (ctrl.isVisible || root._contextMenuVisible || dockWindow.dragRevealing) && (Profile.isTabletWindowed || root.dockItems.length > 0)
+        readonly property int hiddenOffsetY: ctrl.dockHeight + ctrl.bottomMargin
+        property bool _hideAnimating: false
+
+        onDockShownChanged: {
+            if (dockShown) {
+                _hideAnimating = false;
+                hideAnimTimer.stop();
+            } else if (!Theme.reducedMotion && !dragRevealing && ctrl.enabled && root.monitorLayout.showDock) {
+                _hideAnimating = true;
+                hideAnimTimer.restart();
+            } else {
+                _hideAnimating = false;
+                hideAnimTimer.stop();
+            }
+        }
+
+        onDragRevealingChanged: {
+            if (dragRevealing) {
+                _hideAnimating = false;
+                hideAnimTimer.stop();
+            }
+        }
+
+        Timer {
+            id: hideAnimTimer
+            interval: 280
+            repeat: false
+            onTriggered: dockWindow._hideAnimating = false
+        }
+
+        visible: ctrl.enabled && root.monitorLayout.showDock && (dockWindow.dockShown || dockWindow.dragRevealing || dockWindow._hideAnimating)
         anchors {
             bottom: true
         }
         margins.bottom: ctrl.bottomMargin
-        exclusiveZone: visible ? ctrl.exclusiveZone : 0
+        exclusiveZone: dockWindow.dockShown ? ctrl.exclusiveZone : 0
         WlrLayershell.layer: (ctrl.isOverlayPeek || dockWindow.dragRevealing || ctrl.longPressVisible || root._contextMenuVisible) ? WlrLayer.Overlay : WlrLayer.Top
         WlrLayershell.namespace: "pale-flint-dock"
         color: "transparent"
@@ -586,7 +621,7 @@ Scope {
             anchors.fill: parent
             radius: Profile.isTablet ? 26 : 18
             elevation: "panel"
-            opacity: ((ctrl.isVisible || root._contextMenuVisible) && (Profile.isTabletWindowed || root.dockItems.length > 0))
+            opacity: dockWindow.dockShown
                 ? 1.0
                 : (dockWindow.dragRevealing ? Math.min(1.0, dockWindow.clampedDragReveal * 1.15) : 0.0)
 
@@ -600,14 +635,14 @@ Scope {
 
             transform: Translate {
                 y: dockWindow.dragRevealing
-                    ? Math.round((1.0 - dockWindow.clampedDragReveal) * (ctrl.dockHeight + ctrl.bottomMargin))
-                    : 0
+                    ? Math.round((1.0 - dockWindow.clampedDragReveal) * dockWindow.hiddenOffsetY)
+                    : (dockWindow.dockShown ? 0 : dockWindow.hiddenOffsetY)
 
                 Behavior on y {
                     enabled: !dockWindow.dragRevealing
                     NumberAnimation {
-                        duration: Theme.motionFast
-                        easing.type: Easing.OutCubic
+                        duration: Theme.reducedMotion ? 0 : 280
+                        easing.type: Easing.OutQuint
                     }
                 }
             }
@@ -653,85 +688,121 @@ Scope {
 
                 Repeater {
                     model: root.dockItems
-                    delegate: Item {
-                        id: dockItem
+                    delegate: Row {
+                        id: dockSlot
                         required property var modelData
+                        readonly property bool showDiv: Profile.isTablet && ctrl.showRecentsDivider && !!dockSlot.modelData.showDividerBefore
+                        spacing: Profile.isTablet ? 14 : 8
+                        anchors.verticalCenter: parent.verticalCenter
 
-                        width: dockWindow.itemSize
-                        height: dockWindow.itemSize + 8
-
-                        AppIcon {
-                            anchors.top: parent.top
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            appId: dockItem.modelData.appId
-                            label: dockItem.modelData.label
-                            iconSource: {
-                                const src = String(dockItem.modelData.iconSource || "");
-                                if (src.length > 0) return src;
-                                if (root.appRegistry && dockItem.modelData.appId) {
-                                    const looked = root.appRegistry.byId(dockItem.modelData.appId);
-                                    if (looked && looked.iconSource) return String(looked.iconSource);
-                                }
-                                return "";
-                            }
-                            iconSize: dockWindow.itemSize
-                            isAndroid: (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false) && !!dockItem.modelData.isAndroid
-                            badgeCount: root.notificationService
-                                ? root.notificationService.badgeCountFor(dockItem.modelData.appId)
-                                : 0
-                            scale: iconMouse.pressed ? 0.92 : 1.0
-
-                            Behavior on scale {
-                                NumberAnimation {
-                                    duration: Theme.motionFast
-                                    easing.type: Easing.OutCubic
-                                }
-                            }
-                        }
-
-                        // Running indicator dot below squircle.
                         Rectangle {
-                            visible: !!dockItem.modelData.running
-                            anchors.bottom: parent.bottom
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: dockItem.modelData.windowCount > 1 ? 10 : 5
-                            height: 4
-                            radius: 2
-                            color: Theme.inkHi
+                            visible: dockSlot.showDiv
+                            width: 1
+                            height: 38
+                            color: Theme.hairline
+                            anchors.verticalCenter: parent.verticalCenter
                         }
 
-                        MouseArea {
-                            id: iconMouse
-                            anchors.fill: parent
-                            acceptedButtons: Profile.isTablet ? Qt.LeftButton : (Qt.LeftButton | Qt.RightButton)
-                            hoverEnabled: !Profile.isTablet
-                            pressAndHoldInterval: 420
-                            onEntered: {
-                                if (!Profile.isTablet) {
-                                    root._hoveredItem = dockItem.modelData;
-                                    root._hoveredCenterX = dockItem.mapToItem(dockSurface, dockItem.width / 2, 0).x;
+                        Item {
+                            id: dockItem
+                            width: dockWindow.itemSize
+                            height: dockWindow.itemSize + 8
+
+                            AppIcon {
+                                anchors.top: parent.top
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                appId: dockSlot.modelData.appId
+                                label: dockSlot.modelData.label
+                                iconSource: {
+                                    const src = String(dockSlot.modelData.iconSource || "");
+                                    if (src.length > 0) return src;
+                                    if (root.appRegistry && dockSlot.modelData.appId) {
+                                        const looked = root.appRegistry.byId(dockSlot.modelData.appId);
+                                        if (looked && looked.iconSource) return String(looked.iconSource);
+                                    }
+                                    return "";
+                                }
+                                iconSize: dockWindow.itemSize
+                                isAndroid: (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false) && !!dockSlot.modelData.isAndroid
+                                badgeCount: root.notificationService
+                                    ? root.notificationService.badgeCountFor(dockSlot.modelData.appId)
+                                    : 0
+                                scale: iconMouse.pressed ? 0.92 : 1.0
+
+                                Behavior on scale {
+                                    NumberAnimation {
+                                        duration: Theme.motionFast
+                                        easing.type: Easing.OutCubic
+                                    }
                                 }
                             }
-                            onExited: {
-                                if (!Profile.isTablet && root._hoveredItem === dockItem.modelData) {
-                                    root._hoveredItem = null;
-                                }
+
+                            // Running indicator dot below squircle.
+                            Rectangle {
+                                visible: !!dockSlot.modelData.running
+                                anchors.bottom: parent.bottom
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: dockSlot.modelData.windowCount > 1 ? 10 : 5
+                                height: 4
+                                radius: 2
+                                color: Theme.inkHi
                             }
-                            onClicked: function(mouse) {
-                                if (!Profile.isTablet && mouse.button === Qt.RightButton) {
-                                    root._openContextMenu(dockItem.modelData);
-                                } else {
-                                    root._closeContextMenu();
-                                    root._launchOrFocus(dockItem.modelData);
+
+                            MouseArea {
+                                id: iconMouse
+                                anchors.fill: parent
+                                acceptedButtons: Profile.isTablet ? Qt.LeftButton : (Qt.LeftButton | Qt.RightButton)
+                                hoverEnabled: !Profile.isTablet
+                                pressAndHoldInterval: 420
+                                onEntered: {
+                                    if (!Profile.isTablet) {
+                                        root._hoveredItem = dockSlot.modelData;
+                                        root._hoveredCenterX = dockItem.mapToItem(dockSurface, dockItem.width / 2, 0).x;
+                                    }
                                 }
-                            }
-                            onPressAndHold: function(mouse) {
-                                if (Profile.isTablet || mouse.button === Qt.LeftButton) {
-                                    ctrl.openLongPressMenu(dockItem.modelData.appId, dockItem.modelData.address);
+                                onExited: {
+                                    if (!Profile.isTablet && root._hoveredItem === dockSlot.modelData) {
+                                        root._hoveredItem = null;
+                                    }
+                                }
+                                onClicked: function(mouse) {
+                                    if (!Profile.isTablet && mouse.button === Qt.RightButton) {
+                                        root._openContextMenu(dockSlot.modelData);
+                                    } else {
+                                        root._closeContextMenu();
+                                        root._launchOrFocus(dockSlot.modelData);
+                                    }
+                                }
+                                onPressAndHold: function(mouse) {
+                                    if (Profile.isTablet || mouse.button === Qt.LeftButton) {
+                                        ctrl.openLongPressMenu(dockSlot.modelData.appId, dockSlot.modelData.address);
+                                    }
                                 }
                             }
                         }
                     }
+                }
+
+                Rectangle {
+                    visible: Profile.isTablet && !Profile.isTabletWindowed && ctrl.showAppLibraryButton && root.dockItems.length > 0
+                    width: 1
+                    height: 38
+                    color: Theme.hairline
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                IconButton {
+                    id: appLibraryButton
+                    objectName: "dockAppLibraryButton"
+                    visible: Profile.isTablet && !Profile.isTabletWindowed && ctrl.showAppLibraryButton
+                    iconText: "󰀻"
+                    variant: "tonal"
+                    circular: false
+                    radius: 12
+                    buttonSize: 48
+                    accessibleLabel: "App Library"
+                    anchors.verticalCenter: parent.verticalCenter
+                    onClicked: root.launcherRequested()
                 }
             }
         }

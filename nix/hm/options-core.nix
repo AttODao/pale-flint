@@ -189,6 +189,15 @@ in
         description = "Surface opacity multiplier clamped to [0.65, 1.0].";
       };
 
+      badgeStyle = lib.mkOption {
+        type = lib.types.enum [
+          "alert"
+          "accent"
+        ];
+        default = "alert";
+        description = "Notification badge color style on app icons: \"alert\" (red Theme.danger pill matching iPadOS) or \"accent\" (indigo Theme.accent pill).";
+      };
+
       customPalettes = lib.mkOption {
         type = lib.types.attrsOf (lib.types.either lib.types.path (lib.types.attrsOf lib.types.anything));
         default = { };

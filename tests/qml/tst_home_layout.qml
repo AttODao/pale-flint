@@ -102,4 +102,15 @@ TestCase {
         compare(port.appColumns, 5);
         compare(port.appsPerPage, 20);
     }
+
+    function test_spotlight_pull_threshold_and_direction() {
+        compare(HomeLayoutModel.shouldTriggerSpotlightPull(0, 0), false);
+        compare(HomeLayoutModel.shouldTriggerSpotlightPull(0, -60), false);
+        compare(HomeLayoutModel.shouldTriggerSpotlightPull(0, 47), false);
+        compare(HomeLayoutModel.shouldTriggerSpotlightPull(0, 48), true);
+        compare(HomeLayoutModel.shouldTriggerSpotlightPull(20, 48), true);   // 48 > 25
+        compare(HomeLayoutModel.shouldTriggerSpotlightPull(40, 48), false);  // 48 <= 50
+        compare(HomeLayoutModel.shouldTriggerSpotlightPull(-40, 48), false); // 48 <= 50
+        compare(HomeLayoutModel.shouldTriggerSpotlightPull(40, 51), true);   // 51 > 50
+    }
 }

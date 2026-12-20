@@ -74,6 +74,7 @@ QtObject {
                 radiusStyle: "rounded",
                 density: "comfortable",
                 surfaceOpacity: 0.92,
+                badgeStyle: "alert",
                 customPalettePath: "",
                 colorOverrides: {}
             },
@@ -225,7 +226,10 @@ QtObject {
                 smartAutoHide: false,
                 reserveSpace: false,
                 hideMissingPinned: false,
-                peekTimeoutMs: 5000
+                peekTimeoutMs: 5000,
+                showRecentsDivider: true,
+                maxRecentApps: 3,
+                showAppLibraryButton: true
             },
             notifications: {
                 dnd: false

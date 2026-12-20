@@ -629,6 +629,9 @@ in
           .bar.tabletHorizontalMargin == 20 and
           .bar.tabletReserveSpace == true and
           .dock.peekTimeoutMs == 5000 and
+          .dock.showRecentsDivider == true and
+          .dock.maxRecentApps == 3 and
+          .dock.showAppLibraryButton == true and
           .bar.customModules.batteryTemp.exec == "echo 34C" and
           .bar.customModules.batteryTemp.intervalSec == 15 and
           (.quickSettings.tiles | length == 4) and
@@ -638,6 +641,7 @@ in
           .theme.radiusStyle == "pill" and
           .theme.density == "spacious" and
           .theme.surfaceOpacity == 0.88 and
+          .theme.badgeStyle == "alert" and
           .dock.hideMissingPinned == false and
           .theme.reducedMotion == true and
           .integrations.screenshot.previewToast == true and

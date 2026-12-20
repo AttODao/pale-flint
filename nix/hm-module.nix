@@ -83,6 +83,7 @@ let
         radiusStyle
         density
         surfaceOpacity
+        badgeStyle
         colorOverrides
         ;
       fonts = {
@@ -153,6 +154,9 @@ let
         smartAutoHide
         hideMissingPinned
         reserveSpace
+        showRecentsDivider
+        maxRecentApps
+        showAppLibraryButton
         ;
       pinnedApps = cfg.dock.pinned;
       peekTimeoutMs = cfg.dock.peekTimeoutSec * 1000;

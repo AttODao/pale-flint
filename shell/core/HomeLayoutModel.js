@@ -5,6 +5,15 @@
 // zero overlap with the 52px 3-button navigation bar or Dock.
 
 var DEFAULT_WIDGETS = ["clock", "calendar", "mpris"];
+var SPOTLIGHT_PULL_MIN_DY = 48;
+var SPOTLIGHT_PULL_RATIO = 1.25;
+
+// Return true when a downward pull on the Home Screen should open Spotlight.
+function shouldTriggerSpotlightPull(dx, dy) {
+    var adx = Math.abs(Number(dx) || 0);
+    var ndy = Number(dy) || 0;
+    return ndy >= SPOTLIGHT_PULL_MIN_DY && ndy > adx * SPOTLIGHT_PULL_RATIO;
+}
 
 function _toList(val) {
     if (!val || typeof val === "string" || typeof val.length !== "number") return [];

@@ -304,11 +304,16 @@ OverlayPanelWindow {
 
     Surface {
         id: panel
+        readonly property int maxTabletListHeight: Math.min(360, Math.max(56, Math.round(parent.height * 0.50) - 160))
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.verticalCenterOffset: Profile.isTablet ? -Math.round(Profile.navBarHeight / 2) - 24 : -32
+        anchors.top: Profile.isTablet ? parent.top : undefined
+        anchors.topMargin: Profile.isTablet ? (Profile.barHeight + 36) : 0
+        anchors.verticalCenter: Profile.isTablet ? undefined : parent.verticalCenter
+        anchors.verticalCenterOffset: Profile.isTablet ? 0 : -32
         width: Math.min(parent.width - 32, Profile.isTablet ? 720 : 600)
-        implicitHeight: Math.min(parent.height - 96 - Profile.navBarHeight, contentCol.implicitHeight + (Profile.isTablet ? 40 : 32))
+        implicitHeight: Profile.isTablet
+            ? Math.min(Math.round(parent.height * 0.50), contentCol.implicitHeight + 40)
+            : Math.min(parent.height - 96 - Profile.navBarHeight, contentCol.implicitHeight + 32)
         opacity: root.active ? 1.0 : 0.0
 
         Behavior on opacity {
@@ -534,7 +539,10 @@ OverlayPanelWindow {
             ListView {
                 id: listView
                 width: parent.width
-                height: Math.min(360, Math.max(56, root.resultItems.length * 52))
+                height: Math.min(
+                    Profile.isTablet ? panel.maxTabletListHeight : 360,
+                    Math.max(56, root.resultItems.length * 52)
+                )
                 clip: true
                 spacing: 4
                 boundsBehavior: Flickable.DragAndOvershootBounds

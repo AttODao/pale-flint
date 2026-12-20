@@ -256,4 +256,30 @@ TestCase {
             verify(src.indexOf("Theme.elasticReboundMs") >= 0, scrollableFiles[i] + " must use Theme.elasticReboundMs");
         }
     }
+
+    function test_waveP2HomeSpotlightAndTabletLauncherWiring() {
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.length > 0, "Failed to read shell/shell.qml");
+        verify(shellSrc.indexOf("onSpotlightRequested: ipcRouter.launcherOpen(\"apps\")") >= 0,
+               "HomeScreen must wire onSpotlightRequested to ipcRouter.launcherOpen(\"apps\")");
+
+        const homeSrc = _readRelativeFile("../../shell/surfaces/HomeScreen.qml");
+        verify(homeSrc.indexOf("signal spotlightRequested()") >= 0, "HomeScreen.qml must declare spotlightRequested");
+        verify(homeSrc.indexOf("onSpotlightRequested: root.spotlightRequested()") >= 0, "HomeScreen.qml must forward spotlightRequested");
+
+        const homeContentSrc = _readRelativeFile("../../shell/surfaces/HomeScreenContent.qml");
+        verify(homeContentSrc.indexOf("Array.isArray(") < 0, "HomeScreenContent.qml must not use Array.isArray");
+        verify(homeContentSrc.indexOf("Flickable.DragAndOvershootBounds") >= 0, "HomeScreenContent.qml must use elastic ListView");
+
+        const launcherSrc = _readRelativeFile("../../shell/surfaces/Launcher.qml");
+        verify(launcherSrc.indexOf("OverlayPanelWindow {") >= 0, "Launcher.qml must keep OverlayPanelWindow root");
+        verify(launcherSrc.indexOf("anchors.top: Profile.isTablet ? parent.top : undefined") >= 0,
+               "Launcher.qml must top-anchor on tablet");
+        verify(launcherSrc.indexOf("anchors.topMargin: Profile.isTablet ? (Profile.barHeight + 36) : 0") >= 0,
+               "Launcher.qml must use Profile.barHeight + 36 topMargin on tablet");
+        verify(launcherSrc.indexOf("parent.height * 0.50") >= 0,
+               "Launcher.qml must cap tablet height to 50% viewport");
+        verify(launcherSrc.indexOf("anchors.verticalCenter: Profile.isTablet ? undefined : parent.verticalCenter") >= 0,
+               "Launcher.qml must keep centered layout on desktop/laptop");
+    }
 }
