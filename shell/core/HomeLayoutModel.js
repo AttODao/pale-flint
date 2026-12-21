@@ -69,10 +69,11 @@ function layoutMetrics(viewportWidth, viewportHeight, isPortrait, navBarHeight, 
 
 // Compute explicit widget card rectangles for landscape (3-col: 1.15fr 1fr 1fr)
 // vs portrait (2-col top row + full-width compact 3rd card spanning 2 columns).
-function widgetLayout(widgets, contentWidth, isPortrait) {
+function widgetLayout(widgets, contentWidth, isPortrait, fontScale) {
     var rawWidgets = _toList(widgets);
     var list = rawWidgets.length > 0 ? rawWidgets : DEFAULT_WIDGETS;
     var w = Math.max(240, Number(contentWidth) || 960);
+    var fs = Math.max(1.0, Number(fontScale) || 1.0);
     var gap = 18;
     var items = [];
 
@@ -88,7 +89,7 @@ function widgetLayout(widgets, contentWidth, isPortrait) {
             weights.push(wt);
             weightSum += wt;
         }
-        var rowHeight = 160;
+        var rowHeight = Math.round(160 * fs);
         for (var i = 0; i < list.length; i++) {
             var col = i % cols;
             var row = Math.floor(i / cols);
@@ -117,8 +118,8 @@ function widgetLayout(widgets, contentWidth, isPortrait) {
     // Portrait: 2-column top row (cards 0, 1) + full-width compact horizontal card (card 2, columnSpan: 2),
     // any additional cards (e.g. attos-jobs) also span full width below.
     var halfW = Math.floor((w - gap) / 2);
-    var topHeight = 160;
-    var compactHeight = 96;
+    var topHeight = Math.round(160 * fs);
+    var compactHeight = Math.round(96 * fs);
     var cursorY = 0;
 
     for (var j = 0; j < list.length; j++) {

@@ -447,16 +447,28 @@ PanelWindow {
                 onHotCornerTriggered: function(action) { root.hotCornerTriggered(action); }
             }
 
-            Row {
-                id: leftSlotRow
+            readonly property int sideZoneMaxWidth: root.showCenterIsland
+                ? Math.max(80, Math.floor((barContent.width - root.resolvedIslandWidth) / 2) - (Profile.isTablet ? 18 : 14))
+                : Math.max(120, Math.floor(barContent.width / 2) - 16)
+
+            Item {
                 anchors.left: parent.left
                 anchors.leftMargin: Profile.isTablet ? 10 : 8
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Profile.isTablet ? 8 : 6
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: Math.min(leftSlotRow.implicitWidth, parent.sideZoneMaxWidth)
+                clip: true
 
-                Repeater {
-                    model: root.leftModules
-                    delegate: barModuleSlotDelegate
+                Row {
+                    id: leftSlotRow
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Profile.isTablet ? 8 : 6
+
+                    Repeater {
+                        model: root.leftModules
+                        delegate: barModuleSlotDelegate
+                    }
                 }
             }
 
@@ -474,15 +486,24 @@ PanelWindow {
                 }
             }
 
-            Row {
+            Item {
                 anchors.right: parent.right
                 anchors.rightMargin: Profile.isTablet ? 10 : 8
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Profile.isTablet ? 8 : 6
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: Math.min(rightSlotRow.implicitWidth, parent.sideZoneMaxWidth)
+                clip: true
 
-                Repeater {
-                    model: root.rightModules
-                    delegate: barModuleSlotDelegate
+                Row {
+                    id: rightSlotRow
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Profile.isTablet ? 8 : 6
+
+                    Repeater {
+                        model: root.rightModules
+                        delegate: barModuleSlotDelegate
+                    }
                 }
             }
         }

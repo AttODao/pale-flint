@@ -17,6 +17,34 @@ PanelWindow {
     property var audioService: null
     property int barHeight: 34
     property bool barAtBottom: false
+    property int selectedIndex: 0
+
+    readonly property var _visibleActions: {
+        const out = [];
+        if (privacyPopover.privacyState.micActive && privacyPopover.audioService !== null) out.push("mic");
+        if (privacyPopover.privacyState.screenActive) out.push("stopRec");
+        return out;
+    }
+
+    onVisibleChanged: {
+        if (visible) selectedIndex = 0;
+    }
+
+    on_VisibleActionsChanged: {
+        if (_visibleActions.length <= 0) selectedIndex = 0;
+        else if (selectedIndex >= _visibleActions.length) selectedIndex = _visibleActions.length - 1;
+    }
+
+    function _activateActionAt(idx) {
+        if (idx < 0 || idx >= _visibleActions.length) return;
+        const action = _visibleActions[idx];
+        if (action === "mic" && privacyPopover.audioService) {
+            privacyPopover.audioService.toggleMicMute();
+        } else if (action === "stopRec") {
+            privacyPopover.closeRequested();
+            privacyPopover.recorderToggleRequested();
+        }
+    }
 
     signal closeRequested()
     signal recorderToggleRequested()
@@ -45,6 +73,54 @@ PanelWindow {
         anchors.fill: parent
         focus: privacyPopover.visible
         Keys.onEscapePressed: privacyPopover.closeRequested()
+        Keys.onLeftPressed: function(event) {
+            if (privacyPopover._visibleActions.length > 0) {
+                privacyPopover.selectedIndex = (privacyPopover.selectedIndex - 1 + privacyPopover._visibleActions.length) % privacyPopover._visibleActions.length;
+            }
+            event.accepted = true;
+        }
+        Keys.onUpPressed: function(event) {
+            if (privacyPopover._visibleActions.length > 0) {
+                privacyPopover.selectedIndex = (privacyPopover.selectedIndex - 1 + privacyPopover._visibleActions.length) % privacyPopover._visibleActions.length;
+            }
+            event.accepted = true;
+        }
+        Keys.onRightPressed: function(event) {
+            if (privacyPopover._visibleActions.length > 0) {
+                privacyPopover.selectedIndex = (privacyPopover.selectedIndex + 1) % privacyPopover._visibleActions.length;
+            }
+            event.accepted = true;
+        }
+        Keys.onDownPressed: function(event) {
+            if (privacyPopover._visibleActions.length > 0) {
+                privacyPopover.selectedIndex = (privacyPopover.selectedIndex + 1) % privacyPopover._visibleActions.length;
+            }
+            event.accepted = true;
+        }
+        Keys.onTabPressed: function(event) {
+            if (privacyPopover._visibleActions.length > 0) {
+                privacyPopover.selectedIndex = (privacyPopover.selectedIndex + 1) % privacyPopover._visibleActions.length;
+            }
+            event.accepted = true;
+        }
+        Keys.onBacktabPressed: function(event) {
+            if (privacyPopover._visibleActions.length > 0) {
+                privacyPopover.selectedIndex = (privacyPopover.selectedIndex - 1 + privacyPopover._visibleActions.length) % privacyPopover._visibleActions.length;
+            }
+            event.accepted = true;
+        }
+        Keys.onReturnPressed: function(event) {
+            privacyPopover._activateActionAt(privacyPopover.selectedIndex);
+            event.accepted = true;
+        }
+        Keys.onEnterPressed: function(event) {
+            privacyPopover._activateActionAt(privacyPopover.selectedIndex);
+            event.accepted = true;
+        }
+        Keys.onSpacePressed: function(event) {
+            privacyPopover._activateActionAt(privacyPopover.selectedIndex);
+            event.accepted = true;
+        }
 
         ChamferSurface {
             anchors.top: privacyPopover.barAtBottom ? undefined : parent.top
@@ -136,17 +212,22 @@ PanelWindow {
                     spacing: 8
 
                     ChamferSurface {
+                        readonly property bool isKeyboardSelected: privacyPopover._visibleActions[privacyPopover.selectedIndex] === "mic"
                         visible: privacyPopover.privacyState.micActive && privacyPopover.audioService !== null
-                        height: 36
+                        height: Profile.isTablet ? 44 : 36
                         width: privacyPopover.privacyState.screenActive ? Math.floor((parent.width - 8) / 2) : parent.width
                         chamferTL: false
                         chamferTR: true
                         chamferBL: false
                         chamferBR: false
                         chamferSize: Theme.chamferSm
-                        fillColor: muteMicTap.pressed ? Theme.surfacePress : Theme.flintPlate
-                        borderColor: Theme.hairlineOuter
-                        borderWidth: Theme.borderWidth
+                        fillColor: muteMicTap.pressed
+                            ? Theme.surfacePress
+                            : ((!Profile.isTablet && muteMicHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate)
+                        borderColor: isKeyboardSelected ? Theme.focusRing : Theme.hairlineOuter
+                        borderWidth: isKeyboardSelected ? 2 : Theme.borderWidth
+                        Accessible.role: Accessible.Button
+                        Accessible.name: (privacyPopover.audioService && privacyPopover.audioService.micMuted) ? "Unmute microphone" : "Mute microphone"
 
                         Text {
                             anchors.centerIn: parent
@@ -156,6 +237,12 @@ PanelWindow {
                             font.pixelSize: Theme.px(11)
                             font.letterSpacing: 0.6
                             font.weight: Font.Medium
+                        }
+
+                        HoverHandler {
+                            id: muteMicHover
+                            enabled: !Profile.isTablet
+                            cursorShape: Qt.PointingHandCursor
                         }
 
                         TapHandler {
@@ -168,26 +255,35 @@ PanelWindow {
                     }
 
                     ChamferSurface {
+                        readonly property bool isKeyboardSelected: privacyPopover._visibleActions[privacyPopover.selectedIndex] === "stopRec"
                         visible: privacyPopover.privacyState.screenActive
-                        height: 36
+                        height: Profile.isTablet ? 44 : 36
                         width: (privacyPopover.privacyState.micActive && privacyPopover.audioService !== null) ? Math.floor((parent.width - 8) / 2) : parent.width
                         chamferTL: false
                         chamferTR: true
                         chamferBL: false
                         chamferBR: false
                         chamferSize: Theme.chamferSm
-                        fillColor: stopRecTap.pressed ? Theme.surfacePress : Theme.dangerOxide
-                        borderColor: Theme.dangerOxide
-                        borderWidth: Theme.borderWidth
+                        fillColor: stopRecTap.pressed ? Theme.surfacePress : Theme.dangerFill
+                        borderColor: isKeyboardSelected ? Theme.focusRing : Theme.dangerOxide
+                        borderWidth: isKeyboardSelected ? 2 : Theme.borderWidth
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Stop screen recording"
 
                         Text {
                             anchors.centerIn: parent
                             text: "STOP REC"
-                            color: Theme.chalkText
+                            color: Theme.dangerFg
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.px(11)
                             font.letterSpacing: 0.6
                             font.weight: Font.DemiBold
+                        }
+
+                        HoverHandler {
+                            id: stopRecHover
+                            enabled: !Profile.isTablet
+                            cursorShape: Qt.PointingHandCursor
                         }
 
                         TapHandler {

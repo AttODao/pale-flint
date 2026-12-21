@@ -194,7 +194,8 @@ Item {
             const pickerSrc = _readRelativeFile("../../shell/surfaces/SplitPartnerPicker.qml");
             verify(pickerSrc.length > 0);
             verify(pickerSrc.indexOf("pale-flint-split-partner-picker") >= 0);
-            verify(pickerSrc.indexOf("SPLIT VIEW — SELECT 2ND APP") >= 0);
+            verify(pickerSrc.indexOf("SPLIT VIEW // SELECT 2ND APP") >= 0);
+            verify(pickerSrc.indexOf("—") < 0);
             verify(pickerSrc.indexOf("tabletWindowService.isAwaitingSplitPartner") >= 0);
             verify(pickerSrc.indexOf("tabletWindowService.pairSplitSecondary(") >= 0);
             verify(pickerSrc.indexOf("tabletWindowService.cancelSplitPairing()") >= 0);

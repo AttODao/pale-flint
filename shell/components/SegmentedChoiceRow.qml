@@ -121,6 +121,18 @@ Column {
     }
 
     spacing: 6
+    Accessible.role: Accessible.Grouping
+    Accessible.name: root.title
+
+    function _focusOption(idx) {
+        const count = root._optionList.length;
+        if (count <= 0) return;
+        const wrapped = ((idx % count) + count) % count;
+        const item = optionRepeater.itemAt(wrapped);
+        if (item && item.children && item.children.length > 0) {
+            item.children[0].forceActiveFocus();
+        }
+    }
 
     Text {
         visible: root.title.length > 0
@@ -162,6 +174,7 @@ Column {
             columnSpacing: root._itemSpacing
 
             Repeater {
+                id: optionRepeater
                 model: root._optionList
 
                 delegate: Item {
@@ -200,6 +213,14 @@ Column {
                         activeTextColor: Theme.inkOnChalk
                         borderColor: (root.accentBorder && optWrap.isOn) ? Theme.sparkAmber : (optWrap.isOn ? Theme.chalkSurface : Theme.hairlineOuter)
                         clickable: true
+                        Keys.onLeftPressed: function(event) {
+                            root._focusOption(optWrap.index - 1);
+                            event.accepted = true;
+                        }
+                        Keys.onRightPressed: function(event) {
+                            root._focusOption(optWrap.index + 1);
+                            event.accepted = true;
+                        }
                         onClicked: root.selected(optWrap.optValue)
                     }
                 }

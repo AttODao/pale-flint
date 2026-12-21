@@ -242,7 +242,7 @@ Scope {
         WlrLayershell.namespace: "pale-flint-slideover-tab"
         color: "transparent"
 
-        implicitWidth: 36
+        implicitWidth: 44
         implicitHeight: 96
 
         ChamferSurface {

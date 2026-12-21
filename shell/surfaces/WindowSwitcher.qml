@@ -155,6 +155,18 @@ OverlayPanelWindow {
         }
     }
 
+    onSelectedIndexChanged: {
+        const step = 210 + 12;
+        const left = selectedIndex * step;
+        const right = left + 210;
+        if (cardFlick.width <= 0) return;
+        if (left < cardFlick.contentX) {
+            cardFlick.contentX = Math.max(0, left);
+        } else if (right > cardFlick.contentX + cardFlick.width) {
+            cardFlick.contentX = Math.min(Math.max(0, cardFlick.contentWidth - cardFlick.width), right - cardFlick.width);
+        }
+    }
+
     Item {
         anchors.fill: parent
         focus: root.active
@@ -163,6 +175,8 @@ OverlayPanelWindow {
         Keys.onRightPressed: root.handleAction("next")
         Keys.onLeftPressed: root.handleAction("prev")
         Keys.onTabPressed: root.handleAction("next")
+        Keys.onBacktabPressed: root.handleAction("prev")
+        Keys.onEscapePressed: root.close()
         Keys.onPressed: function(event) {
             if (event.key === Qt.Key_Q || event.key === Qt.Key_Delete) {
                 root.closeWindowAt(root.selectedIndex);
@@ -189,6 +203,7 @@ OverlayPanelWindow {
             sparkColor: Theme.sparkAmber
 
             Flickable {
+                id: cardFlick
                 anchors.fill: parent
                 anchors.margins: 16
                 contentWidth: cardRow.implicitWidth

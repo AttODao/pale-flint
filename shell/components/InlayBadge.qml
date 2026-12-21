@@ -33,9 +33,40 @@ Item {
         : (badgeText.implicitWidth + horizontalPadding * 2)
     implicitHeight: Math.max(18, badgeText.implicitHeight + verticalPadding * 2)
 
+    activeFocusOnTab: root.clickable && root.enabled && root.visible
+    opacity: root.enabled ? 1.0 : 0.42
+    Accessible.role: root.clickable ? Accessible.Button : Accessible.StaticText
+    Accessible.name: root.displayText
+    Accessible.checkable: root.clickable
+    Accessible.checked: root.active
+    Accessible.focusable: root.clickable && root.enabled
+
+    Keys.onReturnPressed: function(event) {
+        if (root.clickable && root.enabled) {
+            root.clicked();
+            event.accepted = true;
+        }
+    }
+    Keys.onEnterPressed: function(event) {
+        if (root.clickable && root.enabled) {
+            root.clicked();
+            event.accepted = true;
+        }
+    }
+    Keys.onSpacePressed: function(event) {
+        if (root.clickable && root.enabled) {
+            root.clicked();
+            event.accepted = true;
+        }
+    }
+
+    readonly property bool _hoveredDesktop: root.clickable && root.enabled && !Profile.isTablet && hoverHandler.hovered
+
     readonly property color resolvedFillColor: root.active
         ? root.activeFillColor
-        : (root.clickable && tapHandler.pressed ? Theme.surfacePress : root.inactiveFillColor)
+        : (root.clickable && root.enabled && tapHandler.pressed
+            ? Theme.surfacePress
+            : (root._hoveredDesktop ? Theme.surfaceHigh : root.inactiveFillColor))
     readonly property color resolvedTextColor: root.active ? root.activeTextColor : root.inactiveTextColor
     readonly property string displayText: root.uppercase ? String(root.text || "").toUpperCase() : String(root.text || "")
 
@@ -50,8 +81,10 @@ Item {
         chamferBR: root.chamferBR
         chamferSize: root.chamferSize
         fillColor: root.resolvedFillColor
-        borderColor: root.borderColor
-        borderWidth: Theme.borderWidth
+        borderColor: root.activeFocus
+            ? Theme.focusRing
+            : (root._hoveredDesktop && !root.active ? Theme.chalkSurface : root.borderColor)
+        borderWidth: root.activeFocus ? 2 : Theme.borderWidth
         cornerNotch: root.active && root.showCornerNotch && root.chamferTR
         sparkColor: Theme.sparkAmber
 
@@ -86,9 +119,15 @@ Item {
         }
     }
 
+    HoverHandler {
+        id: hoverHandler
+        enabled: root.clickable && !Profile.isTablet
+        cursorShape: root.enabled ? Qt.PointingHandCursor : Qt.ForbiddenCursor
+    }
+
     TapHandler {
         id: tapHandler
-        enabled: root.clickable
+        enabled: root.clickable && root.enabled
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: root.clicked()
     }

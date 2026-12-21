@@ -78,6 +78,34 @@ PanelWindow {
         }
     }
 
+    property int selectedIndex: 0
+    readonly property int totalCandidates: root.runningWindows.length + root.installedApps.length
+
+    onPickerVisibleChanged: {
+        if (pickerVisible) {
+            selectedIndex = 0;
+        }
+    }
+
+    onTotalCandidatesChanged: {
+        if (totalCandidates <= 0) {
+            selectedIndex = 0;
+        } else if (selectedIndex >= totalCandidates) {
+            selectedIndex = totalCandidates - 1;
+        }
+    }
+
+    function activateCandidate(idx) {
+        if (idx < 0 || idx >= root.totalCandidates) return;
+        if (idx < root.runningWindows.length) {
+            const win = root.runningWindows[idx];
+            if (win && win.address) root.selectRunningWindow(win.address);
+        } else {
+            const app = root.installedApps[idx - root.runningWindows.length];
+            if (app) root.selectInstalledApp(app);
+        }
+    }
+
     visible: root.pickerVisible
 
     anchors {
@@ -97,6 +125,34 @@ PanelWindow {
         focus: root.pickerVisible
         Keys.onEscapePressed: function(event) {
             root.cancelPairing();
+            event.accepted = true;
+        }
+        Keys.onDownPressed: function(event) {
+            if (root.totalCandidates > 0) root.selectedIndex = (root.selectedIndex + 1) % root.totalCandidates;
+            event.accepted = true;
+        }
+        Keys.onUpPressed: function(event) {
+            if (root.totalCandidates > 0) root.selectedIndex = (root.selectedIndex - 1 + root.totalCandidates) % root.totalCandidates;
+            event.accepted = true;
+        }
+        Keys.onTabPressed: function(event) {
+            if (root.totalCandidates > 0) root.selectedIndex = (root.selectedIndex + 1) % root.totalCandidates;
+            event.accepted = true;
+        }
+        Keys.onBacktabPressed: function(event) {
+            if (root.totalCandidates > 0) root.selectedIndex = (root.selectedIndex - 1 + root.totalCandidates) % root.totalCandidates;
+            event.accepted = true;
+        }
+        Keys.onReturnPressed: function(event) {
+            root.activateCandidate(root.selectedIndex);
+            event.accepted = true;
+        }
+        Keys.onEnterPressed: function(event) {
+            root.activateCandidate(root.selectedIndex);
+            event.accepted = true;
+        }
+        Keys.onSpacePressed: function(event) {
+            root.activateCandidate(root.selectedIndex);
             event.accepted = true;
         }
 
@@ -161,7 +217,7 @@ PanelWindow {
 
                         Text {
                             width: parent.width
-                            text: "SPLIT VIEW — SELECT 2ND APP"
+                            text: "SPLIT VIEW // SELECT 2ND APP"
                             color: Theme.chalkText
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.px(13)
@@ -173,12 +229,13 @@ PanelWindow {
                         Text {
                             width: parent.width
                             text: root.primaryWindow
-                                ? ("WITH " + String(root.primaryWindow.title || root.primaryWindow.appId || "ACTIVE APP").toUpperCase())
+                                ? ("With " + String(root.primaryWindow.title || root.primaryWindow.appId || "Active App"))
                                 : "TAP AN APP OR WINDOW TO PAIR"
-                            color: Theme.flintTextMuted
-                            font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(10)
-                            font.letterSpacing: 0.6
+                            color: root.primaryWindow ? Theme.chalkText : Theme.flintTextMuted
+                            font.family: root.primaryWindow ? Theme.fontSans : Theme.fontMono
+                            font.pixelSize: Theme.px(11)
+                            font.weight: root.primaryWindow ? Font.Medium : Font.Normal
+                            font.letterSpacing: root.primaryWindow ? 0 : 0.6
                             elide: Text.ElideRight
                         }
                     }
@@ -255,6 +312,7 @@ PanelWindow {
                                     readonly property var appInfo: (root.appRegistry && winAppId) ? root.appRegistry.byId(winAppId) : null
 
                                     objectName: "splitPickerWin_" + winRow.index
+                                    readonly property bool isKeyboardSelected: winRow.index === root.selectedIndex
                                     width: contentCol.width
                                     height: Math.max(56, Profile.minTouchTarget)
                                     chamferTL: false
@@ -262,9 +320,15 @@ PanelWindow {
                                     chamferBL: false
                                     chamferBR: false
                                     chamferSize: Theme.chamferSm
-                                    fillColor: winTap.pressed ? Theme.surfacePress : Theme.flintPlate
-                                    borderColor: winTap.pressed ? Theme.sparkAmber : Theme.hairlineOuter
-                                    borderWidth: Theme.borderWidth
+                                    fillColor: winTap.pressed
+                                        ? Theme.surfacePress
+                                        : ((!Profile.isTablet && winHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate)
+                                    borderColor: winRow.isKeyboardSelected
+                                        ? Theme.focusRing
+                                        : (winTap.pressed ? Theme.sparkAmber : Theme.hairlineOuter)
+                                    borderWidth: winRow.isKeyboardSelected ? 2 : Theme.borderWidth
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: winRow.winTitle
 
                                     Row {
                                         anchors.left: parent.left
@@ -308,10 +372,19 @@ PanelWindow {
                                         }
                                     }
 
+                                    HoverHandler {
+                                        id: winHover
+                                        enabled: !Profile.isTablet
+                                        cursorShape: Qt.PointingHandCursor
+                                    }
+
                                     TapHandler {
                                         id: winTap
                                         gesturePolicy: TapHandler.ReleaseWithinBounds
-                                        onTapped: root.selectRunningWindow(winRow.winAddr)
+                                        onTapped: {
+                                            root.selectedIndex = winRow.index;
+                                            root.selectRunningWindow(winRow.winAddr);
+                                        }
                                     }
                                 }
                             }
@@ -351,6 +424,8 @@ PanelWindow {
                                         readonly property string appName: String(modelData.name || appId)
 
                                         objectName: "splitPickerApp_" + appTile.index
+                                        readonly property int candidateIdx: root.runningWindows.length + appTile.index
+                                        readonly property bool isKeyboardSelected: appTile.candidateIdx === root.selectedIndex
                                         width: appsGrid.tileW
                                         height: 60
                                         chamferTL: false
@@ -358,11 +433,17 @@ PanelWindow {
                                         chamferBL: false
                                         chamferBR: false
                                         chamferSize: Theme.chamferSm
-                                        fillColor: appTap.pressed ? Theme.surfacePress : Theme.flintPlate
-                                        borderColor: modelData.pinned
-                                            ? Theme.sparkDim
-                                            : (appTap.pressed ? Theme.sparkAmber : Theme.hairlineOuter)
-                                        borderWidth: Theme.borderWidth
+                                        fillColor: appTap.pressed
+                                            ? Theme.surfacePress
+                                            : ((!Profile.isTablet && appHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate)
+                                        borderColor: appTile.isKeyboardSelected
+                                            ? Theme.focusRing
+                                            : (modelData.pinned
+                                                ? Theme.sparkDim
+                                                : (appTap.pressed ? Theme.sparkAmber : Theme.hairlineOuter))
+                                        borderWidth: appTile.isKeyboardSelected ? 2 : Theme.borderWidth
+                                        Accessible.role: Accessible.Button
+                                        Accessible.name: appTile.appName
 
                                         Row {
                                             anchors.left: parent.left
@@ -393,10 +474,19 @@ PanelWindow {
                                             }
                                         }
 
+                                        HoverHandler {
+                                            id: appHover
+                                            enabled: !Profile.isTablet
+                                            cursorShape: Qt.PointingHandCursor
+                                        }
+
                                         TapHandler {
                                             id: appTap
                                             gesturePolicy: TapHandler.ReleaseWithinBounds
-                                            onTapped: root.selectInstalledApp(appTile.modelData)
+                                            onTapped: {
+                                                root.selectedIndex = appTile.candidateIdx;
+                                                root.selectInstalledApp(appTile.modelData);
+                                            }
                                         }
                                     }
                                 }

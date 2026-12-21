@@ -12,11 +12,13 @@ TestCase {
 
     function test_font_scale_clamping_and_integer_px() {
         compare(ThemeTokens.clampFontScale(0.5), 0.85);
-        compare(ThemeTokens.clampFontScale(1.8), 1.30);
+        compare(ThemeTokens.clampFontScale(1.75), 1.75);
+        compare(ThemeTokens.clampFontScale(1.8), 1.75);
+        compare(ThemeTokens.clampFontScale(2.5), 1.75);
         compare(ThemeTokens.clampFontScale(1.1), 1.1);
         compare(ThemeTokens.clampFontScale(NaN), 1.0);
 
-        const scales = [0.85, 0.9, 1.0, 1.1, 1.15, 1.2, 1.3];
+        const scales = [0.85, 0.9, 1.0, 1.1, 1.15, 1.2, 1.3, 1.5, 1.75];
         const bases = [10, 11, 12, 13, 14, 16, 18];
         for (let i = 0; i < scales.length; i++) {
             for (let j = 0; j < bases.length; j++) {
@@ -40,6 +42,16 @@ TestCase {
         compare(chamfers.islandDropDesktop, 5);
         compare(chamfers.islandDropTablet, 6);
         compare(chamfers.pill, 0);
+
+        const sharpChamfers = ThemeTokens.resolveChamfers("sharp");
+        compare(sharpChamfers.sm, 2);
+        compare(sharpChamfers.md, 3);
+        compare(sharpChamfers.lg, 5);
+
+        const pillChamfers = ThemeTokens.resolveChamfers("pill");
+        compare(pillChamfers.sm, 6);
+        compare(pillChamfers.md, 10);
+        compare(pillChamfers.lg, 14);
 
         const sharp = ThemeTokens.resolveRadii("sharp");
         compare(sharp.sm, 4);
@@ -99,7 +111,7 @@ TestCase {
         });
 
         compare(Theme.islandDrop, 6);
-        compare(Theme.touchTargetMin, 40);
+        compare(Theme.touchTargetMin, 44);
         compare(Theme.fontSans, "Noto Sans");
         compare(Theme.fontMono, "JetBrains Mono");
         compare(Theme.fontScale, 1.1);

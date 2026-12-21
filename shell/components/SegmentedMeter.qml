@@ -12,7 +12,7 @@ Item {
     property real value: 0.0
     property int gap: 2
     property color fillColor: Theme.chalkSurface
-    property color emptyColor: Theme.hairlineInner
+    property color emptyColor: Qt.rgba(Theme.flintTextMuted.r, Theme.flintTextMuted.g, Theme.flintTextMuted.b, 0.78)
     property bool low: false
     property color lowColor: Theme.dangerOxide
 

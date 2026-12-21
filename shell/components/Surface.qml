@@ -14,10 +14,10 @@ ChamferSurface {
     property bool showTopHighlight: true
     property int radius: Theme.chamferMd
     property color color: {
-        if (tonal || elevation === "tonal") return Theme.flintPlate;
+        if (tonal || elevation === "tonal") return Theme.isMineral ? Theme.flintPlate : Theme.surfaceTonal;
         if (elevated || elevation === "high") return Theme.surfaceHigh;
         if (elevation === "solid") return Theme.flintBase;
-        return Theme.flintBase;
+        return Theme.isMineral ? Theme.flintBase : Theme.surface;
     }
 
     readonly property real _resolvedChamfer: Math.min(Math.max(0, radius), Theme.chamferLg)

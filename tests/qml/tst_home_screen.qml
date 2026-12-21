@@ -171,7 +171,7 @@ Item {
             verify(src.indexOf("WlrLayershell.layer: WlrLayer.Bottom") >= 0);
             verify(src.indexOf("signal spotlightRequested()") >= 0);
             verify(src.indexOf("onSpotlightRequested: root.spotlightRequested()") >= 0);
-            verify(src.indexOf("content.quickActionApp !== null") >= 0);
+            verify(src.indexOf("WlrLayershell.keyboardFocus: root.isHomeVisible ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None") >= 0);
             verify(src.indexOf("property var dockController: null") >= 0);
             verify(src.indexOf("property var droidloomService: null") >= 0);
         }
@@ -312,7 +312,8 @@ Item {
             compare(Theme.badgeStyle, "accent");
 
             const iconSrc = _readRelativeFile("../../shell/components/AppIcon.qml");
-            verify(iconSrc.indexOf("Theme.badgeStyle === \"accent\" ? Theme.accent : Theme.danger") >= 0);
+            verify(iconSrc.indexOf("Theme.badgeStyle === \"accent\" ? Theme.accent : Theme.dangerFill") >= 0);
+            verify(iconSrc.indexOf("Theme.badgeStyle === \"accent\" ? Theme.inkOnChalk : Theme.dangerFg") >= 0);
         }
 
         function test_homeMediaCardControlsBottomClearance() {

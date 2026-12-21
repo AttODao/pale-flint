@@ -270,6 +270,11 @@ Item {
         }
 
         function test_vertical_pill_slider_value_clamping_and_overshoot() {
+            Config.loadConfigObject({
+                profile: "tablet",
+                theme: { reducedMotion: false }
+            });
+            wait(10);
             compare(slider.implicitWidth, 68);
             compare(slider.implicitHeight, 152);
             compare(slider.maxOvershootPx, 6);
@@ -299,7 +304,7 @@ Item {
 
             mouseRelease(slider, 34, 240);
             compare(slider.dragging, false);
-            compare(slider.overshootPx, 0);
+            tryVerify(function() { return Math.abs(slider.overshootPx) < 0.01; }, 1000);
         }
 
         function test_ipados_modules_and_single_screen_fit() {
@@ -391,6 +396,8 @@ Item {
             compare(mixerSpy.count, 1);
             const stripFlick = _findByObjectName(ccGrid, "ipadosStripFlick");
             const gmBtn = _findByObjectName(ccGrid, "ipadosStrip_gameMode");
+            tryVerify(function() { return stripFlick.contentWidth > stripFlick.width; }, 1000);
+            waitForItemPolished(gmBtn.parent);
             const gmPos = gmBtn.mapToItem(ccGrid, gmBtn.width / 2, gmBtn.height / 2);
             mouseClick(gmBtn);
             compare(

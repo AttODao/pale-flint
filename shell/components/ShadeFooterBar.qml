@@ -39,7 +39,6 @@ Column {
             IconButton {
                 iconText: "󰅌"
                 variant: "tonal"
-                circular: false
                 radius: Theme.chamferSm
                 buttonSize: root.buttonSize
                 accessibleLabel: "クリップボード"
@@ -49,7 +48,6 @@ Column {
             IconButton {
                 iconText: "󰒓"
                 variant: "tonal"
-                circular: false
                 radius: Theme.chamferSm
                 buttonSize: root.buttonSize
                 accessibleLabel: "設定"
@@ -66,7 +64,6 @@ Column {
             IconButton {
                 iconText: "󰌾"
                 variant: "tonal"
-                circular: false
                 radius: Theme.chamferSm
                 buttonSize: root.buttonSize
                 accessibleLabel: "ロック"
@@ -76,7 +73,6 @@ Column {
             IconButton {
                 iconText: "󰐥"
                 variant: "danger"
-                circular: false
                 radius: Theme.chamferSm
                 buttonSize: root.buttonSize
                 accessibleLabel: "電源"

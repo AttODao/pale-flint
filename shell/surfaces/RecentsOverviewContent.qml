@@ -39,6 +39,43 @@ Item {
     property var _windowByAddress: ({})
     property bool _closeEmittedForSession: false
     property int _prevWindowCount: 0
+    property int selectedIndex: 0
+
+    function _activateCardAt(idx) {
+        if (idx < 0 || idx >= cardsModel.count) return;
+        const entry = cardsModel.get(idx);
+        if (!entry || !entry.address) return;
+        const addr = String(entry.address);
+        const wObj = root._windowForAddress(addr);
+        if (root.tabletWindowService && root.tabletWindowService.isAwaitingSplitPartner) {
+            const priAddr = (root.tabletWindowService.splitPair && root.tabletWindowService.splitPair.primary)
+                ? String(root.tabletWindowService.splitPair.primary)
+                : "";
+            if (addr && addr !== priAddr) {
+                root.tabletWindowService.pairSplitSecondary(addr);
+            }
+            root.closeRequested();
+            return;
+        }
+        if (root.tabletWindowService
+                && Profile.isTabletFullscreen
+                && !(typeof root.tabletWindowService.isWindowInSplit === "function"
+                    ? root.tabletWindowService.isWindowInSplit(addr)
+                    : root.tabletWindowService.isSplitActive)
+                && !(wObj && wObj.floating)) {
+            root.tabletWindowService.maximize(addr);
+        } else {
+            CompositorAdapter.focusToplevel(addr);
+        }
+        root.closeRequested();
+    }
+
+    function _stepSelection(delta) {
+        const count = cardsModel.count;
+        if (count <= 0) return;
+        root.selectedIndex = ((root.selectedIndex + delta) % count + count) % count;
+        recentsGrid.positionViewAtIndex(root.selectedIndex, GridView.Contain);
+    }
 
     readonly property var displayWindows: RecentsLayoutModel.filterVisibleWindows(
         root.windows,
@@ -415,6 +452,7 @@ Item {
 
     onActiveChanged: {
         if (active) {
+            root.selectedIndex = 0;
             closeOverlayAnim.stop();
             closeTransitionTimer.stop();
             _closingOverlay = false;
@@ -554,6 +592,42 @@ Item {
         anchors.fill: parent
         focus: root.active
         Keys.onEscapePressed: root.closeRequested()
+        Keys.onLeftPressed: function(event) {
+            root._stepSelection(-1);
+            event.accepted = true;
+        }
+        Keys.onRightPressed: function(event) {
+            root._stepSelection(1);
+            event.accepted = true;
+        }
+        Keys.onUpPressed: function(event) {
+            root._stepSelection(-Math.max(1, root.gridMetrics.columns || 1));
+            event.accepted = true;
+        }
+        Keys.onDownPressed: function(event) {
+            root._stepSelection(Math.max(1, root.gridMetrics.columns || 1));
+            event.accepted = true;
+        }
+        Keys.onTabPressed: function(event) {
+            root._stepSelection(1);
+            event.accepted = true;
+        }
+        Keys.onBacktabPressed: function(event) {
+            root._stepSelection(-1);
+            event.accepted = true;
+        }
+        Keys.onReturnPressed: function(event) {
+            root._activateCardAt(root.selectedIndex);
+            event.accepted = true;
+        }
+        Keys.onEnterPressed: function(event) {
+            root._activateCardAt(root.selectedIndex);
+            event.accepted = true;
+        }
+        Keys.onSpacePressed: function(event) {
+            root._activateCardAt(root.selectedIndex);
+            event.accepted = true;
+        }
 
         Item {
             id: gridHost
@@ -742,11 +816,15 @@ Item {
                                 chamferBR: false
                                 chamferSize: Theme.chamferLg
                                 fillColor: Theme.flintBase
-                                borderColor: cardWrap.isFocused ? Theme.sparkAmber : Theme.hairlineOuter
-                                borderWidth: Theme.borderWidth
+                                borderColor: (cardWrap.index === root.selectedIndex)
+                                    ? Theme.focusRing
+                                    : (cardWrap.isFocused ? Theme.sparkAmber : Theme.hairlineOuter)
+                                borderWidth: (cardWrap.index === root.selectedIndex) ? 2 : Theme.borderWidth
                                 topSparkActive: cardWrap.isFocused
                                 sparkColor: Theme.sparkAmber
                                 clip: true
+                                Accessible.role: Accessible.Button
+                                Accessible.name: cardWrap.title
 
                                 ScreencopyView {
                                     id: screencopy
@@ -820,6 +898,11 @@ Item {
                                         }
                                     }
 
+                                    HoverHandler {
+                                        enabled: !Profile.isTablet
+                                        cursorShape: Qt.PointingHandCursor
+                                    }
+
                                     TapHandler {
                                         id: previewTap
                                         gesturePolicy: TapHandler.ReleaseWithinBounds
@@ -833,27 +916,8 @@ Item {
                                                 cardWrap._dragActiveSincePress = false;
                                                 return;
                                             }
-                                            if (root.tabletWindowService && root.tabletWindowService.isAwaitingSplitPartner) {
-                                                const priAddr = (root.tabletWindowService.splitPair && root.tabletWindowService.splitPair.primary)
-                                                    ? String(root.tabletWindowService.splitPair.primary)
-                                                    : "";
-                                                if (cardWrap.address && cardWrap.address !== priAddr) {
-                                                    root.tabletWindowService.pairSplitSecondary(cardWrap.address);
-                                                }
-                                                root.closeRequested();
-                                                return;
-                                            }
-                                            if (root.tabletWindowService
-                                                    && Profile.isTabletFullscreen
-                                                    && !(typeof root.tabletWindowService.isWindowInSplit === "function"
-                                                        ? root.tabletWindowService.isWindowInSplit(cardWrap.address)
-                                                        : root.tabletWindowService.isSplitActive)
-                                                    && !(cardWrap.windowObj && cardWrap.windowObj.floating)) {
-                                                root.tabletWindowService.maximize(cardWrap.address);
-                                            } else {
-                                                CompositorAdapter.focusToplevel(cardWrap.address);
-                                            }
-                                            root.closeRequested();
+                                            root.selectedIndex = cardWrap.index;
+                                            root._activateCardAt(cardWrap.index);
                                         }
                                     }
                                 }

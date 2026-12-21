@@ -23,6 +23,7 @@ PanelWindow {
     property bool tailscaleConnected: false
     property string weatherSummary: ""
     property int attosJobsRunning: 0
+    property var attosJobsHistory: []
 
     property alias activeTab: content.activeTab
     property alias currentPage: content.currentPage
@@ -46,7 +47,7 @@ PanelWindow {
     }
     exclusiveZone: -1
     WlrLayershell.layer: WlrLayer.Bottom
-    WlrLayershell.keyboardFocus: (root.isHomeVisible && (content.activeFolder !== null || content.quickActionApp !== null)) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: root.isHomeVisible ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     WlrLayershell.namespace: "pale-flint-home"
     color: "transparent"
 
@@ -88,6 +89,7 @@ PanelWindow {
         tailscaleConnected: root.tailscaleConnected
         weatherSummary: root.weatherSummary
         attosJobsRunning: root.attosJobsRunning
+        attosJobsHistory: root.attosJobsHistory
 
         onCalendarRequested: root.calendarRequested()
         onNotificationsRequested: root.notificationsRequested()

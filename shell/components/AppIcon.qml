@@ -12,6 +12,7 @@ Item {
     property int iconSize: Profile.isTablet ? 52 : 40
     property int badgeCount: 0
     property bool isAndroid: false
+    property bool showFrame: true
 
     implicitWidth: iconSize
     implicitHeight: iconSize
@@ -33,9 +34,9 @@ Item {
         chamferBL: true
         chamferBR: true
         chamferSize: Theme.chamferMd
-        fillColor: img.visible ? Theme.flintWell : Theme.flintPlate
+        fillColor: root.showFrame ? (img.visible ? Theme.flintWell : Theme.flintPlate) : "transparent"
         borderColor: Theme.hairlineOuter
-        borderWidth: Theme.borderWidth
+        borderWidth: root.showFrame ? Theme.borderWidth : 0
         cornerNotch: root.isAndroid
         sparkColor: Theme.sparkAmber
 
@@ -74,7 +75,7 @@ Item {
         chamferBL: false
         chamferBR: false
         chamferSize: Theme.chamferSm
-        fillColor: Theme.badgeStyle === "accent" ? Theme.accent : Theme.danger
+        fillColor: Theme.badgeStyle === "accent" ? Theme.accent : Theme.dangerFill
         borderColor: Theme.hairlineOuter
         borderWidth: Theme.borderWidth
 
@@ -82,7 +83,7 @@ Item {
             id: badgeText
             anchors.centerIn: parent
             text: root.badgeCount > 99 ? "99+" : String(root.badgeCount)
-            color: Theme.badgeStyle === "accent" ? Theme.inkOnChalk : Theme.chalkText
+            color: Theme.badgeStyle === "accent" ? Theme.inkOnChalk : Theme.dangerFg
             font.family: Theme.fontMono
             font.pixelSize: 10
             font.weight: Font.Bold

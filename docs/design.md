@@ -10,7 +10,7 @@
 
 Core rules:
 - **Dark-only default (`architectural-mineral`)**: Light/Dark theme toggles are removed from UI surfaces (`SettingsPanel`, `IpadosControlCenterGrid`, `QuickSettingsTileGrid`). Legacy `monochrome` / `monochrome-indigo` and `everforest` presets remain supported in `ThemePalettes.js` and Nix module normalization for compatibility.
-- **Matte plates, zero blur**: Primary surfaces use solid matte colors with no backdrop blur or glassmorphism. Only the Home app drawer (`drawerFill`: `rgba(30, 33, 37, 0.72)`), inactive folder tabs (`tabIdleFill`: `rgba(20, 22, 25, 0.62)`), and modal dim scrims (`scrim`: `rgba(12, 14, 16, 0.48)`) are semi-transparent — strictly without blur so the wallpaper remains visible underneath.
+- **Matte plates, zero blur**: Primary surfaces use solid matte colors with no backdrop blur or glassmorphism. Only the Home app drawer (`drawerFill`: `rgba(30, 33, 37, 0.72)`), inactive folder tabs (`tabIdleFill`: `rgba(20, 22, 25, 0.84)`), and modal dim scrims (`scrim`: `rgba(12, 14, 16, 0.48)`) are semi-transparent — strictly without blur so the wallpaper remains visible underneath.
 - **45° chamfered geometry**: No full-pill (`radius: height / 2`) hacks on bars, badges, sliders, dock chassis, buttons, or auth keypads.
 - **Colored app icons in chamfered frames**: Original colored Papirus / Android icons are preserved untouched inside chamfered `AppIcon` frames (no monochrome/grayscale filters).
 - **Tabular monospace telemetry**: Numeric readouts, clocks, percentages, workspace indices, and counters enforce `font.features: ({ "tnum": 1 })` using `Config.theme.fonts.mono` (`"Inconsolata Nerd Font Mono"` default). UI sans preserves `Config.theme.fonts.sans` (`"Noto Sans CJK JP"` default). All `font.pixelSize` values are integers.
@@ -24,10 +24,11 @@ Core rules:
 | `flintPlate` | `#25292E` | Elevated clusters, inactive buttons, keypad digits, dark widgets |
 | `flintWell` | `#141619` | Recessed trays: workspace slots, telemetry wells, slider channels, inputs, auth backdrop well |
 | `drawerFill` | `#b81e2125` | `rgba(30, 33, 37, 0.72)` — Home app drawer body & active tab (zero blur) |
-| `tabIdleFill` | `#9e141619` | `rgba(20, 22, 25, 0.62)` — Inactive Home drawer folder tabs (zero blur) |
+| `tabIdleFill` | `#d6141619` | `rgba(20, 22, 25, 0.84)` — Inactive Home drawer folder tabs (zero blur) |
 | `chalkSurface` | `#E6E5E0` | Active inlaid badges/tiles, pressed keycaps, inverted primary highlights |
 | `chalkText` | `#EAE9E4` | Primary text and icons on Flint |
 | `flintTextMuted` | `#8E959F` | Secondary labels, inactive workspace numbers, dates, ticks |
+| `inkFaint` | `#828A95` | Subtle accessible labels (>= 4.63:1 on `flintBase`, >= 5.19:1 on `flintWell`) |
 | `inkOnChalk` | `#181A1D` | Text and icons inside Pale Chalk inlays |
 | `hairlineOuter` | `#383E47` | 1px architectural outer stroke |
 | `hairlineInner` | `#2D323A` | 1px inner inset bevel hairline and rules |
@@ -35,7 +36,9 @@ Core rules:
 | `wellCatchlight` | `#2B3038` | Bottom/right catchlight edge for recessed wells |
 | `sparkAmber` | `#E0A35C` | Focus edges, active corner notches, sparklines, charging bolt, progress accents |
 | `sparkDim` | `#5A462F` | Subtle amber track/grid tint |
-| `dangerOxide` | `#C85A4A` | Critical battery, errors, destructive actions (poweroff, uninstall) |
+| `dangerOxide` | `#E68373` | Destructive text/icon foreground, critical battery, errors |
+| `dangerFill` | `#9E3B2E` | Solid destructive button/badge fill |
+| `dangerFg` | `#EAE9E4` | Text and icons inside solid `dangerFill` surfaces |
 | `scrim` | `#7a0c0e10` | `rgba(12, 14, 16, 0.48)` — Solid dim scrim (NO blur) |
 
 ### `futaba` OSK Sync (`~/.config/futaba/colors.conf`)
@@ -56,7 +59,7 @@ accent = #e0a35c
 From `shell/core/ThemeTokens.js` and `shell/core/MotionTokens.js`:
 - **Chamfers**: `chamferLg: 10`, `chamferMd: 6`, `chamferSm: 4`, `innerInset: 3`, `borderWidth: 1`, `sparkLineWidth: 2`.
 - **Bar & Island**: Desktop bar `34px` (`islandDrop: 5`), Tablet bar `42px` (`islandDrop: 6`) unified across Windowed, Home, Fullscreen Peek, and Fullscreen Always-Visible modes.
-- **Touch targets**: `touchTargetMin` `26px` (desktop) / `40px` (tablet); interactive buttons respect `Profile.minTouchTarget` (`32px` PC / `48px` tablet).
+- **Touch targets**: `touchTargetMin` `26px` (desktop) / `44px` (tablet); interactive buttons respect `Profile.minTouchTarget` (`32px` PC / `48px` tablet).
 - **Motion**: `snapFastMs: 80` (`Easing.OutCubic`), `panelTransitionMs: 130` (`Easing.OutQuart`), `sliderJumpMs: 90`, `motionEmphasized: 180`, elastic overscroll `DEFAULT_ELASTIC_REBOUND_MS = 320`, `FLICK_DECELERATION = 1800`, `FLICK_MAX_VELOCITY = 3600` (animations drop to `0` under `reducedMotion`).
 
 ## 2. Chamfer Primitive Library (`shell/components/`)

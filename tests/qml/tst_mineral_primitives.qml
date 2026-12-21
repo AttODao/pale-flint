@@ -285,7 +285,7 @@ Item {
             meter.low = true;
             const seg0 = _findByObjectName(meter, "meterSegment_0");
             verify(seg0 !== null);
-            compare(seg0.color.toString(), "#c85a4a");
+            compare(seg0.color.toString(), "#e68373");
             meter.low = false;
             meter.value = 0.6;
         }

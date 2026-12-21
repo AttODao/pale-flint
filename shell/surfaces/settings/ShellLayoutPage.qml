@@ -570,7 +570,6 @@ Column {
                                 objectName: "qsTileMoveUp_" + activeTileRow.modelData
                                 iconText: "↑"
                                 variant: "ghost"
-                                circular: false
                                 radius: Theme.chamferSm
                                 width: activeTileRow.btnSize
                                 height: activeTileRow.btnSize
@@ -585,7 +584,6 @@ Column {
                                 objectName: "qsTileMoveDown_" + activeTileRow.modelData
                                 iconText: "↓"
                                 variant: "ghost"
-                                circular: false
                                 radius: Theme.chamferSm
                                 width: activeTileRow.btnSize
                                 height: activeTileRow.btnSize
@@ -600,7 +598,6 @@ Column {
                                 objectName: "qsTileHide_" + activeTileRow.modelData
                                 iconText: "×"
                                 variant: "ghost"
-                                circular: false
                                 radius: Theme.chamferSm
                                 width: activeTileRow.btnSize
                                 height: activeTileRow.btnSize

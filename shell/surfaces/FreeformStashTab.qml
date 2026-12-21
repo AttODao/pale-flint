@@ -35,7 +35,7 @@ PanelWindow {
     WlrLayershell.namespace: "pale-flint-freeform-stash"
     color: "transparent"
 
-    implicitWidth: 40
+    implicitWidth: 44
     implicitHeight: 96
 
     ChamferSurface {

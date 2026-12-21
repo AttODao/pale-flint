@@ -10,7 +10,7 @@ var PRESETS = {
             flintPlate: "#25292E",
             flintWell: "#141619",
             drawerFill: "#b81e2125",     // rgba(30, 33, 37, 0.72) — zero blur
-            tabIdleFill: "#9e141619",    // rgba(20, 22, 25, 0.62) — zero blur
+            tabIdleFill: "#d6141619",    // rgba(20, 22, 25, 0.84) — zero blur
             chalkSurface: "#E6E5E0",
             chalkText: "#EAE9E4",
             flintTextMuted: "#8E959F",
@@ -21,7 +21,9 @@ var PRESETS = {
             wellCatchlight: "#2B3038",
             sparkAmber: "#E0A35C",
             sparkDim: "#5A462F",
-            dangerOxide: "#C85A4A",
+            dangerOxide: "#E68373",
+            dangerFill: "#9E3B2E",
+            dangerFg: "#EAE9E4",
 
             // Semantic compatibility keys for all surfaces
             canvas: "#141619",
@@ -39,14 +41,14 @@ var PRESETS = {
             inkHi: "#EAE9E4",
             ink: "#EAE9E4",
             inkMuted: "#8E959F",
-            inkFaint: "#616873",
+            inkFaint: "#828A95",
             trackBg: "#141619",
             trackFill: "#E6E5E0",
             trackFillFg: "#181A1D",
             focusRing: "#E0A35C",
             calEventDot: "#E0A35C",
-            danger: "#C85A4A",
-            dangerBg: "#29C85A4A",
+            danger: "#E68373",
+            dangerBg: "#299E3B2E",
             ok: "#E6E5E0",
             scrim: "#7a0c0e10",          // rgba(12, 14, 16, 0.48) — solid dim, NO blur
             futaba: {
@@ -70,29 +72,35 @@ var PRESETS = {
             surfacePress: "#34343b",
             hairline: "#14ffffff",       // rgba(255, 255, 255, 0.08)
             hairlineTop: "#1fffffff",    // rgba(255, 255, 255, 0.12)
-            accent: "#211E55",
-            accentHover: "#2a266b",
-            accentFg: "#f4f4f8",
+            accent: "#A5AEFF",
+            accentHover: "#BAC1FF",
+            accentFg: "#141418",
+            sparkAmber: "#B4B8F8",
+            sparkDim: "#3E3B7A",
+            hairlineOuter: "#3A3A42",
+            hairlineInner: "#2C2C33",
             inkHi: "#f4f4f6",
             ink: "#e4e4e8",
             inkMuted: "#9898a2",
-            inkFaint: "#5c5c66",
+            inkFaint: "#868690",
             trackBg: "#1affffff",        // rgba(255, 255, 255, 0.10)
             trackFill: "#e8e8ee",
             trackFillFg: "#141418",
             focusRing: "#b8f4f4f8",      // rgba(244, 244, 248, 0.72)
             calEventDot: "#a1a1ad",
             danger: "#d46a72",
+            dangerFill: "#9E353E",
+            dangerFg: "#F4F4F6",
             dangerBg: "#29d46a72",       // rgba(212, 106, 114, 0.16)
             ok: "#6ea88b",
             scrim: "#7a000000",          // rgba(0, 0, 0, 0.48)
             futaba: {
                 background: "#18181b",
-                key: "#f4f4f618",
-                key_special: "#211e55cc",
+                key: "#222226",
+                key_special: "#a5aeff",
                 text: "#e4e4e8",
-                text_special: "#9898a2",
-                accent: "#211e55"
+                text_special: "#141418",
+                accent: "#a5aeff"
             }
         },
         light: {
@@ -104,6 +112,7 @@ var PRESETS = {
             surfaceHigh: "#e2e2e8",
             surfacePress: "#d5d5de",
             hairline: "#14121216",       // rgba(18, 18, 22, 0.08)
+            hairlineInner: "#26121216",
             hairlineTop: "#d9ffffff",    // rgba(255, 255, 255, 0.85)
             accent: "#211E55",
             accentHover: "#2c2870",
@@ -111,22 +120,24 @@ var PRESETS = {
             inkHi: "#121216",
             ink: "#1e1e24",
             inkMuted: "#64646f",
-            inkFaint: "#9e9ea9",
+            inkFaint: "#64646f",
             trackBg: "#1714141a",        // rgba(20, 20, 26, 0.09)
             trackFill: "#211E55",
             trackFillFg: "#f7f7fb",
-            focusRing: "#73211e55",      // rgba(33, 30, 85, 0.45)
+            focusRing: "#211E55",
             calEventDot: "#211E55",
             danger: "#b8424c",
+            dangerFill: "#A6333D",
+            dangerFg: "#FAFAFC",
             dangerBg: "#1fb8424c",       // rgba(184, 66, 76, 0.12)
             ok: "#367856",
             scrim: "#470e0e14",          // rgba(14, 14, 20, 0.28)
             futaba: {
                 background: "#fafafc",
-                key: "#12121612",
+                key: "#ededf1",
                 key_special: "#211e55",
                 text: "#1e1e24",
-                text_special: "#64646f",
+                text_special: "#f7f7fb",
                 accent: "#211e55"
             }
         }
@@ -148,22 +159,24 @@ var PRESETS = {
             inkHi: "#e6dec8",
             ink: "#d3c6aa",
             inkMuted: "#9da9a0",
-            inkFaint: "#7a8478",
+            inkFaint: "#939f91",
             trackBg: "#1ad3c6aa",
             trackFill: "#a7c080",
             trackFillFg: "#1e2326",
             focusRing: "#b8a7c080",
             calEventDot: "#a7c080",
             danger: "#e67e80",
+            dangerFill: "#9E3B3E",
+            dangerFg: "#F4EFE2",
             dangerBg: "#29e67e80",
             ok: "#83c092",
             scrim: "#7a000000",
             futaba: {
                 background: "#272e33",
-                key: "#d3c6aa18",
-                key_special: "#a7c080cc",
+                key: "#2e383c",
+                key_special: "#a7c080",
                 text: "#d3c6aa",
-                text_special: "#9da9a0",
+                text_special: "#1e2326",
                 accent: "#a7c080"
             }
         },
@@ -176,30 +189,33 @@ var PRESETS = {
             surfaceHigh: "#efebd4",
             surfacePress: "#e6e2cc",
             hairline: "#145c6a72",
+            hairlineInner: "#265c6a72",
             hairlineTop: "#d9ffffff",
-            accent: "#8da101",
-            accentHover: "#7a8c00",
+            accent: "#556300",
+            accentHover: "#465200",
             accentFg: "#fdf6e3",
             inkHi: "#3c474d",
             ink: "#5c6a72",
-            inkMuted: "#829181",
-            inkFaint: "#a6b0a0",
+            inkMuted: "#596658",
+            inkFaint: "#596658",
             trackBg: "#175c6a72",
-            trackFill: "#8da101",
+            trackFill: "#556300",
             trackFillFg: "#fdf6e3",
-            focusRing: "#738da101",
-            calEventDot: "#8da101",
-            danger: "#f85552",
-            dangerBg: "#1ff85552",
-            ok: "#35a77c",
+            focusRing: "#556300",
+            calEventDot: "#556300",
+            danger: "#B8322F",
+            dangerFill: "#B8322F",
+            dangerFg: "#fdf6e3",
+            dangerBg: "#1fB8322F",
+            ok: "#226B4E",
             scrim: "#471e2326",
             futaba: {
                 background: "#fdf6e3",
-                key: "#5c6a7214",
-                key_special: "#8da101",
-                text: "#5c6a72",
-                text_special: "#829181",
-                accent: "#8da101"
+                key: "#f4f0d9",
+                key_special: "#556300",
+                text: "#3c474d",
+                text_special: "#fdf6e3",
+                accent: "#556300"
             }
         }
     }

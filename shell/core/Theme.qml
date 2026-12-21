@@ -98,6 +98,8 @@ QtObject {
     readonly property color sparkAmber: palette.sparkAmber || palette.accent
     readonly property color sparkDim: palette.sparkDim || palette.trackBg
     readonly property color dangerOxide: palette.dangerOxide || palette.danger
+    readonly property color dangerFill: palette.dangerFill || palette.danger
+    readonly property color dangerFg: palette.dangerFg || palette.inkHi
 
     // Semantic color tokens (matte primary surfaces for architectural-mineral).
     readonly property color canvas: palette.canvas
@@ -197,6 +199,9 @@ QtObject {
     }
 
     function setSurfaceOpacity(opacity) {
+        if (isMineral) {
+            return;
+        }
         Config.setStateValue("theme.surfaceOpacity", ThemeTokens.clampSurfaceOpacity(opacity));
     }
 

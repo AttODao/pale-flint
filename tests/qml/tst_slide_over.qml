@@ -162,7 +162,7 @@ TestCase {
         verify(src.indexOf("radiusPill") < 0);
         verify(src.indexOf("_swipedInward") >= 0);
         verify(src.indexOf("readonly property int barHeightPx: 48") >= 0);
-        verify(src.indexOf("implicitWidth: 36") >= 0);
+        verify(src.indexOf("implicitWidth: 44") >= 0);
         verify(src.indexOf("implicitHeight: 96") >= 0);
         verify(src.indexOf("buttonSize: 48") >= 0);
         verify(src.indexOf("slideOverSplitPromoteBtn") >= 0);

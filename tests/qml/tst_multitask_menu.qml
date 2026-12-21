@@ -144,7 +144,7 @@ TestCase {
         verify(oskSrc.indexOf("implicitHeight: isTab ? 36 : 24") >= 0);
 
         const stashSrc = _readRelativeFile("../../shell/surfaces/FreeformStashTab.qml");
-        verify(stashSrc.indexOf("implicitWidth: 40") >= 0);
+        verify(stashSrc.indexOf("implicitWidth: 44") >= 0);
         verify(stashSrc.indexOf("implicitHeight: 96") >= 0);
 
         const launcherSrc = _readRelativeFile("../../shell/surfaces/Launcher.qml");

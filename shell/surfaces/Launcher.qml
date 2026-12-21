@@ -29,6 +29,21 @@ OverlayPanelWindow {
     property string queryText: ""
     property int selectedIndex: 0
     property var emojis: []
+    property bool emojiLoadFailed: false
+    property string svcActionError: ""
+
+    Connections {
+        target: (root.systemdService && typeof root.systemdService.objectName === "string" && typeof root.systemdService.runAction === "function")
+            ? root.systemdService
+            : null
+        function onActionFinished(unitName, action, ok) {
+            if (ok) {
+                root.svcActionError = "";
+            } else {
+                root.svcActionError = "Failed to " + action + " " + unitName + ".";
+            }
+        }
+    }
 
     panelNamespace: "pale-flint-launcher"
     fadeOutDuration: Theme.motionEmphasized
@@ -151,6 +166,7 @@ OverlayPanelWindow {
 
     onEffectiveModeChanged: {
         selectedIndex = 0;
+        svcActionError = "";
         if (effectiveMode === "svc" && systemdService) {
             systemdService.refresh();
         }
@@ -162,13 +178,11 @@ OverlayPanelWindow {
         const parsed = FileIO.readJson(Qt.resolvedUrl("../data/emojis.json"));
         if (ListUtil.isListLike(parsed)) {
             emojis = ListUtil.toArray(parsed);
+            emojiLoadFailed = false;
             return;
         }
-        emojis = [
-            { char: "😀", name: "grinning face", keywords: ["smile", "happy"], category: "smileys" },
-            { char: "🚀", name: "rocket", keywords: ["launch", "ship"], category: "objects" },
-            { char: "✨", name: "sparkles", keywords: ["clean", "shiny"], category: "symbols" }
-        ];
+        emojis = [];
+        emojiLoadFailed = true;
     }
 
     function open(mode) {
@@ -382,7 +396,9 @@ OverlayPanelWindow {
                     TextInput {
                         id: searchInput
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 64
+                        width: parent.width - (root.queryText.length > 0 ? (clearBtn.width + 38) : 28)
+                        Accessible.role: Accessible.EditableText
+                        Accessible.name: "Launcher search (" + root.effectiveMode + ")"
                         text: root.queryText
                         onActiveFocusChanged: {
                             if (root.oskAutoService) {
@@ -436,6 +452,30 @@ OverlayPanelWindow {
                                     listView.positionViewAtIndex(root.selectedIndex, ListView.Contain);
                                 }
                                 event.accepted = true;
+                            } else if ((event.modifiers & Qt.ControlModifier) && (event.modifiers & Qt.ShiftModifier) && event.key === Qt.Key_S) {
+                                if (root.effectiveMode === "svc" && root.systemdService && root.selectedIndex >= 0 && root.selectedIndex < root.resultItems.length) {
+                                    const item = root.resultItems[root.selectedIndex];
+                                    if (item && item.name && item.activeState === "active") {
+                                        root.systemdService.runAction(item.name, item.scope, "stop");
+                                    }
+                                    event.accepted = true;
+                                }
+                            } else if ((event.modifiers & Qt.AltModifier) && event.key === Qt.Key_F) {
+                                if (root.effectiveMode === "apps" && root.selectedIndex >= 0 && root.selectedIndex < root.resultItems.length) {
+                                    const app = root.resultItems[root.selectedIndex];
+                                    if (app && !app._isSlashHint && !app._isInlineCalc && !app._isSnippet) {
+                                        root._launchWithIntent(app, "freeform");
+                                    }
+                                    event.accepted = true;
+                                }
+                            } else if ((event.modifiers & Qt.AltModifier) && event.key === Qt.Key_S) {
+                                if (root.effectiveMode === "apps" && root.selectedIndex >= 0 && root.selectedIndex < root.resultItems.length) {
+                                    const app = root.resultItems[root.selectedIndex];
+                                    if (app && !app._isSlashHint && !app._isInlineCalc && !app._isSnippet) {
+                                        root._launchWithIntent(app, "split");
+                                    }
+                                    event.accepted = true;
+                                }
                             }
                         }
 
@@ -448,18 +488,20 @@ OverlayPanelWindow {
                                 : (root.effectiveMode === "snippets" ? "Search snippets to copy..."
                                 : (root.effectiveMode === "calc" ? "Calculate expression, e.g. (2 + 3) * 4"
                                 : (root.configuredSnippets.length > 0 ? "Search apps, /emo, /svc, /snip, =calc" : "Search apps, /emo, /svc, =calc"))))
-                            color: Theme.inkFaint
+                            color: Theme.flintTextMuted
                             font.family: Theme.fontSans
                             font.pixelSize: Theme.px(15)
                         }
                     }
 
                     IconButton {
+                        id: clearBtn
                         visible: root.queryText.length > 0
                         anchors.verticalCenter: parent.verticalCenter
                         iconText: "✕"
                         variant: "ghost"
                         buttonSize: 28
+                        accessibleLabel: "Clear search"
                         onClicked: {
                             root.queryText = "";
                             searchInput.forceActiveFocus();
@@ -475,52 +517,62 @@ OverlayPanelWindow {
                 Repeater {
                     model: root.modePills
 
-                    delegate: ChamferSurface {
-                        id: modePill
+                    delegate: Item {
+                        id: modePillWrap
                         required property var modelData
-                        readonly property bool isOn: root.effectiveMode === modePill.modelData.id
+                        readonly property bool isOn: root.effectiveMode === modePillWrap.modelData.id
 
-                        height: Profile.isTablet ? 34 : 30
                         width: pillRow.implicitWidth + 22
-                        chamferTL: false
-                        chamferTR: true
-                        chamferBL: false
-                        chamferBR: false
-                        chamferSize: Theme.chamferSm
-                        fillColor: isOn ? Theme.chalkSurface : (pillMouse.pressed ? Theme.surfacePress : Theme.flintPlate)
-                        borderColor: isOn ? Theme.chalkSurface : Theme.hairlineOuter
-                        borderWidth: Theme.borderWidth
-                        cornerNotch: isOn
-                        sparkColor: Theme.sparkAmber
+                        height: Profile.isTablet ? 44 : 30
+                        Accessible.role: Accessible.Button
+                        Accessible.name: String(modePillWrap.modelData.label || "")
 
-                        Row {
-                            id: pillRow
+                        ChamferSurface {
+                            id: modePill
                             anchors.centerIn: parent
-                            spacing: 6
+                            width: parent.width
+                            height: Profile.isTablet ? 36 : 30
+                            chamferTL: false
+                            chamferTR: true
+                            chamferBL: false
+                            chamferBR: false
+                            chamferSize: Theme.chamferSm
+                            fillColor: modePillWrap.isOn ? Theme.chalkSurface : (pillMouse.pressed ? Theme.surfacePress : Theme.flintPlate)
+                            borderColor: modePillWrap.isOn ? Theme.chalkSurface : Theme.hairlineOuter
+                            borderWidth: Theme.borderWidth
+                            cornerNotch: modePillWrap.isOn
+                            sparkColor: Theme.sparkAmber
 
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: modePill.modelData.icon
-                                color: modePill.isOn ? Theme.inkOnChalk : Theme.flintTextMuted
-                                font.family: Theme.fontMono
-                                font.pixelSize: Theme.px(13)
-                            }
+                            Row {
+                                id: pillRow
+                                anchors.centerIn: parent
+                                spacing: 6
 
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: String(modePill.modelData.label || "").toUpperCase()
-                                color: modePill.isOn ? Theme.inkOnChalk : Theme.flintTextMuted
-                                font.family: Theme.fontMono
-                                font.pixelSize: Theme.px(11)
-                                font.weight: Font.DemiBold
-                                font.letterSpacing: 0.6
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modePillWrap.modelData.icon
+                                    color: modePillWrap.isOn ? Theme.inkOnChalk : Theme.flintTextMuted
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.px(13)
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: String(modePillWrap.modelData.label || "").toUpperCase()
+                                    color: modePillWrap.isOn ? Theme.inkOnChalk : Theme.flintTextMuted
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.px(11)
+                                    font.weight: Font.DemiBold
+                                    font.letterSpacing: 0.6
+                                }
                             }
                         }
 
                         MouseArea {
                             id: pillMouse
                             anchors.fill: parent
-                            onClicked: root.setMode(modePill.modelData.id)
+                            cursorShape: !Profile.isTablet ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: root.setMode(modePillWrap.modelData.id)
                         }
                     }
                 }
@@ -812,7 +864,7 @@ OverlayPanelWindow {
                         id: rowMouse
                         anchors.fill: parent
                         anchors.rightMargin: (root.effectiveMode === "svc" && !rowItem.isSlashHint)
-                            ? 96
+                            ? (Profile.isTablet ? 156 : 116)
                             : (rowItem.showQuickAppActions ? (Profile.isTablet ? 108 : 80) : 0)
                         hoverEnabled: !Profile.isTablet
                         acceptedButtons: (!Profile.isTablet && rowItem.isAppRow)
@@ -830,19 +882,36 @@ OverlayPanelWindow {
                 }
             }
 
-            // Empty state
+            // Systemd action error banner
+            Text {
+                visible: root.effectiveMode === "svc" && (root.svcActionError.length > 0 || (root.systemdService && root.systemdService.lastError && String(root.systemdService.lastError).length > 0))
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: root.svcActionError.length > 0 ? root.svcActionError : String(root.systemdService && root.systemdService.lastError ? root.systemdService.lastError : "")
+                color: Theme.dangerOxide
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.px(12)
+                wrapMode: Text.Wrap
+            }
+
+            // Empty / loading / error state
             Text {
                 visible: root.resultItems.length === 0
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: root.effectiveMode === "calc"
-                    ? "Enter an expression (e.g. 2 + 3 * 4, sqrt(81))"
-                    : "No matching results"
-                color: Theme.inkMuted
+                text: (root.effectiveMode === "emoji" && root.emojiLoadFailed)
+                    ? "Emoji catalog unavailable (failed to read emojis.json)."
+                    : (root.effectiveMode === "svc" && root.systemdService && root.systemdService.loading)
+                        ? "Loading systemd units..."
+                        : (root.effectiveMode === "calc"
+                            ? "Enter an expression (e.g. 2 + 3 * 4, sqrt(81))"
+                            : ("No matching " + root.effectiveMode + ". Clear the query or switch mode."))
+                color: (root.effectiveMode === "emoji" && root.emojiLoadFailed) ? Theme.dangerOxide : Theme.inkMuted
                 font.family: Theme.fontSans
                 font.pixelSize: Theme.px(13)
                 topPadding: 8
                 bottomPadding: 8
+                wrapMode: Text.Wrap
             }
         }
     }

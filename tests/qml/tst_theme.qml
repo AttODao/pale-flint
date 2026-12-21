@@ -40,7 +40,7 @@ TestCase {
         compare(Theme.flintPlate.toString(), "#25292e");
         compare(Theme.flintWell.toString(), "#141619");
         compare(Theme.drawerFill.toString(), "#b81e2125");
-        compare(Theme.tabIdleFill.toString(), "#9e141619");
+        compare(Theme.tabIdleFill.toString(), "#d6141619");
         compare(Theme.chalkSurface.toString(), "#e6e5e0");
         compare(Theme.chalkText.toString(), "#eae9e4");
         compare(Theme.flintTextMuted.toString(), "#8e959f");
@@ -51,7 +51,10 @@ TestCase {
         compare(Theme.wellCatchlight.toString(), "#2b3038");
         compare(Theme.sparkAmber.toString(), "#e0a35c");
         compare(Theme.sparkDim.toString(), "#5a462f");
-        compare(Theme.dangerOxide.toString(), "#c85a4a");
+        compare(Theme.dangerOxide.toString(), "#e68373");
+        compare(Theme.dangerFill.toString(), "#9e3b2e");
+        compare(Theme.dangerFg.toString(), "#eae9e4");
+        compare(Theme.inkFaint.toString(), "#828a95");
         compare(Theme.scrim.toString(), "#7a0c0e10");
 
         // Matte primary surface (no opacity translucency even if config requests it)
@@ -67,7 +70,7 @@ TestCase {
         compare(Theme.trackBg.toString(), "#141619");
         compare(Theme.trackFill.toString(), "#e6e5e0");
         compare(Theme.trackFillFg.toString(), "#181a1d");
-        compare(Theme.danger.toString(), "#c85a4a");
+        compare(Theme.danger.toString(), "#e68373");
         compare(Theme.ok.toString(), "#e6e5e0");
 
         // Geometry tokens mapped cleanly for mineral
@@ -140,15 +143,15 @@ TestCase {
         compare(Theme.canvas.toString(), "#0e0e10");
         compare(Theme.surfaceSolid.toString(), "#18181b");
         compare(Theme.surfaceTonal.toString(), "#eb222226");
-        compare(Theme.accent.toString(), "#211e55");
+        compare(Theme.accent.toString(), "#a5aeff");
 
         var expectedDark =
             "background = #18181b\n" +
-            "key = #f4f4f618\n" +
-            "key_special = #211e55cc\n" +
+            "key = #222226\n" +
+            "key_special = #a5aeff\n" +
             "text = #e4e4e8\n" +
-            "text_special = #9898a2\n" +
-            "accent = #211e55\n";
+            "text_special = #141418\n" +
+            "accent = #a5aeff\n";
         compare(Theme.futabaColorsConf(), expectedDark);
 
         Theme.setMode("light");

@@ -130,6 +130,81 @@ Scope {
     property real _hoveredCenterX: 0
     property bool _contextMenuVisible: false
     property var _contextMenuItem: null
+    property int _contextSelectedIndex: 0
+
+    function _pinnedIndexForAppId(appId) {
+        const target = String(appId || "");
+        if (!target) return -1;
+        const pins = ListUtil.toArray(ctrl.pinnedApps);
+        for (let i = 0; i < pins.length; i++) {
+            if (String(pins[i] || "") === target) return i;
+        }
+        return -1;
+    }
+
+    function _movePinnedBy(appId, delta) {
+        const idx = root._pinnedIndexForAppId(appId);
+        const count = ListUtil.toArray(ctrl.pinnedApps).length;
+        const nextIdx = idx + delta;
+        if (idx < 0 || nextIdx < 0 || nextIdx >= count) return false;
+        return ctrl.reorderPinned(idx, nextIdx);
+    }
+
+    readonly property var _visibleContextActions: {
+        const item = root._contextMenuItem;
+        if (!item) return [];
+        const out = [];
+        const pinnedIdx = root._pinnedIndexForAppId(item.appId);
+        const pinnedTotal = ListUtil.toArray(ctrl.pinnedApps).length;
+        if (item.appId) {
+            out.push({ id: "newWindow", icon: "󰐕", label: "NEW WINDOW" });
+            out.push({
+                id: "togglePin",
+                icon: ctrl.isPinned(item.appId) ? "󰐃" : "󰐄",
+                label: ctrl.isPinned(item.appId) ? "UNPIN" : "PIN"
+            });
+        }
+        if (item.section === "pinned" && root.canReorderPinned && pinnedIdx > 0) {
+            out.push({ id: "moveLeft", icon: "󰁍", label: "MOVE LEFT" });
+        }
+        if (item.section === "pinned" && root.canReorderPinned && pinnedIdx >= 0 && pinnedIdx < pinnedTotal - 1) {
+            out.push({ id: "moveRight", icon: "󰁔", label: "MOVE RIGHT" });
+        }
+        if (item.running && item.address) {
+            out.push({ id: "float", icon: "󰖲", label: "FLOAT / TILE" });
+            out.push({ id: "close", icon: "󰅖", label: "CLOSE" });
+        }
+        return out;
+    }
+
+    on_ContextMenuVisibleChanged: {
+        if (_contextMenuVisible) {
+            _contextSelectedIndex = 0;
+        }
+    }
+
+    on_VisibleContextActionsChanged: {
+        if (_visibleContextActions.length <= 0) {
+            _contextSelectedIndex = 0;
+        } else if (_contextSelectedIndex >= _visibleContextActions.length) {
+            _contextSelectedIndex = _visibleContextActions.length - 1;
+        }
+    }
+
+    function _executeContextAction(actionId) {
+        const item = root._contextMenuItem;
+        if (!item) return;
+        if (actionId === "newWindow") root._launchNewWindow(item);
+        else if (actionId === "togglePin") root._togglePinItem(item);
+        else if (actionId === "moveLeft") {
+            root._movePinnedBy(item.appId, -1);
+            root._closeContextMenu();
+        } else if (actionId === "moveRight") {
+            root._movePinnedBy(item.appId, 1);
+            root._closeContextMenu();
+        } else if (actionId === "float") root._toggleFloatItem(item);
+        else if (actionId === "close") root._closeAppWindow(item);
+    }
     property bool _dragActive: false
     property bool _dragCanceled: false
     property var _dragItem: null
@@ -167,7 +242,7 @@ Scope {
         const centers = [];
         const spacing = Profile.isTablet ? 14 : 8;
         const step = dockWindow.itemSize + spacing;
-        let firstCenter = dockRow.x + dockWindow.itemSize / 2;
+        let firstCenter = dockRow.mapToItem(dockSurface, 0, 0).x + dockWindow.itemSize / 2;
         if (Profile.isTabletWindowed) {
             // Skip launcher button + hairline divider.
             firstCenter += 48 + spacing + 1 + spacing;
@@ -720,6 +795,30 @@ Scope {
                 spacing: 8
 
                 IconButton {
+                    visible: root.canReorderPinned && root._pinnedIndexForAppId(ctrl.longPressAppId) > 0
+                    iconText: "󰁍"
+                    variant: "tonal"
+                    buttonSize: 44
+                    accessibleLabel: "Move Left"
+                    onClicked: {
+                        root._movePinnedBy(ctrl.longPressAppId, -1);
+                        ctrl.closeLongPressMenu();
+                    }
+                }
+
+                IconButton {
+                    visible: root.canReorderPinned && root._pinnedIndexForAppId(ctrl.longPressAppId) >= 0 && root._pinnedIndexForAppId(ctrl.longPressAppId) < ListUtil.toArray(ctrl.pinnedApps).length - 1
+                    iconText: "󰁔"
+                    variant: "tonal"
+                    buttonSize: 44
+                    accessibleLabel: "Move Right"
+                    onClicked: {
+                        root._movePinnedBy(ctrl.longPressAppId, 1);
+                        ctrl.closeLongPressMenu();
+                    }
+                }
+
+                IconButton {
                     iconText: "󰤼"
                     variant: "tonal"
                     buttonSize: 44
@@ -851,6 +950,60 @@ Scope {
             anchors.fill: parent
             focus: contextMenuWindow.visible
             Keys.onEscapePressed: root._closeContextMenu()
+            Keys.onLeftPressed: function(event) {
+                if (root._visibleContextActions.length > 0) {
+                    root._contextSelectedIndex = (root._contextSelectedIndex - 1 + root._visibleContextActions.length) % root._visibleContextActions.length;
+                }
+                event.accepted = true;
+            }
+            Keys.onUpPressed: function(event) {
+                if (root._visibleContextActions.length > 0) {
+                    root._contextSelectedIndex = (root._contextSelectedIndex - 1 + root._visibleContextActions.length) % root._visibleContextActions.length;
+                }
+                event.accepted = true;
+            }
+            Keys.onRightPressed: function(event) {
+                if (root._visibleContextActions.length > 0) {
+                    root._contextSelectedIndex = (root._contextSelectedIndex + 1) % root._visibleContextActions.length;
+                }
+                event.accepted = true;
+            }
+            Keys.onDownPressed: function(event) {
+                if (root._visibleContextActions.length > 0) {
+                    root._contextSelectedIndex = (root._contextSelectedIndex + 1) % root._visibleContextActions.length;
+                }
+                event.accepted = true;
+            }
+            Keys.onTabPressed: function(event) {
+                if (root._visibleContextActions.length > 0) {
+                    root._contextSelectedIndex = (root._contextSelectedIndex + 1) % root._visibleContextActions.length;
+                }
+                event.accepted = true;
+            }
+            Keys.onBacktabPressed: function(event) {
+                if (root._visibleContextActions.length > 0) {
+                    root._contextSelectedIndex = (root._contextSelectedIndex - 1 + root._visibleContextActions.length) % root._visibleContextActions.length;
+                }
+                event.accepted = true;
+            }
+            Keys.onReturnPressed: function(event) {
+                if (root._contextSelectedIndex >= 0 && root._contextSelectedIndex < root._visibleContextActions.length) {
+                    root._executeContextAction(root._visibleContextActions[root._contextSelectedIndex].id);
+                }
+                event.accepted = true;
+            }
+            Keys.onEnterPressed: function(event) {
+                if (root._contextSelectedIndex >= 0 && root._contextSelectedIndex < root._visibleContextActions.length) {
+                    root._executeContextAction(root._visibleContextActions[root._contextSelectedIndex].id);
+                }
+                event.accepted = true;
+            }
+            Keys.onSpacePressed: function(event) {
+                if (root._contextSelectedIndex >= 0 && root._contextSelectedIndex < root._visibleContextActions.length) {
+                    root._executeContextAction(root._visibleContextActions[root._contextSelectedIndex].id);
+                }
+                event.accepted = true;
+            }
         }
 
         ChamferSurface {
@@ -867,37 +1020,13 @@ Scope {
                 spacing: 8
 
                 Repeater {
-                    model: [
-                        {
-                            id: "newWindow",
-                            icon: "󰐕",
-                            label: "NEW WINDOW",
-                            shown: !!(root._contextMenuItem && root._contextMenuItem.appId)
-                        },
-                        {
-                            id: "togglePin",
-                            icon: (root._contextMenuItem && ctrl.isPinned(root._contextMenuItem.appId)) ? "󰐃" : "󰐄",
-                            label: (root._contextMenuItem && ctrl.isPinned(root._contextMenuItem.appId)) ? "UNPIN" : "PIN",
-                            shown: !!(root._contextMenuItem && root._contextMenuItem.appId)
-                        },
-                        {
-                            id: "float",
-                            icon: "󰖲",
-                            label: "FLOAT / TILE",
-                            shown: !!(root._contextMenuItem && root._contextMenuItem.running && root._contextMenuItem.address)
-                        },
-                        {
-                            id: "close",
-                            icon: "󰅖",
-                            label: "CLOSE",
-                            shown: !!(root._contextMenuItem && root._contextMenuItem.running && root._contextMenuItem.address)
-                        }
-                    ]
+                    model: root._visibleContextActions
 
                     delegate: ChamferSurface {
                         id: ctxBtn
                         required property var modelData
-                        visible: !!modelData.shown
+                        required property int index
+                        readonly property bool isKeyboardSelected: ctxBtn.index === root._contextSelectedIndex
                         height: 32
                         width: ctxBtnRow.implicitWidth + 18
                         chamferTL: false
@@ -908,10 +1037,14 @@ Scope {
                         fillColor: ctxTap.pressed
                             ? Theme.surfacePress
                             : (ctxHover.hovered ? Theme.surfaceHigh : Theme.flintPlate)
-                        borderColor: ctxBtn.modelData.id === "close" && ctxHover.hovered
-                            ? Theme.dangerOxide
-                            : Theme.hairlineOuter
-                        borderWidth: Theme.borderWidth
+                        borderColor: ctxBtn.isKeyboardSelected
+                            ? Theme.focusRing
+                            : (ctxBtn.modelData.id === "close" && ctxHover.hovered
+                                ? Theme.dangerOxide
+                                : Theme.hairlineOuter)
+                        borderWidth: ctxBtn.isKeyboardSelected ? 2 : Theme.borderWidth
+                        Accessible.role: Accessible.Button
+                        Accessible.name: String(ctxBtn.modelData.label)
 
                         Row {
                             id: ctxBtnRow
@@ -939,16 +1072,15 @@ Scope {
                         HoverHandler {
                             id: ctxHover
                             enabled: !Profile.isTablet
+                            cursorShape: Qt.PointingHandCursor
                         }
 
                         TapHandler {
                             id: ctxTap
                             gesturePolicy: TapHandler.ReleaseWithinBounds
                             onTapped: {
-                                if (ctxBtn.modelData.id === "newWindow") root._launchNewWindow(root._contextMenuItem);
-                                else if (ctxBtn.modelData.id === "togglePin") root._togglePinItem(root._contextMenuItem);
-                                else if (ctxBtn.modelData.id === "float") root._toggleFloatItem(root._contextMenuItem);
-                                else if (ctxBtn.modelData.id === "close") root._closeAppWindow(root._contextMenuItem);
+                                root._contextSelectedIndex = ctxBtn.index;
+                                root._executeContextAction(ctxBtn.modelData.id);
                             }
                         }
                     }
@@ -1007,7 +1139,8 @@ Scope {
         // Sized so bottom padding stays >= 12px desktop / >= 14px tablet with zero pip clipping.
         readonly property int itemSize: Profile.isTablet ? 58 : 36
         readonly property int pipAreaHeight: Profile.isTablet ? 8 : 6
-        implicitWidth: dockRow.implicitWidth + (Profile.isTablet ? 32 : 24)
+        readonly property int maxDockWidth: root.screenRect.width > 0 ? Math.max(240, root.screenRect.width - 20) : 1560
+        implicitWidth: Math.min(maxDockWidth, dockRow.implicitWidth + (Profile.isTablet ? 32 : 24))
         implicitHeight: ctrl.dockHeight
 
         ChamferSurface {
@@ -1060,12 +1193,24 @@ Scope {
                 }
             }
 
-            Row {
-                id: dockRow
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: Profile.isTablet ? 14 : 12
-                spacing: Profile.isTablet ? 14 : 8
+            Flickable {
+                id: dockFlick
+                anchors.fill: parent
+                anchors.leftMargin: Profile.isTablet ? 16 : 12
+                anchors.rightMargin: Profile.isTablet ? 16 : 12
+                contentWidth: dockRow.implicitWidth
+                contentHeight: height
+                flickableDirection: Flickable.HorizontalFlick
+                interactive: contentWidth > width && !root._reorderActive && !root._dragActive
+                boundsBehavior: Flickable.DragAndOvershootBounds
+                clip: contentWidth > width && !root._reorderActive
+
+                Row {
+                    id: dockRow
+                    x: dockRow.implicitWidth < dockFlick.width ? Math.round((dockFlick.width - dockRow.implicitWidth) / 2) : 0
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: Profile.isTablet ? 14 : 12
+                    spacing: Profile.isTablet ? 14 : 8
 
                 // Launcher button on Tablet Windowed persistent taskbar.
                 IconButton {
@@ -1144,6 +1289,7 @@ Scope {
                                 AppIcon {
                                     anchors.centerIn: parent
                                     visible: !dockSlot.isReorderGhost
+                                    showFrame: false
                                     appId: dockSlot.modelData.appId
                                     label: dockSlot.modelData.label
                                     iconSource: root._resolveItemIconSource(dockSlot.modelData)
@@ -1303,7 +1449,6 @@ Scope {
                     visible: Profile.isTablet && !Profile.isTabletWindowed && ctrl.showAppLibraryButton
                     iconText: "󰀻"
                     variant: "tonal"
-                    circular: false
                     radius: Theme.chamferMd
                     buttonSize: 48
                     accessibleLabel: "App Library"
@@ -1314,6 +1459,7 @@ Scope {
                         root.launcherRequested();
                     }
                 }
+            }
             }
 
             // 2px sparkAmber vertical drop bar indicating target slot during reorder.
@@ -1350,6 +1496,7 @@ Scope {
 
                 AppIcon {
                     anchors.centerIn: parent
+                    showFrame: false
                     appId: root._reorderItem ? String(root._reorderItem.appId || "") : ""
                     label: root._reorderItem ? String(root._reorderItem.label || "") : ""
                     iconSource: root._reorderItem ? String(root._reorderItem.iconSource || "") : ""

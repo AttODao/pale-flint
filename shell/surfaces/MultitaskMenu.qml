@@ -95,6 +95,28 @@ Scope {
         return out;
     }
 
+    property int selectedIndex: 0
+    readonly property int _totalActions: root.modeActions.length + root.secondaryActions.length
+
+    onActiveChanged: {
+        if (active) selectedIndex = 0;
+    }
+
+    on_TotalActionsChanged: {
+        if (_totalActions <= 0) selectedIndex = 0;
+        else if (selectedIndex >= _totalActions) selectedIndex = _totalActions - 1;
+    }
+
+    function activateSelected() {
+        const idx = root.selectedIndex;
+        if (idx < 0 || idx >= root._totalActions) return;
+        if (idx < root.modeActions.length) {
+            root.executeAction(root.modeActions[idx].id);
+        } else {
+            root.executeAction(root.secondaryActions[idx - root.modeActions.length].id);
+        }
+    }
+
     function open() {
         if (!menuAvailable) return;
         popoverWindow.open();
@@ -326,6 +348,48 @@ Scope {
         fadeOutDuration: Theme.panelTransitionMs
         onDismissRequested: root.close()
 
+        Item {
+            id: menuKeyScope
+            anchors.fill: parent
+            focus: popoverWindow.active
+            Keys.onRightPressed: function(event) {
+                if (root._totalActions > 0) root.selectedIndex = (root.selectedIndex + 1) % root._totalActions;
+                event.accepted = true;
+            }
+            Keys.onDownPressed: function(event) {
+                if (root._totalActions > 0) root.selectedIndex = (root.selectedIndex + 1) % root._totalActions;
+                event.accepted = true;
+            }
+            Keys.onLeftPressed: function(event) {
+                if (root._totalActions > 0) root.selectedIndex = (root.selectedIndex - 1 + root._totalActions) % root._totalActions;
+                event.accepted = true;
+            }
+            Keys.onUpPressed: function(event) {
+                if (root._totalActions > 0) root.selectedIndex = (root.selectedIndex - 1 + root._totalActions) % root._totalActions;
+                event.accepted = true;
+            }
+            Keys.onTabPressed: function(event) {
+                if (root._totalActions > 0) root.selectedIndex = (root.selectedIndex + 1) % root._totalActions;
+                event.accepted = true;
+            }
+            Keys.onBacktabPressed: function(event) {
+                if (root._totalActions > 0) root.selectedIndex = (root.selectedIndex - 1 + root._totalActions) % root._totalActions;
+                event.accepted = true;
+            }
+            Keys.onReturnPressed: function(event) {
+                root.activateSelected();
+                event.accepted = true;
+            }
+            Keys.onEnterPressed: function(event) {
+                root.activateSelected();
+                event.accepted = true;
+            }
+            Keys.onSpacePressed: function(event) {
+                root.activateSelected();
+                event.accepted = true;
+            }
+        }
+
         ChamferSurface {
             id: menuCard
             anchors.top: parent.top
@@ -375,11 +439,11 @@ Scope {
                         anchors.right: parent.right
                         anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.winTitle.toUpperCase()
-                        color: Theme.flintTextMuted
-                        font.family: Theme.fontMono
-                        font.pixelSize: Theme.px(10)
-                        font.letterSpacing: 0.8
+                        text: root.winTitle
+                        color: Theme.chalkText
+                        font.family: Theme.fontSans
+                        font.pixelSize: Theme.px(11)
+                        font.letterSpacing: 0
                         font.weight: Font.Medium
                         elide: Text.ElideRight
                         horizontalAlignment: Text.AlignHCenter
@@ -399,7 +463,9 @@ Scope {
                         delegate: ChamferSurface {
                             id: modeTile
                             required property var modelData
+                            required property int index
                             readonly property bool isActive: !!modelData.active
+                            readonly property bool isKeyboardSelected: modeTile.index === root.selectedIndex
                             readonly property int tileW: Math.floor((modeGrid.width - modeGrid.spacing) / 2)
 
                             width: tileW
@@ -411,11 +477,17 @@ Scope {
                             chamferSize: Theme.chamferSm
                             fillColor: modeTile.isActive
                                 ? Theme.chalkSurface
-                                : (tileTap.pressed ? Theme.surfacePress : Theme.flintPlate)
-                            borderColor: modeTile.isActive ? Theme.chalkSurface : Theme.hairlineOuter
-                            borderWidth: Theme.borderWidth
+                                : (tileTap.pressed
+                                    ? Theme.surfacePress
+                                    : ((!Profile.isTablet && tileHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate))
+                            borderColor: modeTile.isKeyboardSelected
+                                ? Theme.focusRing
+                                : (modeTile.isActive ? Theme.chalkSurface : Theme.hairlineOuter)
+                            borderWidth: modeTile.isKeyboardSelected ? 2 : Theme.borderWidth
                             cornerNotch: modeTile.isActive
                             sparkColor: Theme.sparkAmber
+                            Accessible.role: Accessible.Button
+                            Accessible.name: String(modeTile.modelData.label || "")
 
                             Column {
                                 anchors.centerIn: parent
@@ -441,10 +513,19 @@ Scope {
                                 }
                             }
 
+                            HoverHandler {
+                                id: tileHover
+                                enabled: !Profile.isTablet
+                                cursorShape: Qt.PointingHandCursor
+                            }
+
                             TapHandler {
                                 id: tileTap
                                 gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: root.executeAction(modeTile.modelData.id)
+                                onTapped: {
+                                    root.selectedIndex = modeTile.index;
+                                    root.executeAction(modeTile.modelData.id);
+                                }
                             }
                         }
                     }
@@ -464,6 +545,9 @@ Scope {
                     delegate: Item {
                         id: actionSlot
                         required property var modelData
+                        required property int index
+                        readonly property int actionIdx: root.modeActions.length + actionSlot.index
+                        readonly property bool isKeyboardSelected: actionSlot.actionIdx === root.selectedIndex
                         readonly property bool isDanger: modelData.variant === "danger"
                         readonly property bool isActive: !!modelData.active
                         readonly property string ratioSuffix: (modelData.id === "ratio" && root.tabletWindowService)
@@ -486,18 +570,23 @@ Scope {
                             fillColor: {
                                 if (actionSlot.isActive) return Theme.chalkSurface;
                                 if (actionSlot.isDanger) {
-                                    return btnTap.pressed
-                                        ? Qt.rgba(Theme.dangerOxide.r, Theme.dangerOxide.g, Theme.dangerOxide.b, 0.28)
-                                        : Theme.flintPlate;
+                                    if (btnTap.pressed) return Qt.rgba(Theme.dangerOxide.r, Theme.dangerOxide.g, Theme.dangerOxide.b, 0.28);
+                                    if (!Profile.isTablet && btnHover.hovered) return Qt.rgba(Theme.dangerOxide.r, Theme.dangerOxide.g, Theme.dangerOxide.b, 0.16);
+                                    return Theme.flintPlate;
                                 }
-                                return btnTap.pressed ? Theme.surfacePress : Theme.flintPlate;
+                                if (btnTap.pressed) return Theme.surfacePress;
+                                return (!Profile.isTablet && btnHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate;
                             }
-                            borderColor: actionSlot.isActive
-                                ? Theme.chalkSurface
-                                : (actionSlot.isDanger && btnTap.pressed ? Theme.dangerOxide : Theme.hairlineOuter)
-                            borderWidth: Theme.borderWidth
+                            borderColor: actionSlot.isKeyboardSelected
+                                ? Theme.focusRing
+                                : (actionSlot.isActive
+                                    ? Theme.chalkSurface
+                                    : (actionSlot.isDanger && btnTap.pressed ? Theme.dangerOxide : Theme.hairlineOuter))
+                            borderWidth: actionSlot.isKeyboardSelected ? 2 : Theme.borderWidth
                             cornerNotch: actionSlot.isActive
                             sparkColor: Theme.sparkAmber
+                            Accessible.role: Accessible.Button
+                            Accessible.name: String(actionSlot.modelData.label || "")
 
                             Row {
                                 anchors.left: parent.left
@@ -547,10 +636,19 @@ Scope {
                                 verticalPadding: 2
                             }
 
+                            HoverHandler {
+                                id: btnHover
+                                enabled: !Profile.isTablet
+                                cursorShape: Qt.PointingHandCursor
+                            }
+
                             TapHandler {
                                 id: btnTap
                                 gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: root.executeAction(actionSlot.modelData.id)
+                                onTapped: {
+                                    root.selectedIndex = actionSlot.actionIdx;
+                                    root.executeAction(actionSlot.modelData.id);
+                                }
                             }
                         }
                     }

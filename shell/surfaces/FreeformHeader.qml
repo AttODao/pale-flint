@@ -25,6 +25,8 @@ PanelWindow {
     ))
     readonly property bool inSplit: !!(tabletWindowService && tabletWindowService.isSplitActive)
     readonly property bool isPortrait: Profile.isPortrait || CompositorAdapter.isPortrait(null)
+    readonly property bool barOccupyingTop: !Profile.isTabletFullscreen
+        || !!(Config.bar && Config.bar.tabletAlwaysVisible === true && Config.bar.tabletReserveSpace === false)
 
     visible: Profile.isTablet
         && !isHomeVisible
@@ -36,7 +38,7 @@ PanelWindow {
         top: true
     }
     margins {
-        top: Profile.isTabletFullscreen ? 8 : 44
+        top: root.barOccupyingTop ? (Profile.barHeight + 6) : 8
     }
     exclusiveZone: 0
     WlrLayershell.layer: WlrLayer.Top
@@ -44,7 +46,8 @@ PanelWindow {
     WlrLayershell.namespace: "pale-flint-freeform-header"
     color: "transparent"
 
-    implicitWidth: Math.min(720, headerRow.implicitWidth + 24)
+    readonly property int maxHeaderWidth: Math.min(720, (screen && screen.width > 0 ? screen.width - 16 : 720))
+    implicitWidth: Math.min(maxHeaderWidth, headerRow.implicitWidth + 24)
     implicitHeight: 54
 
     ChamferSurface {
@@ -64,7 +67,8 @@ PanelWindow {
 
             // Monospace [•••] focus handle and active window title.
             Item {
-                width: Math.min(220, Math.max(120, titleRow.implicitWidth + 16))
+                readonly property int nonTitleWidth: (root.inSplit ? 176 : 0) + (root.winFloating ? 54 : 0) + 280
+                width: Math.max(80, Math.min(220, Math.min(titleRow.implicitWidth + 16, root.maxHeaderWidth - nonTitleWidth)))
                 height: 44
 
                 Row {
@@ -89,12 +93,12 @@ PanelWindow {
                         id: titleText
                         anchors.verticalCenter: parent.verticalCenter
                         width: Math.max(40, parent.width - 52)
-                        text: root.winTitle.toUpperCase()
+                        text: root.winTitle
                         color: Theme.chalkText
-                        font.family: Theme.fontMono
+                        font.family: Theme.fontSans
                         font.pixelSize: Theme.px(11)
-                        font.weight: Font.DemiBold
-                        font.letterSpacing: 0.6
+                        font.weight: Font.Medium
+                        font.letterSpacing: 0
                         elide: Text.ElideRight
                     }
                 }

@@ -37,8 +37,8 @@ Item {
 
     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
     visible: isCustom ? customVisible : itemVisible
-    implicitWidth: isCustom ? (customVisible ? customPill.implicitWidth : 0) : (itemVisible ? loadedW : 0)
-    implicitHeight: isCustom ? (customVisible ? customPill.implicitHeight : 0) : (itemVisible ? loadedH : 0)
+    implicitWidth: isCustom ? (customVisible ? customPillWrap.implicitWidth : 0) : (itemVisible ? loadedW : 0)
+    implicitHeight: isCustom ? (customVisible ? customPillWrap.implicitHeight : 0) : (itemVisible ? loadedH : 0)
     width: visible ? implicitWidth : 0
     height: visible ? implicitHeight : 0
 
@@ -49,49 +49,58 @@ Item {
         sourceComponent: modSlot.isCustom ? null : modSlot.moduleComponent
     }
 
-    ChamferSurface {
-        id: customPill
+    Item {
+        id: customPillWrap
         visible: modSlot.customVisible
         anchors.verticalCenter: parent.verticalCenter
-        height: 24
-        implicitWidth: customPillRow.implicitWidth + 16
-        implicitHeight: 24
+        implicitWidth: customPill.implicitWidth
+        implicitHeight: Profile.isTablet ? 42 : 28
         width: implicitWidth
-        chamferTL: false
-        chamferTR: true
-        chamferBL: false
-        chamferBR: false
-        chamferSize: Theme.chamferSm
-        fillColor: customTap.pressed
-            ? Theme.surfacePress
-            : (customHover.hovered ? Theme.surfaceHigh : Theme.flintPlate)
-        borderColor: customHover.hovered ? Theme.chalkSurface : Theme.hairlineOuter
-        borderWidth: Theme.borderWidth
+        height: implicitHeight
 
-        Row {
-            id: customPillRow
+        ChamferSurface {
+            id: customPill
             anchors.centerIn: parent
-            spacing: 5
+            height: 24
+            implicitWidth: customPillRow.implicitWidth + 16
+            implicitHeight: 24
+            width: implicitWidth
+            chamferTL: false
+            chamferTR: true
+            chamferBL: false
+            chamferBR: false
+            chamferSize: Theme.chamferSm
+            fillColor: customTap.pressed
+                ? Theme.surfacePress
+                : (customHover.hovered ? Theme.surfaceHigh : Theme.flintPlate)
+            borderColor: customHover.hovered ? Theme.chalkSurface : Theme.hairlineOuter
+            borderWidth: Theme.borderWidth
 
-            Text {
-                visible: !!(modSlot.customData && String(modSlot.customData.icon || "").length > 0)
-                text: modSlot.customData ? String(modSlot.customData.icon || "") : ""
-                color: Theme.chalkText
-                font.family: Theme.fontMono
-                font.pixelSize: Theme.px(12)
-                anchors.verticalCenter: parent.verticalCenter
-            }
+            Row {
+                id: customPillRow
+                anchors.centerIn: parent
+                spacing: 5
 
-            Text {
-                visible: !!(modSlot.customData && String(modSlot.customData.text || "").length > 0)
-                text: modSlot.customData ? String(modSlot.customData.text || "") : ""
-                color: Theme.chalkText
-                font.family: Theme.fontMono
-                font.pixelSize: Theme.px(10)
-                font.weight: Font.Medium
-                font.letterSpacing: 0.4
-                font.features: ({ "tnum": 1 })
-                anchors.verticalCenter: parent.verticalCenter
+                Text {
+                    visible: !!(modSlot.customData && String(modSlot.customData.icon || "").length > 0)
+                    text: modSlot.customData ? String(modSlot.customData.icon || "") : ""
+                    color: Theme.chalkText
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.px(12)
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    visible: !!(modSlot.customData && String(modSlot.customData.text || "").length > 0)
+                    text: modSlot.customData ? String(modSlot.customData.text || "") : ""
+                    color: Theme.chalkText
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.px(10)
+                    font.weight: Font.Medium
+                    font.letterSpacing: 0.4
+                    font.features: ({ "tnum": 1 })
+                    anchors.verticalCenter: parent.verticalCenter
+                }
             }
         }
 

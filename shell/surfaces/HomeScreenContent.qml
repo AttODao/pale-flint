@@ -28,6 +28,9 @@ Item {
     property bool tailscaleConnected: false
     property string weatherSummary: ""
     property int attosJobsRunning: 0
+    property var attosJobsHistory: []
+    property var _recordedJobsSamples: []
+    property int selectedAppIndex: -1
 
     property string activeTab: "ALL"
     property int currentPage: 0
@@ -35,6 +38,7 @@ Item {
     property var quickActionApp: null
     property bool confirmingUninstall: false
     property string uninstallBannerText: ""
+    property string uninstallingAppName: ""
 
     property var _quickActionAnchorRect: null
     property real _tabGapStart: -1
@@ -78,7 +82,8 @@ Item {
     readonly property var widgetPlan: HomeLayoutModel.widgetLayout(
         configuredWidgets,
         metrics.contentWidth,
-        isPortrait
+        isPortrait,
+        Theme.fontScale
     )
 
     readonly property var rawApps: appRegistry ? ListUtil.toArray(appRegistry.apps) : []
@@ -109,10 +114,15 @@ Item {
         return Math.max(0, Math.min(1, pos / len));
     }
 
+    onAttosJobsRunningChanged: {
+        const next = root._recordedJobsSamples.slice(-11);
+        next.push(Math.max(0, Number(root.attosJobsRunning) || 0));
+        root._recordedJobsSamples = next;
+    }
+
     readonly property var jobsSparkPoints: {
-        const running = Math.max(0, Number(root.attosJobsRunning) || 0);
-        const samples = running > 0 ? [1, 2, 1, 3, Math.min(6, running + 1), running + 2] : [0, 0, 0, 0, 0, 0];
-        return samples;
+        const ext = ListUtil.toArray(root.attosJobsHistory);
+        return ext.length >= 2 ? ext : root._recordedJobsSamples;
     }
 
     readonly property bool _drawerHasGap: root._tabGapStart >= 0 && root._tabGapEnd > root._tabGapStart
@@ -120,7 +130,70 @@ Item {
     property string clockTime: DateFormat.formatTime(new Date())
     property string clockDate: DateFormat.formatJaDate(new Date())
 
-    focus: root.isHomeVisible && (root.activeFolder !== null || root.quickActionApp !== null)
+    focus: root.isHomeVisible
+
+    Keys.onTabPressed: function(event) {
+        if (root.activeFolder === null && root.quickActionApp === null) {
+            root.stepTab(1);
+            root.selectedAppIndex = -1;
+            event.accepted = true;
+        }
+    }
+    Keys.onBacktabPressed: function(event) {
+        if (root.activeFolder === null && root.quickActionApp === null) {
+            root.stepTab(-1);
+            root.selectedAppIndex = -1;
+            event.accepted = true;
+        }
+    }
+    Keys.onLeftPressed: function(event) {
+        if (root.activeFolder === null && root.quickActionApp === null && root.drawerApps.length > 0) {
+            root.selectedAppIndex = root.selectedAppIndex <= 0 ? (root.drawerApps.length - 1) : (root.selectedAppIndex - 1);
+            drawerGrid.positionViewAtIndex(root.selectedAppIndex, GridView.Contain);
+            event.accepted = true;
+        }
+    }
+    Keys.onRightPressed: function(event) {
+        if (root.activeFolder === null && root.quickActionApp === null && root.drawerApps.length > 0) {
+            root.selectedAppIndex = root.selectedAppIndex < 0 ? 0 : (root.selectedAppIndex + 1) % root.drawerApps.length;
+            drawerGrid.positionViewAtIndex(root.selectedAppIndex, GridView.Contain);
+            event.accepted = true;
+        }
+    }
+    Keys.onUpPressed: function(event) {
+        if (root.activeFolder === null && root.quickActionApp === null && root.drawerApps.length > 0) {
+            const cols = Math.max(1, root.drawerColumns);
+            root.selectedAppIndex = root.selectedAppIndex < 0 ? 0 : Math.max(0, root.selectedAppIndex - cols);
+            drawerGrid.positionViewAtIndex(root.selectedAppIndex, GridView.Contain);
+            event.accepted = true;
+        }
+    }
+    Keys.onDownPressed: function(event) {
+        if (root.activeFolder === null && root.quickActionApp === null && root.drawerApps.length > 0) {
+            const cols = Math.max(1, root.drawerColumns);
+            root.selectedAppIndex = root.selectedAppIndex < 0 ? 0 : Math.min(root.drawerApps.length - 1, root.selectedAppIndex + cols);
+            drawerGrid.positionViewAtIndex(root.selectedAppIndex, GridView.Contain);
+            event.accepted = true;
+        }
+    }
+    Keys.onReturnPressed: function(event) {
+        if (root.activeFolder === null && root.quickActionApp === null && root.selectedAppIndex >= 0 && root.selectedAppIndex < root.drawerApps.length) {
+            root._launch(root.drawerApps[root.selectedAppIndex]);
+            event.accepted = true;
+        }
+    }
+    Keys.onEnterPressed: function(event) {
+        if (root.activeFolder === null && root.quickActionApp === null && root.selectedAppIndex >= 0 && root.selectedAppIndex < root.drawerApps.length) {
+            root._launch(root.drawerApps[root.selectedAppIndex]);
+            event.accepted = true;
+        }
+    }
+    Keys.onSpacePressed: function(event) {
+        if (root.activeFolder === null && root.quickActionApp === null && root.selectedAppIndex >= 0 && root.selectedAppIndex < root.drawerApps.length) {
+            root._launch(root.drawerApps[root.selectedAppIndex]);
+            event.accepted = true;
+        }
+    }
 
     Keys.onEscapePressed: function(event) {
         if (root.confirmingUninstall) {
@@ -195,10 +268,11 @@ Item {
             ? root.droidloomService
             : null
         function onUninstallFinished(appId, ok, message) {
+            root.uninstallingAppName = "";
             if (ok) {
                 root.uninstallBannerText = "";
             } else {
-                root.uninstallBannerText = String(message || ("Failed to uninstall " + appId + "."));
+                root.uninstallBannerText = String(message || (appId + " をアンインストールできませんでした。Droidloom デーモンの状態を確認してください。"));
             }
         }
     }
@@ -419,13 +493,17 @@ Item {
             return false;
         }
         if (!droidloomService || typeof droidloomService.uninstallApp !== "function") {
-            uninstallBannerText = "Droidloom service unavailable.";
+            uninstallBannerText = "Droidloom サービスに接続できません。サービスが起動しているか確認してください。";
             closeQuickActions();
             return false;
         }
         const ok = !!droidloomService.uninstallApp(target);
         if (!ok) {
-            uninstallBannerText = String(droidloomService.lastUninstallError || "Failed to start Droidloom uninstall.");
+            uninstallingAppName = "";
+            uninstallBannerText = String(droidloomService.lastUninstallError || (String(target.name || target.id) + " のアンインストールを開始できませんでした。"));
+        } else {
+            uninstallBannerText = "";
+            uninstallingAppName = String(target.name || target.id);
         }
         closeQuickActions();
         return ok;
@@ -616,20 +694,18 @@ Item {
                                     anchors.right: parent.right
                                     spacing: 6
 
-                                    Rectangle {
+                                    Text {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        width: 7
-                                        height: 7
-                                        rotation: 45
-                                        color: root.tailscaleConnected
-                                            ? Theme.sparkAmber
-                                            : Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.30)
+                                        text: root.tailscaleConnected ? "◆" : "◇"
+                                        color: Theme.inkOnChalk
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: Theme.px(10)
                                     }
 
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: "TAILSCALE"
-                                        color: Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.72)
+                                        text: root.tailscaleConnected ? "TAILSCALE // ON" : "TAILSCALE // OFF"
+                                        color: Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, root.tailscaleConnected ? 0.92 : 0.72)
                                         font.family: Theme.fontMono
                                         font.pixelSize: Theme.px(10)
                                         font.weight: Font.Bold
@@ -681,7 +757,7 @@ Item {
                                             chamferBL: false
                                             chamferBR: false
                                             fillColor: homePeriphChip.modelData.low
-                                                ? Theme.dangerOxide
+                                                ? Theme.dangerFill
                                                 : Theme.flintBase
                                             borderColor: homePeriphChip.modelData.low
                                                 ? Theme.dangerOxide
@@ -696,7 +772,7 @@ Item {
                                                 Text {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: String(homePeriphChip.modelData.iconText || "󰂯")
-                                                    color: Theme.chalkText
+                                                    color: homePeriphChip.modelData.low ? Theme.dangerFg : Theme.chalkText
                                                     font.family: Theme.fontMono
                                                     font.pixelSize: 10
                                                 }
@@ -704,7 +780,7 @@ Item {
                                                 Text {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: String(homePeriphChip.modelData.percentage) + "%"
-                                                    color: Theme.chalkText
+                                                    color: homePeriphChip.modelData.low ? Theme.dangerFg : Theme.chalkText
                                                     font.family: Theme.fontMono
                                                     font.pixelSize: Theme.px(10)
                                                     font.weight: Font.Bold
@@ -1155,6 +1231,7 @@ Item {
                             }
 
                             RecessedWell {
+                                visible: root.jobsSparkPoints.length >= 2
                                 width: parent.width
                                 height: 22
                                 fillColor: Theme.flintWell
@@ -1270,13 +1347,16 @@ Item {
                                     root.drawerTabMetrics.minW,
                                     tabInnerRow.implicitWidth + root.drawerTabMetrics.padH * 2
                                 )
-                                height: isActive ? root.drawerTabMetrics.activeH : root.drawerTabMetrics.idleH
+                                height: Math.max(Profile.isTablet ? 44 : 0, isActive ? root.drawerTabMetrics.activeH : root.drawerTabMetrics.idleH)
 
                                 onXChanged: if (isActive) Qt.callLater(root._updateActiveTabGap)
                                 onWidthChanged: if (isActive) Qt.callLater(root._updateActiveTabGap)
 
                                 ChamferSurface {
-                                    anchors.fill: parent
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    height: tabBtn.isActive ? root.drawerTabMetrics.activeH : root.drawerTabMetrics.idleH
                                     chamferTL: true
                                     chamferTR: true
                                     chamferBL: false
@@ -1292,14 +1372,17 @@ Item {
 
                                 Row {
                                     id: tabInnerRow
-                                    anchors.centerIn: parent
-                                    anchors.verticalCenterOffset: tabBtn.isActive ? 1 : 0
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: Math.round(((tabBtn.isActive ? root.drawerTabMetrics.activeH : root.drawerTabMetrics.idleH) - height) / 2) + (tabBtn.isActive ? 1 : 0)
                                     spacing: 8
 
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: String(tabBtn.modelData.label)
-                                        color: tabBtn.isActive ? Theme.chalkText : Theme.flintTextMuted
+                                        color: tabBtn.isActive
+                                            ? Theme.chalkText
+                                            : Qt.rgba(Theme.chalkText.r, Theme.chalkText.g, Theme.chalkText.b, 0.84)
                                         font.family: Theme.fontMono
                                         font.pixelSize: Theme.px(Math.round(root.drawerTabMetrics.fontPx))
                                         font.weight: tabBtn.isActive ? Font.Bold : Font.DemiBold
@@ -1443,18 +1526,52 @@ Item {
                     }
                 }
 
-                // Concise error banner when Droidloom uninstall fails.
+                // In-progress banner while Droidloom async uninstall runs.
                 ChamferSurface {
-                    id: uninstallBanner
-                    objectName: "homeUninstallErrorBanner"
-                    visible: root.uninstallBannerText.length > 0
+                    id: uninstallingBanner
+                    objectName: "homeUninstallingBanner"
+                    visible: root.uninstallingAppName.length > 0
                     anchors.top: parent.top
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.topMargin: 12
                     anchors.leftMargin: 16
                     anchors.rightMargin: 16
-                    height: Math.max(40, uninstallBannerRow.implicitHeight + 16)
+                    height: Math.max(Profile.minTouchTarget, uninstallingBannerText.implicitHeight + 16)
+                    chamferSize: Theme.chamferSm
+                    fillColor: Theme.flintBase
+                    borderColor: Theme.sparkAmber
+                    borderWidth: Theme.borderWidth
+                    z: 5
+
+                    Text {
+                        id: uninstallingBannerText
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        text: root.uninstallingAppName + " をアンインストール中..."
+                        color: Theme.sparkAmber
+                        font.family: Theme.fontSans
+                        font.pixelSize: Theme.px(12)
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+                }
+
+                // Concise error banner when Droidloom uninstall fails.
+                ChamferSurface {
+                    id: uninstallBanner
+                    objectName: "homeUninstallErrorBanner"
+                    visible: root.uninstallBannerText.length > 0
+                    anchors.top: uninstallingBanner.visible ? uninstallingBanner.bottom : parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.topMargin: uninstallingBanner.visible ? 8 : 12
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 16
+                    height: Math.max(Profile.minTouchTarget, uninstallBannerRow.implicitHeight + 16)
                     chamferSize: Theme.chamferSm
                     fillColor: Theme.dangerBg
                     borderColor: Theme.dangerOxide
@@ -1472,7 +1589,7 @@ Item {
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(80, parent.width - 44)
+                            width: Math.max(80, parent.width - uninstallDismissBtn.width - 10)
                             text: root.uninstallBannerText
                             color: Theme.dangerOxide
                             font.family: Theme.fontMono
@@ -1484,6 +1601,7 @@ Item {
                         }
 
                         IconButton {
+                            id: uninstallDismissBtn
                             anchors.verticalCenter: parent.verticalCenter
                             iconText: "󰅖"
                             variant: "ghost"
@@ -1496,8 +1614,10 @@ Item {
 
                 Item {
                     id: drawerGridWrap
-                    anchors.top: uninstallBanner.visible ? uninstallBanner.bottom : parent.top
-                    anchors.topMargin: uninstallBanner.visible ? 8 : 16
+                    anchors.top: uninstallBanner.visible
+                        ? uninstallBanner.bottom
+                        : (uninstallingBanner.visible ? uninstallingBanner.bottom : parent.top)
+                    anchors.topMargin: (uninstallBanner.visible || uninstallingBanner.visible) ? 8 : 16
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 12
                     anchors.left: parent.left
@@ -1546,12 +1666,25 @@ Item {
                         delegate: Item {
                             id: tile
                             required property var modelData
+                            required property int index
 
                             width: drawerGrid.cellWidth
                             height: drawerGrid.cellHeight
 
                             readonly property bool isHighlighted: root.quickActionApp !== null
                                 && String(root.quickActionApp.id || "") === String(tile.modelData.id || "")
+                            readonly property bool isKeyboardFocused: root.activeFolder === null
+                                && root.quickActionApp === null
+                                && tile.index === root.selectedAppIndex
+
+                            Rectangle {
+                                visible: tile.isKeyboardFocused
+                                anchors.fill: parent
+                                anchors.margins: 2
+                                color: "transparent"
+                                border.width: 2
+                                border.color: Theme.focusRing
+                            }
 
                             Column {
                                 anchors.centerIn: parent
@@ -1621,16 +1754,41 @@ Item {
                         }
                     }
 
-                    Text {
-                        objectName: "homeDrawerEmptyLabel"
+                    ChamferSurface {
                         visible: root.drawerApps.length === 0
                         anchors.centerIn: parent
-                        text: "NO APPS IN " + root.activeTab
-                        color: Theme.flintTextMuted
-                        font.family: Theme.fontMono
-                        font.pixelSize: Theme.px(12)
-                        font.weight: Font.Bold
-                        font.letterSpacing: 0.8
+                        width: emptyCol.implicitWidth + 36
+                        height: emptyCol.implicitHeight + 28
+                        chamferSize: Theme.chamferMd
+                        fillColor: Theme.flintBase
+                        borderColor: Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
+
+                        Column {
+                            id: emptyCol
+                            anchors.centerIn: parent
+                            spacing: 10
+
+                            Text {
+                                objectName: "homeDrawerEmptyLabel"
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "NO APPS IN " + root.activeTab
+                                color: Theme.chalkText
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.px(12)
+                                font.weight: Font.Bold
+                                font.letterSpacing: 0.8
+                            }
+
+                            InlayBadge {
+                                objectName: "homeDrawerShowAllBtn"
+                                visible: root.activeTab !== "ALL"
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "SHOW ALL APPS"
+                                clickable: true
+                                onClicked: root.setActiveTab("ALL")
+                            }
+                        }
                     }
                 }
 
@@ -1698,7 +1856,7 @@ Item {
         enabled: root.isHomeVisible && root.activeFolder !== null
         anchors.centerIn: parent
         width: Math.min(parent.width - 48, 360)
-        height: folderCol.implicitHeight + 40
+        height: Math.min(parent.height - 80, folderCol.implicitHeight + 40)
         chamferSize: Theme.chamferLg
         fillColor: Theme.flintBase
         borderColor: Theme.hairlineOuter
@@ -1721,7 +1879,7 @@ Item {
 
             Item {
                 width: parent.width
-                height: 36
+                height: Math.max(Profile.minTouchTarget, 36)
 
                 Text {
                     anchors.left: parent.left
@@ -1745,8 +1903,17 @@ Item {
                 }
             }
 
-            Grid {
+            Flickable {
                 width: parent.width
+                height: Math.min(folderGrid.implicitHeight, Math.max(120, root.height - 200))
+                contentWidth: width
+                contentHeight: folderGrid.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.DragAndOvershootBounds
+
+                Grid {
+                    id: folderGrid
+                    width: parent.width
                 columns: root.activeFolder ? Math.max(2, root.activeFolder.columns) : 3
                 columnSpacing: 16
                 rowSpacing: 14
@@ -1790,6 +1957,7 @@ Item {
                         }
                     }
                 }
+            }
             }
         }
     }

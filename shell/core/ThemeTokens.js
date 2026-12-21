@@ -1,7 +1,7 @@
 .pragma library
 
 var MIN_FONT_SCALE = 0.85;
-var MAX_FONT_SCALE = 1.30;
+var MAX_FONT_SCALE = 1.75;
 var DEFAULT_FONT_SCALE = 1.0;
 
 var MIN_SURFACE_OPACITY = 0.65;
@@ -19,7 +19,7 @@ var ISLAND_DROP_TABLET = 6;
 var BAR_HEIGHT_DESKTOP = 34;
 var BAR_HEIGHT_TABLET = 42;
 var TOUCH_TARGET_MIN_DESKTOP = 26;
-var TOUCH_TARGET_MIN_TABLET = 40;
+var TOUCH_TARGET_MIN_TABLET = 44;
 
 function clampFontScale(v) {
     var n = Number(v);
@@ -47,11 +47,23 @@ function resolveRadii(style) {
 }
 
 function resolveChamfers(style) {
-    void style;
+    var s = String(style || "rounded").toLowerCase();
+    var sm = CHAMFER_SM;
+    var md = CHAMFER_MD;
+    var lg = CHAMFER_LG;
+    if (s === "sharp") {
+        sm = 2;
+        md = 3;
+        lg = 5;
+    } else if (s === "pill") {
+        sm = 6;
+        md = 10;
+        lg = 14;
+    }
     return {
-        sm: CHAMFER_SM,
-        md: CHAMFER_MD,
-        lg: CHAMFER_LG,
+        sm: sm,
+        md: md,
+        lg: lg,
         innerInset: INNER_INSET,
         borderWidth: BORDER_WIDTH,
         sparkLineWidth: SPARK_LINE_WIDTH,
