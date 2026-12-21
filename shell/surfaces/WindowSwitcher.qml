@@ -81,7 +81,7 @@ OverlayPanelWindow {
     function _findWaylandToplevel(win) {
         if (!win) return null;
         const src = win.raw || win;
-        if (src.wayland) return src.wayland;
+        if (src && src.wayland !== undefined) return src.wayland || null;
         const wlList = (ToplevelManager.toplevels && ToplevelManager.toplevels.values)
             ? ToplevelManager.toplevels.values
             : [];
@@ -252,7 +252,7 @@ OverlayPanelWindow {
                                         id: thumb
                                         anchors.fill: parent
                                         captureSource: root.active ? swCard.waylandSource : null
-                                        live: root.active && swCard.waylandSource !== null
+                                        live: false
                                         visible: hasContent
                                     }
 

@@ -115,6 +115,7 @@ Item {
             Profile.hardwareInputAttached = false;
             recents.slideOverService = null;
             recents.tabletWindowService = null;
+            recents.waylandToplevelLookup = null;
             recents.parkedWindows = [];
         }
 
@@ -443,6 +444,80 @@ Item {
             compare(closeSpy.count, 2);
 
             recents.parkedWindows = [];
+        }
+
+        function test_screencopy_snapshot_only_and_detaches_before_close() {
+            const fakeToplevels = {
+                "0xaaa111": { id: "wl-aaa111" },
+                "0xbbb222": { id: "wl-bbb222" }
+            };
+            recents.waylandToplevelLookup = function(win) {
+                return win ? (fakeToplevels[win.address] || null) : null;
+            };
+            compare(recents.closeDispatchDelayMs, 45);
+
+            _loadFixture([
+                { address: "aaa111", appId: "foot", title: "Foot", workspaceId: 1, focused: true },
+                { address: "bbb222", appId: "firefox", title: "Firefox", workspaceId: 1, focused: false }
+            ]);
+
+            const grid = _findByObjectName(recents, "recentsGrid");
+            verify(grid !== null);
+            compare(grid.count, 2);
+
+            // (a) ScreencopyView is snapshot-only (live: false) with captureSource populated while active.
+            const card0 = _findInGrid(grid, "recentsCard_0");
+            const sc0 = _findInGrid(grid, "recentsScreencopy_0");
+            const closeBtn0 = _findInGrid(grid, "recentsCloseBtn_0");
+            verify(card0 !== null && sc0 !== null && closeBtn0 !== null);
+            compare(sc0.live, false);
+            compare(sc0.captureSource, fakeToplevels["0xaaa111"]);
+
+            // (b) Clicking close immediately marks closing, clears captureSource, and defers closeToplevel.
+            mouseClick(closeBtn0);
+            compare(card0.isClosing, true);
+            compare(sc0.captureSource, null);
+            compare(sc0.visible, false);
+            compare(card0.waylandSource, null);
+            compare(_countCommands("closeToplevel"), 0);
+
+            // (c) After closeDispatchDelayMs + 40ms, closeToplevel is dispatched with normalized address
+            //     and stale _windowByAddress cache entry is dropped for the fast-exiting closing card.
+            wait(recents.closeDispatchDelayMs + 40);
+            compare(_countCommands("closeToplevel"), 1);
+            const cmd1 = _lastCommand("closeToplevel");
+            verify(cmd1 !== null);
+            compare(cmd1.args.address, "0xaaa111");
+            compare(card0.windowObj, null);
+
+            wait(220);
+            waitForItemPolished(recents);
+            compare(grid.count, 1);
+
+            // (d) Closing a card and immediately setting recents.active = false flushes queued closeToplevel.
+            const cardLast = _findInGrid(grid, "recentsCard_0");
+            const scLast = _findInGrid(grid, "recentsScreencopy_0");
+            const closeBtnLast = _findInGrid(grid, "recentsCloseBtn_0");
+            verify(cardLast !== null && scLast !== null && closeBtnLast !== null);
+            compare(scLast.live, false);
+            compare(scLast.captureSource, fakeToplevels["0xbbb222"]);
+
+            mouseClick(closeBtnLast);
+            compare(cardLast.isClosing, true);
+            compare(scLast.captureSource, null);
+            compare(_countCommands("closeToplevel"), 1);
+
+            recents.active = false;
+            compare(_countCommands("closeToplevel"), 2);
+            const cmd2 = _lastCommand("closeToplevel");
+            verify(cmd2 !== null);
+            compare(cmd2.args.address, "0xbbb222");
+
+            // Delayed timer must not double-dispatch an already flushed close request.
+            wait(recents.closeDispatchDelayMs + 40);
+            compare(_countCommands("closeToplevel"), 2);
+
+            recents.waylandToplevelLookup = null;
         }
     }
 }

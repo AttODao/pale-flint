@@ -30,10 +30,12 @@ Item {
 
     property bool _closingOverlay: false
     readonly property bool keepVisible: active || _closingOverlay
+    property int closeDispatchDelayMs: root.waylandToplevelLookup ? 45 : 0
 
     property var _closingAddresses: ({})
     property var _dismissedAddresses: ({})
     property var _pendingDismissals: ({})
+    property var _pendingCloseDispatches: ({})
     property var _windowByAddress: ({})
     property bool _closeEmittedForSession: false
     property int _prevWindowCount: 0
@@ -131,6 +133,62 @@ Item {
         const remainingMs = Math.max(1, Math.ceil(earliest - Date.now()));
         dismissFinishTimer.interval = remainingMs;
         dismissFinishTimer.restart();
+    }
+
+    function _scheduleCloseDispatchTimer() {
+        let earliest = -1;
+        for (let k in _pendingCloseDispatches) {
+            if (!Object.prototype.hasOwnProperty.call(_pendingCloseDispatches, k)) continue;
+            const due = Number(_pendingCloseDispatches[k]);
+            if (earliest < 0 || due < earliest) {
+                earliest = due;
+            }
+        }
+        if (earliest < 0) {
+            closeDispatchTimer.stop();
+            return;
+        }
+        const remainingMs = Math.max(1, Math.ceil(earliest - Date.now()));
+        closeDispatchTimer.interval = remainingMs;
+        closeDispatchTimer.restart();
+    }
+
+    function _flushQueuedCloseDispatches(flushAll) {
+        const now = Date.now();
+        const ready = [];
+        const nextQueue = {};
+        for (let k in _pendingCloseDispatches) {
+            if (!Object.prototype.hasOwnProperty.call(_pendingCloseDispatches, k)) continue;
+            if (flushAll || Number(_pendingCloseDispatches[k]) <= now + 5) {
+                ready.push(k);
+            } else {
+                nextQueue[k] = _pendingCloseDispatches[k];
+            }
+        }
+        _pendingCloseDispatches = nextQueue;
+        if (flushAll) {
+            closeDispatchTimer.stop();
+        } else {
+            _scheduleCloseDispatchTimer();
+        }
+        for (let i = 0; i < ready.length; i++) {
+            CompositorAdapter.closeToplevel(ready[i]);
+        }
+    }
+
+    function _queueCloseDispatch(key) {
+        if (!key) return;
+        const delayMs = Math.max(0, Number(root.closeDispatchDelayMs) || 0);
+        if (delayMs <= 0) {
+            CompositorAdapter.closeToplevel(key);
+            return;
+        }
+        const nextQueue = _cloneMap(_pendingCloseDispatches);
+        if (!Object.prototype.hasOwnProperty.call(nextQueue, key)) {
+            nextQueue[key] = Date.now() + delayMs;
+            _pendingCloseDispatches = nextQueue;
+            _scheduleCloseDispatchTimer();
+        }
     }
 
     function _processPendingDismissals() {
@@ -247,9 +305,7 @@ Item {
                     title: String(item.title || "Window")
                 });
                 desiredSet[cAddr] = true;
-                if (_windowByAddress[cAddr]) {
-                    nextCache[cAddr] = _windowByAddress[cAddr];
-                }
+                // Do not copy stale _windowByAddress[cAddr] (may retain a dead HyprlandToplevel).
             }
         }
 
@@ -291,6 +347,7 @@ Item {
     }
 
     function _resetSessionState() {
+        _flushQueuedCloseDispatches(true);
         dismissFinishTimer.stop();
         _closingAddresses = ({});
         _dismissedAddresses = ({});
@@ -320,7 +377,7 @@ Item {
         _pendingDismissals = nextPending;
         _scheduleNextDismissTimer();
 
-        CompositorAdapter.closeToplevel(key);
+        _queueCloseDispatch(key);
     }
 
     function _restoreParkedWindow(entry) {
@@ -370,6 +427,7 @@ Item {
             }
         } else {
             openOverlayAnim.stop();
+            _flushQueuedCloseDispatches(true);
             if (Theme.reducedMotion) {
                 closeOverlayAnim.stop();
                 closeTransitionTimer.stop();
@@ -403,6 +461,10 @@ Item {
         _syncCardsModel();
     }
 
+    Component.onDestruction: {
+        _flushQueuedCloseDispatches(true);
+    }
+
     ListModel {
         id: cardsModel
     }
@@ -411,6 +473,12 @@ Item {
         id: dismissFinishTimer
         repeat: false
         onTriggered: root._processPendingDismissals()
+    }
+
+    Timer {
+        id: closeDispatchTimer
+        repeat: false
+        onTriggered: root._flushQueuedCloseDispatches(false)
     }
 
     Timer {
@@ -550,7 +618,7 @@ Item {
                     height: recentsGrid.cellHeight
 
                     readonly property var windowObj: root._windowForAddress(cardWrap.address)
-                    readonly property var waylandSource: (root.waylandToplevelLookup && cardWrap.windowObj)
+                    readonly property var waylandSource: (!cardWrap.isClosing && root.waylandToplevelLookup && cardWrap.windowObj)
                         ? root.waylandToplevelLookup(cardWrap.windowObj)
                         : null
                     readonly property var appInfo: root.appRegistry ? root.appRegistry.byId(cardWrap.appId) : null
@@ -682,10 +750,11 @@ Item {
 
                                 ScreencopyView {
                                     id: screencopy
+                                    objectName: "recentsScreencopy_" + cardWrap.index
                                     anchors.fill: parent
-                                    captureSource: root.keepVisible ? cardWrap.waylandSource : null
-                                    live: root.active && cardWrap.waylandSource !== null
-                                    visible: hasContent
+                                    captureSource: (root.keepVisible && !cardWrap.isClosing) ? cardWrap.waylandSource : null
+                                    live: false
+                                    visible: hasContent && !cardWrap.isClosing
                                 }
 
                                 Column {

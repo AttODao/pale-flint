@@ -841,4 +841,70 @@ TestCase {
         verify(hyprNixSrc.indexOf("{ \"SUPER + ALT + R\", M.ctl .. \" recorder toggle\" }") >= 0);
         verify(hyprNixSrc.indexOf("\"SUPER + SHIFT + R\"") < 0);
     }
+
+    function _extractNamedBlocks(src, typeName) {
+        const blocks = [];
+        const re = new RegExp("\\b" + typeName + "\\s*\\{", "g");
+        let m;
+        while ((m = re.exec(src)) !== null) {
+            const start = m.index;
+            const openIdx = src.indexOf("{", start);
+            if (openIdx < 0) continue;
+            let depth = 0;
+            let endIdx = -1;
+            for (let i = openIdx; i < src.length; i++) {
+                const ch = src.charAt(i);
+                if (ch === "{") depth++;
+                else if (ch === "}") {
+                    depth--;
+                    if (depth === 0) {
+                        endIdx = i + 1;
+                        break;
+                    }
+                }
+            }
+            if (endIdx > openIdx) {
+                blocks.push(src.slice(start, endIdx));
+            }
+        }
+        return blocks;
+    }
+
+    function test_screencopyViewsAreSnapshotOnlyAndGuarded() {
+        const files = [
+            "../../shell/surfaces/RecentsOverviewContent.qml",
+            "../../shell/surfaces/WindowSwitcher.qml"
+        ];
+        for (let f = 0; f < files.length; f++) {
+            const src = _readRelativeFile(files[f]);
+            verify(src.length > 0, "Failed to read " + files[f]);
+            const blocks = _extractNamedBlocks(src, "ScreencopyView");
+            verify(blocks.length > 0, "Expected ScreencopyView block in " + files[f]);
+            for (let b = 0; b < blocks.length; b++) {
+                const lines = blocks[b].split(/\r?\n/);
+                const cleanLines = [];
+                for (let l = 0; l < lines.length; l++) {
+                    if (lines[l].trim().indexOf("//") !== 0) {
+                        cleanLines.push(lines[l]);
+                    }
+                }
+                const cleanBlock = cleanLines.join("\n");
+                const liveMatches = cleanBlock.match(/\blive\s*:[^;\n}]+/g) || [];
+                compare(liveMatches.length, 1, files[f] + " ScreencopyView must explicitly set live: false");
+                compare(liveMatches[0].trim(), "live: false", files[f] + " ScreencopyView must keep live: false");
+            }
+        }
+
+        const recentsContentSrc = _readRelativeFile("../../shell/surfaces/RecentsOverviewContent.qml");
+        verify(recentsContentSrc.indexOf("objectName: \"recentsScreencopy_\" + cardWrap.index") >= 0);
+        verify(recentsContentSrc.indexOf("captureSource: (root.keepVisible && !cardWrap.isClosing) ? cardWrap.waylandSource : null") >= 0);
+        verify(recentsContentSrc.indexOf("visible: hasContent && !cardWrap.isClosing") >= 0);
+        verify(recentsContentSrc.indexOf("closeDispatchDelayMs") >= 0);
+        verify(recentsContentSrc.indexOf("_flushQueuedCloseDispatches(true)") >= 0);
+
+        const recentsSrc = _readRelativeFile("../../shell/surfaces/RecentsOverview.qml");
+        const switcherSrc = _readRelativeFile("../../shell/surfaces/WindowSwitcher.qml");
+        verify(recentsSrc.indexOf("if (src && src.wayland !== undefined) return src.wayland || null;") >= 0);
+        verify(switcherSrc.indexOf("if (src && src.wayland !== undefined) return src.wayland || null;") >= 0);
+    }
 }
