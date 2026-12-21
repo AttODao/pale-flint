@@ -658,7 +658,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: Math.max(0, Math.round((parent.height - height) / 2))
                 interactive: contentHeight > height
-                boundsBehavior: Flickable.DragAndOvershootBounds
+                boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
                 boundsMovement: Flickable.FollowBoundsBehavior
                 flickDeceleration: Theme.flickDeceleration
                 maximumFlickVelocity: Theme.flickMaxVelocity
@@ -1087,7 +1087,7 @@ Item {
                     spacing: 10
                     clip: true
                     interactive: contentWidth > width
-                    boundsBehavior: Flickable.DragAndOvershootBounds
+                    boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
                     boundsMovement: Flickable.FollowBoundsBehavior
                     flickDeceleration: Theme.flickDeceleration
                     maximumFlickVelocity: Theme.flickMaxVelocity

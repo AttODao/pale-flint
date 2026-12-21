@@ -110,7 +110,6 @@ Column {
                 gap: 2
                 value: root._brightnessVal
                 fillColor: Theme.sparkAmber
-                emptyColor: Theme.hairlineInner
             }
         }
     }
@@ -206,7 +205,6 @@ Column {
                     value: root._audioMuted ? 0 : Math.min(1, root._volumeVal / root._maxVolume)
                     low: root._audioMuted
                     fillColor: root._volumeOver100 ? Theme.sparkAmber : Theme.chalkSurface
-                    emptyColor: Theme.hairlineInner
                     lowColor: Theme.dangerOxide
                 }
             }

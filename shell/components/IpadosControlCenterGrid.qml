@@ -539,7 +539,10 @@ Item {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             anchors.right: cell.expandable ? expandZone.left : parent.right
-            hoverEnabled: false
+            hoverEnabled: !Profile.isTablet
+            cursorShape: Qt.PointingHandCursor
+            Accessible.role: Accessible.Button
+            Accessible.name: String(cell.labelText || "")
             onClicked: cell.toggled()
             onPressAndHold: {
                 if (cell.expandable) cell.expanded();
@@ -549,8 +552,9 @@ Item {
 
         Column {
             id: contentCol
-            anchors.centerIn: parent
-            width: parent.width
+            anchors.left: parent.left
+            anchors.right: cell.expandable ? expandZone.left : parent.right
+            anchors.verticalCenter: parent.verticalCenter
             spacing: 4
 
             ChamferSurface {
@@ -601,7 +605,7 @@ Item {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            width: 20
+            width: Profile.isTablet ? 36 : 24
 
             Text {
                 objectName: cell.expandObjectName ? (cell.expandObjectName + "Glyph") : ""
@@ -616,7 +620,10 @@ Item {
             MouseArea {
                 objectName: cell.expandObjectName
                 anchors.fill: parent
-                hoverEnabled: false
+                hoverEnabled: !Profile.isTablet
+                cursorShape: Qt.PointingHandCursor
+                Accessible.role: Accessible.Button
+                Accessible.name: String(cell.labelText || "") + " の詳細"
                 onClicked: cell.expanded()
             }
         }
@@ -637,6 +644,9 @@ Item {
 
         readonly property bool _hasMultiState: sqTile.stateSteps > 1 && sqTile.stateIndex >= 0
 
+        Accessible.role: Accessible.Button
+        Accessible.name: String(sqTile.labelText || "")
+
         chamferTL: false
         chamferTR: true
         chamferBL: false
@@ -644,7 +654,9 @@ Item {
         chamferSize: Theme.chamferMd
         fillColor: sqTap.pressed
             ? Theme.surfacePress
-            : (sqTile.checked ? Theme.chalkSurface : Theme.flintPlate)
+            : (sqTile.checked
+                ? Theme.chalkSurface
+                : ((!Profile.isTablet && sqHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate))
         borderColor: sqTile.checked ? Theme.chalkSurface : Theme.hairlineOuter
         borderWidth: Theme.borderWidth
         cornerNotch: sqTile.checked || (sqTile._hasMultiState && sqTile.stateIndex >= sqTile.stateSteps - 1)
@@ -692,10 +704,18 @@ Item {
                         radius: 0
                         color: lit
                             ? (sqTile.checked ? Theme.inkOnChalk : sqTile.stateAccentColor)
-                            : Theme.hairlineInner
+                            : (sqTile.checked
+                                ? Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.48)
+                                : Qt.rgba(Theme.flintTextMuted.r, Theme.flintTextMuted.g, Theme.flintTextMuted.b, 0.78))
                     }
                 }
             }
+        }
+
+        HoverHandler {
+            id: sqHover
+            enabled: !Profile.isTablet
+            cursorShape: Qt.PointingHandCursor
         }
 
         TapHandler {
@@ -768,9 +788,16 @@ Item {
                     radius: 0
                     color: lit
                         ? (stripBtn.checked ? Theme.inkOnChalk : stripBtn.stateAccentColor)
-                        : Theme.hairlineInner
+                        : (stripBtn.checked
+                            ? Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.48)
+                            : Qt.rgba(Theme.flintTextMuted.r, Theme.flintTextMuted.g, Theme.flintTextMuted.b, 0.78))
                 }
             }
+        }
+
+        HoverHandler {
+            enabled: !Profile.isTablet
+            cursorShape: Qt.PointingHandCursor
         }
 
         TapHandler {
@@ -1338,7 +1365,7 @@ Item {
                 flickableDirection: Flickable.HorizontalFlick
                 contentWidth: Math.max(width, stripRow.implicitWidth)
                 contentHeight: height
-                boundsBehavior: Flickable.DragAndOvershootBounds
+                boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
                 boundsMovement: Flickable.FollowBoundsBehavior
                 flickDeceleration: Theme.flickDeceleration
                 maximumFlickVelocity: Theme.flickMaxVelocity

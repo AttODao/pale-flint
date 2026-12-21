@@ -85,7 +85,6 @@ Surface {
                         height: 6
                         low: !!periphChip.modelData.low
                         fillColor: periphChip.modelData.charging ? Theme.sparkAmber : Theme.chalkSurface
-                        emptyColor: Theme.hairlineInner
                         lowColor: Theme.dangerOxide
                     }
 

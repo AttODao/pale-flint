@@ -90,7 +90,7 @@ Column {
                     border.width: Theme.borderWidth
                     border.color: root.errorState
                         ? Theme.dangerOxide
-                        : (filled ? Theme.sparkAmber : Theme.hairlineOuter)
+                        : (filled ? Theme.sparkAmber : Theme.flintTextMuted)
 
                     Behavior on color {
                         ColorAnimation { duration: Theme.snapFastMs }
@@ -127,6 +127,8 @@ Column {
 
                     width: root.cellWidth
                     height: root.cellHeight
+                    Accessible.role: Accessible.Button
+                    Accessible.name: keyCell.isEmpty ? "" : (keyCell.isDel ? "削除" : keyCell.modelData)
 
                     ChamferSurface {
                         id: keyBtn
@@ -175,6 +177,7 @@ Column {
                     HoverHandler {
                         id: keyHover
                         enabled: !Profile.isTablet && !keyCell.isEmpty
+                        cursorShape: root.busy ? Qt.ForbiddenCursor : Qt.PointingHandCursor
                     }
 
                     TapHandler {
@@ -223,6 +226,8 @@ Column {
                 font.pixelSize: Theme.px(14)
                 echoMode: root.passwordVisible ? TextInput.Normal : TextInput.Password
                 enabled: !root.busy
+                Accessible.role: Accessible.EditableText
+                Accessible.name: "PINまたはパスワード"
                 onTextEdited: root.inputEdited(text)
                 Keys.onReturnPressed: root.submitPressed()
                 Keys.onEnterPressed: root.submitPressed()
@@ -249,6 +254,8 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 44
                 height: 44
+                Accessible.role: Accessible.Button
+                Accessible.name: "送信"
 
                 ChamferSurface {
                     anchors.centerIn: parent
@@ -283,6 +290,11 @@ Column {
                     gesturePolicy: TapHandler.ReleaseWithinBounds
                     onTapped: root.submitPressed()
                 }
+
+                HoverHandler {
+                    enabled: !Profile.isTablet
+                    cursorShape: root.busy ? Qt.ForbiddenCursor : Qt.PointingHandCursor
+                }
             }
         }
     }
@@ -293,6 +305,8 @@ Column {
         anchors.horizontalCenter: parent.horizontalCenter
         height: Profile.isTablet ? 48 : 36
         width: modeLbl.implicitWidth + (Profile.isTablet ? 48 : 28)
+        Accessible.role: Accessible.Button
+        Accessible.name: root.keypadVisible ? "パスワード入力" : "PINパッド"
 
         ChamferSurface {
             anchors.centerIn: parent
@@ -329,6 +343,7 @@ Column {
         HoverHandler {
             id: modeHover
             enabled: !Profile.isTablet
+            cursorShape: Qt.PointingHandCursor
         }
 
         TapHandler {

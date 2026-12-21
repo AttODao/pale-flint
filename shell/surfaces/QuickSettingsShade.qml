@@ -157,7 +157,7 @@ OverlayPanelWindow {
             opacity: root.activeSubView.length === 0 ? 1.0 : 0.0
             contentHeight: contentCol.implicitHeight
             clip: true
-            boundsBehavior: Flickable.DragAndOvershootBounds
+            boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
             boundsMovement: Flickable.FollowBoundsBehavior
             flickDeceleration: Theme.flickDeceleration
             maximumFlickVelocity: Theme.flickMaxVelocity

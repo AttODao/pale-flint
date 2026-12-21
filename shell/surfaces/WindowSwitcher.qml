@@ -208,7 +208,7 @@ OverlayPanelWindow {
                 anchors.margins: 16
                 contentWidth: cardRow.implicitWidth
                 clip: true
-                boundsBehavior: Flickable.DragAndOvershootBounds
+                boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
                 boundsMovement: Flickable.FollowBoundsBehavior
                 flickDeceleration: Theme.flickDeceleration
                 maximumFlickVelocity: Theme.flickMaxVelocity

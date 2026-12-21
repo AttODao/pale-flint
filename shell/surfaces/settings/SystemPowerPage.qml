@@ -162,13 +162,12 @@ Column {
                     value: root.powerSvc ? Math.max(0, Math.min(1, Number(root.powerSvc.percentage || 0) / 100.0)) : 0
                     low: !!(root.powerSvc && Number(root.powerSvc.percentage || 0) <= 15 && !root.powerSvc.isCharging)
                     fillColor: (root.powerSvc && root.powerSvc.isCharging) ? Theme.sparkAmber : Theme.chalkSurface
-                    emptyColor: Theme.hairlineInner
                     lowColor: Theme.dangerOxide
                 }
 
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.powerSvc ? (root.powerSvc.percentage + "%") : "—"
+                    text: root.powerSvc ? (root.powerSvc.percentage + "%") : "N/A"
                     color: (root.powerSvc && root.powerSvc.isCharging) ? Theme.sparkAmber : Theme.chalkText
                     font.family: Theme.fontMono
                     font.pixelSize: Theme.px(12)

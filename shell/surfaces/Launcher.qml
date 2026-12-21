@@ -628,7 +628,7 @@ OverlayPanelWindow {
                 )
                 clip: true
                 spacing: 4
-                boundsBehavior: Flickable.DragAndOvershootBounds
+                boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
                 boundsMovement: Flickable.FollowBoundsBehavior
                 flickDeceleration: Theme.flickDeceleration
                 maximumFlickVelocity: Theme.flickMaxVelocity

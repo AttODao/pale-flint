@@ -179,7 +179,7 @@ Surface {
                     : Math.min(root.listMaxHeight, btListCol.implicitHeight))
             contentHeight: btListCol.implicitHeight
             clip: true
-            boundsBehavior: Flickable.DragAndOvershootBounds
+            boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
             boundsMovement: Flickable.FollowBoundsBehavior
             flickDeceleration: Theme.flickDeceleration
             maximumFlickVelocity: Theme.flickMaxVelocity
@@ -235,6 +235,31 @@ Surface {
                             anchors.top: parent.top
                             anchors.bottom: parent.bottom
                             anchors.right: (btCard.isPaired || btCard.isConnected) ? forgetBtn.left : parent.right
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.Button
+                            Accessible.name: btCard.devName + " (" + btCard.badgeText + ")"
+
+                            Keys.onReturnPressed: function(event) {
+                                root._handleDeviceTap(btCard.modelData);
+                                event.accepted = true;
+                            }
+                            Keys.onEnterPressed: function(event) {
+                                root._handleDeviceTap(btCard.modelData);
+                                event.accepted = true;
+                            }
+                            Keys.onSpacePressed: function(event) {
+                                root._handleDeviceTap(btCard.modelData);
+                                event.accepted = true;
+                            }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: devHit.activeFocus
+                                color: "transparent"
+                                border.width: 2
+                                border.color: Theme.sparkAmber
+                                z: 2
+                            }
 
                             Row {
                                 anchors.left: parent.left
@@ -290,6 +315,7 @@ Surface {
                             HoverHandler {
                                 id: devHover
                                 enabled: !Profile.isTablet
+                                cursorShape: Qt.PointingHandCursor
                             }
 
                             TapHandler {
@@ -376,9 +402,33 @@ Surface {
                 chamferSize: Theme.chamferSm
                 fillColor: unnamedToggleTap.pressed
                     ? Theme.surfacePress
-                    : (root.showUnnamedDevices ? Theme.surfaceHigh : Theme.flintWell)
-                borderColor: Theme.hairlineOuter
-                borderWidth: Theme.borderWidth
+                    : (root.showUnnamedDevices
+                        ? Theme.surfaceHigh
+                        : ((!Profile.isTablet && unnamedToggleHover.hovered) ? Theme.surfaceHigh : Theme.flintWell))
+                borderColor: unnamedToggleBtn.activeFocus ? Theme.sparkAmber : Theme.hairlineOuter
+                borderWidth: unnamedToggleBtn.activeFocus ? 2 : Theme.borderWidth
+                activeFocusOnTab: unnamedWrap.visible
+                Accessible.role: Accessible.Button
+                Accessible.name: root.showUnnamedDevices ? "名前なしを隠す" : "名前なしを表示"
+
+                Keys.onReturnPressed: function(event) {
+                    if (root.bluetoothService) {
+                        root.bluetoothService.showUnnamedDevices = !root.bluetoothService.showUnnamedDevices;
+                    }
+                    event.accepted = true;
+                }
+                Keys.onEnterPressed: function(event) {
+                    if (root.bluetoothService) {
+                        root.bluetoothService.showUnnamedDevices = !root.bluetoothService.showUnnamedDevices;
+                    }
+                    event.accepted = true;
+                }
+                Keys.onSpacePressed: function(event) {
+                    if (root.bluetoothService) {
+                        root.bluetoothService.showUnnamedDevices = !root.bluetoothService.showUnnamedDevices;
+                    }
+                    event.accepted = true;
+                }
 
                 Text {
                     id: unnamedToggleLabel
@@ -390,10 +440,16 @@ Surface {
                     text: root.showUnnamedDevices
                         ? "名前なしを隠す"
                         : ("名前なしを表示 (+" + root.hiddenUnnamedCount + ")")
-                    color: Theme.flintTextMuted
+                    color: root.showUnnamedDevices ? Theme.chalkText : Theme.flintTextMuted
                     font.family: Theme.fontSans
                     font.pixelSize: Theme.px(11)
                     font.weight: Font.Medium
+                }
+
+                HoverHandler {
+                    id: unnamedToggleHover
+                    enabled: !Profile.isTablet
+                    cursorShape: Qt.PointingHandCursor
                 }
 
                 TapHandler {

@@ -19,6 +19,7 @@ Scope {
     property var notificationService: null
     property bool locked: false
     property bool powerMenuOpen: false
+    property string powerConfirmAction: ""
     readonly property bool twoStageConfig: !Config.lockScreen || Config.lockScreen.twoStage !== false
     readonly property bool twoStageEnabled: Profile.isTablet && twoStageConfig
     property string stage: LockScreenModel.initialStage(Profile.isTablet, twoStageConfig)
@@ -69,6 +70,8 @@ Scope {
         if (powerMenuOpen) {
             authIdleTimer.stop();
         } else {
+            powerConfirmAction = "";
+            powerConfirmTimer.stop();
             _syncIdleTimer();
         }
     }
@@ -144,10 +147,25 @@ Scope {
     }
 
     function closePowerMenu() {
+        powerConfirmAction = "";
+        powerConfirmTimer.stop();
         powerMenuOpen = false;
     }
 
+    function _requestConfirmedPower(subcmd) {
+        if (powerConfirmAction === subcmd) {
+            powerConfirmAction = "";
+            powerConfirmTimer.stop();
+            _runSystemctl(subcmd);
+        } else {
+            powerConfirmAction = subcmd;
+            powerConfirmTimer.restart();
+        }
+    }
+
     function _runSystemctl(subcmd) {
+        powerConfirmAction = "";
+        powerConfirmTimer.stop();
         powerMenuOpen = false;
         powerProc.running = false;
         powerProc.command = ["systemctl", subcmd];
@@ -167,12 +185,21 @@ Scope {
     function unlock() {
         if (!locked) return;
         root.userInteracted();
+        powerConfirmAction = "";
+        powerConfirmTimer.stop();
         powerMenuOpen = false;
         authIdleTimer.stop();
         locked = false;
         stage = LockScreenModel.initialStage(Profile.isTablet, twoStageConfig);
         pamAuth.endSession();
         lockReleased();
+    }
+
+    Timer {
+        id: powerConfirmTimer
+        interval: 3000
+        repeat: false
+        onTriggered: root.powerConfirmAction = ""
     }
 
     Timer {
@@ -237,7 +264,7 @@ Scope {
                         Rectangle {
                             anchors.fill: parent
                             visible: root.useBlurredDesktop
-                            color: Theme.scrim
+                            color: "#c70c0e10"
                         },
 
                         Image {
@@ -254,7 +281,7 @@ Scope {
                             objectName: "lockWallpaperScrim"
                             anchors.fill: parent
                             visible: root.useWallpaperBackdrop && !root.useBlurredDesktop
-                            color: Theme.scrim
+                            color: "#c70c0e10"
                         }
                     ]
 
@@ -269,7 +296,7 @@ Scope {
 
                             Surface {
                                 objectName: "lockAuthCard"
-                                width: 368
+                                width: Math.min(368, Math.max(280, lockRootItem.width - 32))
                                 height: cardCol.implicitHeight + 52
                                 radius: Theme.chamferLg
                                 color: Theme.flintBase
@@ -345,8 +372,10 @@ Scope {
                             // Companion column for MPRIS Media Card & Privacy-Aware Notification Summary
                             Column {
                                 objectName: "lockCompanionColumn"
-                                visible: root.hasMediaCard || root.hasNotificationCard
-                                width: 368
+                                visible: (root.hasMediaCard || root.hasNotificationCard)
+                                    && !((!root.twoStageEnabled || root.stage === "auth")
+                                        && (lockRootItem.width < 900 || lockRootItem.showTouchKeyboard))
+                                width: Math.min(368, Math.max(280, lockRootItem.width - 32))
                                 spacing: 12
 
                                 // MPRIS Media Card
@@ -446,7 +475,7 @@ Scope {
                                                 iconText: "󰒮"
                                                 variant: "tonal"
                                                 buttonSize: Profile.isTablet ? 44 : 36
-                                                accessibleLabel: "Previous track"
+                                                accessibleLabel: "前の曲"
                                                 onClicked: { root.resetAuthIdleTimer(); if (root.mprisService) root.mprisService.previous(); }
                                             }
 
@@ -455,7 +484,7 @@ Scope {
                                                 iconText: (root.mprisService && root.mprisService.isPlaying) ? "󰏤" : "󰐊"
                                                 variant: "accent"
                                                 buttonSize: Profile.isTablet ? 44 : 36
-                                                accessibleLabel: "Play or pause"
+                                                accessibleLabel: "再生 / 一時停止"
                                                 onClicked: { root.resetAuthIdleTimer(); if (root.mprisService) root.mprisService.togglePlaying(); }
                                             }
 
@@ -464,7 +493,7 @@ Scope {
                                                 iconText: "󰒭"
                                                 variant: "tonal"
                                                 buttonSize: Profile.isTablet ? 44 : 36
-                                                accessibleLabel: "Next track"
+                                                accessibleLabel: "次の曲"
                                                 onClicked: { root.resetAuthIdleTimer(); if (root.mprisService) root.mprisService.next(); }
                                             }
                                         }
@@ -775,18 +804,40 @@ Scope {
                         dateAbove: true
                         timePixelSize: lockSurface.height >= 900 ? 112 : 96
                         timeColor: Theme.chalkText
-                        dateColor: Theme.flintTextMuted
+                        dateColor: Theme.chalkText
                     }
 
-                    Column {
-                        id: lockCoverCards
-                        objectName: "lockCoverCards"
+                    Flickable {
+                        id: lockCoverCardsFlick
+                        objectName: "lockCoverCardsFlick"
                         visible: root.hasMediaCard || root.hasNotificationCard
                         anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: lockCoverClockHero.bottom
+                        anchors.topMargin: 16
                         anchors.bottom: lockCoverHintCol.top
-                        anchors.bottomMargin: 24
+                        anchors.bottomMargin: 16
                         width: Math.min(420, parent.width - 40)
-                        spacing: 12
+                        clip: true
+                        contentWidth: width
+                        contentHeight: lockCoverCards.implicitHeight
+                        boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
+                        boundsMovement: Flickable.FollowBoundsBehavior
+                        flickDeceleration: Theme.flickDeceleration
+                        maximumFlickVelocity: Theme.flickMaxVelocity
+                        rebound: Transition {
+                            NumberAnimation {
+                                properties: "x,y"
+                                duration: Theme.elasticReboundMs
+                                easing.type: Easing.OutQuint
+                            }
+                        }
+
+                        Column {
+                            id: lockCoverCards
+                            objectName: "lockCoverCards"
+                            width: lockCoverCardsFlick.width
+                            y: Math.max(0, lockCoverCardsFlick.height - implicitHeight)
+                            spacing: 12
 
                         Surface {
                             objectName: "lockCoverNotifCard"
@@ -1044,7 +1095,7 @@ Scope {
                                         iconText: "󰒮"
                                         variant: "tonal"
                                         buttonSize: 44
-                                        accessibleLabel: "Previous track"
+                                        accessibleLabel: "前の曲"
                                         onClicked: { if (root.mprisService) root.mprisService.previous(); }
                                     }
 
@@ -1053,7 +1104,7 @@ Scope {
                                         iconText: (root.mprisService && root.mprisService.isPlaying) ? "󰏤" : "󰐊"
                                         variant: "accent"
                                         buttonSize: 44
-                                        accessibleLabel: "Play or pause"
+                                        accessibleLabel: "再生 / 一時停止"
                                         onClicked: { if (root.mprisService) root.mprisService.togglePlaying(); }
                                     }
 
@@ -1062,11 +1113,12 @@ Scope {
                                         iconText: "󰒭"
                                         variant: "tonal"
                                         buttonSize: 44
-                                        accessibleLabel: "Next track"
+                                        accessibleLabel: "次の曲"
                                         onClicked: { if (root.mprisService) root.mprisService.next(); }
                                     }
                                 }
                             }
+                        }
                         }
                     }
 
@@ -1074,14 +1126,14 @@ Scope {
                         id: lockCoverHintCol
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 18
+                        anchors.bottomMargin: 18 + Profile.navBarHeight
                         spacing: 10
 
                         Text {
                             objectName: "lockSwipeHintLabel"
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "上にスワイプしてロック解除"
-                            color: Theme.flintTextMuted
+                            color: Theme.chalkText
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.px(12)
                             font.weight: Font.Medium
@@ -1110,7 +1162,7 @@ Scope {
 
                     onVisibleChanged: {
                         if (visible) {
-                            forceActiveFocus();
+                            lockPowerSuspendBtn.forceActiveFocus();
                         } else {
                             lockRootItem.forceActiveFocus();
                         }
@@ -1118,7 +1170,7 @@ Scope {
 
                     Component.onCompleted: {
                         if (visible) {
-                            forceActiveFocus();
+                            lockPowerSuspendBtn.forceActiveFocus();
                         }
                     }
 
@@ -1155,30 +1207,41 @@ Scope {
                             spacing: Profile.isTablet ? 18 : 14
 
                             IconButton {
+                                id: lockPowerSuspendBtn
                                 objectName: "lockPowerSuspendBtn"
                                 iconText: "󰤄"
                                 variant: "tonal"
                                 buttonSize: Profile.isTablet ? 64 : 56
-                                accessibleLabel: "Suspend"
+                                accessibleLabel: "サスペンド"
+                                KeyNavigation.left: lockPowerPoweroffBtn
+                                KeyNavigation.right: lockPowerRebootBtn
                                 onClicked: root._runSystemctl("suspend")
                             }
 
                             IconButton {
+                                id: lockPowerRebootBtn
                                 objectName: "lockPowerRebootBtn"
-                                iconText: "󰜉"
+                                iconText: root.powerConfirmAction === "reboot" ? "󰄬" : "󰜉"
                                 variant: "tonal"
+                                active: root.powerConfirmAction === "reboot"
                                 buttonSize: Profile.isTablet ? 64 : 56
-                                accessibleLabel: "Reboot"
-                                onClicked: root._runSystemctl("reboot")
+                                accessibleLabel: root.powerConfirmAction === "reboot" ? "再起動を確定" : "再起動"
+                                KeyNavigation.left: lockPowerSuspendBtn
+                                KeyNavigation.right: lockPowerPoweroffBtn
+                                onClicked: root._requestConfirmedPower("reboot")
                             }
 
                             IconButton {
+                                id: lockPowerPoweroffBtn
                                 objectName: "lockPowerPoweroffBtn"
-                                iconText: "󰐥"
+                                iconText: root.powerConfirmAction === "poweroff" ? "󰄬" : "󰐥"
                                 variant: "danger"
+                                active: root.powerConfirmAction === "poweroff"
                                 buttonSize: Profile.isTablet ? 64 : 56
-                                accessibleLabel: "Poweroff"
-                                onClicked: root._runSystemctl("poweroff")
+                                accessibleLabel: root.powerConfirmAction === "poweroff" ? "電源オフを確定" : "電源オフ"
+                                KeyNavigation.left: lockPowerRebootBtn
+                                KeyNavigation.right: lockPowerSuspendBtn
+                                onClicked: root._requestConfirmedPower("poweroff")
                             }
                         }
                     }

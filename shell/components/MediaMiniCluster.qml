@@ -41,7 +41,7 @@ Item {
 
     visible: hasPlayer
     implicitWidth: hasPlayer ? (row.implicitWidth + 4) : 0
-    implicitHeight: hasPlayer ? 28 : 0
+    implicitHeight: hasPlayer ? (Profile.isTablet ? 40 : 28) : 0
 
     Row {
         id: row
@@ -97,14 +97,18 @@ Item {
 
         Row {
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 2
+            spacing: Profile.isTablet ? 4 : 2
 
             Rectangle {
                 objectName: "mediaMiniPrev"
-                width: 18
-                height: 20
+                width: Profile.isTablet ? 36 : 18
+                height: Profile.isTablet ? 36 : 20
                 radius: 0
-                color: prevTap.pressed ? Theme.surfacePress : "transparent"
+                color: prevTap.pressed
+                    ? Theme.surfacePress
+                    : ((!Profile.isTablet && prevHover.hovered) ? Theme.surfaceHigh : "transparent")
+                Accessible.role: Accessible.Button
+                Accessible.name: "前の曲"
 
                 Text {
                     anchors.centerIn: parent
@@ -114,6 +118,12 @@ Item {
                         : Theme.flintTextMuted
                     font.family: Theme.fontMono
                     font.pixelSize: 11
+                }
+
+                HoverHandler {
+                    id: prevHover
+                    enabled: !Profile.isTablet
+                    cursorShape: Qt.PointingHandCursor
                 }
 
                 TapHandler {
@@ -130,10 +140,14 @@ Item {
 
             Rectangle {
                 objectName: "mediaMiniPlayPause"
-                width: 18
-                height: 20
+                width: Profile.isTablet ? 36 : 18
+                height: Profile.isTablet ? 36 : 20
                 radius: 0
-                color: playTap.pressed ? Theme.surfacePress : "transparent"
+                color: playTap.pressed
+                    ? Theme.surfacePress
+                    : ((!Profile.isTablet && playHover.hovered) ? Theme.surfaceHigh : "transparent")
+                Accessible.role: Accessible.Button
+                Accessible.name: "再生 / 一時停止"
 
                 Text {
                     anchors.centerIn: parent
@@ -141,6 +155,12 @@ Item {
                     color: Theme.chalkText
                     font.family: Theme.fontMono
                     font.pixelSize: 11
+                }
+
+                HoverHandler {
+                    id: playHover
+                    enabled: !Profile.isTablet
+                    cursorShape: Qt.PointingHandCursor
                 }
 
                 TapHandler {
@@ -157,10 +177,14 @@ Item {
 
             Rectangle {
                 objectName: "mediaMiniNext"
-                width: 18
-                height: 20
+                width: Profile.isTablet ? 36 : 18
+                height: Profile.isTablet ? 36 : 20
                 radius: 0
-                color: nextTap.pressed ? Theme.surfacePress : "transparent"
+                color: nextTap.pressed
+                    ? Theme.surfacePress
+                    : ((!Profile.isTablet && nextHover.hovered) ? Theme.surfaceHigh : "transparent")
+                Accessible.role: Accessible.Button
+                Accessible.name: "次の曲"
 
                 Text {
                     anchors.centerIn: parent
@@ -170,6 +194,12 @@ Item {
                         : Theme.flintTextMuted
                     font.family: Theme.fontMono
                     font.pixelSize: 11
+                }
+
+                HoverHandler {
+                    id: nextHover
+                    enabled: !Profile.isTablet
+                    cursorShape: Qt.PointingHandCursor
                 }
 
                 TapHandler {

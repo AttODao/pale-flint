@@ -1202,7 +1202,7 @@ Scope {
                 contentHeight: height
                 flickableDirection: Flickable.HorizontalFlick
                 interactive: contentWidth > width && !root._reorderActive && !root._dragActive
-                boundsBehavior: Flickable.DragAndOvershootBounds
+                boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
                 clip: contentWidth > width && !root._reorderActive
 
                 Row {

@@ -82,7 +82,7 @@ AuthScreenScaffold {
 
     Surface {
         objectName: "greeterAuthCard"
-        width: 368
+        width: Math.min(368, Math.max(280, root.width - 32))
         height: cardCol.implicitHeight + 52
         radius: Theme.chamferLg
         color: Theme.flintBase
@@ -196,8 +196,8 @@ AuthScreenScaffold {
                                 chamferSize: Theme.chamferSm
                                 fontPixelSize: Theme.px(11)
                                 horizontalPadding: 12
-                                verticalPadding: 6
-                                height: 30
+                                verticalPadding: Profile.isTablet ? 10 : 6
+                                height: Profile.isTablet ? 44 : 30
                                 maxWidth: cardCol.width
                                 onClicked: root.sessionSelected(chip.modelData)
                             }

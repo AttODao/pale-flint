@@ -85,7 +85,7 @@ Column {
                     : "";
                 out.push({
                     name: String(m.name || ("Output " + (i + 1))),
-                    resolution: (w > 0 && h > 0) ? (w + "×" + h) : "—",
+                    resolution: (w > 0 && h > 0) ? (w + "×" + h) : "不明",
                     refreshText: hz,
                     scaleText: scale
                 });
@@ -101,7 +101,7 @@ Column {
             if (!s) continue;
             fallback.push({
                 name: String(s.name || ("Screen " + (j + 1))),
-                resolution: (s.width > 0 && s.height > 0) ? (s.width + "×" + s.height) : "—",
+                resolution: (s.width > 0 && s.height > 0) ? (s.width + "×" + s.height) : "不明",
                 refreshText: "",
                 scaleText: ""
             });
@@ -220,7 +220,7 @@ Column {
         SettingRow {
             configKey: "nightlight.nightTemp"
             label: "夜間の色温度"
-            description: "2500K (強暖色) 〜 5500K (微暖色) — 現在 " + root.nightTempValue + "K"
+            description: "2500K (強暖色) 〜 5500K (微暖色): 現在 " + root.nightTempValue + "K"
             stacked: true
             highlighted: root.highlightItemId === "nightlight.nightTemp"
             valueFormatter: function(val) {
@@ -350,7 +350,7 @@ Column {
                 required property var modelData
                 label: String(modelData.name || "Output")
                 description: {
-                    const parts = [String(modelData.resolution || "—")];
+                    const parts = [String(modelData.resolution || "不明")];
                     if (modelData.refreshText) parts.push(String(modelData.refreshText));
                     if (modelData.scaleText) parts.push("scale " + String(modelData.scaleText));
                     return parts.join(" · ");

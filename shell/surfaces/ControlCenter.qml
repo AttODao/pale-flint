@@ -32,6 +32,7 @@ OverlayPanelWindow {
     property var extraDimOverlay: null
     property var customTileService: null
     property var oskAutoService: null
+    property var caldavService: null
     property var calendarEvents: []
     property bool tailscaleConnected: false
     property bool recordingActive: false
@@ -192,7 +193,7 @@ OverlayPanelWindow {
         anchors.right: parent.right
         anchors.topMargin: Profile.barHeight + 8
         anchors.rightMargin: 12
-        width: 396
+        width: Math.min(parent.width - 24, 396)
         height: root.activeSubView.length > 0
             ? Math.min(parent.height - 64, Math.max(360, subView.implicitHeight + 36))
             : Math.min(parent.height - 64, mainCol.implicitHeight + 36)
@@ -268,7 +269,7 @@ OverlayPanelWindow {
                 opacity: root.activeSubView.length === 0 ? 1.0 : 0.0
                 contentHeight: mainCol.implicitHeight
                 clip: true
-                boundsBehavior: Flickable.DragAndOvershootBounds
+                boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
                 boundsMovement: Flickable.FollowBoundsBehavior
                 flickDeceleration: Theme.flickDeceleration
                 maximumFlickVelocity: Theme.flickMaxVelocity
@@ -343,7 +344,9 @@ OverlayPanelWindow {
                                         chamferBL: false
                                         chamferBR: false
                                         chamferSize: Theme.chamferSm
-                                        fillColor: isOn ? Theme.chalkSurface : Theme.flintPlate
+                                        fillColor: isOn
+                                            ? Theme.chalkSurface
+                                            : ((!Profile.isTablet && tabHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate)
                                         borderColor: activeFocus
                                             ? Theme.sparkAmber
                                             : (isOn ? Theme.chalkSurface : Theme.hairlineOuter)
@@ -383,6 +386,12 @@ OverlayPanelWindow {
                                                 font.pixelSize: Theme.px(10)
                                                 font.weight: tabBtn.isOn ? Font.DemiBold : Font.Medium
                                             }
+                                        }
+
+                                        HoverHandler {
+                                            id: tabHover
+                                            enabled: !Profile.isTablet
+                                            cursorShape: Qt.PointingHandCursor
                                         }
 
                                         TapHandler {
@@ -576,6 +585,7 @@ OverlayPanelWindow {
                         visible: root.activeTab === "calendar"
                         width: parent.width
                         events: root.calendarEvents
+                        caldavService: root.caldavService
                     }
 
                     // ==================== SYSTEM TAB ====================
@@ -665,7 +675,6 @@ OverlayPanelWindow {
                                         value: cpuVal / 100.0
                                         low: cpuVal >= 85
                                         fillColor: Theme.sparkAmber
-                                        emptyColor: Theme.hairlineInner
                                         lowColor: Theme.dangerOxide
                                     }
                                 }
@@ -696,7 +705,6 @@ OverlayPanelWindow {
                                         value: memPct / 100.0
                                         low: memPct >= 85
                                         fillColor: Theme.chalkSurface
-                                        emptyColor: Theme.hairlineInner
                                         lowColor: Theme.dangerOxide
                                     }
                                 }
@@ -770,7 +778,6 @@ OverlayPanelWindow {
                                     value: root.powerService ? Math.max(0, Math.min(1, Number(root.powerService.percentage || 0) / 100.0)) : 0
                                     low: !!(root.powerService && Number(root.powerService.percentage || 0) <= 15 && !root.powerService.isCharging)
                                     fillColor: (root.powerService && root.powerService.isCharging) ? Theme.sparkAmber : Theme.chalkSurface
-                                    emptyColor: Theme.hairlineInner
                                     lowColor: Theme.dangerOxide
                                 }
 

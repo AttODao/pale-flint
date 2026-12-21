@@ -89,6 +89,7 @@ Rectangle {
 
     function _jumpToResult(item) {
         if (!item) return;
+        detailFlick.contentY = 0;
         root.searchQuery = "";
         searchInput.text = "";
         root.onlyOverridden = false;
@@ -96,7 +97,6 @@ Rectangle {
         root.highlightItemId = item.id;
         root.drilldownShowingDetail = true;
         root.categorySelected(item.categoryId);
-        detailFlick.contentY = 0;
     }
 
     function _resetActiveCategory() {
@@ -142,6 +142,9 @@ Rectangle {
             } else if (root._isDrilldown && root.drilldownShowingDetail) {
                 root.drilldownShowingDetail = false;
                 event.accepted = true;
+            } else {
+                root.closeRequested();
+                event.accepted = true;
             }
         }
     }
@@ -183,6 +186,28 @@ Rectangle {
                     visible: root._isDrilldown && root.drilldownShowingDetail && !root.showSearchResults
                     width: visible ? Math.max(Profile.isTablet ? 76 : 64, backLabel.implicitWidth + 20) : 0
                     height: Profile.isTablet ? 48 : 34
+                    activeFocusOnTab: backBtnWrap.visible
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "設定一覧に戻る"
+
+                    Keys.onReturnPressed: function(event) {
+                        root.drilldownShowingDetail = false;
+                        root.highlightItemId = "";
+                        root.highlightCleared();
+                        event.accepted = true;
+                    }
+                    Keys.onEnterPressed: function(event) {
+                        root.drilldownShowingDetail = false;
+                        root.highlightItemId = "";
+                        root.highlightCleared();
+                        event.accepted = true;
+                    }
+                    Keys.onSpacePressed: function(event) {
+                        root.drilldownShowingDetail = false;
+                        root.highlightItemId = "";
+                        root.highlightCleared();
+                        event.accepted = true;
+                    }
 
                     ChamferSurface {
                         anchors.fill: parent
@@ -191,9 +216,11 @@ Rectangle {
                         chamferBL: false
                         chamferBR: false
                         chamferSize: Theme.chamferSm
-                        fillColor: backTap.pressed ? Theme.surfacePress : Theme.flintPlate
-                        borderColor: Theme.hairlineOuter
-                        borderWidth: Theme.borderWidth
+                        fillColor: backTap.pressed
+                            ? Theme.surfacePress
+                            : ((!Profile.isTablet && backHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate)
+                        borderColor: backBtnWrap.activeFocus ? Theme.sparkAmber : Theme.hairlineOuter
+                        borderWidth: backBtnWrap.activeFocus ? 2 : Theme.borderWidth
 
                         Text {
                             id: backLabel
@@ -204,6 +231,12 @@ Rectangle {
                             font.pixelSize: Theme.px(13)
                             font.weight: Font.DemiBold
                         }
+                    }
+
+                    HoverHandler {
+                        id: backHover
+                        enabled: !Profile.isTablet
+                        cursorShape: Qt.PointingHandCursor
                     }
 
                     TapHandler {
@@ -250,6 +283,8 @@ Rectangle {
                         font.family: Theme.fontSans
                         font.pixelSize: Theme.px(13)
                         clip: true
+                        Accessible.role: Accessible.EditableText
+                        Accessible.name: "設定を検索"
                         onTextChanged: root.searchQuery = text
                         onActiveFocusChanged: root._syncSearchOskFocus()
 
@@ -272,13 +307,46 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         width: Profile.isTablet ? 48 : 30
                         height: parent.height
+                        activeFocusOnTab: clearSearchBtn.visible
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "検索をクリア"
+
+                        Keys.onReturnPressed: function(event) {
+                            searchInput.text = "";
+                            root.searchQuery = "";
+                            event.accepted = true;
+                        }
+                        Keys.onEnterPressed: function(event) {
+                            searchInput.text = "";
+                            root.searchQuery = "";
+                            event.accepted = true;
+                        }
+                        Keys.onSpacePressed: function(event) {
+                            searchInput.text = "";
+                            root.searchQuery = "";
+                            event.accepted = true;
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: clearSearchBtn.activeFocus
+                            color: "transparent"
+                            border.width: 2
+                            border.color: Theme.sparkAmber
+                        }
 
                         Text {
                             anchors.centerIn: parent
                             text: "󰅖"
-                            color: Theme.flintTextMuted
+                            color: (!Profile.isTablet && clearSearchHover.hovered) ? Theme.chalkText : Theme.flintTextMuted
                             font.family: Theme.fontMono
                             font.pixelSize: 14
+                        }
+
+                        HoverHandler {
+                            id: clearSearchHover
+                            enabled: !Profile.isTablet
+                            cursorShape: Qt.PointingHandCursor
                         }
 
                         TapHandler {
@@ -304,6 +372,24 @@ Rectangle {
                     implicitHeight: Math.max(Profile.isTablet ? 48 : 28, overrideFilterBadge.implicitHeight)
                     width: implicitWidth
                     height: implicitHeight
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.CheckBox
+                    Accessible.checkable: true
+                    Accessible.checked: root.onlyOverridden
+                    Accessible.name: "変更済みのみ表示"
+
+                    Keys.onReturnPressed: function(event) {
+                        root.onlyOverridden = !root.onlyOverridden;
+                        event.accepted = true;
+                    }
+                    Keys.onEnterPressed: function(event) {
+                        root.onlyOverridden = !root.onlyOverridden;
+                        event.accepted = true;
+                    }
+                    Keys.onSpacePressed: function(event) {
+                        root.onlyOverridden = !root.onlyOverridden;
+                        event.accepted = true;
+                    }
 
                     InlayBadge {
                         id: overrideFilterBadge
@@ -317,13 +403,30 @@ Rectangle {
                         fontPixelSize: Theme.px(11)
                         horizontalPadding: 10
                         verticalPadding: Profile.isTablet ? 10 : 4
-                        inactiveFillColor: Theme.flintPlate
+                        inactiveFillColor: (!Profile.isTablet && overrideFilterHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate
                         inactiveTextColor: root.totalOverrideCount > 0 ? Theme.sparkAmber : Theme.flintTextMuted
                         activeFillColor: Theme.chalkSurface
                         activeTextColor: Theme.inkOnChalk
-                        borderColor: root.onlyOverridden
-                            ? Theme.chalkSurface
-                            : (root.totalOverrideCount > 0 ? Theme.sparkDim : Theme.hairlineOuter)
+                        borderColor: overrideFilterWrap.activeFocus
+                            ? Theme.sparkAmber
+                            : (root.onlyOverridden
+                                ? Theme.chalkSurface
+                                : (root.totalOverrideCount > 0 ? Theme.sparkDim : Theme.hairlineOuter))
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: overrideFilterWrap.activeFocus
+                        color: "transparent"
+                        border.width: 2
+                        border.color: Theme.sparkAmber
+                        z: 2
+                    }
+
+                    HoverHandler {
+                        id: overrideFilterHover
+                        enabled: !Profile.isTablet
+                        cursorShape: Qt.PointingHandCursor
                     }
 
                     TapHandler {
@@ -341,6 +444,28 @@ Rectangle {
                     width: implicitWidth
                     height: implicitHeight
                     opacity: root.activeCategoryOverrideCount > 0 ? 1.0 : 0.45
+                    activeFocusOnTab: pageResetWrap.visible && root.activeCategoryOverrideCount > 0
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "このページをNix既定値に戻す"
+
+                    Keys.onReturnPressed: function(event) {
+                        if (root.activeCategoryOverrideCount > 0) {
+                            root._resetActiveCategory();
+                            event.accepted = true;
+                        }
+                    }
+                    Keys.onEnterPressed: function(event) {
+                        if (root.activeCategoryOverrideCount > 0) {
+                            root._resetActiveCategory();
+                            event.accepted = true;
+                        }
+                    }
+                    Keys.onSpacePressed: function(event) {
+                        if (root.activeCategoryOverrideCount > 0) {
+                            root._resetActiveCategory();
+                            event.accepted = true;
+                        }
+                    }
 
                     InlayBadge {
                         id: pageResetBadge
@@ -355,9 +480,28 @@ Rectangle {
                         fontPixelSize: Theme.px(11)
                         horizontalPadding: 10
                         verticalPadding: Profile.isTablet ? 10 : 4
-                        inactiveFillColor: pageResetTap.pressed ? Theme.surfacePress : Theme.flintPlate
+                        inactiveFillColor: pageResetTap.pressed
+                            ? Theme.surfacePress
+                            : ((!Profile.isTablet && pageResetHover.hovered && root.activeCategoryOverrideCount > 0) ? Theme.surfaceHigh : Theme.flintPlate)
                         inactiveTextColor: root.activeCategoryOverrideCount > 0 ? Theme.sparkAmber : Theme.flintTextMuted
-                        borderColor: root.activeCategoryOverrideCount > 0 ? Theme.sparkDim : Theme.hairlineOuter
+                        borderColor: pageResetWrap.activeFocus
+                            ? Theme.sparkAmber
+                            : (root.activeCategoryOverrideCount > 0 ? Theme.sparkDim : Theme.hairlineOuter)
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: pageResetWrap.activeFocus
+                        color: "transparent"
+                        border.width: 2
+                        border.color: Theme.sparkAmber
+                        z: 2
+                    }
+
+                    HoverHandler {
+                        id: pageResetHover
+                        enabled: !Profile.isTablet
+                        cursorShape: root.activeCategoryOverrideCount > 0 ? Qt.PointingHandCursor : Qt.ForbiddenCursor
                     }
 
                     TapHandler {
@@ -406,7 +550,7 @@ Rectangle {
                 anchors.margins: root._showRail ? 4 : 8
                 contentHeight: navCol.implicitHeight
                 clip: true
-                boundsBehavior: Flickable.DragAndOvershootBounds
+                boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
                 boundsMovement: Flickable.FollowBoundsBehavior
                 flickDeceleration: Theme.flickDeceleration
                 maximumFlickVelocity: Theme.flickMaxVelocity
@@ -444,13 +588,35 @@ Rectangle {
                             chamferSize: Theme.chamferSm
                             fillColor: catItem.selected
                                 ? Theme.chalkSurface
-                                : (catTap.pressed ? Theme.surfacePress : (root._isDrilldown ? Theme.flintPlate : "transparent"))
-                            borderColor: catItem.selected
-                                ? Theme.chalkSurface
-                                : (root._isDrilldown ? Theme.hairlineOuter : "transparent")
-                            borderWidth: Theme.borderWidth
+                                : (catTap.pressed
+                                    ? Theme.surfacePress
+                                    : ((!Profile.isTablet && catHover.hovered)
+                                        ? Theme.surfaceHigh
+                                        : (root._isDrilldown ? Theme.flintPlate : "transparent")))
+                            borderColor: catItem.activeFocus
+                                ? Theme.sparkAmber
+                                : (catItem.selected
+                                    ? Theme.chalkSurface
+                                    : (root._isDrilldown ? Theme.hairlineOuter : "transparent"))
+                            borderWidth: catItem.activeFocus ? 2 : Theme.borderWidth
                             cornerNotch: catItem.selected
                             sparkColor: Theme.sparkAmber
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.Button
+                            Accessible.name: String(catItem.modelData.title || catItem.modelData.shortTitle || catItem.modelData.id)
+
+                            Keys.onReturnPressed: function(event) {
+                                root._selectCategory(catItem.modelData.id, true);
+                                event.accepted = true;
+                            }
+                            Keys.onEnterPressed: function(event) {
+                                root._selectCategory(catItem.modelData.id, true);
+                                event.accepted = true;
+                            }
+                            Keys.onSpacePressed: function(event) {
+                                root._selectCategory(catItem.modelData.id, true);
+                                event.accepted = true;
+                            }
 
                             Row {
                                 anchors.left: parent.left
@@ -527,6 +693,12 @@ Rectangle {
                                 color: catItem.selected ? Theme.inkOnChalk : Theme.sparkAmber
                             }
 
+                            HoverHandler {
+                                id: catHover
+                                enabled: !Profile.isTablet
+                                cursorShape: Qt.PointingHandCursor
+                            }
+
                             TapHandler {
                                 id: catTap
                                 gesturePolicy: TapHandler.ReleaseWithinBounds
@@ -550,7 +722,7 @@ Rectangle {
             contentWidth: width
             contentHeight: detailWrapper.implicitHeight
             clip: true
-            boundsBehavior: Flickable.DragAndOvershootBounds
+            boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
             boundsMovement: Flickable.FollowBoundsBehavior
             flickDeceleration: Theme.flickDeceleration
             maximumFlickVelocity: Theme.flickMaxVelocity
@@ -620,11 +792,31 @@ Rectangle {
                                 chamferBL: false
                                 chamferBR: false
                                 chamferSize: Theme.chamferSm
-                                fillColor: resTap.pressed ? Theme.surfacePress : Theme.flintPlate
-                                borderColor: resultRow.modelData.overridden ? Theme.sparkDim : Theme.hairlineOuter
-                                borderWidth: Theme.borderWidth
+                                fillColor: resTap.pressed
+                                    ? Theme.surfacePress
+                                    : ((!Profile.isTablet && resHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate)
+                                borderColor: resultRow.activeFocus
+                                    ? Theme.sparkAmber
+                                    : (resultRow.modelData.overridden ? Theme.sparkDim : Theme.hairlineOuter)
+                                borderWidth: resultRow.activeFocus ? 2 : Theme.borderWidth
                                 cornerNotch: resultRow.modelData.overridden
                                 sparkColor: Theme.sparkAmber
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.Button
+                                Accessible.name: String(resultRow.modelData.label || "")
+
+                                Keys.onReturnPressed: function(event) {
+                                    root._jumpToResult(resultRow.modelData);
+                                    event.accepted = true;
+                                }
+                                Keys.onEnterPressed: function(event) {
+                                    root._jumpToResult(resultRow.modelData);
+                                    event.accepted = true;
+                                }
+                                Keys.onSpacePressed: function(event) {
+                                    root._jumpToResult(resultRow.modelData);
+                                    event.accepted = true;
+                                }
 
                                 Column {
                                     id: resCol
@@ -697,6 +889,12 @@ Rectangle {
                                     color: Theme.flintTextMuted
                                     font.family: Theme.fontMono
                                     font.pixelSize: 18
+                                }
+
+                                HoverHandler {
+                                    id: resHover
+                                    enabled: !Profile.isTablet
+                                    cursorShape: Qt.PointingHandCursor
                                 }
 
                                 TapHandler {

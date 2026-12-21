@@ -198,7 +198,7 @@ Item {
             const drawerGrid = _findByObjectName(homeContent, "homeDrawerGrid");
             verify(drawerGrid !== null);
             compare(drawerGrid.flickableDirection, Flickable.VerticalFlick);
-            compare(drawerGrid.boundsBehavior, Flickable.DragAndOvershootBounds);
+            compare(drawerGrid.boundsBehavior, Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds);
             compare(drawerGrid.boundsMovement, Flickable.FollowBoundsBehavior);
             compare(drawerGrid.flickDeceleration, Theme.flickDeceleration);
             compare(drawerGrid.maximumFlickVelocity, Theme.flickMaxVelocity);

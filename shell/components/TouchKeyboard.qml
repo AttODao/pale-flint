@@ -232,6 +232,8 @@ Item {
                                     ? Math.floor(root.unitCellWidth * keyWeight)
                                     : (root.contentWidth * (keyWeight / rowWrap.weightSum))
                                 height: root.rowCellHeight
+                                Accessible.role: Accessible.Button
+                                Accessible.name: String((keyCell.keySpec && (keyCell.keySpec.label || keyCell.keySpec.value)) || keyCell.kind)
 
                                 ChamferSurface {
                                     id: keyCap

@@ -206,7 +206,7 @@ Item {
             verify(pickerSrc.indexOf("Theme.flintPlate") >= 0);
             verify(pickerSrc.indexOf("Theme.sparkAmber") >= 0);
             verify(pickerSrc.indexOf("Flickable.DragAndOvershootBounds") >= 0);
-            verify(pickerSrc.indexOf("Flickable.StopAtBounds") < 0);
+            verify(!/boundsBehavior:\s*Flickable\.StopAtBounds\b/.test(pickerSrc));
             verify(pickerSrc.indexOf("MultiEffect") < 0);
             verify(pickerSrc.indexOf("radiusPill") < 0);
             verify(pickerSrc.indexOf("Array.isArray(") < 0);

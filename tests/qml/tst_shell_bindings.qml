@@ -252,7 +252,8 @@ TestCase {
         for (let i = 0; i < scrollableFiles.length; i++) {
             const src = _readRelativeFile(scrollableFiles[i]);
             verify(src.length > 0, "Failed to read " + scrollableFiles[i]);
-            verify(src.indexOf("Flickable.StopAtBounds") < 0, scrollableFiles[i] + " must not use Flickable.StopAtBounds");
+            verify(!/boundsBehavior:\s*Flickable\.StopAtBounds\b/.test(src), scrollableFiles[i] + " must not unconditionally use Flickable.StopAtBounds");
+            verify(src.indexOf("Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds") >= 0, scrollableFiles[i] + " must gate StopAtBounds on Theme.reducedMotion");
             verify(src.indexOf("Flickable.DragAndOvershootBounds") >= 0, scrollableFiles[i] + " must use Flickable.DragAndOvershootBounds");
             verify(src.indexOf("Flickable.FollowBoundsBehavior") >= 0, scrollableFiles[i] + " must use Flickable.FollowBoundsBehavior");
             verify(src.indexOf("Theme.flickDeceleration") >= 0, scrollableFiles[i] + " must use Theme.flickDeceleration");
@@ -617,7 +618,7 @@ TestCase {
             verify(!pillRadiusRe.test(src), path + " must not use pill radii");
             verify(!lightToggleRe.test(src), path + " must not expose Light/Dark theme toggles");
             verify(src.indexOf("MultiEffect") < 0, path + " must not apply blur effects");
-            verify(src.indexOf("Flickable.StopAtBounds") < 0, path + " must not use StopAtBounds");
+            verify(!/boundsBehavior:\s*Flickable\.StopAtBounds\b/.test(src), path + " must not unconditionally use StopAtBounds");
         }
 
         const appSrc = _readRelativeFile("../../shell/surfaces/settings/AppearancePage.qml");
@@ -648,7 +649,7 @@ TestCase {
             verify(src.length > 0, "Failed to read " + path);
             verify(src.indexOf("Array.isArray(") < 0, path + " must not use Array.isArray");
             verify(!fracPixelRe.test(src), path + " must not use fractional font.pixelSize");
-            verify(src.indexOf("Flickable.StopAtBounds") < 0, path + " must not use StopAtBounds");
+            verify(!/boundsBehavior:\s*Flickable\.StopAtBounds\b/.test(src), path + " must not unconditionally use StopAtBounds");
             verify(!pillRadiusRe.test(src), path + " must not use full-pill radii");
             verify(!lightToggleRe.test(src), path + " must not expose Light/Dark theme toggles");
         }
@@ -926,7 +927,7 @@ TestCase {
         verify(ipadosSrc.indexOf("QuickSettingsLayoutModel") >= 0);
         verify(ipadosSrc.indexOf("customTileService") >= 0);
         verify(ipadosSrc.indexOf("Flickable.HorizontalFlick") >= 0);
-        verify(ipadosSrc.indexOf("Flickable.StopAtBounds") < 0);
+        verify(!/boundsBehavior:\s*Flickable\.StopAtBounds\b/.test(ipadosSrc));
 
         const ccSrc = _readRelativeFile("../../shell/surfaces/ControlCenter.qml");
         verify(ccSrc.indexOf("ConnectivitySubView {") >= 0);
@@ -935,19 +936,19 @@ TestCase {
         verify(ccSrc.indexOf("property var attosJobsService: null") >= 0);
         verify(ccSrc.indexOf("property var idleService: null") >= 0);
         verify(ccSrc.indexOf("property var mprisService: null") >= 0);
-        verify(ccSrc.indexOf("Flickable.StopAtBounds") < 0);
+        verify(!/boundsBehavior:\s*Flickable\.StopAtBounds\b/.test(ccSrc));
 
         const qsSrc = _readRelativeFile("../../shell/surfaces/QuickSettingsShade.qml");
         verify(qsSrc.indexOf("ConnectivitySubView {") >= 0);
         verify(qsSrc.indexOf("ConnectivityDrawers {") < 0);
         verify(qsSrc.indexOf("z: -1") < 0, "QuickSettingsShade must replace z: -1 MouseArea swipe hack");
         verify(qsSrc.indexOf("DragHandler {") >= 0 && qsSrc.indexOf("yAxis.enabled: false") >= 0 && qsSrc.indexOf("dragThreshold: 28") >= 0);
-        verify(qsSrc.indexOf("Flickable.StopAtBounds") < 0);
+        verify(!/boundsBehavior:\s*Flickable\.StopAtBounds\b/.test(qsSrc));
 
         const nsSrc = _readRelativeFile("../../shell/surfaces/NotificationShade.qml");
         verify(nsSrc.indexOf("z: -1") < 0, "NotificationShade must replace z: -1 MouseArea swipe hack");
         verify(nsSrc.indexOf("DragHandler {") >= 0 && nsSrc.indexOf("yAxis.enabled: false") >= 0 && nsSrc.indexOf("dragThreshold: 28") >= 0);
-        verify(nsSrc.indexOf("Flickable.StopAtBounds") < 0);
+        verify(!/boundsBehavior:\s*Flickable\.StopAtBounds\b/.test(nsSrc));
 
         const tileSrc = _readRelativeFile("../../shell/components/ToggleTile.qml");
         verify(tileSrc.indexOf("signal longPressed()") >= 0);
@@ -1026,7 +1027,7 @@ TestCase {
             verify(!pillRadiusRe.test(src), path + " must not use pill radii");
             verify(!lightToggleRe.test(src), path + " must not expose Light/Dark theme toggles");
             verify(src.indexOf("MultiEffect") < 0, path + " must not apply blur effects");
-            verify(src.indexOf("Flickable.StopAtBounds") < 0, path + " must not use StopAtBounds");
+            verify(!/boundsBehavior:\s*Flickable\.StopAtBounds\b/.test(src), path + " must not unconditionally use StopAtBounds");
             verify(src.indexOf("WAVE S4") < 0 && src.indexOf("Wave S4") < 0, path + " must not contain Wave S4 stub placeholders");
         }
 

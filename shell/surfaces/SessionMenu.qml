@@ -10,13 +10,49 @@ OverlayPanelWindow {
 
     signal sessionLockRequested()
 
+    property string confirmAction: ""
+
     panelNamespace: "pale-flint-session"
     onDismissRequested: root.close()
+
+    onActiveChanged: {
+        if (!active) {
+            confirmAction = "";
+            confirmTimer.stop();
+        }
+    }
+
+    onVisibleChanged: {
+        if (visible) {
+            lockBtn.forceActiveFocus();
+        } else {
+            confirmAction = "";
+            confirmTimer.stop();
+        }
+    }
+
+    function _requestConfirmedSystemctl(subcmd) {
+        if (confirmAction === subcmd) {
+            confirmAction = "";
+            confirmTimer.stop();
+            root._runSystemctl(subcmd);
+        } else {
+            confirmAction = subcmd;
+            confirmTimer.restart();
+        }
+    }
 
     function _runSystemctl(subcmd) {
         root.close();
         powerProc.command = ["systemctl", subcmd];
         powerProc.running = true;
+    }
+
+    Timer {
+        id: confirmTimer
+        interval: 3000
+        repeat: false
+        onTriggered: root.confirmAction = ""
     }
 
     Process {
@@ -45,11 +81,15 @@ OverlayPanelWindow {
             spacing: Profile.isTablet ? 18 : 14
 
             IconButton {
+                id: lockBtn
+                objectName: "sessionLockBtn"
                 iconText: "󰌾"
                 variant: "accent"
                 radius: Theme.chamferSm
                 buttonSize: Profile.isTablet ? 64 : 56
-                accessibleLabel: "Lock"
+                accessibleLabel: "ロック"
+                KeyNavigation.left: poweroffBtn
+                KeyNavigation.right: suspendBtn
                 onClicked: {
                     root.close();
                     root.sessionLockRequested();
@@ -57,30 +97,44 @@ OverlayPanelWindow {
             }
 
             IconButton {
+                id: suspendBtn
+                objectName: "sessionSuspendBtn"
                 iconText: "󰤄"
                 variant: "tonal"
                 radius: Theme.chamferSm
                 buttonSize: Profile.isTablet ? 64 : 56
-                accessibleLabel: "Suspend"
+                accessibleLabel: "サスペンド"
+                KeyNavigation.left: lockBtn
+                KeyNavigation.right: rebootBtn
                 onClicked: root._runSystemctl("suspend")
             }
 
             IconButton {
-                iconText: "󰜉"
+                id: rebootBtn
+                objectName: "sessionRebootBtn"
+                iconText: root.confirmAction === "reboot" ? "󰄬" : "󰜉"
                 variant: "danger"
+                active: root.confirmAction === "reboot"
                 radius: Theme.chamferSm
                 buttonSize: Profile.isTablet ? 64 : 56
-                accessibleLabel: "Reboot"
-                onClicked: root._runSystemctl("reboot")
+                accessibleLabel: root.confirmAction === "reboot" ? "再起動を確定" : "再起動"
+                KeyNavigation.left: suspendBtn
+                KeyNavigation.right: poweroffBtn
+                onClicked: root._requestConfirmedSystemctl("reboot")
             }
 
             IconButton {
-                iconText: "󰐥"
+                id: poweroffBtn
+                objectName: "sessionPoweroffBtn"
+                iconText: root.confirmAction === "poweroff" ? "󰄬" : "󰐥"
                 variant: "danger"
+                active: root.confirmAction === "poweroff"
                 radius: Theme.chamferSm
                 buttonSize: Profile.isTablet ? 64 : 56
-                accessibleLabel: "Poweroff"
-                onClicked: root._runSystemctl("poweroff")
+                accessibleLabel: root.confirmAction === "poweroff" ? "電源オフを確定" : "電源オフ"
+                KeyNavigation.left: rebootBtn
+                KeyNavigation.right: lockBtn
+                onClicked: root._requestConfirmedSystemctl("poweroff")
             }
         }
     }

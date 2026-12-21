@@ -223,7 +223,7 @@ Item {
             verify(wallImg !== null && wallScrim !== null);
             compare(String(wallImg.source), "file:///tmp/attopad-wallpaper-test.png");
             compare(wallScrim.visible, true);
-            compare(wallScrim.color, Theme.scrim);
+            compare(wallScrim.color.toString(), "#c70c0e10");
             const homePill = _findByObjectName(surf, "lockCoverHomePill");
             verify(homePill !== null);
             compare(homePill.radius, 0);
@@ -391,9 +391,21 @@ Item {
                 verify(btn.width >= 48, c.name + " width must be >= 48 on tablet, got " + btn.width);
                 verify(btn.height >= 48, c.name + " height must be >= 48 on tablet, got " + btn.height);
 
-                mouseClick(btn);
-                wait(10);
-                compare(c.spy.count, 1);
+                if (c.verb === "suspend") {
+                    mouseClick(btn);
+                    wait(10);
+                    compare(c.spy.count, 1);
+                } else {
+                    // Destructive actions require 2-tap confirmation within 3s.
+                    mouseClick(btn);
+                    wait(10);
+                    compare(powerRow.confirmAction, c.verb);
+                    compare(c.spy.count, 0);
+                    mouseClick(btn);
+                    wait(10);
+                    compare(c.spy.count, 1);
+                    compare(powerRow.confirmAction, "");
+                }
                 compare(powerProc.command, ["systemctl", c.verb]);
                 compare(powerProc.running, true);
                 compare(runningSpy.count, c.expectedRunningChanges);

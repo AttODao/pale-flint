@@ -14,6 +14,10 @@ OverlayPanelWindow {
 
     property var attosJobsService: null
     property string confirmKey: "" // "", "stop-all", "pause-toggle", or "stop:<id>"
+    readonly property bool loading: !!(attosJobsService && (attosJobsService.loading || attosJobsService.refreshing))
+    readonly property string errorText: (attosJobsService && attosJobsService.lastError)
+        ? String(attosJobsService.lastError)
+        : ""
 
     panelNamespace: "pale-flint-attos-jobs"
     onDismissRequested: root.close()
@@ -75,7 +79,7 @@ OverlayPanelWindow {
             // Header
             Item {
                 width: parent.width
-                height: 36
+                height: Profile.isTablet ? 44 : 36
 
                 Row {
                     anchors.left: parent.left
@@ -113,24 +117,60 @@ OverlayPanelWindow {
                         id: pauseBtn
                         readonly property bool isPaused: !!(root.attosJobsService && root.attosJobsService.paused)
                         readonly property bool confirming: root.confirmKey === "pause-toggle"
-                        height: 34
-                        width: confirming ? (pauseLbl.implicitWidth + 24) : 34
+                        height: Profile.isTablet ? 44 : 34
+                        width: confirming ? (pauseLbl.implicitWidth + 24) : (Profile.isTablet ? 44 : 34)
                         chamferTL: false
                         chamferTR: true
                         chamferBL: false
                         chamferBR: false
                         chamferSize: Theme.chamferSm
-                        fillColor: confirming ? Theme.chalkSurface : (pauseArea.pressed ? Theme.surfacePress : Theme.flintPlate)
-                        borderColor: confirming ? Theme.chalkSurface : Theme.hairlineOuter
-                        borderWidth: Theme.borderWidth
+                        fillColor: confirming
+                            ? Theme.chalkSurface
+                            : (pauseArea.pressed
+                                ? Theme.surfacePress
+                                : ((!Profile.isTablet && pauseArea.containsMouse) ? Theme.surfaceHigh : Theme.flintPlate))
+                        borderColor: pauseBtn.activeFocus
+                            ? Theme.sparkAmber
+                            : (confirming ? Theme.chalkSurface : Theme.hairlineOuter)
+                        borderWidth: pauseBtn.activeFocus ? 2 : Theme.borderWidth
                         cornerNotch: confirming
                         sparkColor: Theme.sparkAmber
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.Button
+                        Accessible.name: pauseBtn.confirming
+                            ? (pauseBtn.isPaused ? "再開を確定" : "一時停止を確定")
+                            : (pauseBtn.isPaused ? "再開" : "一時停止")
+
+                        Keys.onReturnPressed: function(event) {
+                            if (!root.attosJobsService) return;
+                            root._requestConfirmed("pause-toggle", function() {
+                                if (pauseBtn.isPaused) root.attosJobsService.resume();
+                                else root.attosJobsService.pause();
+                            });
+                            event.accepted = true;
+                        }
+                        Keys.onEnterPressed: function(event) {
+                            if (!root.attosJobsService) return;
+                            root._requestConfirmed("pause-toggle", function() {
+                                if (pauseBtn.isPaused) root.attosJobsService.resume();
+                                else root.attosJobsService.pause();
+                            });
+                            event.accepted = true;
+                        }
+                        Keys.onSpacePressed: function(event) {
+                            if (!root.attosJobsService) return;
+                            root._requestConfirmed("pause-toggle", function() {
+                                if (pauseBtn.isPaused) root.attosJobsService.resume();
+                                else root.attosJobsService.pause();
+                            });
+                            event.accepted = true;
+                        }
 
                         Text {
                             id: pauseLbl
                             anchors.centerIn: parent
                             text: pauseBtn.confirming
-                                ? (pauseBtn.isPaused ? "CONFIRM RESUME" : "CONFIRM PAUSE")
+                                ? (pauseBtn.isPaused ? "再開を確定" : "一時停止を確定")
                                 : (pauseBtn.isPaused ? "▶" : "⏸")
                             color: pauseBtn.confirming ? Theme.inkOnChalk : Theme.chalkText
                             font.family: Theme.fontMono
@@ -141,6 +181,8 @@ OverlayPanelWindow {
                         MouseArea {
                             id: pauseArea
                             anchors.fill: parent
+                            hoverEnabled: !Profile.isTablet
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (!root.attosJobsService) return;
                                 root._requestConfirmed("pause-toggle", function() {
@@ -154,7 +196,8 @@ OverlayPanelWindow {
                     IconButton {
                         iconText: "✕"
                         radius: Theme.chamferSm
-                        buttonSize: 34
+                        buttonSize: Profile.isTablet ? 44 : 34
+                        accessibleLabel: "閉じる"
                         onClicked: root.close()
                     }
                 }
@@ -164,7 +207,7 @@ OverlayPanelWindow {
             ChamferSurface {
                 visible: !!(root.attosJobsService && root.attosJobsService.preparingForShutdown)
                 width: parent.width
-                height: 46
+                height: Profile.isTablet ? 52 : 46
                 chamferTL: false
                 chamferTR: true
                 chamferBL: false
@@ -179,7 +222,10 @@ OverlayPanelWindow {
                 Text {
                     anchors.left: parent.left
                     anchors.leftMargin: 14
+                    anchors.right: stopAllBtn.left
+                    anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideRight
                     text: {
                         const sec = root.attosJobsService ? root.attosJobsService.shutdownCountdownSec : 0;
                         return sec > 0
@@ -199,22 +245,49 @@ OverlayPanelWindow {
                     anchors.right: parent.right
                     anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
-                    height: 30
+                    height: Profile.isTablet ? 44 : 30
                     width: stopAllLbl.implicitWidth + 24
                     chamferTL: false
                     chamferTR: true
                     chamferBL: false
                     chamferBR: false
                     chamferSize: Theme.chamferSm
-                    fillColor: confirming ? Theme.dangerOxide : Theme.chalkSurface
-                    borderColor: confirming ? Theme.dangerOxide : Theme.chalkSurface
-                    borderWidth: Theme.borderWidth
+                    fillColor: confirming ? Theme.dangerFill : Theme.chalkSurface
+                    borderColor: stopAllBtn.activeFocus
+                        ? Theme.sparkAmber
+                        : (confirming ? Theme.dangerFill : Theme.chalkSurface)
+                    borderWidth: stopAllBtn.activeFocus ? 2 : Theme.borderWidth
+                    activeFocusOnTab: !!(root.attosJobsService && root.attosJobsService.preparingForShutdown)
+                    Accessible.role: Accessible.Button
+                    Accessible.name: stopAllBtn.confirming ? "本当に全停止" : "全停止"
+
+                    Keys.onReturnPressed: function(event) {
+                        if (!root.attosJobsService) return;
+                        root._requestConfirmed("stop-all", function() {
+                            root.attosJobsService.stopAll();
+                        });
+                        event.accepted = true;
+                    }
+                    Keys.onEnterPressed: function(event) {
+                        if (!root.attosJobsService) return;
+                        root._requestConfirmed("stop-all", function() {
+                            root.attosJobsService.stopAll();
+                        });
+                        event.accepted = true;
+                    }
+                    Keys.onSpacePressed: function(event) {
+                        if (!root.attosJobsService) return;
+                        root._requestConfirmed("stop-all", function() {
+                            root.attosJobsService.stopAll();
+                        });
+                        event.accepted = true;
+                    }
 
                     Text {
                         id: stopAllLbl
                         anchors.centerIn: parent
                         text: stopAllBtn.confirming ? "本当に全停止" : "全停止"
-                        color: stopAllBtn.confirming ? Theme.chalkText : Theme.inkOnChalk
+                        color: stopAllBtn.confirming ? Theme.dangerFg : Theme.inkOnChalk
                         font.family: Theme.fontSans
                         font.pixelSize: Theme.px(12)
                         font.weight: Font.DemiBold
@@ -222,6 +295,8 @@ OverlayPanelWindow {
 
                     MouseArea {
                         anchors.fill: parent
+                        hoverEnabled: !Profile.isTablet
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (!root.attosJobsService) return;
                             root._requestConfirmed("stop-all", function() {
@@ -232,14 +307,26 @@ OverlayPanelWindow {
                 }
             }
 
-            // Empty state
+            // Error status line
+            Text {
+                objectName: "attosJobsErrorText"
+                visible: root.errorText.length > 0
+                width: parent.width
+                text: root.errorText
+                color: Theme.dangerOxide
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.px(12)
+                wrapMode: Text.Wrap
+            }
+
+            // Empty / Loading state
             Text {
                 visible: !root.attosJobsService || root.attosJobsService.count === 0
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 topPadding: 12
                 bottomPadding: 12
-                text: "実行中のジョブはありません"
+                text: root.loading ? "ジョブを取得中..." : "実行中のジョブはありません"
                 color: Theme.flintTextMuted
                 font.family: Theme.fontSans
                 font.pixelSize: Theme.px(13)
@@ -257,7 +344,7 @@ OverlayPanelWindow {
                     anchors.margins: 8
                     contentHeight: jobsCol.implicitHeight
                     clip: true
-                    boundsBehavior: Flickable.DragAndOvershootBounds
+                    boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
                     boundsMovement: Flickable.FollowBoundsBehavior
                     flickDeceleration: Theme.flickDeceleration
                     maximumFlickVelocity: Theme.flickMaxVelocity
@@ -339,22 +426,53 @@ OverlayPanelWindow {
                                         id: stopBtn
                                         visible: rowRect.modelData.stoppable
                                         anchors.verticalCenter: parent.verticalCenter
-                                        height: 34
-                                        width: rowRect.confirming ? (stopLbl.implicitWidth + 22) : 34
+                                        height: Profile.isTablet ? 44 : 34
+                                        width: rowRect.confirming ? (stopLbl.implicitWidth + 22) : (Profile.isTablet ? 44 : 34)
                                         chamferTL: false
                                         chamferTR: true
                                         chamferBL: false
                                         chamferBR: false
                                         chamferSize: Theme.chamferSm
-                                        fillColor: rowRect.confirming ? Theme.dangerOxide : (stopArea.pressed ? Theme.surfacePress : Theme.flintWell)
-                                        borderColor: rowRect.confirming ? Theme.dangerOxide : Theme.hairlineOuter
-                                        borderWidth: Theme.borderWidth
+                                        fillColor: rowRect.confirming
+                                            ? Theme.dangerFill
+                                            : (stopArea.pressed
+                                                ? Theme.surfacePress
+                                                : ((!Profile.isTablet && stopArea.containsMouse) ? Theme.surfaceHigh : Theme.flintWell))
+                                        borderColor: stopBtn.activeFocus
+                                            ? Theme.sparkAmber
+                                            : (rowRect.confirming ? Theme.dangerFill : Theme.hairlineOuter)
+                                        borderWidth: stopBtn.activeFocus ? 2 : Theme.borderWidth
+                                        activeFocusOnTab: rowRect.modelData.stoppable
+                                        Accessible.role: Accessible.Button
+                                        Accessible.name: rowRect.confirming ? "停止を確定" : "ジョブを停止"
+
+                                        Keys.onReturnPressed: function(event) {
+                                            if (!root.attosJobsService) return;
+                                            root._requestConfirmed(rowRect.key, function() {
+                                                root.attosJobsService.stopJob(rowRect.modelData.id);
+                                            });
+                                            event.accepted = true;
+                                        }
+                                        Keys.onEnterPressed: function(event) {
+                                            if (!root.attosJobsService) return;
+                                            root._requestConfirmed(rowRect.key, function() {
+                                                root.attosJobsService.stopJob(rowRect.modelData.id);
+                                            });
+                                            event.accepted = true;
+                                        }
+                                        Keys.onSpacePressed: function(event) {
+                                            if (!root.attosJobsService) return;
+                                            root._requestConfirmed(rowRect.key, function() {
+                                                root.attosJobsService.stopJob(rowRect.modelData.id);
+                                            });
+                                            event.accepted = true;
+                                        }
 
                                         Text {
                                             id: stopLbl
                                             anchors.centerIn: parent
                                             text: rowRect.confirming ? "停止" : "✕"
-                                            color: Theme.chalkText
+                                            color: rowRect.confirming ? Theme.dangerFg : Theme.chalkText
                                             font.family: Theme.fontSans
                                             font.pixelSize: rowRect.confirming ? Theme.px(12) : 13
                                             font.weight: Font.Medium
@@ -363,6 +481,8 @@ OverlayPanelWindow {
                                         MouseArea {
                                             id: stopArea
                                             anchors.fill: parent
+                                            hoverEnabled: !Profile.isTablet
+                                            cursorShape: Qt.PointingHandCursor
                                             onClicked: {
                                                 if (!root.attosJobsService) return;
                                                 root._requestConfirmed(rowRect.key, function() {

@@ -1385,6 +1385,7 @@ ShellRoot {
     PolkitDialog {
         id: polkitDialog
         polkitService: polkitSvc
+        oskAutoService: oskAutoSvc
     }
 
     SessionMenu {
@@ -1424,6 +1425,7 @@ ShellRoot {
         extraDimOverlay: extraDimSvc
         customTileService: customTileSvc
         oskAutoService: oskAutoSvc
+        caldavService: calDavSvc
         calendarEvents: calDavSvc.events
         tailscaleConnected: tailscaleSvc.connected
         recordingActive: recorderSvc.recording
@@ -1448,6 +1450,7 @@ ShellRoot {
     ClipboardPanel {
         id: clipboardPanel
         clipboardService: clipboardSvc
+        oskAutoService: oskAutoSvc
     }
 
     QuickNotePanel {

@@ -193,16 +193,15 @@ Item {
             compare(mockMpris.toggleCount, 1);
             compare(mockMpris.nextCount, 1);
 
-            // Narrow portrait 720x1280: stacked 1-column grid
+            // Narrow portrait 720x1280: stacked 1-column grid, companion hidden during auth (< 900px) to prevent vertical overflow.
             const surfPort = _createSurface(720, 1280);
             const gridP = _findByObjectName(surfPort, "lockMainGrid");
             const authP = _findByObjectName(surfPort, "lockAuthCard");
-            const mediaP = _findByObjectName(surfPort, "lockMediaCard");
-            verify(gridP !== null && authP !== null && mediaP !== null);
+            const companionP = _findByObjectName(surfPort, "lockCompanionColumn");
+            verify(gridP !== null && authP !== null && companionP !== null);
             compare(gridP.columns, 1);
             verify(authP.width > 0 && authP.height > 0);
-            verify(mediaP.width > 0 && mediaP.height > 0);
-            verify(!_rectsOverlap(authP, mediaP), "Auth card and media card overlap in portrait");
+            compare(companionP.visible, false);
         }
 
         function test_media_card_handles_null_fields_and_stays_interactive() {
@@ -286,7 +285,17 @@ Item {
                 lockScreen.togglePowerMenu();
                 wait(20);
                 compare(lockScreen.powerMenuOpen, true);
-                mouseClick(cases[i].btn);
+                if (cases[i].subcmd === "suspend") {
+                    mouseClick(cases[i].btn);
+                } else {
+                    // Destructive actions require 2-tap confirmation within 3s.
+                    mouseClick(cases[i].btn);
+                    compare(lockScreen.powerConfirmAction, cases[i].subcmd);
+                    compare(lockScreen.powerMenuOpen, true);
+                    compare(powerProc.running, false);
+                    mouseClick(cases[i].btn);
+                    compare(lockScreen.powerConfirmAction, "");
+                }
                 compare(lockScreen.powerMenuOpen, false);
                 compare(overlay.visible, false);
                 compare(powerProc.command.length, 2);

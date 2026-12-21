@@ -17,6 +17,11 @@ ChamferSurface {
 
     implicitWidth: Profile.isTablet ? 84 : 68
     implicitHeight: Profile.isTablet ? 48 : 32
+    activeFocusOnTab: root.enabledToggle
+    Accessible.role: Accessible.CheckBox
+    Accessible.checkable: true
+    Accessible.checked: root.checked
+    Accessible.name: root.checked ? root.onLabel : root.offLabel
     chamferTL: false
     chamferTR: true
     chamferBL: false
@@ -26,14 +31,35 @@ ChamferSurface {
         ? Theme.flintBase
         : (root.checked
             ? Theme.chalkSurface
-            : (toggleTap.pressed ? Theme.surfacePress : Theme.flintPlate))
-    borderColor: !root.enabledToggle
-        ? Theme.hairlineInner
-        : (root.checked ? Theme.chalkSurface : Theme.hairlineOuter)
-    borderWidth: Theme.borderWidth
+            : (toggleTap.pressed
+                ? Theme.surfacePress
+                : ((!Profile.isTablet && toggleHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate)))
+    borderColor: root.activeFocus
+        ? Theme.sparkAmber
+        : (!root.enabledToggle ? Theme.hairlineInner : (root.checked ? Theme.chalkSurface : Theme.hairlineOuter))
+    borderWidth: root.activeFocus ? 2 : Theme.borderWidth
     cornerNotch: root.checked && root.enabledToggle
     sparkColor: Theme.sparkAmber
     opacity: root.enabledToggle ? 1.0 : 0.45
+
+    Keys.onReturnPressed: function(event) {
+        if (root.enabledToggle) {
+            root.toggled(!root.checked);
+            event.accepted = true;
+        }
+    }
+    Keys.onEnterPressed: function(event) {
+        if (root.enabledToggle) {
+            root.toggled(!root.checked);
+            event.accepted = true;
+        }
+    }
+    Keys.onSpacePressed: function(event) {
+        if (root.enabledToggle) {
+            root.toggled(!root.checked);
+            event.accepted = true;
+        }
+    }
 
     Row {
         anchors.centerIn: parent
@@ -56,6 +82,12 @@ ChamferSurface {
             font.weight: Font.DemiBold
             font.letterSpacing: 0.6
         }
+    }
+
+    HoverHandler {
+        id: toggleHover
+        enabled: !Profile.isTablet
+        cursorShape: root.enabledToggle ? Qt.PointingHandCursor : Qt.ForbiddenCursor
     }
 
     TapHandler {

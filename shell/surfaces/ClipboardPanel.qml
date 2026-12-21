@@ -9,11 +9,27 @@ OverlayPanelWindow {
     id: root
 
     property var clipboardService: null
+    property var oskAutoService: null
     property string queryText: ""
     property int selectedIndex: 0
+    property bool confirmClear: false
 
     panelNamespace: "pale-flint-clipboard"
     onDismissRequested: root.close()
+
+    function _syncOskFocus() {
+        if (root.oskAutoService) {
+            root.oskAutoService.setShellInputFocused(!!(searchInput.activeFocus && root.active), "clipboard");
+        }
+    }
+
+    onActiveChanged: {
+        if (!active) {
+            confirmClear = false;
+            confirmClearTimer.stop();
+        }
+        _syncOskFocus();
+    }
 
     readonly property var filteredEntries: clipboardService
         ? clipboardService.search(queryText)
@@ -40,6 +56,8 @@ OverlayPanelWindow {
 
     function close() {
         active = false;
+        confirmClear = false;
+        confirmClearTimer.stop();
         queryText = "";
         selectedIndex = 0;
     }
@@ -80,6 +98,13 @@ OverlayPanelWindow {
         onTriggered: searchInput.forceActiveFocus()
     }
 
+    Timer {
+        id: confirmClearTimer
+        interval: 3000
+        repeat: false
+        onTriggered: root.confirmClear = false
+    }
+
     ChamferSurface {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
@@ -106,7 +131,7 @@ OverlayPanelWindow {
             // Header
             Item {
                 width: parent.width
-                height: 36
+                height: Profile.isTablet ? 44 : 36
 
                 Text {
                     anchors.left: parent.left
@@ -120,15 +145,23 @@ OverlayPanelWindow {
                 }
 
                 IconButton {
+                    objectName: "clipboardClearBtn"
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    iconText: "󰩺"
-                    variant: "tonal"
+                    iconText: root.confirmClear ? "󰄬" : "󰩺"
+                    variant: root.confirmClear ? "accent" : "tonal"
                     radius: Theme.chamferSm
-                    buttonSize: 34
-                    accessibleLabel: "Clear clipboard history"
+                    buttonSize: Profile.isTablet ? 44 : 34
+                    accessibleLabel: root.confirmClear ? "履歴の全消去を確定" : "履歴をすべて消去"
                     onClicked: {
-                        if (root.clipboardService) root.clipboardService.clearAll();
+                        if (!root.confirmClear) {
+                            root.confirmClear = true;
+                            confirmClearTimer.restart();
+                        } else {
+                            root.confirmClear = false;
+                            confirmClearTimer.stop();
+                            if (root.clipboardService) root.clipboardService.clearAll();
+                        }
                     }
                 }
             }
@@ -136,7 +169,7 @@ OverlayPanelWindow {
             // Search box
             RecessedWell {
                 width: parent.width
-                height: 42
+                height: Profile.isTablet ? 48 : 42
                 fillColor: Theme.flintWell
                 topBorderColor: searchInput.activeFocus ? Theme.sparkAmber : Theme.wellBorder
                 bottomBorderColor: searchInput.activeFocus ? Theme.sparkAmber : Theme.wellCatchlight
@@ -149,6 +182,9 @@ OverlayPanelWindow {
                     verticalAlignment: Text.AlignVCenter
                     text: root.queryText
                     onTextChanged: root.queryText = text
+                    onActiveFocusChanged: root._syncOskFocus()
+                    Accessible.role: Accessible.EditableText
+                    Accessible.name: "クリップボード履歴を検索"
                     color: Theme.chalkText
                     selectionColor: Theme.chalkSurface
                     selectedTextColor: Theme.inkOnChalk
@@ -181,8 +217,8 @@ OverlayPanelWindow {
                         anchors.fill: parent
                         verticalAlignment: Text.AlignVCenter
                         visible: searchInput.text.length === 0
-                        text: "Search clipboard..."
-                        color: Theme.inkFaint
+                        text: "履歴を検索..."
+                        color: Theme.flintTextMuted
                         font.family: Theme.fontSans
                         font.pixelSize: Theme.px(14)
                     }
@@ -192,7 +228,7 @@ OverlayPanelWindow {
             // Entries list inside RecessedWell
             RecessedWell {
                 width: parent.width
-                height: parent.height - 102
+                height: parent.height - (Profile.isTablet ? 116 : 102)
                 fillColor: Theme.flintWell
 
                 ListView {
@@ -201,7 +237,7 @@ OverlayPanelWindow {
                     anchors.margins: 6
                     clip: true
                     spacing: 6
-                    boundsBehavior: Flickable.DragAndOvershootBounds
+                    boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
                     boundsMovement: Flickable.FollowBoundsBehavior
                     flickDeceleration: Theme.flickDeceleration
                     maximumFlickVelocity: Theme.flickMaxVelocity
@@ -230,7 +266,9 @@ OverlayPanelWindow {
                         chamferBL: false
                         chamferBR: false
                         chamferSize: Theme.chamferSm
-                        fillColor: clipCard.isSelected ? Theme.chalkSurface : Theme.flintPlate
+                        fillColor: clipCard.isSelected
+                            ? Theme.chalkSurface
+                            : ((!Profile.isTablet && clipCardMouse.containsMouse) ? Theme.surfaceHigh : Theme.flintPlate)
                         borderColor: clipCard.isSelected ? Theme.sparkAmber : Theme.hairlineOuter
                         borderWidth: Theme.borderWidth
                         cornerNotch: clipCard.isSelected
@@ -256,7 +294,7 @@ OverlayPanelWindow {
 
                             Column {
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: Math.max(80, parent.width - (clipCard.modelData.type === "image" ? 148 : 84))
+                                width: Math.max(80, parent.width - (clipCard.modelData.type === "image" ? (Profile.isTablet ? 172 : 148) : (Profile.isTablet ? 108 : 84)))
                                 spacing: 4
 
                                 InlayBadge {
@@ -290,8 +328,8 @@ OverlayPanelWindow {
                                 iconText: clipCard.isPinned ? "󰐃" : "󰤱"
                                 variant: clipCard.isPinned ? "accent" : "ghost"
                                 radius: Theme.chamferSm
-                                buttonSize: 32
-                                accessibleLabel: clipCard.isPinned ? "Unpin entry" : "Pin entry"
+                                buttonSize: Profile.isTablet ? 44 : 32
+                                accessibleLabel: clipCard.isPinned ? "ピン留めを解除" : "ピン留め"
                                 onClicked: {
                                     if (root.clipboardService) root.clipboardService.togglePin(clipCard.modelData.id);
                                 }
@@ -302,8 +340,8 @@ OverlayPanelWindow {
                                 iconText: "✕"
                                 variant: "ghost"
                                 radius: Theme.chamferSm
-                                buttonSize: 32
-                                accessibleLabel: "Delete entry"
+                                buttonSize: Profile.isTablet ? 44 : 32
+                                accessibleLabel: "履歴を削除"
                                 onClicked: {
                                     if (root.clipboardService) root.clipboardService.deleteEntry(clipCard.modelData.id);
                                 }
@@ -311,8 +349,11 @@ OverlayPanelWindow {
                         }
 
                         MouseArea {
+                            id: clipCardMouse
                             anchors.fill: parent
-                            anchors.rightMargin: 84
+                            anchors.rightMargin: Profile.isTablet ? 108 : 84
+                            hoverEnabled: !Profile.isTablet
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 root.selectedIndex = clipCard.index;
                                 if (root.clipboardService) root.clipboardService.copyEntry(clipCard.modelData.id);
@@ -323,9 +364,12 @@ OverlayPanelWindow {
                 }
 
                 Text {
+                    objectName: "clipboardEmptyText"
                     visible: root.filteredEntries.length === 0
                     anchors.centerIn: parent
-                    text: "CLIPBOARD IS EMPTY"
+                    text: root.queryText.trim().length > 0
+                        ? "一致する履歴がありません"
+                        : "クリップボードは空です"
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
                     font.pixelSize: Theme.px(11)

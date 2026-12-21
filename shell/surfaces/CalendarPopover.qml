@@ -13,7 +13,12 @@ Item {
     id: root
 
     property var events: []
+    property var caldavService: null
     property int weekStartsOn: 0 // 0 = Sunday, 1 = Monday
+    readonly property bool syncing: !!(caldavService && (caldavService.refreshing || caldavService.loading))
+    readonly property string syncError: (caldavService && caldavService.lastError)
+        ? String(caldavService.lastError)
+        : ""
 
     property int displayYear: (new Date()).getFullYear()
     property int displayMonth: (new Date()).getMonth() + 1
@@ -150,7 +155,7 @@ Item {
         // Header: Month label + 今日 chamfer button + < > chevrons
         Item {
             width: parent.width
-            height: 32
+            height: Profile.isTablet ? 44 : 32
 
             Text {
                 anchors.left: parent.left
@@ -171,7 +176,7 @@ Item {
                 ChamferSurface {
                     id: todayBtn
                     anchors.verticalCenter: parent.verticalCenter
-                    height: 28
+                    height: Profile.isTablet ? 44 : 28
                     width: todayLbl.implicitWidth + 20
                     chamferTL: false
                     chamferTR: true
@@ -179,8 +184,24 @@ Item {
                     chamferBR: false
                     chamferSize: Theme.chamferSm
                     fillColor: todayMouse.pressed ? Theme.surfacePress : (todayMouse.containsMouse ? Theme.surfaceHigh : Theme.flintPlate)
-                    borderColor: Theme.hairlineOuter
-                    borderWidth: Theme.borderWidth
+                    borderColor: todayBtn.activeFocus ? Theme.sparkAmber : Theme.hairlineOuter
+                    borderWidth: todayBtn.activeFocus ? 2 : Theme.borderWidth
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "今日"
+
+                    Keys.onReturnPressed: function(event) {
+                        root.goToday();
+                        event.accepted = true;
+                    }
+                    Keys.onEnterPressed: function(event) {
+                        root.goToday();
+                        event.accepted = true;
+                    }
+                    Keys.onSpacePressed: function(event) {
+                        root.goToday();
+                        event.accepted = true;
+                    }
 
                     Text {
                         id: todayLbl
@@ -196,6 +217,7 @@ Item {
                         id: todayMouse
                         anchors.fill: parent
                         hoverEnabled: !Profile.isTablet
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.goToday()
                     }
                 }
@@ -206,8 +228,8 @@ Item {
                     iconText: "‹"
                     variant: "tonal"
                     radius: Theme.chamferSm
-                    buttonSize: 32
-                    accessibleLabel: "Previous month"
+                    buttonSize: Profile.isTablet ? 44 : 32
+                    accessibleLabel: "前の月"
                     onClicked: root.stepMonth(-1)
                 }
 
@@ -215,8 +237,8 @@ Item {
                     iconText: "›"
                     variant: "tonal"
                     radius: Theme.chamferSm
-                    buttonSize: 32
-                    accessibleLabel: "Next month"
+                    buttonSize: Profile.isTablet ? 44 : 32
+                    accessibleLabel: "次の月"
                     onClicked: root.stepMonth(1)
                 }
             }
@@ -337,10 +359,10 @@ Item {
                                     if (cellSlot.isOut) return Theme.flintTextMuted;
                                     return Theme.chalkText;
                                 }
-                                opacity: cellSlot.isOut ? 0.45 : 1.0
+                                opacity: 1.0
                                 font.family: Theme.fontMono
                                 font.pixelSize: Theme.px(13)
-                                font.weight: (cellSlot.isTodayUnselected || cellSlot.isSel) ? Font.Bold : Font.Medium
+                                font.weight: (cellSlot.isTodayUnselected || cellSlot.isSel) ? Font.Bold : (cellSlot.isOut ? Font.Normal : Font.Medium)
                                 font.features: ({ "tnum": 1 })
                             }
 
@@ -357,13 +379,14 @@ Item {
                                     ? Theme.inkOnChalk
                                     : (cellSlot.modelData.eventColor ? cellSlot.modelData.eventColor : Theme.sparkAmber)
                             }
+                        }
 
-                            MouseArea {
-                                id: cellMouse
-                                anchors.fill: parent
-                                hoverEnabled: !Profile.isTablet
-                                onClicked: root.selectCell(cellSlot.modelData)
-                            }
+                        MouseArea {
+                            id: cellMouse
+                            anchors.fill: parent
+                            hoverEnabled: !Profile.isTablet
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.selectCell(cellSlot.modelData)
                         }
                     }
                 }
@@ -422,7 +445,28 @@ Item {
             }
 
             Text {
-                visible: root.selectedEvents.length === 0
+                objectName: "calendarSyncErrorText"
+                visible: root.syncError.length > 0
+                width: parent.width
+                text: root.syncError
+                color: Theme.dangerOxide
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.px(11)
+                wrapMode: Text.Wrap
+            }
+
+            Text {
+                objectName: "calendarSyncingText"
+                visible: root.syncing && root.selectedEvents.length === 0
+                width: parent.width
+                text: "カレンダーを同期中..."
+                color: Theme.flintTextMuted
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.px(12)
+            }
+
+            Text {
+                visible: root.selectedEvents.length === 0 && !root.syncing
                 width: parent.width
                 text: "予定なし"
                 color: Theme.flintTextMuted

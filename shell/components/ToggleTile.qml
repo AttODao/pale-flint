@@ -28,6 +28,11 @@ Item {
     implicitWidth: 180
     implicitHeight: 56
 
+    Accessible.role: Accessible.CheckBox
+    Accessible.name: root.subtitle.length > 0 ? (root.title + " (" + root.subtitle + ")") : root.title
+    Accessible.checkable: true
+    Accessible.checked: root.checked
+
     readonly property bool _pressed: mainTap.pressed || expandTap.pressed
     readonly property bool _showFocusRing: root.activeFocus || root.focusHighlight
     readonly property bool _hasMultiState: root.stateSteps > 1 && root.stateIndex >= 0
@@ -38,7 +43,9 @@ Item {
                 ? Theme.chalkText
                 : Theme.chalkSurface;
         }
-        return mainTap.pressed ? Theme.surfacePress : Theme.flintPlate;
+        return mainTap.pressed
+            ? Theme.surfacePress
+            : ((!Profile.isTablet && mainHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate);
     }
 
     function _triggerToggle() {
@@ -50,15 +57,31 @@ Item {
     }
 
     Keys.onReturnPressed: function(event) {
-        root._triggerToggle();
+        if ((event.modifiers & Qt.ShiftModifier) && root.hasExpand) {
+            root.expandClicked();
+        } else {
+            root._triggerToggle();
+        }
         event.accepted = true;
     }
     Keys.onEnterPressed: function(event) {
-        root._triggerToggle();
+        if ((event.modifiers & Qt.ShiftModifier) && root.hasExpand) {
+            root.expandClicked();
+        } else {
+            root._triggerToggle();
+        }
         event.accepted = true;
     }
     Keys.onSpacePressed: function(event) {
         root._triggerToggle();
+        event.accepted = true;
+    }
+    Keys.onMenuPressed: function(event) {
+        if (root.hasExpand) {
+            root.expandClicked();
+        } else {
+            root.longPressed();
+        }
         event.accepted = true;
     }
 
@@ -147,8 +170,8 @@ Item {
                             color: lit
                                 ? (root.checked ? Theme.inkOnChalk : root.stateAccentColor)
                                 : (root.checked
-                                    ? Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.24)
-                                    : Theme.hairlineInner)
+                                    ? Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.48)
+                                    : Qt.rgba(Theme.flintTextMuted.r, Theme.flintTextMuted.g, Theme.flintTextMuted.b, 0.78))
                         }
                     }
                 }
@@ -166,6 +189,7 @@ Item {
             HoverHandler {
                 id: mainHover
                 enabled: !Profile.isTablet
+                cursorShape: Qt.PointingHandCursor
             }
 
             TapHandler {
@@ -184,6 +208,31 @@ Item {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             width: Profile.isTablet ? 48 : 44
+            activeFocusOnTab: root.hasExpand && root.activeFocusOnTab
+            Accessible.role: Accessible.Button
+            Accessible.name: root.title + " の詳細"
+
+            Keys.onReturnPressed: function(event) {
+                root.expandClicked();
+                event.accepted = true;
+            }
+            Keys.onEnterPressed: function(event) {
+                root.expandClicked();
+                event.accepted = true;
+            }
+            Keys.onSpacePressed: function(event) {
+                root.expandClicked();
+                event.accepted = true;
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                visible: expandArea.activeFocus
+                color: "transparent"
+                border.width: 2
+                border.color: Theme.sparkAmber
+                z: 2
+            }
 
             Rectangle {
                 anchors.fill: parent
@@ -217,6 +266,7 @@ Item {
             HoverHandler {
                 id: expandHover
                 enabled: !Profile.isTablet
+                cursorShape: Qt.PointingHandCursor
             }
 
             TapHandler {

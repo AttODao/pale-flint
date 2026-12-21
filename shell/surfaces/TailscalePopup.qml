@@ -10,6 +10,10 @@ OverlayPanelWindow {
     id: root
 
     property var tailscaleService: null
+    readonly property bool refreshing: !!(tailscaleService && (tailscaleService.refreshing || tailscaleService.busy))
+    readonly property string errorText: (tailscaleService && tailscaleService.lastError)
+        ? String(tailscaleService.lastError)
+        : ""
 
     panelNamespace: "pale-flint-tailscale"
     onDismissRequested: root.close()
@@ -44,7 +48,7 @@ OverlayPanelWindow {
             // Header
             Item {
                 width: parent.width
-                height: 34
+                height: Profile.isTablet ? 44 : 34
 
                 Row {
                     anchors.left: parent.left
@@ -81,23 +85,43 @@ OverlayPanelWindow {
                     ChamferSurface {
                         id: toggleBtn
                         readonly property bool isUp: !!(root.tailscaleService && root.tailscaleService.connected)
-                        height: 32
+                        height: Profile.isTablet ? 44 : 32
                         width: toggleLbl.implicitWidth + 22
                         chamferTL: false
                         chamferTR: true
                         chamferBL: false
                         chamferBR: false
                         chamferSize: Theme.chamferSm
-                        fillColor: isUp ? Theme.chalkSurface : Theme.flintPlate
-                        borderColor: isUp ? Theme.chalkSurface : Theme.hairlineOuter
-                        borderWidth: Theme.borderWidth
+                        fillColor: isUp
+                            ? Theme.chalkSurface
+                            : ((!Profile.isTablet && toggleArea.containsMouse) ? Theme.surfaceHigh : Theme.flintPlate)
+                        borderColor: toggleBtn.activeFocus
+                            ? Theme.sparkAmber
+                            : (isUp ? Theme.chalkSurface : Theme.hairlineOuter)
+                        borderWidth: toggleBtn.activeFocus ? 2 : Theme.borderWidth
                         cornerNotch: isUp
                         sparkColor: Theme.sparkAmber
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.Button
+                        Accessible.name: toggleBtn.isUp ? "Tailscale を切断" : "Tailscale を接続"
+
+                        Keys.onReturnPressed: function(event) {
+                            if (root.tailscaleService) root.tailscaleService.toggleUp();
+                            event.accepted = true;
+                        }
+                        Keys.onEnterPressed: function(event) {
+                            if (root.tailscaleService) root.tailscaleService.toggleUp();
+                            event.accepted = true;
+                        }
+                        Keys.onSpacePressed: function(event) {
+                            if (root.tailscaleService) root.tailscaleService.toggleUp();
+                            event.accepted = true;
+                        }
 
                         Text {
                             id: toggleLbl
                             anchors.centerIn: parent
-                            text: toggleBtn.isUp ? "CONNECTED" : "DISCONNECTED"
+                            text: toggleBtn.isUp ? "接続済み" : "未接続"
                             color: toggleBtn.isUp ? Theme.inkOnChalk : Theme.flintTextMuted
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.px(10)
@@ -106,7 +130,10 @@ OverlayPanelWindow {
                         }
 
                         MouseArea {
+                            id: toggleArea
                             anchors.fill: parent
+                            hoverEnabled: !Profile.isTablet
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (root.tailscaleService) root.tailscaleService.toggleUp();
                             }
@@ -116,7 +143,8 @@ OverlayPanelWindow {
                     IconButton {
                         iconText: "✕"
                         radius: Theme.chamferSm
-                        buttonSize: 32
+                        buttonSize: Profile.isTablet ? 44 : 32
+                        accessibleLabel: "閉じる"
                         onClicked: root.close()
                     }
                 }
@@ -126,7 +154,7 @@ OverlayPanelWindow {
             ChamferSurface {
                 visible: !!(root.tailscaleService && root.tailscaleService.activeExitNodeName.length > 0)
                 width: parent.width
-                height: 38
+                height: Profile.isTablet ? 52 : 38
                 chamferTL: false
                 chamferTR: true
                 chamferBL: false
@@ -139,33 +167,89 @@ OverlayPanelWindow {
                 Text {
                     anchors.left: parent.left
                     anchors.leftMargin: 12
+                    anchors.right: clearHitWrap.left
+                    anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "EXIT NODE: " + (root.tailscaleService ? root.tailscaleService.activeExitNodeName : "")
+                    elide: Text.ElideRight
+                    text: "出口ノード: " + (root.tailscaleService ? root.tailscaleService.activeExitNodeName : "")
                     color: Theme.chalkText
                     font.family: Theme.fontMono
                     font.pixelSize: Theme.px(11)
                     font.weight: Font.DemiBold
                 }
 
-                InlayBadge {
+                Item {
+                    id: clearHitWrap
                     anchors.right: parent.right
-                    anchors.rightMargin: 8
+                    anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "CLEAR"
-                    active: false
-                    showCornerNotch: false
-                    chamferSize: Theme.chamferSm
-                    fontPixelSize: Theme.px(10)
-                    horizontalPadding: 8
-                    verticalPadding: 3
-                    inactiveFillColor: Theme.flintWell
-                    inactiveTextColor: Theme.chalkText
-                    borderColor: Theme.hairlineOuter
-                    clickable: true
-                    onClicked: {
+                    width: Math.max(Profile.isTablet ? 44 : 0, clearBadge.implicitWidth)
+                    height: Profile.isTablet ? 44 : clearBadge.implicitHeight
+                    activeFocusOnTab: !!(root.tailscaleService && root.tailscaleService.activeExitNodeName.length > 0)
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "出口ノードを解除"
+
+                    Keys.onReturnPressed: function(event) {
                         if (root.tailscaleService) root.tailscaleService.clearExitNode();
+                        event.accepted = true;
+                    }
+                    Keys.onEnterPressed: function(event) {
+                        if (root.tailscaleService) root.tailscaleService.clearExitNode();
+                        event.accepted = true;
+                    }
+                    Keys.onSpacePressed: function(event) {
+                        if (root.tailscaleService) root.tailscaleService.clearExitNode();
+                        event.accepted = true;
+                    }
+
+                    InlayBadge {
+                        id: clearBadge
+                        anchors.centerIn: parent
+                        text: "解除"
+                        active: false
+                        showCornerNotch: false
+                        chamferSize: Theme.chamferSm
+                        fontPixelSize: Theme.px(10)
+                        horizontalPadding: 8
+                        verticalPadding: Profile.isTablet ? 8 : 3
+                        inactiveFillColor: Theme.flintWell
+                        inactiveTextColor: Theme.chalkText
+                        borderColor: clearHitWrap.activeFocus ? Theme.sparkAmber : Theme.hairlineOuter
+                        clickable: false
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: clearHitWrap.activeFocus
+                        color: "transparent"
+                        border.width: 2
+                        border.color: Theme.sparkAmber
+                    }
+
+                    HoverHandler {
+                        enabled: !Profile.isTablet
+                        cursorShape: Qt.PointingHandCursor
+                    }
+
+                    TapHandler {
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: {
+                            if (root.tailscaleService) root.tailscaleService.clearExitNode();
+                        }
                     }
                 }
+            }
+
+            // Error status line
+            Text {
+                objectName: "tailscaleErrorText"
+                visible: root.errorText.length > 0
+                width: parent.width
+                text: root.errorText
+                color: Theme.dangerOxide
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.px(11)
+                wrapMode: Text.Wrap
             }
 
             // Peers list inside RecessedWell
@@ -179,7 +263,7 @@ OverlayPanelWindow {
                     anchors.margins: 8
                     contentHeight: peersCol.implicitHeight
                     clip: true
-                    boundsBehavior: Flickable.DragAndOvershootBounds
+                    boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
                     boundsMovement: Flickable.FollowBoundsBehavior
                     flickDeceleration: Theme.flickDeceleration
                     maximumFlickVelocity: Theme.flickMaxVelocity
@@ -201,9 +285,11 @@ OverlayPanelWindow {
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
                             topPadding: 14
-                            text: (root.tailscaleService && root.tailscaleService.available)
-                                ? "NO PEERS FOUND"
-                                : "TAILSCALE UNAVAILABLE"
+                            text: root.refreshing
+                                ? "ピアを取得中..."
+                                : ((root.tailscaleService && root.tailscaleService.available)
+                                    ? "ピアが見つかりません"
+                                    : "Tailscale は利用できません")
                             color: Theme.flintTextMuted
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.px(11)
@@ -229,15 +315,42 @@ OverlayPanelWindow {
                                 fillColor: isExitActive
                                     ? Theme.chalkSurface
                                     : (peerArea.pressed ? Theme.surfacePress : (peerArea.containsMouse ? Theme.surfaceHigh : Theme.flintPlate))
-                                borderColor: isExitActive ? Theme.chalkSurface : Theme.hairlineOuter
-                                borderWidth: Theme.borderWidth
+                                borderColor: peerRow.activeFocus
+                                    ? Theme.sparkAmber
+                                    : (isExitActive ? Theme.chalkSurface : Theme.hairlineOuter)
+                                borderWidth: peerRow.activeFocus ? 2 : Theme.borderWidth
                                 cornerNotch: isExitActive
                                 sparkColor: Theme.sparkAmber
+                                activeFocusOnTab: peerRow.canBeExit || peerRow.isExitActive
+                                Accessible.role: Accessible.Button
+                                Accessible.name: String(peerRow.modelData.name || "")
+
+                                Keys.onReturnPressed: function(event) {
+                                    if (!root.tailscaleService) return;
+                                    if (peerRow.isExitActive) root.tailscaleService.clearExitNode();
+                                    else if (peerRow.canBeExit) root.tailscaleService.setExitNode(peerRow.modelData.ip || peerRow.modelData.name);
+                                    event.accepted = true;
+                                }
+                                Keys.onEnterPressed: function(event) {
+                                    if (!root.tailscaleService) return;
+                                    if (peerRow.isExitActive) root.tailscaleService.clearExitNode();
+                                    else if (peerRow.canBeExit) root.tailscaleService.setExitNode(peerRow.modelData.ip || peerRow.modelData.name);
+                                    event.accepted = true;
+                                }
+                                Keys.onSpacePressed: function(event) {
+                                    if (!root.tailscaleService) return;
+                                    if (peerRow.isExitActive) root.tailscaleService.clearExitNode();
+                                    else if (peerRow.canBeExit) root.tailscaleService.setExitNode(peerRow.modelData.ip || peerRow.modelData.name);
+                                    event.accepted = true;
+                                }
 
                                 Row {
                                     anchors.left: parent.left
                                     anchors.leftMargin: 12
+                                    anchors.right: peerIp.left
+                                    anchors.rightMargin: 8
                                     anchors.verticalCenter: parent.verticalCenter
+                                    clip: true
                                     spacing: 10
 
                                     Rectangle {
@@ -252,8 +365,10 @@ OverlayPanelWindow {
                                     }
 
                                     Text {
+                                        width: Math.max(0, parent.width - 17)
+                                        elide: Text.ElideRight
                                         text: peerRow.modelData.name
-                                            + (peerRow.isExitActive ? " (EXIT NODE)" : (peerRow.canBeExit ? " · EXIT" : ""))
+                                            + (peerRow.isExitActive ? " (出口ノード)" : (peerRow.canBeExit ? " · 出口候補" : ""))
                                         color: peerRow.isExitActive ? Theme.inkOnChalk : Theme.chalkText
                                         font.family: Theme.fontSans
                                         font.pixelSize: Theme.px(13)
@@ -262,6 +377,7 @@ OverlayPanelWindow {
                                 }
 
                                 Text {
+                                    id: peerIp
                                     anchors.right: parent.right
                                     anchors.rightMargin: 12
                                     anchors.verticalCenter: parent.verticalCenter
@@ -276,6 +392,7 @@ OverlayPanelWindow {
                                     id: peerArea
                                     anchors.fill: parent
                                     hoverEnabled: !Profile.isTablet
+                                    cursorShape: (peerRow.canBeExit || peerRow.isExitActive) ? Qt.PointingHandCursor : Qt.ArrowCursor
                                     enabled: peerRow.canBeExit || peerRow.isExitActive
                                     onClicked: {
                                         if (!root.tailscaleService) return;

@@ -15,6 +15,10 @@ Surface {
 
     readonly property bool connected: !!(tailscaleService && tailscaleService.connected)
     readonly property bool available: !!(tailscaleService && tailscaleService.available)
+    readonly property bool refreshing: !!(tailscaleService && (tailscaleService.refreshing || tailscaleService.busy))
+    readonly property string errorText: (tailscaleService && tailscaleService.lastError)
+        ? String(tailscaleService.lastError)
+        : ""
     readonly property string activeExitNodeName: (tailscaleService && tailscaleService.activeExitNodeName)
         ? String(tailscaleService.activeExitNodeName)
         : ""
@@ -57,11 +61,31 @@ Surface {
                 chamferSize: Theme.chamferSm
                 fillColor: root.connected
                     ? Theme.chalkSurface
-                    : (toggleTap.pressed ? Theme.surfacePress : Theme.flintWell)
-                borderColor: root.connected ? Theme.chalkSurface : Theme.hairlineOuter
-                borderWidth: Theme.borderWidth
+                    : (toggleTap.pressed
+                        ? Theme.surfacePress
+                        : ((!Profile.isTablet && statusHover.hovered) ? Theme.surfaceHigh : Theme.flintWell))
+                borderColor: statusRow.activeFocus
+                    ? Theme.sparkAmber
+                    : (root.connected ? Theme.chalkSurface : Theme.hairlineOuter)
+                borderWidth: statusRow.activeFocus ? 2 : Theme.borderWidth
                 cornerNotch: root.connected
                 sparkColor: Theme.sparkAmber
+                activeFocusOnTab: true
+                Accessible.role: Accessible.Button
+                Accessible.name: root.connected ? "Tailscale を切断" : "Tailscale を接続"
+
+                Keys.onReturnPressed: function(event) {
+                    if (root.tailscaleService) root.tailscaleService.toggleUp();
+                    event.accepted = true;
+                }
+                Keys.onEnterPressed: function(event) {
+                    if (root.tailscaleService) root.tailscaleService.toggleUp();
+                    event.accepted = true;
+                }
+                Keys.onSpacePressed: function(event) {
+                    if (root.tailscaleService) root.tailscaleService.toggleUp();
+                    event.accepted = true;
+                }
 
                 Row {
                     anchors.left: parent.left
@@ -105,6 +129,12 @@ Surface {
                     font.weight: Font.DemiBold
                 }
 
+                HoverHandler {
+                    id: statusHover
+                    enabled: !Profile.isTablet
+                    cursorShape: Qt.PointingHandCursor
+                }
+
                 TapHandler {
                     id: toggleTap
                     gesturePolicy: TapHandler.ReleaseWithinBounds
@@ -116,7 +146,7 @@ Surface {
             ChamferSurface {
                 visible: root.activeExitNodeName.length > 0
                 width: parent.width
-                height: Profile.isTablet ? 48 : 38
+                height: Profile.isTablet ? 52 : 38
                 clip: true
                 chamferTL: false
                 chamferTR: true
@@ -147,17 +177,35 @@ Surface {
                     anchors.right: parent.right
                     anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
-                    height: Profile.isTablet ? 40 : 28
-                    width: Math.min(Math.max(40, Math.floor(parent.width * 0.4)), clearExitLbl.implicitWidth + 18)
+                    height: Profile.isTablet ? 44 : 28
+                    width: Math.max(Profile.isTablet ? 44 : 40, Math.min(Math.floor(parent.width * 0.4), clearExitLbl.implicitWidth + 18))
                     clip: true
                     chamferTL: false
                     chamferTR: true
                     chamferBL: false
                     chamferBR: false
                     chamferSize: Theme.chamferSm
-                    fillColor: clearTap.pressed ? Theme.surfacePress : Theme.flintWell
-                    borderColor: Theme.hairlineOuter
-                    borderWidth: Theme.borderWidth
+                    fillColor: clearTap.pressed
+                        ? Theme.surfacePress
+                        : ((!Profile.isTablet && clearHover.hovered) ? Theme.surfaceHigh : Theme.flintWell)
+                    borderColor: clearExitBtn.activeFocus ? Theme.sparkAmber : Theme.hairlineOuter
+                    borderWidth: clearExitBtn.activeFocus ? 2 : Theme.borderWidth
+                    activeFocusOnTab: root.activeExitNodeName.length > 0
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "出口ノードを解除"
+
+                    Keys.onReturnPressed: function(event) {
+                        if (root.tailscaleService) root.tailscaleService.clearExitNode();
+                        event.accepted = true;
+                    }
+                    Keys.onEnterPressed: function(event) {
+                        if (root.tailscaleService) root.tailscaleService.clearExitNode();
+                        event.accepted = true;
+                    }
+                    Keys.onSpacePressed: function(event) {
+                        if (root.tailscaleService) root.tailscaleService.clearExitNode();
+                        event.accepted = true;
+                    }
 
                     Text {
                         id: clearExitLbl
@@ -171,12 +219,30 @@ Surface {
                         font.pixelSize: Theme.px(11)
                     }
 
+                    HoverHandler {
+                        id: clearHover
+                        enabled: !Profile.isTablet
+                        cursorShape: Qt.PointingHandCursor
+                    }
+
                     TapHandler {
                         id: clearTap
                         gesturePolicy: TapHandler.ReleaseWithinBounds
                         onTapped: if (root.tailscaleService) root.tailscaleService.clearExitNode()
                     }
                 }
+            }
+
+            // Error status banner
+            Text {
+                objectName: "tailscaleErrorText"
+                visible: root.errorText.length > 0
+                width: parent.width
+                text: root.errorText
+                color: Theme.dangerOxide
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.px(11)
+                wrapMode: Text.Wrap
             }
         }
 
@@ -194,7 +260,7 @@ Surface {
                     : Math.min(root.listMaxHeight, peersCol.implicitHeight))
             contentHeight: peersCol.implicitHeight
             clip: true
-            boundsBehavior: Flickable.DragAndOvershootBounds
+            boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
             boundsMovement: Flickable.FollowBoundsBehavior
             flickDeceleration: Theme.flickDeceleration
             maximumFlickVelocity: Theme.flickMaxVelocity
@@ -232,11 +298,39 @@ Surface {
                         chamferSize: Theme.chamferSm
                         fillColor: isExitActive
                             ? Theme.chalkSurface
-                            : (peerTap.pressed ? Theme.surfacePress : Theme.flintWell)
-                        borderColor: isExitActive ? Theme.chalkSurface : Theme.hairlineOuter
-                        borderWidth: Theme.borderWidth
+                            : (peerTap.pressed
+                                ? Theme.surfacePress
+                                : ((!Profile.isTablet && peerHover.hovered && (peerRow.canBeExit || peerRow.isExitActive))
+                                    ? Theme.surfaceHigh
+                                    : Theme.flintWell))
+                        borderColor: peerRow.activeFocus
+                            ? Theme.sparkAmber
+                            : (isExitActive ? Theme.chalkSurface : Theme.hairlineOuter)
+                        borderWidth: peerRow.activeFocus ? 2 : Theme.borderWidth
                         cornerNotch: isExitActive
                         sparkColor: Theme.sparkAmber
+                        activeFocusOnTab: peerRow.canBeExit || peerRow.isExitActive
+                        Accessible.role: Accessible.Button
+                        Accessible.name: String(peerRow.modelData.name || "")
+
+                        Keys.onReturnPressed: function(event) {
+                            if (!root.tailscaleService) return;
+                            if (peerRow.isExitActive) root.tailscaleService.clearExitNode();
+                            else if (peerRow.canBeExit) root.tailscaleService.setExitNode(peerRow.modelData.ip || peerRow.modelData.name);
+                            event.accepted = true;
+                        }
+                        Keys.onEnterPressed: function(event) {
+                            if (!root.tailscaleService) return;
+                            if (peerRow.isExitActive) root.tailscaleService.clearExitNode();
+                            else if (peerRow.canBeExit) root.tailscaleService.setExitNode(peerRow.modelData.ip || peerRow.modelData.name);
+                            event.accepted = true;
+                        }
+                        Keys.onSpacePressed: function(event) {
+                            if (!root.tailscaleService) return;
+                            if (peerRow.isExitActive) root.tailscaleService.clearExitNode();
+                            else if (peerRow.canBeExit) root.tailscaleService.setExitNode(peerRow.modelData.ip || peerRow.modelData.name);
+                            event.accepted = true;
+                        }
 
                         Row {
                             anchors.left: parent.left
@@ -284,6 +378,12 @@ Surface {
                             font.features: ({ "tnum": 1 })
                         }
 
+                        HoverHandler {
+                            id: peerHover
+                            enabled: !Profile.isTablet && (peerRow.canBeExit || peerRow.isExitActive)
+                            cursorShape: Qt.PointingHandCursor
+                        }
+
                         TapHandler {
                             id: peerTap
                             enabled: peerRow.canBeExit || peerRow.isExitActive
@@ -309,8 +409,10 @@ Surface {
             anchors.top: peersFlick.bottom
             anchors.topMargin: 8
             visible: root.peers.length === 0
-            text: root.available ? "ピアが見つかりません" : "Tailscale は利用できません"
-            color: Theme.inkMuted
+            text: root.refreshing
+                ? "ピアを取得中..."
+                : (root.available ? "ピアが見つかりません" : "Tailscale は利用できません")
+            color: Theme.flintTextMuted
             font.family: Theme.fontSans
             font.pixelSize: Theme.px(12)
             wrapMode: Text.Wrap

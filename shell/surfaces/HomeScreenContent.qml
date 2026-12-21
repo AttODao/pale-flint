@@ -1299,7 +1299,7 @@ Item {
                     contentWidth: tabRow.implicitWidth
                     contentHeight: height
                     flickableDirection: Flickable.HorizontalFlick
-                    boundsBehavior: Flickable.DragAndOvershootBounds
+                    boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
                     boundsMovement: Flickable.FollowBoundsBehavior
                     flickDeceleration: Theme.flickDeceleration
                     maximumFlickVelocity: Theme.flickMaxVelocity
@@ -1634,7 +1634,7 @@ Item {
                         model: root.drawerApps
                         cellWidth: Math.max(76, Math.floor(width / root.drawerColumns))
                         cellHeight: root.metrics.appRowHeight
-                        boundsBehavior: Flickable.DragAndOvershootBounds
+                        boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
                         boundsMovement: Flickable.FollowBoundsBehavior
                         flickableDirection: Flickable.VerticalFlick
                         flickDeceleration: Theme.flickDeceleration
@@ -1909,7 +1909,7 @@ Item {
                 contentWidth: width
                 contentHeight: folderGrid.implicitHeight
                 clip: true
-                boundsBehavior: Flickable.DragAndOvershootBounds
+                boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
 
                 Grid {
                     id: folderGrid

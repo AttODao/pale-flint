@@ -18,6 +18,8 @@ PanelWindow {
     property real _dragStartX: 0
     property real _dragOffsetX: 0
 
+    property bool confirmDelete: false
+
     readonly property bool previewEnabled: !Config.integrations || !Config.integrations.screenshot || Config.integrations.screenshot.previewToast !== false
     readonly property int autoHideMs: (Config.integrations && Config.integrations.screenshot && typeof Config.integrations.screenshot.previewAutoHideMs === "number")
         ? Config.integrations.screenshot.previewAutoHideMs
@@ -48,11 +50,15 @@ PanelWindow {
     function show(path, mode) {
         if (!previewEnabled) return;
         _dragOffsetX = 0;
+        confirmDelete = false;
+        confirmDeleteTimer.stop();
         _previewState = Model.showPreview(_previewState, path, mode, Date.now(), autoHideMs);
     }
 
     function dismiss() {
         _dragOffsetX = 0;
+        confirmDelete = false;
+        confirmDeleteTimer.stop();
         _previewState = Model.dismissPreview(_previewState);
     }
 
@@ -64,6 +70,18 @@ PanelWindow {
         target: root.screenshotService
         function onScreenshotSaved(path, mode) {
             root.show(path, mode);
+        }
+    }
+
+    Timer {
+        id: confirmDeleteTimer
+        interval: 3000
+        repeat: false
+        onTriggered: {
+            root.confirmDelete = false;
+            if (root.isVisible) {
+                root.setPaused(false);
+            }
         }
     }
 
@@ -189,7 +207,7 @@ PanelWindow {
                     variant: "tonal"
                     radius: Theme.chamferSm
                     buttonSize: 44
-                    accessibleLabel: "Copy screenshot"
+                    accessibleLabel: "スクリーンショットをコピー"
                     onClicked: {
                         if (root.screenshotService) {
                             root.screenshotService.copyImage(root.imagePath);
@@ -202,7 +220,7 @@ PanelWindow {
                     variant: "accent"
                     radius: Theme.chamferSm
                     buttonSize: 44
-                    accessibleLabel: "Annotate screenshot"
+                    accessibleLabel: "スクリーンショットに注釈"
                     onClicked: {
                         if (root.screenshotService) {
                             root.screenshotService.annotateExisting(root.imagePath);
@@ -212,16 +230,25 @@ PanelWindow {
                 }
 
                 IconButton {
-                    iconText: "󰆴"
-                    variant: "danger"
+                    objectName: "screenshotDeleteBtn"
+                    iconText: root.confirmDelete ? "󰄬" : "󰆴"
+                    variant: root.confirmDelete ? "accent" : "danger"
                     radius: Theme.chamferSm
                     buttonSize: 44
-                    accessibleLabel: "Delete screenshot"
+                    accessibleLabel: root.confirmDelete ? "削除を確定" : "スクリーンショットを削除"
                     onClicked: {
-                        if (root.screenshotService) {
-                            root.screenshotService.deleteScreenshot(root.imagePath);
+                        if (!root.confirmDelete) {
+                            root.confirmDelete = true;
+                            root.setPaused(true);
+                            confirmDeleteTimer.restart();
+                        } else {
+                            root.confirmDelete = false;
+                            confirmDeleteTimer.stop();
+                            if (root.screenshotService) {
+                                root.screenshotService.deleteScreenshot(root.imagePath);
+                            }
+                            root.dismiss();
                         }
-                        root.dismiss();
                     }
                 }
 
@@ -230,7 +257,7 @@ PanelWindow {
                     variant: "ghost"
                     radius: Theme.chamferSm
                     buttonSize: 44
-                    accessibleLabel: "Dismiss preview"
+                    accessibleLabel: "プレビューを閉じる"
                     onClicked: root.dismiss()
                 }
             }

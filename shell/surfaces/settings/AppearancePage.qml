@@ -160,7 +160,7 @@ Column {
 
         SettingRow {
             configKey: "theme.radiusStyle"
-            label: "Corner Style"
+            label: "コーナースタイル (レガシー)"
             description: "非 Mineral プリセット用の角丸スタイル"
             stacked: true
             highlighted: root.highlightItemId === "theme.radiusStyle"
@@ -183,7 +183,7 @@ Column {
 
         SettingRow {
             configKey: "theme.surfaceOpacity"
-            label: "Surface Opacity"
+            label: "サーフェス不透明度 (レガシー)"
             description: "非 Mineral プリセット用の背景不透明度 (" + Math.round(Theme.surfaceOpacity * 100) + "%)"
             stacked: true
             highlighted: root.highlightItemId === "theme.surfaceOpacity"

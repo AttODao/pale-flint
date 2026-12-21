@@ -328,8 +328,8 @@ PanelWindow {
                             iconText: "󰅖"
                             variant: "ghost"
                             radius: Theme.chamferSm
-                            buttonSize: 28
-                            accessibleLabel: "Dismiss"
+                            buttonSize: Profile.isTablet ? 44 : 28
+                            accessibleLabel: "通知を閉じる"
                             onClicked: {
                                 if (root.notificationService) {
                                     root.notificationService.dismissToast(toastCard.modelData.id);
@@ -350,8 +350,8 @@ PanelWindow {
                                 required property var modelData
                                 readonly property int parentNotifId: toastCard.modelData.id
 
-                                height: 28
-                                width: actText.implicitWidth + 18
+                                height: Profile.isTablet ? 44 : 28
+                                width: Math.max(Profile.isTablet ? 44 : 0, actText.implicitWidth + 18)
                                 chamferTL: false
                                 chamferTR: true
                                 chamferBL: false

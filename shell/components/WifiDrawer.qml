@@ -284,6 +284,8 @@ Surface {
                                 font.family: Theme.fontSans
                                 font.pixelSize: Theme.px(13)
                                 echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
+                                Accessible.role: Accessible.EditableText
+                                Accessible.name: "Wi-Fi パスワード"
                                 onActiveFocusChanged: root._syncInputFocus()
                                 onAccepted: root._submitPassword()
                                 Keys.onEscapePressed: function(event) {
@@ -349,9 +351,27 @@ Surface {
                             chamferBL: false
                             chamferBR: false
                             chamferSize: Theme.chamferSm
-                            fillColor: cancelPwTap.pressed ? Theme.surfacePress : Theme.flintPlate
-                            borderColor: Theme.hairlineOuter
-                            borderWidth: Theme.borderWidth
+                            fillColor: cancelPwTap.pressed
+                                ? Theme.surfacePress
+                                : ((!Profile.isTablet && cancelPwHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate)
+                            borderColor: cancelPwBtn.activeFocus ? Theme.sparkAmber : Theme.hairlineOuter
+                            borderWidth: cancelPwBtn.activeFocus ? 2 : Theme.borderWidth
+                            activeFocusOnTab: pwBox.visible
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "キャンセル"
+
+                            Keys.onReturnPressed: function(event) {
+                                root.clearPasswordPrompt();
+                                event.accepted = true;
+                            }
+                            Keys.onEnterPressed: function(event) {
+                                root.clearPasswordPrompt();
+                                event.accepted = true;
+                            }
+                            Keys.onSpacePressed: function(event) {
+                                root.clearPasswordPrompt();
+                                event.accepted = true;
+                            }
 
                             Text {
                                 anchors.centerIn: parent
@@ -364,6 +384,12 @@ Surface {
                                 font.pixelSize: Theme.px(12)
                             }
 
+                            HoverHandler {
+                                id: cancelPwHover
+                                enabled: !Profile.isTablet
+                                cursorShape: Qt.PointingHandCursor
+                            }
+
                             TapHandler {
                                 id: cancelPwTap
                                 gesturePolicy: TapHandler.ReleaseWithinBounds
@@ -374,19 +400,43 @@ Surface {
                         ChamferSurface {
                             id: connectBtn
                             objectName: "wifiConnectBtn"
+                            readonly property bool canSubmit: pwInput.text.length > 0
                             height: Profile.isTablet ? 48 : 34
                             width: Math.min(88, Math.max(40, Math.floor((pwCol.width - 8) / 2)))
                             clip: true
+                            opacity: canSubmit ? 1.0 : 0.45
                             chamferTL: false
                             chamferTR: true
                             chamferBL: false
                             chamferBR: false
                             chamferSize: Theme.chamferSm
                             fillColor: connectTap.pressed ? Theme.chalkText : Theme.chalkSurface
-                            borderColor: Theme.chalkSurface
-                            borderWidth: Theme.borderWidth
-                            cornerNotch: true
+                            borderColor: connectBtn.activeFocus ? Theme.sparkAmber : Theme.chalkSurface
+                            borderWidth: connectBtn.activeFocus ? 2 : Theme.borderWidth
+                            cornerNotch: canSubmit
                             sparkColor: Theme.sparkAmber
+                            activeFocusOnTab: pwBox.visible && canSubmit
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "接続"
+
+                            Keys.onReturnPressed: function(event) {
+                                if (connectBtn.canSubmit) {
+                                    root._submitPassword();
+                                    event.accepted = true;
+                                }
+                            }
+                            Keys.onEnterPressed: function(event) {
+                                if (connectBtn.canSubmit) {
+                                    root._submitPassword();
+                                    event.accepted = true;
+                                }
+                            }
+                            Keys.onSpacePressed: function(event) {
+                                if (connectBtn.canSubmit) {
+                                    root._submitPassword();
+                                    event.accepted = true;
+                                }
+                            }
 
                             Text {
                                 anchors.centerIn: parent
@@ -400,8 +450,14 @@ Surface {
                                 font.weight: Font.DemiBold
                             }
 
+                            HoverHandler {
+                                enabled: !Profile.isTablet
+                                cursorShape: connectBtn.canSubmit ? Qt.PointingHandCursor : Qt.ForbiddenCursor
+                            }
+
                             TapHandler {
                                 id: connectTap
+                                enabled: connectBtn.canSubmit
                                 gesturePolicy: TapHandler.ReleaseWithinBounds
                                 onTapped: root._submitPassword()
                             }
@@ -425,7 +481,7 @@ Surface {
                     : Math.min(root.listMaxHeight, netListCol.implicitHeight))
             contentHeight: netListCol.implicitHeight
             clip: true
-            boundsBehavior: Flickable.DragAndOvershootBounds
+            boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
             boundsMovement: Flickable.FollowBoundsBehavior
             flickDeceleration: Theme.flickDeceleration
             maximumFlickVelocity: Theme.flickMaxVelocity

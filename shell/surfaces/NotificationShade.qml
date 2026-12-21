@@ -116,7 +116,7 @@ OverlayPanelWindow {
             anchors.margins: 20
             contentHeight: contentCol.implicitHeight
             clip: true
-            boundsBehavior: Flickable.DragAndOvershootBounds
+            boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
             boundsMovement: Flickable.FollowBoundsBehavior
             flickDeceleration: Theme.flickDeceleration
             maximumFlickVelocity: Theme.flickMaxVelocity
@@ -219,7 +219,7 @@ OverlayPanelWindow {
                 ChamferSurface {
                     visible: root.mprisService !== null && root.mprisService.hasPlayer
                     width: parent.width
-                    height: 84
+                    height: Profile.isTablet ? 92 : 84
                     chamferTL: false
                     chamferTR: true
                     chamferBL: false
@@ -268,7 +268,7 @@ OverlayPanelWindow {
 
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(80, parent.width - 196)
+                            width: Math.max(80, parent.width - (Profile.isTablet ? 216 : 196))
                             spacing: 2
 
                             Text {
@@ -299,7 +299,7 @@ OverlayPanelWindow {
                                 iconText: "󰒮"
                                 variant: "ghost"
                                 radius: Theme.chamferSm
-                                buttonSize: 38
+                                buttonSize: Profile.isTablet ? 44 : 38
                                 accessibleLabel: "前の曲"
                                 onClicked: {
                                     if (root.mprisService) root.mprisService.previous();
@@ -310,7 +310,7 @@ OverlayPanelWindow {
                                 iconText: (root.mprisService && root.mprisService.isPlaying) ? "󰏤" : "󰐊"
                                 variant: "accent"
                                 radius: Theme.chamferSm
-                                buttonSize: 38
+                                buttonSize: Profile.isTablet ? 44 : 38
                                 accessibleLabel: "再生 / 一時停止"
                                 onClicked: {
                                     if (root.mprisService) root.mprisService.togglePlaying();
@@ -321,7 +321,7 @@ OverlayPanelWindow {
                                 iconText: "󰒭"
                                 variant: "ghost"
                                 radius: Theme.chamferSm
-                                buttonSize: 38
+                                buttonSize: Profile.isTablet ? 44 : 38
                                 accessibleLabel: "次の曲"
                                 onClicked: {
                                     if (root.mprisService) root.mprisService.next();
@@ -509,7 +509,7 @@ OverlayPanelWindow {
                                 iconText: "✕"
                                 variant: "ghost"
                                 radius: Theme.chamferSm
-                                buttonSize: 34
+                                buttonSize: Profile.isTablet ? 44 : 34
                                 accessibleLabel: "通知を閉じる"
                                 onClicked: {
                                     if (root.notificationService && cardRoot.notifData) {
@@ -668,7 +668,7 @@ OverlayPanelWindow {
 
                                 Item {
                                     width: parent.width
-                                    height: 30
+                                    height: Profile.isTablet ? 44 : 30
 
                                     MouseArea {
                                         anchors.fill: parent

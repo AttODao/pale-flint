@@ -125,6 +125,23 @@ Rectangle {
         root.resetRequested();
     }
 
+    function _scrollIntoDetailFlick() {
+        if (!root.highlighted || !root.visible) return;
+        let p = root.parent;
+        while (p && p.objectName !== "settingsDetailFlick") p = p.parent;
+        if (!p || !p.contentItem) return;
+        const pos = root.mapToItem(p.contentItem, 0, 0);
+        const maxY = Math.max(0, p.contentHeight - p.height);
+        p.contentY = Math.max(0, Math.min(maxY, pos.y - 24));
+    }
+
+    onHighlightedChanged: {
+        if (highlighted) Qt.callLater(_scrollIntoDetailFlick);
+    }
+    Component.onCompleted: {
+        if (highlighted) Qt.callLater(_scrollIntoDetailFlick);
+    }
+
     Column {
         id: labelCol
         objectName: "settingRowLabelCol"
@@ -175,7 +192,7 @@ Rectangle {
                 horizontalPadding: 5
                 verticalPadding: 1
                 inactiveFillColor: Theme.flintBase
-                inactiveTextColor: Theme.inkFaint
+                inactiveTextColor: Theme.flintTextMuted
                 borderColor: Theme.hairlineInner
             }
 
@@ -242,6 +259,22 @@ Rectangle {
                 implicitHeight: Math.max(Profile.isTablet ? 48 : 24, resetBadge.implicitHeight)
                 width: implicitWidth
                 height: implicitHeight
+                activeFocusOnTab: !root.nixReadOnly && root.hasConfigKeys && root.isOverridden
+                Accessible.role: Accessible.Button
+                Accessible.name: root.label + " をNix既定値に戻す"
+
+                Keys.onReturnPressed: function(event) {
+                    root._resetOverrides();
+                    event.accepted = true;
+                }
+                Keys.onEnterPressed: function(event) {
+                    root._resetOverrides();
+                    event.accepted = true;
+                }
+                Keys.onSpacePressed: function(event) {
+                    root._resetOverrides();
+                    event.accepted = true;
+                }
 
                 InlayBadge {
                     id: resetBadge
@@ -256,9 +289,26 @@ Rectangle {
                     fontPixelSize: Theme.px(10)
                     horizontalPadding: 8
                     verticalPadding: Profile.isTablet ? 8 : 2
-                    inactiveFillColor: resetTap.pressed ? Theme.surfacePress : Theme.flintBase
+                    inactiveFillColor: resetTap.pressed
+                        ? Theme.surfacePress
+                        : ((!Profile.isTablet && resetHover.hovered) ? Theme.surfaceHigh : Theme.flintBase)
                     inactiveTextColor: Theme.sparkAmber
-                    borderColor: Theme.sparkDim
+                    borderColor: resetTouchWrap.activeFocus ? Theme.sparkAmber : Theme.sparkDim
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    visible: resetTouchWrap.activeFocus
+                    color: "transparent"
+                    border.width: 2
+                    border.color: Theme.sparkAmber
+                    z: 2
+                }
+
+                HoverHandler {
+                    id: resetHover
+                    enabled: !Profile.isTablet
+                    cursorShape: Qt.PointingHandCursor
                 }
 
                 TapHandler {

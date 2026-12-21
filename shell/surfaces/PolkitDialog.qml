@@ -7,11 +7,20 @@ OverlayPanelWindow {
     id: root
 
     property var polkitService: null
+    property var oskAutoService: null
 
     readonly property bool isActive: !!(polkitService && polkitService.isActive)
     active: isActive
     panelNamespace: "pale-flint-polkit"
     onDismissRequested: root._cancel()
+
+    function _syncOskFocus() {
+        if (root.oskAutoService) {
+            root.oskAutoService.setShellInputFocused(!!(passwordInput.activeFocus && root.active), "polkit");
+        }
+    }
+
+    onActiveChanged: _syncOskFocus()
 
     onVisibleChanged: {
         if (visible) {
@@ -36,7 +45,8 @@ OverlayPanelWindow {
 
     ChamferSurface {
         anchors.centerIn: parent
-        width: Profile.isTablet ? 420 : 380
+        anchors.verticalCenterOffset: (Profile.isTablet && passwordInput.activeFocus) ? -Math.round(parent.height * 0.18) : 0
+        width: Math.min(parent.width - 32, Profile.isTablet ? 420 : 380)
         implicitHeight: modalColumn.implicitHeight + 40
         chamferTL: false
         chamferTR: true
@@ -95,7 +105,7 @@ OverlayPanelWindow {
                         width: parent.width
                         text: (root.polkitService && root.polkitService.message.length > 0)
                             ? root.polkitService.message
-                            : "Authentication required"
+                            : "認証が必要です"
                         color: Theme.chalkText
                         font.family: Theme.fontSans
                         font.pixelSize: Theme.px(14)
@@ -137,6 +147,10 @@ OverlayPanelWindow {
                     echoMode: (root.polkitService && root.polkitService.responseVisible)
                         ? TextInput.Normal
                         : TextInput.Password
+                    Accessible.role: Accessible.EditableText
+                    Accessible.name: "認証パスワード"
+                    KeyNavigation.tab: cancelBtn
+                    onActiveFocusChanged: root._syncOskFocus()
                     onAccepted: root._submit()
                     Keys.onEscapePressed: root._cancel()
                 }
@@ -148,7 +162,7 @@ OverlayPanelWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     text: (root.polkitService && root.polkitService.inputPrompt.length > 0)
                         ? root.polkitService.inputPrompt
-                        : "Password"
+                        : "パスワード"
                     color: Theme.flintTextMuted
                     font.family: Theme.fontSans
                     font.pixelSize: Theme.px(13)
@@ -172,6 +186,8 @@ OverlayPanelWindow {
                 spacing: 10
 
                 ChamferSurface {
+                    id: cancelBtn
+                    objectName: "polkitCancelBtn"
                     height: Profile.isTablet ? 44 : 36
                     width: 96
                     chamferTL: false
@@ -179,13 +195,32 @@ OverlayPanelWindow {
                     chamferBL: false
                     chamferBR: false
                     chamferSize: Theme.chamferSm
-                    fillColor: cancelArea.pressed ? Theme.surfacePress : Theme.flintPlate
-                    borderColor: Theme.hairlineOuter
-                    borderWidth: Theme.borderWidth
+                    fillColor: cancelArea.pressed
+                        ? Theme.surfacePress
+                        : ((!Profile.isTablet && cancelArea.containsMouse) ? Theme.surfaceHigh : Theme.flintPlate)
+                    borderColor: cancelBtn.activeFocus ? Theme.sparkAmber : Theme.hairlineOuter
+                    borderWidth: cancelBtn.activeFocus ? 2 : Theme.borderWidth
+                    activeFocusOnTab: true
+                    KeyNavigation.tab: confirmBtn
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "キャンセル"
+
+                    Keys.onReturnPressed: function(event) {
+                        root._cancel();
+                        event.accepted = true;
+                    }
+                    Keys.onEnterPressed: function(event) {
+                        root._cancel();
+                        event.accepted = true;
+                    }
+                    Keys.onSpacePressed: function(event) {
+                        root._cancel();
+                        event.accepted = true;
+                    }
 
                     Text {
                         anchors.centerIn: parent
-                        text: "CANCEL"
+                        text: "キャンセル"
                         color: Theme.chalkText
                         font.family: Theme.fontMono
                         font.pixelSize: Theme.px(11)
@@ -196,12 +231,15 @@ OverlayPanelWindow {
                     MouseArea {
                         id: cancelArea
                         anchors.fill: parent
-                        hoverEnabled: false
+                        hoverEnabled: !Profile.isTablet
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: root._cancel()
                     }
                 }
 
                 ChamferSurface {
+                    id: confirmBtn
+                    objectName: "polkitConfirmBtn"
                     height: Profile.isTablet ? 44 : 36
                     width: 108
                     chamferTL: false
@@ -209,15 +247,31 @@ OverlayPanelWindow {
                     chamferBL: false
                     chamferBR: false
                     chamferSize: Theme.chamferSm
-                    fillColor: confirmArea.pressed ? Theme.chalkText : Theme.chalkSurface
-                    borderColor: Theme.chalkSurface
-                    borderWidth: Theme.borderWidth
+                    fillColor: (confirmArea.pressed || (!Profile.isTablet && confirmArea.containsMouse)) ? Theme.chalkText : Theme.chalkSurface
+                    borderColor: confirmBtn.activeFocus ? Theme.sparkAmber : Theme.chalkSurface
+                    borderWidth: confirmBtn.activeFocus ? 2 : Theme.borderWidth
                     cornerNotch: true
                     sparkColor: Theme.sparkAmber
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "認証"
+
+                    Keys.onReturnPressed: function(event) {
+                        root._submit();
+                        event.accepted = true;
+                    }
+                    Keys.onEnterPressed: function(event) {
+                        root._submit();
+                        event.accepted = true;
+                    }
+                    Keys.onSpacePressed: function(event) {
+                        root._submit();
+                        event.accepted = true;
+                    }
 
                     Text {
                         anchors.centerIn: parent
-                        text: "CONFIRM"
+                        text: "認証"
                         color: Theme.inkOnChalk
                         font.family: Theme.fontMono
                         font.pixelSize: Theme.px(11)
@@ -228,7 +282,8 @@ OverlayPanelWindow {
                     MouseArea {
                         id: confirmArea
                         anchors.fill: parent
-                        hoverEnabled: false
+                        hoverEnabled: !Profile.isTablet
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: root._submit()
                     }
                 }

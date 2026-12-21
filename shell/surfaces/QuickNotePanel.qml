@@ -71,12 +71,13 @@ OverlayPanelWindow {
     }
 
     ChamferSurface {
+        readonly property int _oskReserve: (Profile.isTablet && noteEdit.activeFocus) ? 280 : 0
         id: card
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.topMargin: Profile.barHeight + 16
         width: Math.min(parent.width - 32, Profile.isTablet ? 580 : 520)
-        height: Math.min(parent.height - Profile.barHeight - Profile.navBarHeight - 32, Profile.isTablet ? 520 : 480)
+        height: Math.max(180, Math.min(parent.height - Profile.barHeight - Profile.navBarHeight - _oskReserve - 32, Profile.isTablet ? 520 : 480))
         chamferTL: false
         chamferTR: true
         chamferBL: true
@@ -140,7 +141,7 @@ OverlayPanelWindow {
                             iconText: "󰥔"
                             variant: "tonal"
                             buttonSize: 44
-                            accessibleLabel: "Insert timestamp"
+                            accessibleLabel: "タイムスタンプを挿入"
                             onClicked: {
                                 if (root.quickNoteService) {
                                     root.quickNoteService.insertTimestamp();
@@ -153,7 +154,7 @@ OverlayPanelWindow {
                             iconText: "󰆏"
                             variant: "tonal"
                             buttonSize: 44
-                            accessibleLabel: "Copy note"
+                            accessibleLabel: "メモをコピー"
                             onClicked: {
                                 if (root.quickNoteService) {
                                     root.quickNoteService.copyAll();
@@ -165,7 +166,7 @@ OverlayPanelWindow {
                             iconText: root.confirmClear ? "󰄬" : "󰆴"
                             variant: root.confirmClear ? "accent" : "tonal"
                             buttonSize: 44
-                            accessibleLabel: root.confirmClear ? "Confirm clear note" : "Clear note"
+                            accessibleLabel: root.confirmClear ? "メモの消去を確定" : "メモを消去"
                             onClicked: {
                                 if (!root.confirmClear) {
                                     root.confirmClear = true;
@@ -185,7 +186,7 @@ OverlayPanelWindow {
                             iconText: "󰅖"
                             variant: "ghost"
                             buttonSize: 44
-                            accessibleLabel: "Close Quick Note"
+                            accessibleLabel: "クイックノートを閉じる"
                             onClicked: root.close()
                         }
                     }
@@ -207,7 +208,7 @@ OverlayPanelWindow {
                         contentWidth: width
                         contentHeight: Math.max(height, noteEdit.contentHeight + 24)
                         clip: true
-                        boundsBehavior: Flickable.DragAndOvershootBounds
+                        boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
                         boundsMovement: Flickable.FollowBoundsBehavior
                         flickDeceleration: Theme.flickDeceleration
                         maximumFlickVelocity: Theme.flickMaxVelocity
@@ -225,9 +226,22 @@ OverlayPanelWindow {
                             height: Math.max(editorFlick.height, contentHeight + 16)
                             wrapMode: TextEdit.Wrap
                             selectByMouse: true
+                            Accessible.role: Accessible.EditableText
+                            Accessible.name: "クイックノート"
                             color: Theme.chalkText
                             selectionColor: Theme.chalkSurface
                             selectedTextColor: Theme.inkOnChalk
+
+                            Text {
+                                objectName: "quickNotePlaceholder"
+                                anchors.left: parent.left
+                                anchors.top: parent.top
+                                visible: noteEdit.text.length === 0
+                                text: "メモを入力..."
+                                color: Theme.flintTextMuted
+                                font.family: Theme.fontSans
+                                font.pixelSize: Theme.px(13)
+                            }
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.px(14)
                             onActiveFocusChanged: {

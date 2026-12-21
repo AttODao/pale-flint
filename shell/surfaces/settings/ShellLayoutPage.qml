@@ -504,11 +504,14 @@ Column {
                         readonly property bool canMoveUp: activeTileRow.index > 0
                         readonly property bool canMoveDown: activeTileRow.index < (root.activeTileIds.length - 1)
                         readonly property bool canHide: root.activeTileIds.length > 1
-                        readonly property int btnSize: activeTileRow.width < 340 ? 36 : (Profile.isTablet ? 44 : 30)
+                        readonly property int btnSize: Profile.isTablet ? 44 : 30
+                        readonly property bool narrowWrap: Profile.isTablet && activeTileRow.width < 340
 
                         objectName: "qsActiveTileRow_" + activeTileRow.modelData
                         width: activeTilesCol.width
-                        height: Math.max(Profile.isTablet ? 56 : 40, activeTileRow.btnSize + 8)
+                        height: activeTileRow.narrowWrap
+                            ? (32 + activeTileRow.btnSize + 14)
+                            : Math.max(Profile.isTablet ? 56 : 40, activeTileRow.btnSize + 8)
                         clip: true
                         chamferTL: false
                         chamferTR: true
@@ -523,7 +526,9 @@ Column {
                             id: orderIdxText
                             anchors.left: parent.left
                             anchors.leftMargin: 10
-                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.top: activeTileRow.narrowWrap ? parent.top : undefined
+                            anchors.topMargin: activeTileRow.narrowWrap ? 11 : 0
+                            anchors.verticalCenter: activeTileRow.narrowWrap ? undefined : parent.verticalCenter
                             width: 20
                             text: String(activeTileRow.index + 1)
                             color: Theme.flintTextMuted
@@ -536,7 +541,9 @@ Column {
                             id: tileIconText
                             anchors.left: orderIdxText.right
                             anchors.leftMargin: 6
-                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.top: activeTileRow.narrowWrap ? parent.top : undefined
+                            anchors.topMargin: activeTileRow.narrowWrap ? 8 : 0
+                            anchors.verticalCenter: activeTileRow.narrowWrap ? undefined : parent.verticalCenter
                             width: 20
                             horizontalAlignment: Text.AlignHCenter
                             text: QuickSettingsLayoutModel.tileIcon(activeTileRow.modelData)
@@ -548,9 +555,11 @@ Column {
                         Text {
                             anchors.left: tileIconText.right
                             anchors.leftMargin: 8
-                            anchors.right: tileActionsRow.left
-                            anchors.rightMargin: 8
-                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.right: activeTileRow.narrowWrap ? parent.right : tileActionsRow.left
+                            anchors.rightMargin: activeTileRow.narrowWrap ? 10 : 8
+                            anchors.top: activeTileRow.narrowWrap ? parent.top : undefined
+                            anchors.topMargin: activeTileRow.narrowWrap ? 10 : 0
+                            anchors.verticalCenter: activeTileRow.narrowWrap ? undefined : parent.verticalCenter
                             text: QuickSettingsLayoutModel.tileLabel(activeTileRow.modelData)
                             color: Theme.chalkText
                             font.family: Theme.fontSans
@@ -563,7 +572,9 @@ Column {
                             id: tileActionsRow
                             anchors.right: parent.right
                             anchors.rightMargin: 6
-                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.bottom: activeTileRow.narrowWrap ? parent.bottom : undefined
+                            anchors.bottomMargin: activeTileRow.narrowWrap ? 6 : 0
+                            anchors.verticalCenter: activeTileRow.narrowWrap ? undefined : parent.verticalCenter
                             spacing: 4
 
                             IconButton {

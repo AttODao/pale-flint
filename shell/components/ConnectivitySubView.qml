@@ -40,7 +40,7 @@ Item {
             return (bluetoothService && bluetoothService.discovering) ? "停止" : "スキャン";
         }
         if (activeSubView === "tailscale") {
-            return "更新";
+            return (tailscaleService && (tailscaleService.refreshing || tailscaleService.busy)) ? "更新中..." : "更新";
         }
         return "";
     }
@@ -84,9 +84,27 @@ Item {
             chamferBL: false
             chamferBR: false
             chamferSize: Theme.chamferSm
-            fillColor: backTap.pressed ? Theme.surfacePress : Theme.flintPlate
-            borderColor: Theme.hairlineOuter
-            borderWidth: Theme.borderWidth
+            fillColor: backTap.pressed
+                ? Theme.surfacePress
+                : ((!Profile.isTablet && backHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate)
+            borderColor: backBtn.activeFocus ? Theme.sparkAmber : Theme.hairlineOuter
+            borderWidth: backBtn.activeFocus ? 2 : Theme.borderWidth
+            activeFocusOnTab: root.isOpen
+            Accessible.role: Accessible.Button
+            Accessible.name: "クイック設定に戻る"
+
+            Keys.onReturnPressed: function(event) {
+                root.backRequested();
+                event.accepted = true;
+            }
+            Keys.onEnterPressed: function(event) {
+                root.backRequested();
+                event.accepted = true;
+            }
+            Keys.onSpacePressed: function(event) {
+                root.backRequested();
+                event.accepted = true;
+            }
 
             Text {
                 id: backLabel
@@ -96,6 +114,12 @@ Item {
                 font.family: Theme.fontSans
                 font.pixelSize: Theme.px(12)
                 font.weight: Font.Medium
+            }
+
+            HoverHandler {
+                id: backHover
+                enabled: !Profile.isTablet
+                cursorShape: Qt.PointingHandCursor
             }
 
             TapHandler {
@@ -134,11 +158,52 @@ Item {
             chamferSize: Theme.chamferSm
             fillColor: actionTap.pressed
                 ? Theme.surfacePress
-                : (root.headerActionActive ? Theme.chalkSurface : Theme.flintWell)
-            borderColor: root.headerActionActive ? Theme.chalkSurface : Theme.hairlineOuter
-            borderWidth: Theme.borderWidth
+                : (root.headerActionActive
+                    ? Theme.chalkSurface
+                    : ((!Profile.isTablet && actionHover.hovered) ? Theme.surfaceHigh : Theme.flintWell))
+            borderColor: actionBtn.activeFocus
+                ? Theme.sparkAmber
+                : (root.headerActionActive ? Theme.chalkSurface : Theme.hairlineOuter)
+            borderWidth: actionBtn.activeFocus ? 2 : Theme.borderWidth
             cornerNotch: root.headerActionActive
             sparkColor: Theme.sparkAmber
+            activeFocusOnTab: root.isOpen && root.hasHeaderAction
+            Accessible.role: Accessible.Button
+            Accessible.name: root.headerActionLabel
+
+            Keys.onReturnPressed: function(event) {
+                if (root.activeSubView === "wifi" && root.networkService) {
+                    root.networkService.scan();
+                } else if (root.activeSubView === "bluetooth" && root.bluetoothService) {
+                    if (root.bluetoothService.discovering) root.bluetoothService.stopDiscovery();
+                    else root.bluetoothService.startDiscovery();
+                } else if (root.activeSubView === "tailscale" && root.tailscaleService) {
+                    root.tailscaleService.refresh(true);
+                }
+                event.accepted = true;
+            }
+            Keys.onEnterPressed: function(event) {
+                if (root.activeSubView === "wifi" && root.networkService) {
+                    root.networkService.scan();
+                } else if (root.activeSubView === "bluetooth" && root.bluetoothService) {
+                    if (root.bluetoothService.discovering) root.bluetoothService.stopDiscovery();
+                    else root.bluetoothService.startDiscovery();
+                } else if (root.activeSubView === "tailscale" && root.tailscaleService) {
+                    root.tailscaleService.refresh(true);
+                }
+                event.accepted = true;
+            }
+            Keys.onSpacePressed: function(event) {
+                if (root.activeSubView === "wifi" && root.networkService) {
+                    root.networkService.scan();
+                } else if (root.activeSubView === "bluetooth" && root.bluetoothService) {
+                    if (root.bluetoothService.discovering) root.bluetoothService.stopDiscovery();
+                    else root.bluetoothService.startDiscovery();
+                } else if (root.activeSubView === "tailscale" && root.tailscaleService) {
+                    root.tailscaleService.refresh(true);
+                }
+                event.accepted = true;
+            }
 
             Text {
                 id: actionLabel
@@ -148,6 +213,12 @@ Item {
                 font.family: Theme.fontSans
                 font.pixelSize: Theme.px(12)
                 font.weight: Font.Medium
+            }
+
+            HoverHandler {
+                id: actionHover
+                enabled: !Profile.isTablet
+                cursorShape: Qt.PointingHandCursor
             }
 
             TapHandler {
@@ -214,7 +285,7 @@ Item {
             visible: root.activeSubView === "audio"
             contentHeight: audioContent.implicitHeight
             clip: true
-            boundsBehavior: Flickable.DragAndOvershootBounds
+            boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
             boundsMovement: Flickable.FollowBoundsBehavior
             flickDeceleration: Theme.flickDeceleration
             maximumFlickVelocity: Theme.flickMaxVelocity
@@ -253,9 +324,30 @@ Item {
         chamferBL: false
         chamferBR: false
         chamferSize: Theme.chamferSm
-        fillColor: footerTap.pressed ? Theme.surfacePress : Theme.flintPlate
-        borderColor: Theme.hairlineOuter
-        borderWidth: Theme.borderWidth
+        fillColor: footerTap.pressed
+            ? Theme.surfacePress
+            : ((!Profile.isTablet && footerHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate)
+        borderColor: subFooter.activeFocus ? Theme.sparkAmber : Theme.hairlineOuter
+        borderWidth: subFooter.activeFocus ? 2 : Theme.borderWidth
+        activeFocusOnTab: root.isOpen
+        Accessible.role: Accessible.Button
+        Accessible.name: "設定で開く"
+
+        Keys.onReturnPressed: function(event) {
+            const page = QuickSettingsLayoutModel.settingsPageForSubView(root.activeSubView);
+            root.openSettingsPageRequested(page);
+            event.accepted = true;
+        }
+        Keys.onEnterPressed: function(event) {
+            const page = QuickSettingsLayoutModel.settingsPageForSubView(root.activeSubView);
+            root.openSettingsPageRequested(page);
+            event.accepted = true;
+        }
+        Keys.onSpacePressed: function(event) {
+            const page = QuickSettingsLayoutModel.settingsPageForSubView(root.activeSubView);
+            root.openSettingsPageRequested(page);
+            event.accepted = true;
+        }
 
         Row {
             anchors.centerIn: parent
@@ -277,6 +369,12 @@ Item {
                 font.pixelSize: Theme.px(12)
                 font.weight: Font.Medium
             }
+        }
+
+        HoverHandler {
+            id: footerHover
+            enabled: !Profile.isTablet
+            cursorShape: Qt.PointingHandCursor
         }
 
         TapHandler {

@@ -157,7 +157,7 @@ Scope {
 
         FloatingWindow {
             id: settingsWin
-            title: "設定 — pale-flint"
+            title: "設定: pale-flint"
             implicitWidth: 860
             implicitHeight: 600
             minimumSize: Qt.size(340, 460)
