@@ -428,4 +428,110 @@ TestCase {
         });
         compare(missingPid.pid, 0);
     }
+
+    function test_mappedExtractionAndDefaults() {
+        var defaultTrue = ToplevelModel.normalizeToplevel({
+            address: "0x401",
+            workspaceId: 1
+        });
+        compare(defaultTrue.mapped, true);
+
+        var ipcFalse = ToplevelModel.normalizeToplevel({
+            address: "0x402",
+            mapped: true,
+            lastIpcObject: { "class": "foot", mapped: false }
+        });
+        compare(ipcFalse.mapped, false);
+
+        var ipcTrue = ToplevelModel.normalizeToplevel({
+            address: "0x403",
+            mapped: false,
+            lastIpcObject: { "class": "foot", mapped: true }
+        });
+        compare(ipcTrue.mapped, true);
+
+        var rawFalse = ToplevelModel.normalizeToplevel({
+            address: "0x404",
+            mapped: false,
+            workspaceId: 2
+        });
+        compare(rawFalse.mapped, false);
+
+        // Partial fixture still returns non-null with mapped defaulting to true.
+        var partial = ToplevelModel.normalizeToplevel({ address: "0x405" });
+        verify(partial !== null);
+        compare(partial.mapped, true);
+    }
+
+    function test_addressKeyAndExtractEventAddress() {
+        // normalizeAddress behavior remains intact.
+        compare(ToplevelModel.normalizeAddress("0XABC"), "0xABC");
+
+        compare(ToplevelModel.addressKey(""), "");
+        compare(ToplevelModel.addressKey(null), "");
+        compare(ToplevelModel.addressKey(undefined), "");
+        compare(ToplevelModel.addressKey("0x"), "");
+        compare(ToplevelModel.addressKey("0x0"), "0x0");
+        compare(ToplevelModel.addressKey("0x0000"), "0x0");
+        compare(ToplevelModel.addressKey("000"), "0x0");
+        compare(ToplevelModel.addressKey("0XABC"), "0xabc");
+        compare(ToplevelModel.addressKey("0x0000aaf1cf7e5db0"), "0xaaf1cf7e5db0");
+        compare(ToplevelModel.addressKey("0000AAF1CF7E5DB0"), "0xaaf1cf7e5db0");
+        compare(ToplevelModel.addressKey("  0x00AB  "), "0xab");
+
+        compare(ToplevelModel.extractEventAddress("aaf1cf7e5db0"), "0xaaf1cf7e5db0");
+        compare(ToplevelModel.extractEventAddress("aaf1cf7e5db0,2,foot,Terminal"), "0xaaf1cf7e5db0");
+        compare(ToplevelModel.extractEventAddress("  0X00ABC , 1 , app , Title "), "0x00ABC");
+        compare(ToplevelModel.extractEventAddress(""), "");
+        compare(ToplevelModel.extractEventAddress(null), "");
+        compare(ToplevelModel.extractEventAddress(",2,foot,Title"), "");
+    }
+
+    function test_isLiveAndFilterLiveHyprlandToplevels() {
+        verify(!ToplevelModel.isLiveHyprlandToplevel(null, {}));
+
+        var closed = {};
+        closed[ToplevelModel.addressKey("0x0000AAF1CF7E5DB0")] = 1700000000000;
+
+        // Variant list-like (non-Array) mirrors Quickshell Hyprland.toplevels.values.
+        var rawList = {
+            length: 9,
+            0: { address: "0xaaf1cf7e5db0", workspace: { id: 1, name: "1" }, lastIpcObject: { "class": "zombie-lower" } },
+            1: { address: "0000AAF1CF7E5DB0", workspace: { id: 2, name: "2" }, lastIpcObject: { "class": "zombie-padded" } },
+            2: { address: "0x10", workspace: { id: 2, name: "2" }, lastIpcObject: { "class": "unmapped-ipc", mapped: false } },
+            3: { address: "0x11", workspaceId: 2, workspaceName: "2", mapped: false },
+            4: { address: "0x12", workspace: null, lastIpcObject: {} },
+            5: { address: "0x13", workspace: null, lastIpcObject: { mapped: true } },
+            6: { address: "0x14", workspace: { id: 1, name: "1" }, lastIpcObject: { "class": "normal" } },
+            7: { address: "0x15", workspace: { id: -1337, name: "gaming" }, lastIpcObject: { "class": "named-ws" } },
+            8: { address: "0x16", workspace: { id: -99, name: "special:pf-stash" }, lastIpcObject: { "class": "stash" } }
+        };
+
+        var live = ToplevelModel.filterLiveHyprlandToplevels(rawList, closed);
+        compare(live.length, 4);
+        compare(live[0].address, "0x13");
+        compare(live[1].address, "0x14");
+        compare(live[2].address, "0x15");
+        compare(live[3].address, "0x16");
+
+        // special:pf-slideover is also preserved.
+        var slideover = ToplevelModel.normalizeToplevel({
+            address: "0x17",
+            workspace: { id: -98, name: "special:pf-slideover" },
+            lastIpcObject: { "class": "notes" }
+        });
+        verify(ToplevelModel.isLiveHyprlandToplevel(slideover, closed));
+
+        // Direct checks for rejected entries.
+        var stubNorm = ToplevelModel.normalizeToplevel({ address: "0x12", workspace: null, lastIpcObject: {} });
+        verify(!ToplevelModel.isLiveHyprlandToplevel(stubNorm, {}));
+
+        var unmappedNorm = ToplevelModel.normalizeToplevel({ address: "0x10", workspaceId: 2, workspaceName: "2", mapped: false });
+        verify(!ToplevelModel.isLiveHyprlandToplevel(unmappedNorm, {}));
+
+        var zombieNorm = ToplevelModel.normalizeToplevel({ address: "0XAAF1CF7E5DB0", workspaceId: 1, workspaceName: "1" });
+        verify(!ToplevelModel.isLiveHyprlandToplevel(zombieNorm, closed));
+        verify(ToplevelModel.isLiveHyprlandToplevel(zombieNorm, {}));
+        verify(ToplevelModel.isLiveHyprlandToplevel(zombieNorm, null));
+    }
 }

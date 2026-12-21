@@ -14,13 +14,14 @@ Scope {
     readonly property var _rawToplevels: Hyprland.toplevels ? Hyprland.toplevels.values : []
     readonly property var toplevels: {
         void root._revision;
-        return ToplevelModel.normalizeToplevelList(_rawToplevels);
+        return ToplevelModel.filterLiveHyprlandToplevels(_rawToplevels, root._closedAddresses);
     }
     readonly property var focusedMonitor: Hyprland.focusedMonitor
     readonly property var activeWorkspace: Hyprland.focusedWorkspace
     readonly property var activeToplevel: {
         void root._revision;
-        return ToplevelModel.normalizeToplevel(Hyprland.activeToplevel);
+        const norm = ToplevelModel.normalizeToplevel(Hyprland.activeToplevel);
+        return ToplevelModel.isLiveHyprlandToplevel(norm, root._closedAddresses) ? norm : null;
     }
 
     signal stateUpdated()
@@ -30,6 +31,7 @@ Scope {
 
     property int _revision: 0
     property var _knownAddresses: ({})
+    property var _closedAddresses: ({})
     property var _floatingMirror: ({})
     property var _pinnedMirror: ({})
 
@@ -38,9 +40,17 @@ Scope {
         interval: 60
         repeat: false
         onTriggered: {
+            root._pruneClosedAddresses(Date.now());
             root._revision++;
             root._diffToplevels();
         }
+    }
+
+    Timer {
+        id: _refreshRequestTimer
+        interval: 35
+        repeat: false
+        onTriggered: root._refreshToplevels()
     }
 
     onToplevelsChanged: _diffToplevels()
@@ -66,9 +76,42 @@ Scope {
                     root._pinnedMirror = ({});
                 }
             }
-            if (evName === "openwindow"
-                    || evName === "closewindow"
-                    || evName === "movewindow"
+            if (evName === "closewindow") {
+                const evData = (event && event.data !== undefined && event.data !== null) ? String(event.data) : "";
+                const addr = ToplevelModel.extractEventAddress(evData);
+                const key = ToplevelModel.addressKey(addr);
+                if (key) {
+                    const now = Date.now();
+                    const pruned = root._pruneClosedMap(root._closedAddresses, now);
+                    pruned.map[key] = now;
+                    root._closedAddresses = pruned.map;
+                    delete root._floatingMirror[addr];
+                    delete root._pinnedMirror[addr];
+                }
+                root._revision++;
+                root._diffToplevels();
+                _refreshRequestTimer.interval = 80;
+                _refreshRequestTimer.restart();
+            } else if (evName === "openwindow") {
+                const evData = (event && event.data !== undefined && event.data !== null) ? String(event.data) : "";
+                const addr = ToplevelModel.extractEventAddress(evData);
+                const key = ToplevelModel.addressKey(addr);
+                if (key && root._closedAddresses
+                        && Object.prototype.hasOwnProperty.call(root._closedAddresses, key)
+                        && root._closedAddresses[key]) {
+                    const prev = root._closedAddresses;
+                    const nextClosed = {};
+                    const prevKeys = Object.keys(prev);
+                    for (let i = 0; i < prevKeys.length; i++) {
+                        if (prevKeys[i] !== key) {
+                            nextClosed[prevKeys[i]] = prev[prevKeys[i]];
+                        }
+                    }
+                    root._closedAddresses = nextClosed;
+                }
+                root._refreshToplevels();
+                root._revision++;
+            } else if (evName === "movewindow"
                     || evName === "movewindowv2"
                     || evName === "windowtitle"
                     || evName === "windowtitlev2"
@@ -78,7 +121,8 @@ Scope {
                     || evName === "activewindowv2"
                     || evName === "workspace"
                     || evName === "workspacev2") {
-                root._refreshToplevels();
+                _refreshRequestTimer.interval = 35;
+                _refreshRequestTimer.restart();
             }
             if (evName === "configreloaded") {
                 root.configReloaded();
@@ -89,6 +133,48 @@ Scope {
                     || evName === "monitoraddedv2") {
                 root.stateUpdated();
             }
+        }
+    }
+
+    function _rawAddressKeySet() {
+        const present = {};
+        const rawList = ListUtil.isListLike(_rawToplevels) ? _rawToplevels : [];
+        for (let i = 0; i < rawList.length; i++) {
+            const rawWin = rawList[i];
+            if (!rawWin) continue;
+            const norm = ToplevelModel.normalizeToplevel(rawWin);
+            const key = norm ? ToplevelModel.addressKey(norm.address) : "";
+            if (key) {
+                present[key] = true;
+            }
+        }
+        return present;
+    }
+
+    function _pruneClosedMap(map, nowMs) {
+        const ts = (typeof nowMs === "number" && isFinite(nowMs)) ? nowMs : Date.now();
+        const src = map || ({});
+        const keys = Object.keys(src);
+        const next = {};
+        let changed = false;
+        const present = keys.length > 0 ? root._rawAddressKeySet() : ({});
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            const closedAt = Number(src[k]);
+            const ageMs = isFinite(closedAt) ? (ts - closedAt) : 0;
+            if (ageMs > 5000 && !present[k]) {
+                changed = true;
+                continue;
+            }
+            next[k] = src[k];
+        }
+        return { map: next, changed: changed };
+    }
+
+    function _pruneClosedAddresses(nowMs) {
+        const res = root._pruneClosedMap(root._closedAddresses, nowMs);
+        if (res.changed) {
+            root._closedAddresses = res.map;
         }
     }
 

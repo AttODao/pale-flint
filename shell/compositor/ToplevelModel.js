@@ -15,6 +15,26 @@ function normalizeAddress(addr) {
     return s;
 }
 
+function addressKey(addr) {
+    var norm = normalizeAddress(addr);
+    if (!norm) return "";
+    var lower = norm.toLowerCase();
+    if (lower.indexOf("0x") === 0) {
+        var rawHex = lower.slice(2);
+        if (!rawHex) return "";
+        var stripped = rawHex.replace(/^0+/, "");
+        return "0x" + (stripped.length > 0 ? stripped : "0");
+    }
+    return lower;
+}
+
+function extractEventAddress(eventData) {
+    if (eventData === undefined || eventData === null) return "";
+    var parts = String(eventData).split(",");
+    var token0 = parts.length > 0 ? parts[0].trim() : "";
+    return normalizeAddress(token0);
+}
+
 function normalizeToplevel(raw) {
     if (!raw || typeof raw !== "object") return null;
 
@@ -101,6 +121,10 @@ function normalizeToplevel(raw) {
         ? !!ipc.pinned
         : !!raw.pinned;
 
+    var mapped = (ipc && ipc.mapped !== undefined)
+        ? !!ipc.mapped
+        : (raw.mapped !== undefined ? !!raw.mapped : true);
+
     var focused = (raw.focused !== undefined)
         ? !!raw.focused
         : !!raw.activated;
@@ -177,6 +201,7 @@ function normalizeToplevel(raw) {
         maximized: maximized,
         trueFullscreen: trueFullscreen,
         pinned: pinned,
+        mapped: mapped,
         focused: focused,
         workspaceId: workspaceId,
         workspaceName: workspaceName,
@@ -195,6 +220,36 @@ function normalizeToplevelList(list) {
     for (var i = 0; i < list.length; i++) {
         var norm = normalizeToplevel(list[i]);
         if (norm) out.push(norm);
+    }
+    return out;
+}
+
+function isLiveHyprlandToplevel(win, closedMap) {
+    if (!win || typeof win !== "object") return false;
+    var key = addressKey(win.address);
+    if (key && closedMap && typeof closedMap === "object"
+            && Object.prototype.hasOwnProperty.call(closedMap, key)
+            && !!closedMap[key]) {
+        return false;
+    }
+    if (win.mapped === false) return false;
+    var hasNumericWs = win.workspaceId > 0;
+    var hasNamedWs = String(win.workspaceName || "").length > 0;
+    var ipcMappedTrue = !!(win.raw && win.raw.lastIpcObject && win.raw.lastIpcObject.mapped === true);
+    if (!hasNumericWs && !hasNamedWs && !ipcMappedTrue) {
+        return false;
+    }
+    return true;
+}
+
+function filterLiveHyprlandToplevels(list, closedMap) {
+    var normalized = normalizeToplevelList(list);
+    var out = [];
+    for (var i = 0; i < normalized.length; i++) {
+        var win = normalized[i];
+        if (isLiveHyprlandToplevel(win, closedMap)) {
+            out.push(win);
+        }
     }
     return out;
 }

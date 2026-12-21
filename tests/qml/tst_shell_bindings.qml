@@ -1120,4 +1120,50 @@ TestCase {
         verify(appPageSrc.indexOf("ARCHITECTURAL MINERAL // DARK") >= 0);
         verify(appPageSrc.indexOf("label: \"Light\"") < 0);
     }
+
+    function test_waveF2HomeReturnAndZombieToplevelInvariants() {
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.length > 0, "Failed to read shell/shell.qml");
+        verify(shellSrc.indexOf("if (!ws || ws.id !== homeWs) return false;") >= 0,
+               "shell.qml must preserve W4 home workspace guard verbatim");
+        verify(shellSrc.indexOf("HomeWorkspaceModel.hasVisibleWindowOnWorkspace(wins, ws.id)") >= 0,
+               "shell.qml isHomeVisible must use HomeWorkspaceModel.hasVisibleWindowOnWorkspace");
+        verify(shellSrc.indexOf("HomeWorkspaceModel.shouldAutoReturnHome(") >= 0,
+               "shell.qml must call HomeWorkspaceModel.shouldAutoReturnHome");
+        verify(shellSrc.indexOf("on_NeedsEmptyWorkspaceHomeReturnChanged:") >= 0,
+               "shell.qml must react to _needsEmptyWorkspaceHomeReturn changes");
+
+        const timerBlocks = _extractNamedBlocks(shellSrc, "Timer");
+        let emptyWsTimerBlock = "";
+        for (let i = 0; i < timerBlocks.length; i++) {
+            if (timerBlocks[i].indexOf("id: emptyWorkspaceHomeTimer") >= 0) {
+                emptyWsTimerBlock = timerBlocks[i];
+                break;
+            }
+        }
+        verify(emptyWsTimerBlock.length > 0, "shell.qml must define emptyWorkspaceHomeTimer");
+        verify(emptyWsTimerBlock.indexOf("interval: 60") >= 0);
+        verify(emptyWsTimerBlock.indexOf("repeat: false") >= 0);
+        verify(emptyWsTimerBlock.indexOf("root.performHomeShow()") >= 0,
+               "emptyWorkspaceHomeTimer must invoke root.performHomeShow()");
+
+        const hyprSrc = _readRelativeFile("../../shell/compositor/HyprlandAdapter.qml");
+        verify(hyprSrc.length > 0, "Failed to read shell/compositor/HyprlandAdapter.qml");
+        verify(hyprSrc.indexOf("property var _closedAddresses: ({})") >= 0,
+               "HyprlandAdapter must maintain _closedAddresses tombstones");
+        verify(hyprSrc.indexOf("function _pruneClosedAddresses(") >= 0,
+               "HyprlandAdapter must define _pruneClosedAddresses");
+        verify(hyprSrc.indexOf("id: _refreshRequestTimer") >= 0,
+               "HyprlandAdapter must debounce refresh requests with _refreshRequestTimer");
+        verify(hyprSrc.indexOf("evName === \"closewindow\"") >= 0,
+               "HyprlandAdapter must handle closewindow events");
+        verify(hyprSrc.indexOf("evName === \"openwindow\"") >= 0,
+               "HyprlandAdapter must handle openwindow events");
+        verify(hyprSrc.indexOf("ToplevelModel.filterLiveHyprlandToplevels(") >= 0,
+               "HyprlandAdapter toplevels binding must filter live toplevels");
+        verify(hyprSrc.indexOf("ToplevelModel.isLiveHyprlandToplevel(") >= 0,
+               "HyprlandAdapter activeToplevel binding must filter live toplevels");
+        verify(hyprSrc.indexOf("ToplevelModel.extractEventAddress(") >= 0,
+               "HyprlandAdapter must parse socket2 event addresses via ToplevelModel.extractEventAddress");
+    }
 }

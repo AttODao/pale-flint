@@ -114,5 +114,110 @@ TestCase {
             { address: "0x1", workspaceId: 2 },
             { address: "0x2", workspaceId: -99 }
         ], [1, 2]), 3);
+        // Unmapped ghosts and special: workspaces must not occupy numeric workspaces.
+        compare(HomeWorkspaceModel.findLowestFreeWorkspace([
+            { address: "0xghost", workspaceId: 2, mapped: false },
+            { address: "0xstash", workspaceId: 2, workspaceName: "special:pf-stash" },
+            { address: "0xslide", workspaceId: 3, workspaceName: "special:pf-slideover" }
+        ], [1]), 2);
+    }
+
+    function test_planHomeReturn_skipsUnmappedAndSpecial() {
+        const plan = HomeWorkspaceModel.planHomeReturn(1, [
+            { address: "0xghost1", workspaceId: 1, mapped: false },
+            { address: "0xstash1", workspaceId: 1, workspaceName: "special:pf-stash" },
+            { address: "0xslide1", workspaceId: 2, workspaceName: "special:pf-slideover" },
+            { address: "0xghost2", workspaceId: 2, mapped: false },
+            { address: "0xlive", workspaceId: 1, mapped: true }
+        ]);
+        compare(plan.focusWorkspace, 1);
+        compare(plan.moveCommands.length, 1);
+        compare(plan.moveCommands[0].address, "0xlive");
+        compare(plan.moveCommands[0].workspaceId, 2);
+    }
+
+    function test_hasVisibleWindowOnWorkspace() {
+        const wins = [
+            { address: "0x1", workspaceId: 1, workspaceName: "1", mapped: true },
+            { address: "0x2", workspaceId: 2, workspaceName: "2", mapped: false },
+            { address: "0x3", workspaceId: 2, workspaceName: "special:pf-stash", mapped: true },
+            { address: "0x4", workspaceId: 3, workspaceName: "special:pf-slideover" },
+            { address: "0x5", workspaceId: 4 }
+        ];
+        verify(HomeWorkspaceModel.hasVisibleWindowOnWorkspace(wins, 1));
+        verify(!HomeWorkspaceModel.hasVisibleWindowOnWorkspace(wins, 2));
+        verify(!HomeWorkspaceModel.hasVisibleWindowOnWorkspace(wins, 3));
+        verify(HomeWorkspaceModel.hasVisibleWindowOnWorkspace(wins, 4));
+        verify(!HomeWorkspaceModel.hasVisibleWindowOnWorkspace(wins, 5));
+        verify(!HomeWorkspaceModel.hasVisibleWindowOnWorkspace(wins, -1));
+        verify(!HomeWorkspaceModel.hasVisibleWindowOnWorkspace(null, 1));
+        verify(!HomeWorkspaceModel.hasVisibleWindowOnWorkspace("bad", 1));
+    }
+
+    function _baseAutoReturnCtx() {
+        return {
+            homeScreenEnabled: true,
+            locked: false,
+            overlayActive: false,
+            appLaunching: false,
+            splitPickerVisible: false,
+            settingsActive: false,
+            homeWorkspaceId: 1,
+            activeWorkspaceId: 2,
+            toplevels: []
+        };
+    }
+
+    function test_shouldAutoReturnHome() {
+        // Empty non-home WS with no other windows -> auto-return.
+        verify(HomeWorkspaceModel.shouldAutoReturnHome(_baseAutoReturnCtx()));
+
+        // Empty non-home WS with apps elsewhere (WS 1, WS 3, special:pf-stash) or unmapped ghost on WS 2 -> auto-return.
+        const withOthers = _baseAutoReturnCtx();
+        withOthers.toplevels = [
+            { address: "0x1", workspaceId: 1, workspaceName: "1", mapped: true },
+            { address: "0x3", workspaceId: 3, workspaceName: "3", mapped: true },
+            { address: "0xst", workspaceId: 2, workspaceName: "special:pf-stash", mapped: true },
+            { address: "0xgh", workspaceId: 2, workspaceName: "2", mapped: false }
+        ];
+        verify(HomeWorkspaceModel.shouldAutoReturnHome(withOthers));
+
+        // Already on home WS -> false.
+        const onHome = _baseAutoReturnCtx();
+        onHome.activeWorkspaceId = 1;
+        verify(!HomeWorkspaceModel.shouldAutoReturnHome(onHome));
+
+        // Custom home WS id -> false when on it, true when on another empty WS.
+        const customHome = _baseAutoReturnCtx();
+        customHome.homeWorkspaceId = 2;
+        customHome.activeWorkspaceId = 2;
+        verify(!HomeWorkspaceModel.shouldAutoReturnHome(customHome));
+        customHome.activeWorkspaceId = 1;
+        verify(HomeWorkspaceModel.shouldAutoReturnHome(customHome));
+
+        // Non-positive active WS -> false.
+        const invalidWs = _baseAutoReturnCtx();
+        invalidWs.activeWorkspaceId = -1;
+        verify(!HomeWorkspaceModel.shouldAutoReturnHome(invalidWs));
+
+        // Occupied non-home WS -> false.
+        const occupied = _baseAutoReturnCtx();
+        occupied.toplevels = [{ address: "0x2", workspaceId: 2, workspaceName: "2", mapped: true }];
+        verify(!HomeWorkspaceModel.shouldAutoReturnHome(occupied));
+
+        // Tablet Windowed / desktop (homeScreenEnabled: false) -> false.
+        const windowed = _baseAutoReturnCtx();
+        windowed.homeScreenEnabled = false;
+        verify(!HomeWorkspaceModel.shouldAutoReturnHome(windowed));
+
+        // Each suppression guard must prevent auto-return.
+        const guards = ["locked", "overlayActive", "appLaunching", "splitPickerVisible", "settingsActive"];
+        for (let i = 0; i < guards.length; i++) {
+            const ctx = _baseAutoReturnCtx();
+            ctx[guards[i]] = true;
+            verify(!HomeWorkspaceModel.shouldAutoReturnHome(ctx), "Guard must suppress auto-return: " + guards[i]);
+        }
+
+        verify(!HomeWorkspaceModel.shouldAutoReturnHome(null));
     }
 }

@@ -27,13 +27,42 @@ ShellRoot {
             : 1;
         if (!ws || ws.id !== homeWs) return false;
         const wins = CompositorAdapter.toplevels;
-        if (!wins || typeof wins === "string" || typeof wins.length !== "number") return true;
-        for (let i = 0; i < wins.length; i++) {
-            if (wins[i] && wins[i].workspaceId === ws.id) {
-                return false;
+        return !HomeWorkspaceModel.hasVisibleWindowOnWorkspace(wins, ws.id);
+    }
+
+    readonly property bool _needsEmptyWorkspaceHomeReturn: HomeWorkspaceModel.shouldAutoReturnHome({
+        homeScreenEnabled: Profile.homeScreenEnabled,
+        locked: lockScreen.locked,
+        overlayActive: root.anyOverlayActive,
+        appLaunching: appLaunchOverlay.active,
+        splitPickerVisible: splitPartnerPicker.pickerVisible,
+        settingsActive: settingsWindow.active,
+        homeWorkspaceId: (Config.tablet && typeof Config.tablet.homeWorkspaceId === "number")
+            ? Config.tablet.homeWorkspaceId
+            : 1,
+        activeWorkspaceId: (CompositorAdapter.activeWorkspace && typeof CompositorAdapter.activeWorkspace.id === "number")
+            ? CompositorAdapter.activeWorkspace.id
+            : -1,
+        toplevels: CompositorAdapter.toplevels
+    })
+
+    on_NeedsEmptyWorkspaceHomeReturnChanged: {
+        if (root._needsEmptyWorkspaceHomeReturn) {
+            emptyWorkspaceHomeTimer.restart();
+        } else {
+            emptyWorkspaceHomeTimer.stop();
+        }
+    }
+
+    Timer {
+        id: emptyWorkspaceHomeTimer
+        interval: 60
+        repeat: false
+        onTriggered: {
+            if (root._needsEmptyWorkspaceHomeReturn) {
+                root.performHomeShow();
             }
         }
-        return true;
     }
 
     // Active true-fullscreen (internal = 2) window suppresses non-critical notification toasts.
