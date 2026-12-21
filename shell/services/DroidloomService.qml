@@ -29,9 +29,10 @@ Scope {
     property string _uninstallStdout: ""
     property string _uninstallStderr: ""
     property bool _unitConfirmedAbsent: false
+    property bool suspended: false
 
     readonly property bool enabled: !Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.enabled !== false
-    readonly property bool shouldPoll: enabled && Profile.isTabletDevice && !_unitConfirmedAbsent
+    readonly property bool shouldPoll: enabled && Profile.isTabletDevice && !_unitConfirmedAbsent && !suspended
     readonly property string unitName: (Config.tablet && Config.tablet.droidloom && Config.tablet.droidloom.unitName)
         ? String(Config.tablet.droidloom.unitName)
         : "droidloom.service"
@@ -216,14 +217,24 @@ Scope {
     onAppRegistryChanged: _syncHooks()
     onNotificationServiceChanged: _syncHooks()
     onConfiguredDesktopDirChanged: _syncHooks()
+    onSuspendedChanged: {
+        if (!suspended && enabled) {
+            refreshStatus(true);
+        }
+    }
+
     onEnabledChanged: {
         _syncHooks();
-        refreshStatus();
+        if (enabled && !suspended) {
+            refreshStatus();
+        }
     }
 
     Component.onCompleted: {
         _syncHooks();
-        refreshStatus();
+        if (!suspended) {
+            refreshStatus();
+        }
     }
 
     Timer {

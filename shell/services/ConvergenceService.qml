@@ -15,6 +15,7 @@ Scope {
     property var attachedKeyboards: []
     property var attachedPointers: []
     property bool _queryInFlight: false
+    property bool suspended: false
 
     readonly property bool autoSwitchEnabled: Profile.autoSwitchEnabled
     readonly property bool keepTabletGestures: Profile.keepTabletGestures
@@ -69,8 +70,14 @@ Scope {
         });
     }
 
+    onSuspendedChanged: {
+        if (!suspended && Profile.isTabletDevice && autoSwitchEnabled) {
+            refresh();
+        }
+    }
+
     Component.onCompleted: {
-        if (Profile.isTabletDevice && autoSwitchEnabled) {
+        if (Profile.isTabletDevice && autoSwitchEnabled && !suspended) {
             refresh();
         }
     }
@@ -79,7 +86,7 @@ Scope {
         id: pollTimer
         interval: 3000
         repeat: true
-        running: Profile.isTabletDevice && root.autoSwitchEnabled
+        running: Profile.isTabletDevice && root.autoSwitchEnabled && !root.suspended
         onTriggered: root.refresh()
     }
 }

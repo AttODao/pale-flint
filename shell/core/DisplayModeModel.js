@@ -168,6 +168,70 @@ function nextRefreshRate(currentHz, rates) {
     return list[0];
 }
 
+function pickBatteryRefreshRate(availableRates) {
+    const normalized = _normalizePresets(availableRates);
+    if (normalized.length === 0) return 0;
+    if (normalized.indexOf(60) >= 0) return 60;
+    for (let i = 0; i < normalized.length; i++) {
+        if (normalized[i] <= 60) {
+            return normalized[i];
+        }
+    }
+    return 0;
+}
+
+function pickPreferredAcRefreshRate(availableRates, currentHz, storedPreferredAcHz) {
+    const normalized = _normalizePresets(availableRates);
+    const stored = Math.round(Number(storedPreferredAcHz || 0));
+    if (stored > 0 && (normalized.length === 0 || normalized.indexOf(stored) >= 0)) {
+        return stored;
+    }
+    const cur = Math.round(Number(currentHz || 0));
+    if (cur > 60 && (normalized.length === 0 || normalized.indexOf(cur) >= 0)) {
+        return cur;
+    }
+    if (normalized.length > 0) {
+        return normalized[normalized.length - 1];
+    }
+    return cur > 0 ? cur : 0;
+}
+
+function resolveAutoRefreshTarget(params) {
+    const p = (params && typeof params === "object") ? params : {};
+    if (!p.available) {
+        return { targetHz: 0, reason: "unavailable" };
+    }
+    const rates = _normalizePresets(p.availableRates);
+    const cur = Math.round(Number(p.currentHz || 0));
+    const enabled = !!p.enabled;
+    const hasBattery = !!p.hasBattery;
+    const onBattery = hasBattery && !!p.onBattery;
+
+    if (enabled && onBattery) {
+        if (p.userOverrodeOnBattery) {
+            return { targetHz: 0, reason: "user-override" };
+        }
+        const batHz = pickBatteryRefreshRate(rates);
+        if (batHz <= 0) {
+            return { targetHz: 0, reason: "no-battery-rate" };
+        }
+        if (cur !== batHz) {
+            return { targetHz: batHz, reason: "battery-60hz" };
+        }
+        return { targetHz: 0, reason: "already-battery-rate" };
+    }
+
+    if (p.shouldRestore) {
+        const pref = pickPreferredAcRefreshRate(rates, cur, p.preferredAcHz);
+        if (pref > 0 && cur !== pref) {
+            return { targetHz: pref, reason: enabled ? "ac-restore" : "toggle-off-restore" };
+        }
+        return { targetHz: 0, reason: "already-preferred" };
+    }
+
+    return { targetHz: 0, reason: enabled ? "on-ac" : "disabled" };
+}
+
 function buildHyprlandMonitorSpec(mon, targetHz) {
     if (!mon || !mon.name) return "";
     const hz = Math.round(Number(targetHz || mon.refreshRate || 60));

@@ -761,6 +761,12 @@ in
           ];
           description = "Preferred refresh rate presets (Hz) shown when supported by the active monitor.";
         };
+
+        battery60Hz = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Automatically switch the display refresh rate to 60 Hz while on battery power and restore the preferred rate on AC.";
+        };
       };
 
       power = {

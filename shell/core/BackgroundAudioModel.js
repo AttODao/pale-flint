@@ -148,6 +148,94 @@ function parsePwDump(jsonOrArray) {
     return out;
 }
 
+function extractStreamsFromNodes(nodes) {
+    var list = _isListLike(nodes) ? nodes : [];
+    var seen = {};
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+        var node = list[i];
+        if (!node || typeof node !== "object") continue;
+        if (!node.isStream || !node.audio) continue;
+
+        var props = (node.properties && typeof node.properties === "object") ? node.properties : null;
+        if (!props) continue;
+        if (String(props["media.class"] || "") !== "Stream/Output/Audio") continue;
+
+        var id = _toPositiveInt(node.id);
+        if (id <= 0) continue;
+        var idKey = String(id);
+        if (seen[idKey]) continue;
+        seen[idKey] = true;
+
+        var nodeName = String(props["node.name"] || node.name || "");
+        var appName = String(props["application.name"] || "");
+        var binaryName = String(props["application.process.binary"] || "");
+        var mediaRole = String(props["media.role"] || "");
+        if (isExcludedStream(nodeName, appName, binaryName, mediaRole)) continue;
+
+        var pid = _toPositiveInt(props["application.process.id"]);
+        var muted = !!node.audio.muted;
+
+        out.push({
+            id: id,
+            nodeName: nodeName,
+            appName: appName,
+            pid: pid,
+            muted: muted
+        });
+    }
+    return out;
+}
+
+function findUnmappedStreamPids(streams, ppidCache) {
+    var list = _isListLike(streams) ? streams : [];
+    var cache = (ppidCache && typeof ppidCache === "object") ? ppidCache : {};
+    var seen = {};
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+        var stream = list[i];
+        if (!stream || typeof stream !== "object") continue;
+        if (isDroidloomStream(stream)) continue;
+        var pid = _toPositiveInt(stream.pid);
+        if (pid <= 0) continue;
+        var key = String(pid);
+        if (seen[key]) continue;
+        if (Object.prototype.hasOwnProperty.call(cache, key)) continue;
+        seen[key] = true;
+        out.push(pid);
+    }
+    return out;
+}
+
+function prunePpidCache(ppidCache, streams) {
+    var cache = (ppidCache && typeof ppidCache === "object") ? ppidCache : {};
+    var list = _isListLike(streams) ? streams : [];
+    var keep = {};
+    for (var i = 0; i < list.length; i++) {
+        var stream = list[i];
+        if (!stream || typeof stream !== "object") continue;
+        var cur = _toPositiveInt(stream.pid);
+        for (var depth = 0; depth < MAX_PPID_DEPTH && cur > 0; depth++) {
+            var key = String(cur);
+            if (keep[key]) break;
+            keep[key] = true;
+            if (!Object.prototype.hasOwnProperty.call(cache, key)) break;
+            var next = Number(cache[key]);
+            if (!isFinite(next) || next <= 0 || next === cur) break;
+            cur = Math.round(next);
+        }
+    }
+    var pruned = {};
+    var keys = Object.keys(cache);
+    for (var j = 0; j < keys.length; j++) {
+        var k = keys[j];
+        if (keep[k]) {
+            pruned[k] = cache[k];
+        }
+    }
+    return pruned;
+}
+
 function parsePpidTable(text) {
     var map = {};
     if (!text) return map;

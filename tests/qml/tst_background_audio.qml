@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Quickshell
+import Quickshell.Services.Pipewire
 import "../../shell/core"
 import "../../shell/compositor"
 import "../../shell/services"
@@ -10,12 +11,17 @@ TestCase {
     id: tc
     name: "BackgroundAudio"
 
-    property var capturedActions: []
+    property var lookupCalls: []
+    property var nextLookupResult: ""
 
     BackgroundAudioService {
         id: svc
-        _commandHandler: function(actions) {
-            tc.capturedActions = actions ? actions.slice() : [];
+        _ppidLookupHandler: function(pids, findDl) {
+            tc.lookupCalls.push({
+                pids: pids ? pids.slice() : [],
+                findDl: !!findDl
+            });
+            return tc.nextLookupResult;
         }
     }
 
@@ -34,6 +40,25 @@ TestCase {
                 params: {
                     Props: [{ mute: !!muted, volume: 1.0 }]
                 }
+            }
+        };
+    }
+
+    function _makeLiveNode(id, nodeName, appName, pid, muted, binaryName, mediaClass) {
+        return {
+            id: id,
+            name: nodeName,
+            isStream: true,
+            properties: {
+                "media.class": mediaClass || "Stream/Output/Audio",
+                "node.name": nodeName,
+                "application.name": appName,
+                "application.process.id": pid,
+                "application.process.binary": binaryName || ""
+            },
+            audio: {
+                muted: !!muted,
+                volume: 1.0
             }
         };
     }
@@ -65,14 +90,21 @@ TestCase {
         svc.recentsActive = false;
         svc.dpmsOff = false;
         svc.managedMutedIds = ({});
+        svc._managedNodesById = ({});
+        svc._ppidCache = ({});
+        svc._droidloomPid = 0;
+        svc._droidloomChecked = false;
         svc.tabletWindowService = null;
         svc.droidloomService = null;
         svc.appRegistry = null;
+        Pipewire.nodes.values = [];
         Quickshell.processId = 0;
-        tc.capturedActions = [];
+        tc.lookupCalls = [];
+        tc.nextLookupResult = "";
     }
 
     function cleanup() {
+        Pipewire.nodes.values = [];
         Quickshell.processId = 0;
     }
 
@@ -318,37 +350,81 @@ TestCase {
         compare(_findAction(res.actions, 40).mute, true);
     }
 
-    function test_service_probe_and_disable_unmutes_managed() {
+    function test_extract_streams_and_ppid_cache_helpers() {
+        var liveNodes = [
+            _makeLiveNode(10, "droidloom.playback.abcd", "droidloom-audio", 3001, false, "droidloom-audio"),
+            _makeLiveNode(20, "Floorp", "Floorp", 2100, false, "floorp"),
+            _makeLiveNode(30, "quickshell", "quickshell", 500, false, ".quickshell-wrapped"),
+            _makeLiveNode(40, "Mic", "Firefox", 2100, false, "firefox", "Stream/Input/Audio"),
+            { id: 99, name: "speakers", isStream: false, properties: { "media.class": "Audio/Sink" }, audio: { muted: false } }
+        ];
+        var extracted = Model.extractStreamsFromNodes(liveNodes);
+        compare(extracted.length, 2);
+        compare(extracted[0].id, 10);
+        compare(extracted[1].id, 20);
+        compare(extracted[1].pid, 2100);
+
+        // Only non-Droidloom unmapped PIDs trigger lookup.
+        compare(Model.findUnmappedStreamPids(extracted, {}), [2100]);
+        compare(Model.findUnmappedStreamPids(extracted, { "2100": 2000 }).length, 0);
+
+        // Stale PIDs unreachable from active streams are evicted.
+        var pruned = Model.prunePpidCache({ "2100": 2050, "2050": 2000, "2000": 1, "9999": 1 }, [extracted[1]]);
+        compare(pruned["2100"], 2050);
+        compare(pruned["2050"], 2000);
+        compare(pruned["2000"], 1);
+        compare(pruned["9999"], undefined);
+    }
+
+    function test_service_in_process_mute_lazy_ppid_and_disable_unmutes() {
         verify(svc.enabled);
         CompositorAdapter.focusWorkspace(2, true);
 
-        var raw =
-            "PPID:2000 1\n" +
-            "PPID:2100 2000\n" +
-            "DROIDLOOM_PID:3000\n" +
-            "PW_DUMP_BEGIN\n" +
-            JSON.stringify([
-                _makePwNode(10, "droidloom.playback.abcd", "droidloom-audio", 3001, false, "droidloom-audio"),
-                _makePwNode(20, "Floorp", "Floorp", 2100, false, "floorp"),
-                _makePwNode(30, "quickshell", "quickshell", 500, false, ".quickshell-wrapped")
-            ]);
+        var dlNode = _makeLiveNode(10, "droidloom.playback.abcd", "droidloom-audio", 3001, false, "droidloom-audio");
+        var floorpNode = _makeLiveNode(20, "Floorp", "Floorp", 2100, false, "floorp");
+        var qsNode = _makeLiveNode(30, "quickshell", "quickshell", 500, false, ".quickshell-wrapped");
 
-        svc._handleProbeOutput(raw);
-        compare(tc.capturedActions.length, 1);
-        compare(tc.capturedActions[0].id, 10);
-        compare(tc.capturedActions[0].mute, true);
+        // When locked/DPMS-off (allAppsHidden == true), mute immediately with ZERO /proc lookups.
+        svc.dpmsOff = true;
+        Pipewire.nodes.values = [dlNode, floorpNode, qsNode];
+        svc.sync();
+        compare(tc.lookupCalls.length, 0);
+        compare(dlNode.audio.muted, true);
+        compare(floorpNode.audio.muted, true);
+        compare(qsNode.audio.muted, false);
         verify(svc.managedMutedIds["10"]);
+        verify(svc.managedMutedIds["20"]);
 
-        // Disabling muteHiddenApps unmutes all managed IDs.
-        tc.capturedActions = [];
+        // Wake while workspace 2 (Floorp) is active: lazy lookup runs ONCE for pid 2100 + droidloom.
+        tc.nextLookupResult = "DROIDLOOM_PID:3000\nPPID:2100 2000\nPPID:2000 1\n";
+        svc.dpmsOff = false;
+        svc.sync();
+        compare(tc.lookupCalls.length, 1);
+        compare(tc.lookupCalls[0].pids, [2100]);
+        compare(tc.lookupCalls[0].findDl, true);
+        compare(dlNode.audio.muted, true);
+        compare(floorpNode.audio.muted, false);
+        verify(svc.managedMutedIds["10"]);
+        verify(!svc.managedMutedIds["20"]);
+
+        // Subsequent sync with cached PID performs ZERO additional /proc lookups.
+        tc.lookupCalls = [];
+        svc.sync();
+        compare(tc.lookupCalls.length, 0);
+
+        // Removing Floorp stream evicts its cached PPID ancestry.
+        Pipewire.nodes.values = [dlNode, qsNode];
+        svc.sync();
+        compare(svc._ppidCache["2100"], undefined);
+        compare(svc._ppidCache["2000"], undefined);
+
+        // Disabling muteHiddenApps unmutes all managed nodes in-process.
         Config.loadConfigObject({
             profile: "tablet",
             tablet: { muteHiddenApps: false }
         });
         verify(!svc.enabled);
-        compare(tc.capturedActions.length, 1);
-        compare(tc.capturedActions[0].id, 10);
-        compare(tc.capturedActions[0].mute, false);
+        compare(dlNode.audio.muted, false);
         compare(Object.keys(svc.managedMutedIds).length, 0);
     }
 
@@ -385,7 +461,7 @@ TestCase {
         verify(!Model.isPidVisible(900, { "500": true }, { "900": 500 }, 500));
         verify(Model.isPidVisible(710, { "500": true, "700": true }, ppidMap, 500));
 
-        // Service integration: passes Quickshell.processId into evaluateStreams.
+        // Service integration: passes Quickshell.processId into evaluateStreams and mutates node directly.
         Quickshell.processId = 500;
         CompositorAdapter.impl.loadFixtureObject({
             monitors: [{ name: "DSI-1", width: 1600, height: 1068, transform: 0, focused: true, activeWorkspaceId: 2 }],
@@ -394,18 +470,12 @@ TestCase {
                 { address: "0x5", appId: "cc.attodao.PaleFlint.Settings", className: "cc.attodao.PaleFlint.Settings", title: "Settings", pid: 500, workspaceId: 2, focused: true }
             ]
         });
-        tc.capturedActions = [];
         svc.managedMutedIds = ({});
-        var raw =
-            "PPID:900 500\n" +
-            "DROIDLOOM_PID:0\n" +
-            "PW_DUMP_BEGIN\n" +
-            JSON.stringify([
-                _makePwNode(50, "HiddenChild", "HiddenChild", 900, false, "hidden-child")
-            ]);
-        svc._handleProbeOutput(raw);
-        compare(tc.capturedActions.length, 1);
-        compare(tc.capturedActions[0].id, 50);
-        compare(tc.capturedActions[0].mute, true);
+        svc._managedNodesById = ({});
+        var childNode = _makeLiveNode(50, "HiddenChild", "HiddenChild", 900, false, "hidden-child");
+        tc.nextLookupResult = "PPID:900 500\n";
+        Pipewire.nodes.values = [childNode];
+        svc.sync();
+        compare(childNode.audio.muted, true);
     }
 }

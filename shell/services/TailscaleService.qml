@@ -21,12 +21,19 @@ QtObject {
     property string activeExitNodeId: ""
     property string activeExitNodeName: ""
     property bool busy: false
+    property bool suspended: false
     property bool _binaryAbsent: false
 
-    readonly property bool shouldPoll: enabled && !_binaryAbsent
+    readonly property bool shouldPoll: enabled && !_binaryAbsent && !suspended
+
+    onSuspendedChanged: {
+        if (!suspended && enabled) {
+            refresh();
+        }
+    }
 
     Component.onCompleted: {
-        if (enabled) refresh();
+        if (enabled && !suspended) refresh();
     }
 
     function refresh(force) {
@@ -77,7 +84,10 @@ QtObject {
         _binaryAbsent = false;
         busy = true;
         const target = String(nodeIpOrId || "");
-        actionRunner.enqueue(["tailscale", "set", "--exit-node=" + target], function() {
+        const cmd = target.length > 0
+            ? ["tailscale", "set", "--exit-node=" + target, "--exit-node-allow-lan-access=true"]
+            : ["tailscale", "set", "--exit-node="];
+        actionRunner.enqueue(cmd, function() {
             root.busy = actionRunner.busy || actionRunner.pendingCount > 0;
             root.refresh(true);
         });

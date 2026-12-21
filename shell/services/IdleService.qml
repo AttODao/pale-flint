@@ -14,6 +14,7 @@ import "../compositor"
 Scope {
     id: root
 
+    property bool enabled: true
     property bool inhibited: false
     property bool locked: false
     property bool isCharging: false
@@ -21,6 +22,7 @@ Scope {
     property var inhibitorWindow: null
     property bool _configReady: Config.loaded
     property bool _rearming: false
+    property bool _darkResumeActive: false
 
     readonly property int lockAfterSec: {
         if (!Config.idle) return 600;
@@ -61,9 +63,31 @@ Scope {
         inhibited = !!val;
     }
 
+    function cancelDarkResumeSafety() {
+        darkResumeSafetyTimer.stop();
+        root._darkResumeActive = false;
+    }
+
+    function userInteracted() {
+        cancelDarkResumeSafety();
+    }
+
     function markUserWake() {
+        cancelDarkResumeSafety();
         userWakeProc.running = false;
         userWakeProc.running = true;
+    }
+
+    onDpmsChanged: function(on) {
+        if (on) {
+            root.cancelDarkResumeSafety();
+        }
+    }
+
+    onEnabledChanged: {
+        if (!enabled) {
+            root.cancelDarkResumeSafety();
+        }
     }
 
     function startNotificationPeek(seconds) {
@@ -202,19 +226,45 @@ Scope {
         if (ev.sleeping) {
             notifyPeekTimer.stop();
             root.notificationPeekActive = false;
+            root.cancelDarkResumeSafety();
             onSleepProc.running = true;
             root.dpmsChanged(false);
         } else if (ev.dark) {
             notifyPeekTimer.stop();
             root.notificationPeekActive = false;
             onResumeDarkProc.running = true;
+            if (root.enabled) {
+                root._darkResumeActive = true;
+                darkResumeSafetyTimer.restart();
+            }
             root.darkResumed(ev.reason);
         } else {
             notifyPeekTimer.stop();
             root.notificationPeekActive = false;
+            root.cancelDarkResumeSafety();
             onResumeProc.running = true;
             root.dpmsChanged(true);
             root._rearmMonitors();
+        }
+    }
+
+    Timer {
+        id: darkResumeSafetyTimer
+        objectName: "darkResumeSafetyTimer"
+        interval: 90000
+        repeat: false
+        onTriggered: {
+            if (!root.enabled || !root._darkResumeActive) return;
+            root._darkResumeActive = false;
+            if (root.inhibited) return;
+            if (!(root.suspendOnAc || !root.isCharging)) return;
+            const args = ["pale-flint-power-toggle", "--idle-suspend"];
+            if (!root.suspendOnAc) {
+                args.push("--no-suspend-on-ac");
+            }
+            darkResumeSuspendProc.command = args;
+            darkResumeSuspendProc.running = false;
+            darkResumeSuspendProc.running = true;
         }
     }
 
@@ -262,6 +312,12 @@ Scope {
         id: userWakeProc
         objectName: "userWakeProc"
         command: ["pale-flint-power-toggle", "--user-wake"]
+    }
+
+    Process {
+        id: darkResumeSuspendProc
+        objectName: "darkResumeSuspendProc"
+        command: ["pale-flint-power-toggle", "--idle-suspend"]
     }
 
     Process {

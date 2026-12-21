@@ -133,7 +133,7 @@ Scope {
 
     DaemonProcess {
         id: daemon
-        active: root.enabled
+        active: root.enabled && !root.suspended
         serviceName: "SensorService"
         binName: "pale-flint-sensor-watch"
         fallbackPath: "./helpers/sensor-watch"

@@ -270,5 +270,82 @@ Item {
             compare(adapter.commandLog[0].command, "setMonitorPower");
             compare(adapter.commandLog[0].args.on, false);
         }
+
+        function test_dark_resume_safety_timer_arms_cancels_and_suspends() {
+            const safetyTimer = _findChild(idleService, "darkResumeSafetyTimer");
+            const suspendProc = _findChild(idleService, "darkResumeSuspendProc");
+            verify(safetyTimer !== null);
+            verify(suspendProc !== null);
+            compare(safetyTimer.interval, 90000);
+            compare(safetyTimer.repeat, false);
+
+            idleService.enabled = true;
+            idleService.inhibited = false;
+            idleService.isCharging = false;
+            idleService.cancelDarkResumeSafety();
+            suspendProc.running = false;
+
+            // Dark resume arms the 90s fail-safe timer.
+            idleService._handleSleepWatchLine('{"sleeping":false,"dark":true,"reason":"wowlan"}');
+            compare(safetyTimer.running, true);
+            compare(idleService._darkResumeActive, true);
+
+            // Cancelled by markUserWake().
+            idleService.markUserWake();
+            compare(safetyTimer.running, false);
+            compare(idleService._darkResumeActive, false);
+
+            // Cancelled by userInteracted().
+            idleService._handleSleepWatchLine('{"sleeping":false,"dark":true,"reason":"rtc"}');
+            compare(safetyTimer.running, true);
+            idleService.userInteracted();
+            compare(safetyTimer.running, false);
+
+            // Cancelled by dpmsChanged(true).
+            idleService._handleSleepWatchLine('{"sleeping":false,"dark":true,"reason":"dark"}');
+            compare(safetyTimer.running, true);
+            idleService.dpmsChanged(true);
+            compare(safetyTimer.running, false);
+
+            // Cancelled by preparing-for-sleep.
+            idleService._handleSleepWatchLine('{"sleeping":false,"dark":true,"reason":"wowlan"}');
+            compare(safetyTimer.running, true);
+            idleService._handleSleepWatchLine('{"sleeping":true}');
+            compare(safetyTimer.running, false);
+
+            // Cancelled by normal user wake / lid-open.
+            idleService._handleSleepWatchLine('{"sleeping":false,"dark":true,"reason":"wowlan"}');
+            compare(safetyTimer.running, true);
+            idleService._handleSleepWatchLine('{"sleeping":false,"dark":false,"reason":"user"}');
+            compare(safetyTimer.running, false);
+
+            // Firing on battery invokes pale-flint-power-toggle --idle-suspend.
+            idleService._handleSleepWatchLine('{"sleeping":false,"dark":true,"reason":"wowlan"}');
+            safetyTimer.triggered();
+            compare(suspendProc.running, true);
+            compare(suspendProc.command[0], "pale-flint-power-toggle");
+            compare(suspendProc.command[1], "--idle-suspend");
+            compare(suspendProc.command.length, 2);
+
+            // Respects suspendOnAc == false and inhibited.
+            suspendProc.running = false;
+            Config.loadConfigObject({ profile: "tablet", idle: { suspendOnAc: false } });
+            idleService.isCharging = true;
+            idleService._handleSleepWatchLine('{"sleeping":false,"dark":true,"reason":"wowlan"}');
+            safetyTimer.triggered();
+            compare(suspendProc.running, false);
+
+            idleService.isCharging = false;
+            idleService.inhibited = true;
+            idleService._handleSleepWatchLine('{"sleeping":false,"dark":true,"reason":"wowlan"}');
+            safetyTimer.triggered();
+            compare(suspendProc.running, false);
+
+            idleService.inhibited = false;
+            idleService._handleSleepWatchLine('{"sleeping":false,"dark":true,"reason":"wowlan"}');
+            safetyTimer.triggered();
+            compare(suspendProc.running, true);
+            compare(suspendProc.command, ["pale-flint-power-toggle", "--idle-suspend", "--no-suspend-on-ac"]);
+        }
     }
 }

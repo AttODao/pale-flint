@@ -318,15 +318,17 @@ ShellRoot {
 
     SensorService {
         id: sensorSvc
-        suspended: lockScreen.locked
+        suspended: lockScreen.locked || root.dpmsOff
     }
 
     ConvergenceService {
         id: convergenceSvc
+        suspended: root.dpmsOff
     }
 
     DroidloomService {
         id: droidloomSvc
+        suspended: root.dpmsOff
         appRegistry: appRegistrySvc
         notificationService: notificationSvc
     }
@@ -340,6 +342,8 @@ ShellRoot {
 
     OskAutoService {
         id: oskAutoSvc
+        dpmsOff: root.dpmsOff
+        lockActive: lockScreen.locked
         suppressed: lockScreen.locked
             || recentsOverview.active
             || (root.isHomeVisible
@@ -362,6 +366,7 @@ ShellRoot {
 
     DisplayModeService {
         id: displayModeSvc
+        powerService: powerSvc
     }
 
     ChargeLimitService {
@@ -408,6 +413,7 @@ ShellRoot {
 
     TailscaleService {
         id: tailscaleSvc
+        suspended: root.dpmsOff
     }
 
     RecorderService {
@@ -1085,6 +1091,7 @@ ShellRoot {
             controlCenterOpen: controlCenter.active
             isSplitActive: tabletWindowSvc.isSplitActive
             isSlideOverActive: slideOverSvc.visible
+            dpmsOff: root.dpmsOff
             onTabletPeekActiveChanged: root._syncStatusBarPeekState()
 
             onLauncherRequested: ipcRouter.launcherOpen("apps")
@@ -1429,6 +1436,7 @@ ShellRoot {
         calendarEvents: calDavSvc.events
         tailscaleConnected: tailscaleSvc.connected
         recordingActive: recorderSvc.recording
+        dpmsOff: root.dpmsOff
         onSessionLockRequested: ipcRouter.sessionLock()
         onSessionMenuRequested: ipcRouter.panelOpen("session", "")
         onSettingsRequested: {
@@ -1562,9 +1570,13 @@ ShellRoot {
 
     LockScreen {
         id: lockScreen
+        dpmsOff: root.dpmsOff
         mprisService: mprisSvc
         notificationService: notificationSvc
-        onLockReleased: root.dpmsOff = false
+        onLockReleased: {
+            root.dpmsOff = false;
+            idleSvc.cancelDarkResumeSafety();
+        }
         onUserInteracted: {
             if (idleSvc.notificationPeekActive) {
                 idleSvc.cancelNotificationPeek(true);

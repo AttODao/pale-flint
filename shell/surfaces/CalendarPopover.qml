@@ -15,6 +15,7 @@ Item {
     property var events: []
     property var caldavService: null
     property int weekStartsOn: 0 // 0 = Sunday, 1 = Monday
+    property bool dpmsOff: false
     readonly property bool syncing: !!(caldavService && (caldavService.refreshing || caldavService.loading))
     readonly property string syncError: (caldavService && caldavService.lastError)
         ? String(caldavService.lastError)
@@ -110,11 +111,23 @@ Item {
         daySelected(cell.year, cell.month, cell.day);
     }
 
+    onVisibleChanged: {
+        if (visible && !dpmsOff) {
+            refreshToday();
+        }
+    }
+
+    onDpmsOffChanged: {
+        if (!dpmsOff && visible) {
+            refreshToday();
+        }
+    }
+
     Timer {
         id: midnightTimer
         interval: 60000
         repeat: true
-        running: true
+        running: root.visible && !root.dpmsOff
         onTriggered: root.refreshToday()
     }
 

@@ -165,6 +165,17 @@ var SEARCH_ITEMS = [
         legacyOnly: false
     },
     {
+        id: "display.battery60Hz",
+        categoryId: "display",
+        label: "バッテリー駆動時に 60 Hz へ切り替え",
+        description: "バッテリー駆動中は 60 Hz に落とし、AC 接続時は元のリフレッシュレートへ自動復帰します",
+        configKey: "tablet.display.battery60Hz",
+        keywords: "battery 60hz 60 refresh rate power save バッテリー 電池 省電力 リフレッシュレート 駆動周波数",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
         id: "display.monitors",
         categoryId: "display",
         label: "マルチモニター構成",

@@ -224,6 +224,7 @@ stats_dir="${PALE_FLINT_SUSPEND_STATS_DIR:-/sys/power/suspend_stats}"
 wake_reason_file="${PALE_FLINT_WAKE_REASON_FILE:-/run/attopad-standby/wake-reason}"
 lid_state_file="${PALE_FLINT_LID_STATE_FILE:-/run/yupei-lid-sleep/state}"
 power_supply_dir="${PALE_FLINT_POWER_SUPPLY_DIR:-/sys/class/power_supply}"
+drm_sysfs_dir="${PALE_FLINT_DRM_SYSFS_DIR:-/sys/class/drm}"
 boot_delta_cmd="${PALE_FLINT_BOOT_DELTA_MS_CMD:-}"
 
 debounce_sec="${PALE_FLINT_POWER_DEBOUNCE_SEC:-3}"
@@ -323,6 +324,57 @@ dpms_off() {
 
 monitors_any_on() {
   hyprctl monitors -j 2>/dev/null | jq -e 'type == "array" and any(.[]; .dpmsStatus == true)' >/dev/null 2>&1
+}
+
+any_drm_dsi_on() {
+  local conn status dpms
+  [[ -d "$drm_sysfs_dir" ]] || return 1
+  for conn in "$drm_sysfs_dir"/card*-DSI-*; do
+    [[ -d "$conn" ]] || continue
+    if [[ -r "$conn/status" ]]; then
+      status="$(tr -d '[:space:]' <"$conn/status" 2>/dev/null || printf '')"
+      [[ "$status" == "connected" ]] || continue
+    fi
+    [[ -r "$conn/dpms" ]] || continue
+    dpms="$(tr -d '[:space:]' <"$conn/dpms" 2>/dev/null || printf '')"
+    if [[ "$dpms" == "On" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+wait_drm_dpms_off() {
+  local found=0 conn status dpms all_off elapsed_ms=0
+  local step_ms=25 max_ms=600
+  [[ -d "$drm_sysfs_dir" ]] || return 0
+  while ((elapsed_ms <= max_ms)); do
+    found=0
+    all_off=1
+    for conn in "$drm_sysfs_dir"/card*-DSI-*; do
+      [[ -d "$conn" ]] || continue
+      if [[ -r "$conn/status" ]]; then
+        status="$(tr -d '[:space:]' <"$conn/status" 2>/dev/null || printf '')"
+        [[ "$status" == "connected" ]] || continue
+      fi
+      [[ -r "$conn/dpms" ]] || continue
+      found=1
+      dpms="$(tr -d '[:space:]' <"$conn/dpms" 2>/dev/null || printf '')"
+      if [[ "$dpms" != "Off" ]]; then
+        all_off=0
+        break
+      fi
+    done
+    if ((found == 0 || all_off == 1)); then
+      return 0
+    fi
+    if ((elapsed_ms >= max_ms)); then
+      return 0
+    fi
+    sleep 0.025
+    elapsed_ms=$((elapsed_ms + step_ms))
+  done
+  return 0
 }
 
 read_stamp_ms() {
@@ -564,6 +616,7 @@ run_short_press_toggle_locked() {
         lock_release
         exit 0
       fi
+      wait_drm_dpms_off
       write_state_snapshot "$(get_now_ms)"
       lock_release
       if systemctl suspend; then
@@ -616,6 +669,9 @@ case "$mode" in
     write_stamp_ms "$(get_now_ms)"
     if ((opt_dark == 1)) || is_dark_wake_reason; then
       # Dark resume (WoWLAN/RTC/dark): never flash the panel on.
+      if any_drm_dsi_on; then
+        dpms_off
+      fi
       lock_release
       exit 0
     fi
@@ -643,6 +699,7 @@ case "$mode" in
         lock_release
         exit 0
       fi
+      wait_drm_dpms_off
       write_state_snapshot "$(get_now_ms)"
       lock_release
       if systemctl suspend; then
@@ -693,6 +750,7 @@ case "$mode" in
       lock_release
       exit 0
     fi
+    wait_drm_dpms_off
     write_state_snapshot "$(get_now_ms)"
     lock_release
     if systemctl suspend; then

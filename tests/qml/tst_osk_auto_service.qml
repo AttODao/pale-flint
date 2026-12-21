@@ -59,6 +59,8 @@ Item {
                 toplevels: []
             });
             oskAutoService.suppressed = false;
+            oskAutoService.dpmsOff = false;
+            oskAutoService.lockActive = false;
             oskAutoService._externalFocused = false;
             oskAutoService._shellInputSources = ({});
             oskAutoService._shellInputFocused = false;
@@ -131,7 +133,7 @@ Item {
             focusSpy.clear();
 
             oskAutoService.suppressed = true;
-            compare(oskAutoService.watcherActive, false);
+            compare(oskAutoService.watcherActive, true);
             compare(_oskCommands(), ["hide"]);
             compare(focusSpy.count, 1);
             compare(focusSpy.signalArguments[0][0], false);
@@ -146,6 +148,25 @@ Item {
             oskAutoService.suppressed = false;
             compare(oskAutoService.watcherActive, true);
             compare(_oskCommands(), ["show"]);
+        }
+
+        function test_watcher_stops_on_dpms_off_or_lock_active() {
+            compare(oskAutoService.watcherActive, true);
+            oskAutoService._handleLine('{"focused":true}');
+            compare(oskAutoService._externalFocused, true);
+
+            oskAutoService.dpmsOff = true;
+            compare(oskAutoService.watcherActive, false);
+            compare(oskAutoService._externalFocused, false);
+
+            oskAutoService.dpmsOff = false;
+            compare(oskAutoService.watcherActive, true);
+
+            oskAutoService.lockActive = true;
+            compare(oskAutoService.watcherActive, false);
+
+            oskAutoService.lockActive = false;
+            compare(oskAutoService.watcherActive, true);
         }
     }
 }

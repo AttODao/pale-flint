@@ -13,6 +13,7 @@ Column {
     property string dateText: ""
     property int timePixelSize: 88
     property bool liveClock: true
+    property bool dpmsOff: false
     property bool dateAbove: false
     property color timeColor: Theme.chalkText
     property color dateColor: Theme.flintTextMuted
@@ -28,6 +29,12 @@ Column {
         dateText = DateFormat.formatJaDate(now);
     }
 
+    onDpmsOffChanged: {
+        if (!dpmsOff && liveClock) {
+            updateNow();
+        }
+    }
+
     Component.onCompleted: {
         if (liveClock && timeText.length === 0) {
             updateNow();
@@ -37,7 +44,7 @@ Column {
     Timer {
         interval: 5000
         repeat: true
-        running: root.liveClock
+        running: root.liveClock && !root.dpmsOff
         onTriggered: root.updateNow()
     }
 

@@ -169,7 +169,8 @@ QtObject {
                 },
                 display: {
                     refreshControl: true,
-                    refreshPresets: [60, 90, 120, 144]
+                    refreshPresets: [60, 90, 120, 144],
+                    battery60Hz: false
                 },
                 power: {
                     chargeLimitEnable: true,

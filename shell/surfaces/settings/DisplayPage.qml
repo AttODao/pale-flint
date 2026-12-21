@@ -5,6 +5,7 @@ import Quickshell
 import "../../core"
 import "../../core/ListUtil.js" as ListUtil
 import "../../core/ExtraDimModel.js" as ExtraDimModel
+import "../../core/DisplayModeModel.js" as DisplayModeModel
 import "../../compositor"
 import "../../components"
 
@@ -19,6 +20,7 @@ Column {
     readonly property var extraDimSvc: (ctx && ctx.extraDimOverlay) ? ctx.extraDimOverlay : null
     readonly property var nightlightSvc: (ctx && ctx.nightlightService) ? ctx.nightlightService : null
     readonly property var displayModeSvc: (ctx && ctx.displayModeService) ? ctx.displayModeService : null
+    readonly property var powerSvc: (ctx && ctx.powerService) ? ctx.powerService : null
     readonly property var comp: (ctx && ctx.compositorAdapter) ? ctx.compositorAdapter : CompositorAdapter
 
     readonly property bool brightnessAvailable: !!(brightnessSvc && brightnessSvc.available)
@@ -56,6 +58,10 @@ Column {
     readonly property bool refreshAvailable: !!(displayModeSvc && displayModeSvc.enabled && displayModeSvc.available
         && ListUtil.isListLike(displayModeSvc.availableRates)
         && ListUtil.toArray(displayModeSvc.availableRates).length > 0)
+    readonly property bool battery60HzEnabled: !!(Config.tablet && Config.tablet.display && Config.tablet.display.battery60Hz === true)
+    readonly property bool canToggleBattery60Hz: root.refreshAvailable
+        && !!(root.powerSvc && root.powerSvc.hasBattery)
+        && DisplayModeModel.pickBatteryRefreshRate(root.displayModeSvc ? root.displayModeSvc.availableRates : []) > 0
     readonly property var refreshOptions: {
         const rates = refreshAvailable ? ListUtil.toArray(displayModeSvc.availableRates) : [];
         const out = [];
@@ -322,6 +328,21 @@ Column {
                 options: root.refreshOptions
                 onSelected: function(v) {
                     if (root.displayModeSvc) root.displayModeSvc.setRefreshRate(Number(v));
+                }
+            }
+        }
+
+        SettingRow {
+            visible: root.canToggleBattery60Hz
+            configKey: "tablet.display.battery60Hz"
+            label: "バッテリー駆動時に 60 Hz へ切り替え"
+            description: "AC 接続時は元のリフレッシュレートへ自動復帰します"
+            highlighted: root.highlightItemId === "display.battery60Hz"
+
+            SettingToggle {
+                checked: root.battery60HzEnabled
+                onToggled: function(nextOn) {
+                    Config.setStateValue("tablet.display.battery60Hz", !!nextOn);
                 }
             }
         }

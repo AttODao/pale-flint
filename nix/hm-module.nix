@@ -243,6 +243,7 @@ let
         inherit (cfg.tablet.display)
           refreshControl
           refreshPresets
+          battery60Hz
           ;
       };
       power = {

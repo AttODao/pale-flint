@@ -18,6 +18,7 @@ Scope {
     property var mprisService: null
     property var notificationService: null
     property bool locked: false
+    property bool dpmsOff: false
     property bool powerMenuOpen: false
     property string powerConfirmAction: ""
     readonly property bool twoStageConfig: !Config.lockScreen || Config.lockScreen.twoStage !== false
@@ -798,6 +799,7 @@ Scope {
                     ClockHero {
                         id: lockCoverClockHero
                         objectName: "lockCoverClockHero"
+                        dpmsOff: root.dpmsOff
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.top: parent.top
                         anchors.topMargin: Math.round(parent.height * 0.12)

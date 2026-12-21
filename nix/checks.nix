@@ -497,6 +497,7 @@ let
         lockScreenOffAfterSec = 30;
         suspendAfterSec = 900;
       };
+      tablet.display.battery60Hz = true;
       location.address = "Seoul";
       extraSettings = {
         notifications.dnd = true;
@@ -641,6 +642,7 @@ in
           .tablet.slideOver.margin == 16 and
           .tablet.display.refreshControl == true and
           (.tablet.display.refreshPresets | length == 4) and
+          .tablet.display.battery60Hz == false and
           .tablet.power.chargeLimitEnable == true and
           .tablet.power.chargeLimitPercent == 80 and
           .tablet.power.sysfsPath == "" and
@@ -921,6 +923,7 @@ in
           .idle.lockScreenOffAfterSec == 30 and
           .idle.suspendAfterSec == 900 and
           .idle.suspendOnAc == true and
+          .tablet.display.battery60Hz == true and
           .idle.lidStatePath == "/run/yupei-lid-sleep/state" and
           .notifications.wakeScreenOnLock == false and
           .notifications.peekDurationSec == 6 and
@@ -1246,10 +1249,11 @@ in
         export PALE_FLINT_WAKE_REASON_FILE="$TMPDIR/wake-reason-$name"
         export PALE_FLINT_LID_STATE_FILE="$TMPDIR/lid-state-$name"
         export PALE_FLINT_POWER_SUPPLY_DIR="$TMPDIR/ps-$name"
+        export PALE_FLINT_DRM_SYSFS_DIR="$TMPDIR/drm-$name"
         export PALE_FLINT_SUSPEND_STATS_DIR="$TMPDIR/stats-$name"
         export MOCK_BOOT_DELTA_FILE="$TMPDIR/boot-delta-$name"
         export PALE_FLINT_BOOT_DELTA_MS_CMD="cat $MOCK_BOOT_DELTA_FILE"
-        mkdir -p "$PALE_FLINT_SUSPEND_STATS_DIR" "$PALE_FLINT_POWER_SUPPLY_DIR"
+        mkdir -p "$PALE_FLINT_SUSPEND_STATS_DIR" "$PALE_FLINT_POWER_SUPPLY_DIR" "$PALE_FLINT_DRM_SYSFS_DIR"
         printf '10\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/success"
         printf '2\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/fail"
         printf '1000\n' > "$MOCK_BOOT_DELTA_FILE"
@@ -1582,6 +1586,58 @@ in
         ! "$bin" "$bad_flag" --idle-suspend 2>/dev/null
       done
 
+      # 26. Synchronous DRM dpms == Off barrier waits for On -> Off transition before suspend
+      reset_case "drm-wait-transition"
+      mkdir -p "$PALE_FLINT_DRM_SYSFS_DIR/card1-DSI-1"
+      printf 'connected\n' > "$PALE_FLINT_DRM_SYSFS_DIR/card1-DSI-1/status"
+      printf 'On\n' > "$PALE_FLINT_DRM_SYSFS_DIR/card1-DSI-1/dpms"
+      (
+        sleep 0.1
+        printf 'Off\n' > "$PALE_FLINT_DRM_SYSFS_DIR/card1-DSI-1/dpms"
+      ) &
+      flip_pid=$!
+      t0_ms="$(date +%s%3N)"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --lid-close --lock --suspend
+      t1_ms="$(date +%s%3N)"
+      wait "$flip_pid"
+      elapsed_ms=$((t1_ms - t0_ms))
+      test "$elapsed_ms" -ge 80
+      assert_log "drm-wait-transition" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend')"
+
+      # 27. Stuck On DRM dpms times out gracefully (~600ms) without blocking idle-suspend
+      reset_case "drm-wait-timeout"
+      mkdir -p "$PALE_FLINT_DRM_SYSFS_DIR/card1-DSI-1"
+      printf 'connected\n' > "$PALE_FLINT_DRM_SYSFS_DIR/card1-DSI-1/status"
+      printf 'On\n' > "$PALE_FLINT_DRM_SYSFS_DIR/card1-DSI-1/dpms"
+      t0_ms="$(date +%s%3N)"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --idle-suspend
+      t1_ms="$(date +%s%3N)"
+      elapsed_ms=$((t1_ms - t0_ms))
+      test "$elapsed_ms" -ge 550
+      assert_log "drm-wait-timeout" "$(printf 'hyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend')"
+
+      # 28. --on-resume --dark enforces dpms_off when connected DSI reads On, skips when Off or disconnected
+      reset_case "drm-dark-on"
+      mkdir -p "$PALE_FLINT_DRM_SYSFS_DIR/card1-DSI-1"
+      printf 'connected\n' > "$PALE_FLINT_DRM_SYSFS_DIR/card1-DSI-1/status"
+      printf 'On\n' > "$PALE_FLINT_DRM_SYSFS_DIR/card1-DSI-1/dpms"
+      "$bin" --on-resume --dark
+      assert_log "drm-dark-on" 'hyprctl dispatch hl.dsp.dpms({ action = "off" })'
+
+      reset_case "drm-dark-off"
+      mkdir -p "$PALE_FLINT_DRM_SYSFS_DIR/card1-DSI-1"
+      printf 'connected\n' > "$PALE_FLINT_DRM_SYSFS_DIR/card1-DSI-1/status"
+      printf 'Off\n' > "$PALE_FLINT_DRM_SYSFS_DIR/card1-DSI-1/dpms"
+      "$bin" --on-resume --dark
+      assert_log "drm-dark-off" ""
+
+      reset_case "drm-dark-disconnected"
+      mkdir -p "$PALE_FLINT_DRM_SYSFS_DIR/card1-DSI-1"
+      printf 'disconnected\n' > "$PALE_FLINT_DRM_SYSFS_DIR/card1-DSI-1/status"
+      printf 'On\n' > "$PALE_FLINT_DRM_SYSFS_DIR/card1-DSI-1/dpms"
+      "$bin" --on-resume --dark
+      assert_log "drm-dark-disconnected" ""
+
       touch "$out"
     '';
 
@@ -1754,6 +1810,9 @@ in
 
         cat > "$TMPDIR/mocks/dbus-send" <<'EOF'
         #!/bin/sh
+        if [ -n "''${MOCK_SEND_LOG:-}" ]; then
+          printf 'send\n' >> "$MOCK_SEND_LOG"
+        fi
         if [ "''${MOCK_DBUS_FAIL:-0}" = "1" ]; then
           exit 1
         fi
@@ -1767,6 +1826,18 @@ in
           sleep 0.25
           cat "$MOCK_DEBUG_PHASE2" > "$MOCK_DEBUG_FILE"
           sleep 0.3
+          exit 0
+        fi
+        if [ "''${MOCK_MONITOR_MODE:-events}" = "longsilent" ]; then
+          sleep 1.1
+          exit 0
+        fi
+        if [ "''${MOCK_MONITOR_MODE:-events}" = "destroy" ]; then
+          printf 'signal member=FocusIn\n'
+          sleep 0.1
+          cat "$MOCK_DEBUG_PHASE3" > "$MOCK_DEBUG_FILE"
+          printf 'signal member=DestroyIC\n'
+          sleep 0.1
           exit 0
         fi
         printf 'signal member=FocusIn\n'
@@ -1843,6 +1914,27 @@ in
           printf '%s\n' "$expected2" >&2
           echo "actual:" >&2
           printf '%s\n' "$out2" >&2
+          exit 1
+        fi
+
+        # 4. Default unset PALE_FLINT_OSK_POLL_SEC uses 5s fallback (only 1 startup dbus-send in 1.1s silent window)
+        : > "$TMPDIR/send-log"
+        MOCK_SEND_LOG="$TMPDIR/send-log" MOCK_MONITOR_MODE=longsilent MOCK_DEBUG_FILE="$TMPDIR/dbg1" bash "$bin" >/dev/null
+        send_count="$(wc -l < "$TMPDIR/send-log")"
+        if [ "$send_count" -ne 1 ]; then
+          echo "FAIL [default-poll]: expected 1 startup dbus-send in 1.1s, got $send_count" >&2
+          exit 1
+        fi
+
+        # 5. DestroyIC triggers refresh and emits focused:false
+        cp "$TMPDIR/dbg2" "$TMPDIR/dbg-destroy"
+        out3="$(MOCK_MONITOR_MODE=destroy MOCK_DEBUG_FILE="$TMPDIR/dbg-destroy" MOCK_DEBUG_PHASE3="$TMPDIR/dbg3" bash "$bin")"
+        expected3="$(printf '{"focused":false}\n{"focused":true}\n{"focused":false}')"
+        if [ "$out3" != "$expected3" ]; then
+          echo "FAIL [destroy]: expected:" >&2
+          printf '%s\n' "$expected3" >&2
+          echo "actual:" >&2
+          printf '%s\n' "$out3" >&2
           exit 1
         fi
 

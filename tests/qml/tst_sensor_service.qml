@@ -189,5 +189,26 @@ Item {
             compare(Config.stateData.tablet.rotationLocked, undefined);
             compare(Profile.rotationLocked, false);
         }
+
+        function test_daemon_stops_when_suspended() {
+            Config.loadConfigObject({
+                profile: "tablet",
+                tablet: { autoRotate: true }
+            });
+            let daemon = null;
+            const list = sensorService.data || [];
+            for (let i = 0; i < list.length; i++) {
+                if (list[i] && list[i].binName === "pale-flint-sensor-watch") {
+                    daemon = list[i];
+                    break;
+                }
+            }
+            verify(daemon !== null);
+            compare(daemon.active, true);
+            sensorService.suspended = true;
+            compare(daemon.active, false);
+            sensorService.suspended = false;
+            compare(daemon.active, true);
+        }
     }
 }

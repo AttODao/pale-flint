@@ -17,6 +17,8 @@ Scope {
     property bool _shellInputFocused: false
     property var _shellInputSources: ({})
     property bool suppressed: false
+    property bool dpmsOff: false
+    property bool lockActive: false
     property bool _lastEffectiveFocused: false
 
     readonly property bool effectiveFocused: !suppressed && (_externalFocused || _shellInputFocused)
@@ -25,7 +27,7 @@ Scope {
     readonly property int hideDelayMs: (Config.tablet && Config.tablet.osk && typeof Config.tablet.osk.hideDelayMs === "number" && Config.tablet.osk.hideDelayMs >= 0)
         ? Config.tablet.osk.hideDelayMs
         : Policy.DEFAULT_HIDE_DELAY_MS
-    readonly property bool watcherActive: Profile.isTabletDevice && autoShowEnabled && !suppressed
+    readonly property bool watcherActive: Profile.isTabletDevice && autoShowEnabled && !dpmsOff && !lockActive
 
     signal oskFocusChanged(bool focused)
 
@@ -61,6 +63,13 @@ Scope {
         if (eff === root._lastEffectiveFocused) return;
         root._lastEffectiveFocused = eff;
         root.handleFocusEvent(eff, nowMs);
+    }
+
+    onWatcherActiveChanged: {
+        if (!watcherActive) {
+            root._externalFocused = false;
+            root._syncFocus(Date.now());
+        }
     }
 
     onSuppressedChanged: {

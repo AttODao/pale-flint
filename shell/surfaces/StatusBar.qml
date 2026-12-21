@@ -46,6 +46,7 @@ PanelWindow {
     property bool controlCenterOpen: false
     property bool isSplitActive: false
     property bool isSlideOverActive: false
+    property bool dpmsOff: false
 
     signal launcherRequested()
     signal calendarRequested()
@@ -311,6 +312,7 @@ PanelWindow {
     }
 
     onConfiguredClockFormatChanged: _updateClock()
+    onDpmsOffChanged: if (!dpmsOff) _updateClock()
     Component.onCompleted: _updateClock()
 
     onAnyShadeOpenChanged: {
@@ -339,7 +341,7 @@ PanelWindow {
             ? 1000
             : 10000
         repeat: true
-        running: true
+        running: !root.dpmsOff
         onTriggered: root._updateClock()
     }
 

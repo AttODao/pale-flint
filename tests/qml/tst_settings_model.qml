@@ -164,6 +164,12 @@ TestCase {
         compare(mineralLegacy.length, 0);
         const nonMineralLegacy = SettingsModel.filterItems("surfaceOpacity", false, {}, true, { isMineral: false });
         compare(nonMineralLegacy.length, 1);
+
+        // display.battery60Hz searchability under battery / 60hz / refresh
+        const bat60Hits = SettingsModel.filterItems("60hz", false, {}, true, { isMineral: true });
+        verify(bat60Hits.some(function(item) { return item.id === "display.battery60Hz" && item.configKey === "tablet.display.battery60Hz"; }));
+        const batRefreshHits = SettingsModel.filterItems("battery refresh", false, {}, true, { isMineral: true });
+        verify(batRefreshHits.some(function(item) { return item.id === "display.battery60Hz"; }));
     }
 
     function test_formatValue() {

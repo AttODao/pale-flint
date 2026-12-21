@@ -5,9 +5,10 @@
 #   Path:      /controller
 #   Interface: org.fcitx.Fcitx.Controller1 (DebugInfo() -> string listing IC focus)
 # Ignores pale-flint/quickshell's own D-Bus InputContext so futaba only shows when
-# an external app actually has a focused text input field. Also polls periodically
-# (default 0.45s) while monitoring D-Bus so Wayland text-input-v3 transitions that
-# do not emit StatusNotifierItem signals are caught promptly.
+# an external app actually has a focused text input field. Uses event-driven
+# dbus-monitor signal triggers with a low-frequency fallback check (default 5s)
+# so Wayland text-input-v3 transitions without StatusNotifierItem signals are
+# still caught without 0.45s polling overhead.
 # Emits clean JSON lines: {"focused":true} / {"focused":false}
 set -euo pipefail
 
@@ -21,9 +22,9 @@ if ! command -v dbus-monitor >/dev/null 2>&1 || ! command -v dbus-send >/dev/nul
   exit 127
 fi
 
-poll_sec="${PALE_FLINT_OSK_POLL_SEC:-0.45}"
+poll_sec="${PALE_FLINT_OSK_POLL_SEC:-5}"
 if [[ ! "$poll_sec" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
-  poll_sec="0.45"
+  poll_sec="5"
 fi
 
 parse_debug_info() {
@@ -90,29 +91,38 @@ fi
 # Never auto-show futaba on startup.
 emit_state "false"
 
-dbus-monitor --session \
+exec {mon_fd}< <(exec dbus-monitor --session \
   "interface='org.fcitx.Fcitx.InputContext1',member='FocusIn'" \
   "interface='org.fcitx.Fcitx.InputContext1',member='FocusOut'" \
+  "interface='org.fcitx.Fcitx.InputContext1',member='DestroyIC'" \
   "sender='org.fcitx.Fcitx5',interface='org.kde.StatusNotifierItem'" \
   "sender='org.fcitx.Fcitx5',interface='org.fcitx.Fcitx.Controller1'" \
-  2>/dev/null | {
-  while true; do
-    rc=0
-    IFS= read -t "$poll_sec" -r line || rc=$?
-    if ((rc == 0)); then
-      case "$line" in
-        *"member=FocusIn"*|*"member=FocusOut"*|*"member=NewIcon"*|*"member=NewToolTip"*|*"member=NewStatus"*|*"org.fcitx.Fcitx.Controller1"*)
-          if cur_state="$(query_external_text_focus)"; then
-            emit_state "$cur_state"
-          fi
-          ;;
-      esac
-    elif ((rc > 128)); then
-      if cur_state="$(query_external_text_focus)"; then
-        emit_state "$cur_state"
-      fi
-    else
-      break
-    fi
-  done
+  2>/dev/null)
+mon_pid=$!
+
+cleanup() {
+  kill "$mon_pid" 2>/dev/null || true
+  wait "$mon_pid" 2>/dev/null || true
 }
+trap cleanup EXIT
+trap 'exit 0' TERM INT
+
+while true; do
+  rc=0
+  IFS= read -u "$mon_fd" -t "$poll_sec" -r line || rc=$?
+  if ((rc == 0)); then
+    case "$line" in
+      *"member=FocusIn"*|*"member=FocusOut"*|*"member=DestroyIC"*|*"member=NewIcon"*|*"member=NewToolTip"*|*"member=NewStatus"*|*"org.fcitx.Fcitx.Controller1"*)
+        if cur_state="$(query_external_text_focus)"; then
+          emit_state "$cur_state"
+        fi
+        ;;
+    esac
+  elif ((rc > 128)); then
+    if cur_state="$(query_external_text_focus)"; then
+      emit_state "$cur_state"
+    fi
+  else
+    break
+  fi
+done

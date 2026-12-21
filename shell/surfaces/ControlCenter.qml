@@ -36,6 +36,7 @@ OverlayPanelWindow {
     property var calendarEvents: []
     property bool tailscaleConnected: false
     property bool recordingActive: false
+    property bool dpmsOff: false
 
     property string activeTab: "main" // "main" | "calendar" | "system"
     property string activeSubView: "" // "" | "wifi" | "bluetooth" | "audio" | "tailscale"
@@ -584,6 +585,7 @@ OverlayPanelWindow {
                     CalendarPopover {
                         id: calendarPopover
                         visible: root.activeTab === "calendar"
+                        dpmsOff: root.dpmsOff
                         width: parent.width
                         events: root.calendarEvents
                         caldavService: root.caldavService
