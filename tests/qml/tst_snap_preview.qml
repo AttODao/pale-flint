@@ -96,4 +96,17 @@ TestCase {
         compare(maxPri.zone, "maximize");
         compare(maxPri.label, "Maximize");
     }
+
+    function test_snapPreviewOverlayMineralSurface() {
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", Qt.resolvedUrl("../../shell/surfaces/SnapPreviewOverlay.qml"), false);
+        xhr.send();
+        const src = String(xhr.responseText || "");
+        verify(src.length > 0);
+        verify(src.indexOf("ChamferSurface {") >= 0);
+        verify(src.indexOf("borderColor: Theme.sparkAmber") >= 0);
+        verify(src.indexOf("borderWidth: Theme.borderWidth") >= 0);
+        verify(src.indexOf("InlayBadge {") >= 0);
+        verify(src.indexOf("radiusPill") < 0);
+    }
 }

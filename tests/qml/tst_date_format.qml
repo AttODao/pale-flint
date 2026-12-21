@@ -28,4 +28,9 @@ TestCase {
         const d = new Date(2026, 11, 18, 19, 45, 0);
         compare(DateFormat.formatJaDateTime(d), "12月18日 (金) 19:45");
     }
+
+    function test_formatShortDayDate() {
+        const d = new Date(2026, 11, 21, 9, 5, 0);
+        compare(DateFormat.formatShortDayDate(d), "MON 21 DEC");
+    }
 }

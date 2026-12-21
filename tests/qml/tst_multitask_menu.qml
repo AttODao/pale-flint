@@ -119,5 +119,13 @@ TestCase {
         verify(winTitleSrc.indexOf("hideForMultitaskPill") >= 0);
         verify(winTitleSrc.indexOf("bar.useTabletSlimBar") >= 0);
         verify(winTitleSrc.indexOf("!hideForMultitaskPill") >= 0);
+
+        // Wave M2 Architectural Mineral checks.
+        verify(menuSrc.indexOf("ChamferSurface {") >= 0);
+        verify(menuSrc.indexOf("cornerNotch: modeTile.isActive") >= 0);
+        verify(menuSrc.indexOf("radiusPill") < 0);
+        verify(freeformSrc.indexOf("topSparkActive: root.winFocused") >= 0);
+        verify(freeformSrc.indexOf("[•••]") >= 0);
+        verify(freeformSrc.indexOf("radiusPill") < 0);
     }
 }

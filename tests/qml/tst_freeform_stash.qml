@@ -108,4 +108,16 @@ TestCase {
         compare(stashCmds2[1].args.stash, false);
         compare(stashCmds2[1].args.workspaceId, 1);
     }
+
+    function test_freeformStashTabMineralSurface() {
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", Qt.resolvedUrl("../../shell/surfaces/FreeformStashTab.qml"), false);
+        xhr.send();
+        const src = String(xhr.responseText || "");
+        verify(src.length > 0);
+        verify(src.indexOf("ChamferSurface {") >= 0);
+        verify(src.indexOf("Theme.sparkAmber") >= 0);
+        verify(src.indexOf("width: Theme.sparkLineWidth") >= 0);
+        verify(src.indexOf("radiusPill") < 0);
+    }
 }

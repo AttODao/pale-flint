@@ -832,6 +832,9 @@ ShellRoot {
             trueFullscreenActive: root.activeWindowTrueFullscreen
             hasActiveToplevel: !!(CompositorAdapter.activeToplevel && String(CompositorAdapter.activeToplevel.address || "").length > 0)
             multitaskActive: multitaskMenu.active
+            controlCenterOpen: controlCenter.active
+            isSplitActive: tabletWindowSvc.isSplitActive
+            isSlideOverActive: slideOverSvc.visible
             onTabletPeekActiveChanged: root._syncStatusBarPeekState()
 
             onLauncherRequested: ipcRouter.launcherOpen("apps")

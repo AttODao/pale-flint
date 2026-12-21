@@ -192,6 +192,48 @@ function classifyTopEdgePull(x, width, dy, rightRatio) {
     return "notifications";
 }
 
+function computeIslandDrop(isTablet) {
+    return isTablet ? 6 : 5;
+}
+
+function shouldShowSparklines(viewportWidth, isPortrait) {
+    if (isPortrait === true) return false;
+    var w = Number(viewportWidth);
+    if (!isFinite(w) || w <= 0) return true;
+    return w >= 1100;
+}
+
+function computeIslandWidth(viewportWidth, hasMedia, isTablet) {
+    var w = Number(viewportWidth);
+    var base = hasMedia ? (isTablet ? 420 : 400) : (isTablet ? 220 : 200);
+    if (!isFinite(w) || w <= 0) return base;
+    var maxAllowed = Math.max(160, Math.floor(w * 0.44));
+    return Math.max(160, Math.min(base, maxAllowed));
+}
+
+function computeOverhangMaskRect(viewportWidth, barHeight, islandWidth, islandDrop, barAtBottom) {
+    var w = Math.max(0, Math.round(Number(viewportWidth) || 0));
+    var bh = Math.max(0, Math.round(Number(barHeight) || 0));
+    var drop = Math.max(0, Math.round(Number(islandDrop) || 0));
+    var iw = Math.max(0, Math.min(w, Math.round(Number(islandWidth) || 0)));
+    var ix = Math.round((w - iw) / 2);
+    var overhangH = drop > 0 ? (drop + 2) : 0;
+    return {
+        barRect: {
+            x: 0,
+            y: barAtBottom ? overhangH : 0,
+            width: w,
+            height: bh
+        },
+        islandRect: {
+            x: ix,
+            y: barAtBottom ? 0 : bh,
+            width: iw,
+            height: overhangH
+        }
+    };
+}
+
 function shouldUseTrueFullscreen(isTabletFullscreen, tabletAlwaysVisible, tabletReserveSpace) {
     if (!isTabletFullscreen) return false;
     return !(!!tabletAlwaysVisible && tabletReserveSpace !== false);

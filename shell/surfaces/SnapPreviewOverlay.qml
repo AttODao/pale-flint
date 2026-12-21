@@ -6,8 +6,10 @@ import Quickshell.Wayland
 import "../core"
 import "../core/SnapPreviewModel.js" as SnapModel
 import "../compositor"
+import "../components"
 
-// Windows 11 / macOS Sequoia-style click-through snap/split/slideover landing preview overlay (Feature Q).
+// Architectural Mineral click-through snap/split/slideover landing preview overlay.
+// Uses crisp 1px sparkAmber chamfered frame over low-alpha flint fill (zero blur).
 PanelWindow {
     id: root
 
@@ -50,8 +52,6 @@ PanelWindow {
         const usedRatio = (ratio !== undefined && ratio !== null && !isNaN(Number(ratio)))
             ? Number(ratio)
             : splitRatio;
-        // PanelWindow anchored to all edges with default ExclusionMode already excludes
-        // StatusBar / NavBar exclusive zones, so pass 0, 0 to avoid double-counting.
         const rect = SnapModel.computeZoneRect(
             zone,
             vpW,
@@ -101,68 +101,60 @@ PanelWindow {
     Item {
         anchors.fill: parent
 
-        Rectangle {
+        ChamferSurface {
             id: frame
             x: root.previewRect ? root.previewRect.x : 12
             y: root.previewRect ? root.previewRect.y : (Profile.barHeight + 12)
             width: root.previewRect ? root.previewRect.width : 400
             height: root.previewRect ? root.previewRect.height : 300
-            radius: 16
-            color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
-            border.width: 2
-            border.color: Theme.focusRing
+            chamferSize: Theme.chamferMd
+            // Low-alpha flint fill (#381e2125 equivalent, zero blur).
+            fillColor: Qt.rgba(Theme.flintBase.r, Theme.flintBase.g, Theme.flintBase.b, 56 / 255)
+            borderColor: Theme.sparkAmber
+            borderWidth: Theme.borderWidth
+            insetHairline: false
             opacity: root.active ? 1.0 : 0.0
 
             Behavior on opacity {
                 NumberAnimation {
-                    duration: Theme.motionStandard
-                    easing.type: Easing.OutCubic
+                    duration: Theme.panelTransitionMs
+                    easing.type: Easing.OutQuart
                 }
             }
             Behavior on x {
                 NumberAnimation {
-                    duration: Theme.motionFast
+                    duration: Theme.snapFastMs
                     easing.type: Easing.OutCubic
                 }
             }
             Behavior on y {
                 NumberAnimation {
-                    duration: Theme.motionFast
+                    duration: Theme.snapFastMs
                     easing.type: Easing.OutCubic
                 }
             }
             Behavior on width {
                 NumberAnimation {
-                    duration: Theme.motionFast
+                    duration: Theme.snapFastMs
                     easing.type: Easing.OutCubic
                 }
             }
             Behavior on height {
                 NumberAnimation {
-                    duration: Theme.motionFast
+                    duration: Theme.snapFastMs
                     easing.type: Easing.OutCubic
                 }
             }
 
-            Rectangle {
+            InlayBadge {
                 visible: !!(root.previewRect && root.previewRect.label && root.previewRect.label.length > 0)
                 anchors.centerIn: parent
-                height: 30
-                width: zoneText.implicitWidth + 24
-                radius: Theme.radiusPill
-                color: Theme.surfaceSolid
-                border.width: 1
-                border.color: Theme.hairline
-
-                Text {
-                    id: zoneText
-                    anchors.centerIn: parent
-                    text: root.previewRect ? String(root.previewRect.label || "") : ""
-                    color: Theme.inkHi
-                    font.family: Theme.fontSans
-                    font.pixelSize: 12
-                    font.weight: Font.Medium
-                }
+                text: root.previewRect ? String(root.previewRect.label || "") : ""
+                active: true
+                showCornerNotch: true
+                fontPixelSize: 11
+                horizontalPadding: 12
+                verticalPadding: 6
             }
         }
     }

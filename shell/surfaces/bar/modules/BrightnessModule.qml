@@ -1,7 +1,9 @@
 import QtQuick
 import "../../../core"
+import "../../../components"
 
-Rectangle {
+// Chamfered brightness readout with tabular monospace percentage.
+ChamferSurface {
     id: root
 
     property var bar: null
@@ -14,10 +16,17 @@ Rectangle {
     implicitHeight: 24
     width: implicitWidth
     height: implicitHeight
-    radius: Theme.radiusPill
-    color: brightTap.pressed
+
+    chamferTL: false
+    chamferTR: true
+    chamferBL: false
+    chamferBR: false
+    chamferSize: Theme.chamferSm
+    fillColor: brightTap.pressed
         ? Theme.surfacePress
-        : (brightHover.hovered ? Theme.surfaceTonal : "transparent")
+        : (brightHover.hovered ? Theme.flintPlate : "transparent")
+    borderColor: brightHover.hovered ? Theme.hairlineOuter : "transparent"
+    borderWidth: brightHover.hovered ? Theme.borderWidth : 0
 
     Row {
         id: brightRow
@@ -26,17 +35,18 @@ Rectangle {
 
         Text {
             text: root.iconGlyph
-            color: Theme.ink
+            color: Theme.chalkText
             font.family: Theme.fontMono
-            font.pixelSize: Theme.px(13)
+            font.pixelSize: Theme.px(12)
             anchors.verticalCenter: parent.verticalCenter
         }
 
         Text {
             text: Math.round(root.level * 100) + "%"
-            color: Theme.inkMuted
+            color: Theme.flintTextMuted
             font.family: Theme.fontMono
-            font.pixelSize: Theme.px(11)
+            font.pixelSize: Theme.px(10)
+            font.features: ({ "tnum": 1 })
             anchors.verticalCenter: parent.verticalCenter
         }
     }

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../../core"
+import "../../components"
 
 // Modular StatusBar slot wrapper.
 // IMPORTANT: Never bind parent `visible` to `modLoader.item.visible` (Qt 6 returns effective
@@ -48,7 +49,7 @@ Item {
         sourceComponent: modSlot.isCustom ? null : modSlot.moduleComponent
     }
 
-    Rectangle {
+    ChamferSurface {
         id: customPill
         visible: modSlot.customVisible
         anchors.verticalCenter: parent.verticalCenter
@@ -56,12 +57,16 @@ Item {
         implicitWidth: customPillRow.implicitWidth + 16
         implicitHeight: 24
         width: implicitWidth
-        radius: 12
-        color: customTap.pressed
+        chamferTL: false
+        chamferTR: true
+        chamferBL: false
+        chamferBR: false
+        chamferSize: Theme.chamferSm
+        fillColor: customTap.pressed
             ? Theme.surfacePress
-            : (customHover.hovered ? Theme.surfaceHigh : Theme.surfaceTonal)
-        border.width: 1
-        border.color: customHover.hovered ? Theme.hairlineTop : Theme.hairline
+            : (customHover.hovered ? Theme.surfaceHigh : Theme.flintPlate)
+        borderColor: customHover.hovered ? Theme.chalkSurface : Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
 
         Row {
             id: customPillRow
@@ -71,7 +76,7 @@ Item {
             Text {
                 visible: !!(modSlot.customData && String(modSlot.customData.icon || "").length > 0)
                 text: modSlot.customData ? String(modSlot.customData.icon || "") : ""
-                color: Theme.inkHi
+                color: Theme.chalkText
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.px(12)
                 anchors.verticalCenter: parent.verticalCenter
@@ -80,10 +85,12 @@ Item {
             Text {
                 visible: !!(modSlot.customData && String(modSlot.customData.text || "").length > 0)
                 text: modSlot.customData ? String(modSlot.customData.text || "") : ""
-                color: Theme.ink
-                font.family: Theme.fontSans
-                font.pixelSize: Theme.px(11)
+                color: Theme.chalkText
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.px(10)
                 font.weight: Font.Medium
+                font.letterSpacing: 0.4
+                font.features: ({ "tnum": 1 })
                 anchors.verticalCenter: parent.verticalCenter
             }
         }

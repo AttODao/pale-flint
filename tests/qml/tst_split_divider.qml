@@ -99,6 +99,10 @@ TestCase {
         verify(src.indexOf("swapSplit()") >= 0);
         verify(src.indexOf("setSplitRatio(") >= 0);
         verify(src.indexOf("svc.maximize(") >= 0);
+        verify(src.indexOf("Theme.flintBase") >= 0);
+        verify(src.indexOf("Theme.hairlineOuter") >= 0);
+        verify(src.indexOf("Theme.sparkAmber") >= 0);
+        verify(src.indexOf("Math.round(Math.min(width, height) / 2)") < 0);
         verify(src.indexOf("Array.isArray(") < 0);
     }
 }

@@ -115,39 +115,65 @@ PanelWindow {
         }
     }
 
-    Item {
+    Rectangle {
         id: handleArea
         anchors.fill: parent
+        color: Theme.flintBase
+
+        // 1px outer hairlines along both sides of the matte split divider.
+        Rectangle {
+            anchors.top: parent.top
+            anchors.bottom: root.isPortrait ? undefined : parent.bottom
+            anchors.left: parent.left
+            anchors.right: root.isPortrait ? parent.right : undefined
+            width: root.isPortrait ? undefined : Theme.borderWidth
+            height: root.isPortrait ? Theme.borderWidth : undefined
+            color: Theme.hairlineOuter
+        }
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            anchors.top: root.isPortrait ? undefined : parent.top
+            anchors.right: parent.right
+            anchors.left: root.isPortrait ? parent.left : undefined
+            width: root.isPortrait ? undefined : Theme.borderWidth
+            height: root.isPortrait ? Theme.borderWidth : undefined
+            color: Theme.hairlineOuter
+        }
 
         Rectangle {
             anchors.centerIn: parent
-            width: root.isPortrait ? root.dividerGeom.grabberWidth + (dividerDrag.active ? 10 : 0) : root.dividerGeom.grabberWidth + (dividerDrag.active ? 2 : 0)
-            height: root.isPortrait ? root.dividerGeom.grabberHeight + (dividerDrag.active ? 2 : 0) : root.dividerGeom.grabberHeight + (dividerDrag.active ? 10 : 0)
-            radius: Math.round(Math.min(width, height) / 2)
-            color: dividerDrag.active ? Theme.accent : Theme.inkMuted
-            opacity: dividerDrag.active ? 0.96 : 0.68
+            width: root.isPortrait
+                ? (root.dividerGeom.grabberWidth + (dividerDrag.active ? 12 : 0))
+                : (dividerDrag.active ? 4 : root.dividerGeom.grabberWidth)
+            height: root.isPortrait
+                ? (dividerDrag.active ? 4 : root.dividerGeom.grabberHeight)
+                : (root.dividerGeom.grabberHeight + (dividerDrag.active ? 12 : 0))
+            radius: 0
+            color: dividerDrag.active ? Theme.sparkAmber : Theme.chalkText
+            opacity: dividerDrag.active ? 1.0 : 0.78
 
             Behavior on width {
                 NumberAnimation {
-                    duration: Theme.motionFast
+                    duration: Theme.snapFastMs
                     easing.type: Easing.OutCubic
                 }
             }
             Behavior on height {
                 NumberAnimation {
-                    duration: Theme.motionFast
+                    duration: Theme.snapFastMs
                     easing.type: Easing.OutCubic
                 }
             }
             Behavior on opacity {
                 NumberAnimation {
-                    duration: Theme.motionFast
+                    duration: Theme.snapFastMs
                     easing.type: Easing.OutCubic
                 }
             }
             Behavior on color {
                 ColorAnimation {
-                    duration: Theme.motionFast
+                    duration: Theme.snapFastMs
                 }
             }
         }

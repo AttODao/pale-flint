@@ -1,23 +1,30 @@
 import QtQuick
 import "../../../core"
 
+// Diamond sparkAmber Tailscale indicator when connected.
 Item {
     id: root
 
     property var bar: null
     readonly property bool moduleVisible: !!(bar && bar.tailscaleConnected)
 
-    implicitWidth: 24
-    implicitHeight: 24
+    implicitWidth: 22
+    implicitHeight: 22
     width: implicitWidth
     height: implicitHeight
 
-    Text {
+    Rectangle {
         anchors.centerIn: parent
-        text: "󰖂"
-        color: Theme.ok
-        font.family: Theme.fontMono
-        font.pixelSize: Theme.px(13)
+        width: 7
+        height: 7
+        radius: 0
+        rotation: 45
+        color: Theme.sparkAmber
+    }
+
+    HoverHandler {
+        enabled: !Profile.isTablet
+        cursorShape: Qt.PointingHandCursor
     }
 
     TapHandler {

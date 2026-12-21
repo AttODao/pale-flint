@@ -135,6 +135,39 @@ Item {
             const sample = new Date(2026, 11, 19, 7, 5, 9); // 2026-12-19 07:05:09 (Sat)
             compare(DateFormat.formatWithPattern(sample, "yyyy/MM/dd HH:mm"), "2026/12/19 07:05");
             compare(DateFormat.formatWithPattern(sample, "%H:%M:%S"), "07:05:09");
+            compare(DateFormat.formatShortDayDate(sample), "SAT 19 DEC");
+        }
+
+        function test_island_geometry_sparklines_and_overhang_mask() {
+            compare(BarLayoutModel.computeIslandDrop(false), 5);
+            compare(BarLayoutModel.computeIslandDrop(true), 6);
+
+            compare(BarLayoutModel.shouldShowSparklines(1920, false), true);
+            compare(BarLayoutModel.shouldShowSparklines(1600, false), true);
+            compare(BarLayoutModel.shouldShowSparklines(1068, true), false);
+            compare(BarLayoutModel.shouldShowSparklines(1068, false), false);
+            compare(BarLayoutModel.shouldShowSparklines(0, false), true);
+
+            const noMediaW = BarLayoutModel.computeIslandWidth(1600, false, true);
+            const withMediaW = BarLayoutModel.computeIslandWidth(1600, true, true);
+            verify(withMediaW > noMediaW);
+            const narrowW = BarLayoutModel.computeIslandWidth(400, true, true);
+            verify(narrowW <= Math.floor(400 * 0.44));
+
+            const topMask = BarLayoutModel.computeOverhangMaskRect(1600, 42, 320, 6, false);
+            compare(topMask.barRect.x, 0);
+            compare(topMask.barRect.y, 0);
+            compare(topMask.barRect.width, 1600);
+            compare(topMask.barRect.height, 42);
+            compare(topMask.islandRect.x, 640);
+            compare(topMask.islandRect.y, 42);
+            compare(topMask.islandRect.width, 320);
+            compare(topMask.islandRect.height, 8);
+
+            const bottomMask = BarLayoutModel.computeOverhangMaskRect(1920, 34, 400, 5, true);
+            compare(bottomMask.barRect.y, 7);
+            compare(bottomMask.islandRect.y, 0);
+            compare(bottomMask.islandRect.height, 7);
         }
 
         function test_compute_status_bar_state() {
@@ -411,6 +444,44 @@ Item {
             verify(trigSrc.indexOf("trueFullscreenActive: root.trueFullscreenActive") !== -1);
             verify(trigSrc.indexOf("implicitHeight: 20") !== -1);
             verify(trigSrc.indexOf("exclusiveZone: -1") !== -1);
+
+            verify(statusBarSrc.indexOf("steppedCenterIsland") !== -1);
+            verify(statusBarSrc.indexOf("mask: Region {") !== -1);
+            verify(statusBarSrc.indexOf("BarLayoutModel.computeOverhangMaskRect(") !== -1);
+            verify(statusBarSrc.indexOf("MediaMiniCluster {") !== -1);
+            verify(statusBarSrc.indexOf("radiusPill") < 0);
+
+            const modFiles = [
+                "LauncherModule", "WorkspacesModule", "WindowedBadgeModule", "WindowTitleModule",
+                "ClockModule", "MediaModule", "SysmonModule", "SystemClusterModule", "PowerModule",
+                "TailscaleModule", "PrivacyModule", "RecordingModule", "NotificationsModule",
+                "AttosJobsModule", "OskModule", "BrightnessModule"
+            ];
+            for (let i = 0; i < modFiles.length; i++) {
+                const mxhr = new XMLHttpRequest();
+                mxhr.open("GET", Qt.resolvedUrl("../../shell/surfaces/bar/modules/" + modFiles[i] + ".qml"), false);
+                mxhr.send();
+                const msrc = String(mxhr.responseText || "");
+                verify(msrc.length > 0, "Failed to read " + modFiles[i]);
+                verify(msrc.indexOf("radiusPill") < 0, modFiles[i] + " must not use radiusPill");
+            }
+
+            const slotXhr = new XMLHttpRequest();
+            slotXhr.open("GET", Qt.resolvedUrl("../../shell/surfaces/bar/BarModuleSlot.qml"), false);
+            slotXhr.send();
+            const slotSrc = String(slotXhr.responseText || "");
+            verify(slotSrc.indexOf("ChamferSurface {") !== -1);
+            verify(slotSrc.indexOf("radius: 12") < 0);
+
+            const privXhr = new XMLHttpRequest();
+            privXhr.open("GET", Qt.resolvedUrl("../../shell/surfaces/bar/BarPrivacyPopover.qml"), false);
+            privXhr.send();
+            const privSrc = String(privXhr.responseText || "");
+            verify(privSrc.indexOf("ChamferSurface {") !== -1);
+            verify(privSrc.indexOf("RecessedWell {") !== -1);
+            verify(privSrc.indexOf("radiusPill") < 0);
+            verify(privSrc.indexOf("#D97706") < 0);
+            verify(privSrc.indexOf("#DC2626") < 0);
         }
     }
 }

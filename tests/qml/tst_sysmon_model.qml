@@ -95,4 +95,20 @@ TestCase {
             modules: { left: ["launcher"], center: ["clock"], right: ["sysmon", "power"] }
         }));
     }
+
+    function test_appendHistorySample() {
+        let hist = [];
+        hist = SysmonModel.appendHistorySample(hist, 10, 3);
+        hist = SysmonModel.appendHistorySample(hist, 25, 3);
+        hist = SysmonModel.appendHistorySample(hist, 40, 3);
+        compare(hist, [10, 25, 40]);
+
+        const next = SysmonModel.appendHistorySample(hist, 55, 3);
+        compare(next, [25, 40, 55]);
+        compare(hist, [10, 25, 40]);
+
+        const variant = { length: 2, 0: 5, 1: 15 };
+        verify(!Array.isArray(variant));
+        compare(SysmonModel.appendHistorySample(variant, NaN, 4), [5, 15, 0]);
+    }
 }

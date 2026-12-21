@@ -7,18 +7,18 @@ import "../core"
 import "../core/ListUtil.js" as ListUtil
 import "../core/MonitorLayoutModel.js" as MonitorLayout
 import "../core/DockDragModel.js" as DockDragModel
+import "../core/DockReorderModel.js" as DockReorderModel
 import "../compositor"
 import "../components"
 import "../services"
 
-// Adaptive Touch-Safe Dock:
-// - Desktop/Laptop: floating bottom dock (40px squircle icons, running indicator dots,
-//   pinned + unpinned running windows, optional pointer hover-reveal when autoHide is true).
-// - Tablet: home-docked above Profile.navBarHeight on HomeScreen, hidden (exclusiveZone: 0)
-//   over apps, revealed on WlrLayer.Overlay via `dock peek|toggle`.
+// Adaptive Architectural Mineral Touch-Safe Dock:
+// - Chamfered flintBase floating tray with recessed mineral icon wells, colored app icons,
+//   diagonal `/` hairline divider, and non-clipping 4x3 sparkAmber running pips.
+// - Long-press -> horizontal slide reorders pinned slots (ghost slot + 2px sparkAmber drop bar)
+//   and persists via stateData.dock.pinned, coexisting with upward drag-to-split / Slide Over.
 // - ZERO hover-leave auto-hide on tablet! Dismisses ONLY on outside PopupScrim tap,
 //   launching an app, explicit `dock hide`, or generation-tokenized peekTimeoutSec timer.
-// - Long-press on a dock icon opens floating 2-icon Split/Maximize pill at bottom: 96 + navBarHeight.
 Scope {
     id: root
 
@@ -48,6 +48,15 @@ Scope {
         root.appRegistry ? root.appRegistry.apps : [],
         root.appRegistry ? root.appRegistry.recentAppIds : []
     )
+    readonly property int pinnedCount: {
+        let count = 0;
+        const list = ListUtil.toArray(root.dockItems);
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && list[i].section === "pinned") count++;
+        }
+        return count;
+    }
+    readonly property bool canReorderPinned: root.pinnedCount > 1 && root.pinnedCount === ListUtil.toArray(ctrl.pinnedApps).length
 
     readonly property var screenRect: {
         const mons = CompositorAdapter.monitors;
@@ -128,6 +137,168 @@ Scope {
     property real _dragGlobalX: 0
     property real _dragGlobalY: 0
 
+    // Pinned slot horizontal slide reorder state.
+    property bool _reorderArmed: false
+    property bool _reorderActive: false
+    property bool _reorderJustFinished: false
+    property int _reorderSourceIndex: -1
+    property int _reorderTargetIndex: -1
+    property var _reorderItem: null
+    property var _reorderCenters: []
+    property real _reorderDragX: 0
+    property real _reorderDropBarX: 0
+    property real _reorderPressStartX: 0
+    property real _reorderPressStartY: 0
+    property double _reorderPressMs: 0
+    property var _reorderSourceItem: null
+
+    Timer {
+        id: reorderHoldTimer
+        interval: DockReorderModel.REORDER_HOLD_MS
+        repeat: false
+        onTriggered: {
+            if (!root._dragActive && root._reorderSourceIndex >= 0 && root.canReorderPinned) {
+                root._reorderArmed = true;
+            }
+        }
+    }
+
+    function _capturePinnedSlotCenters() {
+        const centers = [];
+        const spacing = Profile.isTablet ? 14 : 8;
+        const step = dockWindow.itemSize + spacing;
+        let firstCenter = dockRow.x + dockWindow.itemSize / 2;
+        if (Profile.isTabletWindowed) {
+            // Skip launcher button + hairline divider.
+            firstCenter += 48 + spacing + 1 + spacing;
+        }
+        for (let i = 0; i < root.pinnedCount; i++) {
+            centers.push(firstCenter + i * step);
+        }
+        return centers;
+    }
+
+    function _dropBarXForTarget(centers, sourceIdx, targetIdx) {
+        const list = ListUtil.toArray(centers);
+        if (list.length === 0 || targetIdx < 0 || targetIdx >= list.length) {
+            return 0;
+        }
+        const halfSlot = dockWindow.itemSize / 2;
+        const halfGap = (Profile.isTablet ? 14 : 8) / 2;
+        if (targetIdx < sourceIdx) {
+            return Math.round(list[targetIdx] - halfSlot - halfGap);
+        }
+        if (targetIdx > sourceIdx) {
+            return Math.round(list[targetIdx] + halfSlot + halfGap);
+        }
+        return Math.round(list[sourceIdx] - halfSlot - halfGap);
+    }
+
+    function _armReorderPress(sourceItem, modelItem, idx, surfaceX, surfaceY) {
+        root._reorderJustFinished = false;
+        if (!modelItem || modelItem.section !== "pinned" || !root.canReorderPinned) {
+            root._resetReorderState();
+            return;
+        }
+        root._reorderSourceItem = sourceItem;
+        root._reorderItem = root._snapshotDockItem(modelItem);
+        root._reorderSourceIndex = idx;
+        root._reorderTargetIndex = idx;
+        root._reorderArmed = false;
+        root._reorderActive = false;
+        root._reorderPressStartX = surfaceX;
+        root._reorderPressStartY = surfaceY;
+        root._reorderDragX = surfaceX;
+        root._reorderPressMs = Date.now();
+        reorderHoldTimer.restart();
+    }
+
+    function _updateReorderGesture(dx, dy, surfaceX) {
+        if (root._reorderSourceIndex < 0 || root._dragActive || !root.canReorderPinned) {
+            return false;
+        }
+        const elapsed = Date.now() - root._reorderPressMs;
+        const gesture = DockReorderModel.classifyDockGesture(
+            dx,
+            dy,
+            elapsed,
+            root._reorderActive
+        );
+        if (gesture === "split-drag") {
+            reorderHoldTimer.stop();
+            root._reorderArmed = false;
+            return false;
+        }
+        if (gesture === "cancel" || (root._reorderActive && Math.abs(dy) > 72)) {
+            root._cancelReorder();
+            return true;
+        }
+        if (gesture === "reorder") {
+            if (!root._reorderActive) {
+                if (!root._reorderArmed && elapsed < DockReorderModel.REORDER_HOLD_MS) {
+                    return false;
+                }
+                if (Math.abs(dx) < DockReorderModel.REORDER_MIN_DX_PX) {
+                    return false;
+                }
+                root._reorderActive = true;
+                root._reorderArmed = true;
+                root._hoveredItem = null;
+                ctrl.closeLongPressMenu();
+                peekTimer.stop();
+                root._reorderCenters = root._capturePinnedSlotCenters();
+            }
+            const centers = ListUtil.toArray(root._reorderCenters);
+            const minX = centers.length > 0 ? centers[0] : dockWindow.itemSize / 2;
+            const maxX = centers.length > 0 ? centers[centers.length - 1] : Math.max(minX, dockSurface.width - dockWindow.itemSize / 2);
+            const clampedX = Math.max(minX - 10, Math.min(maxX + 10, surfaceX));
+            root._reorderDragX = clampedX;
+            const nextIdx = DockReorderModel.computeInsertIndex(clampedX, centers, root._reorderSourceIndex);
+            root._reorderTargetIndex = nextIdx;
+            root._reorderDropBarX = root._dropBarXForTarget(centers, root._reorderSourceIndex, nextIdx);
+            return true;
+        }
+        return false;
+    }
+
+    function _resetReorderState() {
+        reorderHoldTimer.stop();
+        root._reorderArmed = false;
+        root._reorderActive = false;
+        root._reorderSourceIndex = -1;
+        root._reorderTargetIndex = -1;
+        root._reorderItem = null;
+        root._reorderCenters = [];
+        root._reorderSourceItem = null;
+        root._reorderPressMs = 0;
+    }
+
+    function _cancelReorder() {
+        const wasActive = root._reorderActive;
+        root._resetReorderState();
+        if (wasActive) {
+            root._reorderJustFinished = true;
+            if (ctrl.isOverlayPeek) {
+                ctrl.peek();
+            }
+        }
+    }
+
+    function _commitReorder() {
+        const wasActive = root._reorderActive;
+        const fromIdx = root._reorderSourceIndex;
+        const toIdx = root._reorderTargetIndex;
+        root._resetReorderState();
+        if (!wasActive) return;
+        root._reorderJustFinished = true;
+        if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
+            ctrl.reorderPinned(fromIdx, toIdx);
+        }
+        if (ctrl.isOverlayPeek) {
+            ctrl.peek();
+        }
+    }
+
     function _openContextMenu(item) {
         if (Profile.isTablet || !item) return;
         _hoveredItem = null;
@@ -158,6 +329,12 @@ Scope {
         if (!item || !item.address) return;
         CompositorAdapter.focusToplevel(item.address);
         CompositorAdapter.toggleFloat(item.address);
+        _closeContextMenu();
+    }
+
+    function _togglePinItem(item) {
+        if (!item || !item.appId) return;
+        ctrl.togglePinApp(item.appId);
         _closeContextMenu();
     }
 
@@ -313,8 +490,19 @@ Scope {
 
     function _updateDockDrag(sourceItem, modelItem, localX, localY, dx, dy) {
         if (!Profile.isTablet || !sourceItem) return;
+        const winPt = sourceItem.mapToItem(dockSurface, localX, localY);
+
+        // First check if long-press horizontal slide reorder should handle this drag.
+        if (root._updateReorderGesture(dx, dy, winPt.x)) {
+            return;
+        }
+        if (root._reorderActive) {
+            return;
+        }
+
         if (!root._dragActive) {
             if (!DockDragModel.shouldActivateDrag(dx, dy)) return;
+            root._resetReorderState();
             root._dragActive = true;
             root._dragItem = root._snapshotDockItem(modelItem);
             ctrl.closeLongPressMenu();
@@ -324,7 +512,6 @@ Scope {
         const vpH = root.screenRect.height > 0 ? root.screenRect.height : 1068;
         const dockWinX = Math.round((vpW - dockWindow.width) / 2);
         const dockWinY = vpH - ctrl.bottomMargin - dockWindow.height;
-        const winPt = sourceItem.mapToItem(dockSurface, localX, localY);
         const gx = dockWinX + winPt.x;
         const gy = dockWinY + winPt.y;
         root._dragGlobalX = gx;
@@ -349,6 +536,11 @@ Scope {
     }
 
     function _finishDockDrag() {
+        if (root._reorderActive) {
+            root._commitReorder();
+            return;
+        }
+        root._resetReorderState();
         const canceled = root._dragCanceled;
         const wasActive = root._dragActive;
         const item = root._dragItem;
@@ -400,11 +592,11 @@ Scope {
         ctrl.onAppLaunched();
     }
 
-    // Fullscreen touch-safe outside-tap scrim for Tablet Overlay Peek, long-press pill, and PC context menu.
+    // Fullscreen touch-safe outside-tap scrim for Tablet Overlay Peek, long-press menu, PC context menu, and reorder Escape.
     PanelWindow {
         id: scrimWindow
         screen: root.targetScreen ? root.targetScreen : null
-        visible: ctrl.enabled && root.monitorLayout.showDock && (ctrl.isOverlayPeek || ctrl.longPressVisible || root._contextMenuVisible)
+        visible: ctrl.enabled && root.monitorLayout.showDock && (ctrl.isOverlayPeek || ctrl.longPressVisible || root._contextMenuVisible || root._reorderActive)
         anchors {
             top: true
             bottom: true
@@ -412,20 +604,26 @@ Scope {
             right: true
         }
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: root._contextMenuVisible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: (root._contextMenuVisible || root._reorderActive) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         WlrLayershell.namespace: "pale-flint-dock-scrim"
         exclusiveZone: -1
         color: "transparent"
 
         Item {
             anchors.fill: parent
-            focus: root._contextMenuVisible
-            Keys.onEscapePressed: root._closeContextMenu()
+            focus: root._contextMenuVisible || root._reorderActive
+            Keys.onEscapePressed: {
+                if (root._reorderActive) {
+                    root._cancelReorder();
+                } else {
+                    root._closeContextMenu();
+                }
+            }
         }
 
         PopupScrim {
             anchors.fill: parent
-            active: scrimWindow.visible
+            active: scrimWindow.visible && !root._reorderActive
             onDismissed: {
                 root._closeContextMenu();
                 ctrl.dismissOutside();
@@ -456,7 +654,7 @@ Scope {
         }
     }
 
-    // Floating 3-icon Split / Freeform / Maximize pill opened by long-pressing a dock app icon.
+    // Floating chamfered Split / Freeform / Slide Over / Maximize bar opened by long-pressing a dock app icon.
     PanelWindow {
         id: longPressWindow
         screen: root.targetScreen ? root.targetScreen : null
@@ -466,21 +664,24 @@ Scope {
         }
         margins.bottom: ctrl.longPressBottomMargin
         implicitWidth: pillRow.implicitWidth + 20
-        implicitHeight: 56
+        implicitHeight: 58
         exclusiveZone: 0
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "pale-flint-dock-actions"
         color: "transparent"
 
-        Surface {
+        ChamferSurface {
             anchors.fill: parent
-            radius: Theme.radiusPill
-            elevation: "high"
+            chamferSize: Theme.chamferMd
+            fillColor: Theme.flintBase
+            borderColor: Theme.hairlineOuter
+            borderWidth: Theme.borderWidth
+            insetHairline: true
 
             Row {
                 id: pillRow
                 anchors.centerIn: parent
-                spacing: 10
+                spacing: 8
 
                 IconButton {
                     iconText: "󰤼"
@@ -518,7 +719,7 @@ Scope {
         }
     }
 
-    // PC-only hover tooltip pill centered above hovered dock icon (NEVER shown on tablet).
+    // PC-only chamfered hover tooltip centered above hovered dock icon (NEVER shown on tablet).
     PanelWindow {
         id: tooltipWindow
         screen: root.targetScreen ? root.targetScreen : null
@@ -528,19 +729,20 @@ Scope {
             && ctrl.isVisible
             && root._hoveredItem !== null
             && !root._contextMenuVisible
+            && !root._reorderActive
         anchors {
             bottom: true
         }
         margins.bottom: ctrl.bottomMargin + ctrl.dockHeight + 8
         implicitWidth: Math.max(240, dockWindow.implicitWidth + 160)
-        implicitHeight: 34
+        implicitHeight: 32
         exclusiveZone: 0
         mask: Region {}
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "pale-flint-dock-tooltip"
         color: "transparent"
 
-        Surface {
+        ChamferSurface {
             id: tooltipPill
             readonly property string labelText: {
                 if (!root._hoveredItem) return "";
@@ -553,15 +755,21 @@ Scope {
 
             x: Math.max(0, Math.min(tooltipWindow.width - width, targetX))
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(260, tooltipText.implicitWidth + 22)
-            height: 28
-            radius: Theme.radiusPill
-            elevation: "high"
-            opacity: (!Profile.isTablet && root._hoveredItem !== null && !root._contextMenuVisible) ? 1.0 : 0.0
+            width: Math.min(260, tooltipText.implicitWidth + 20)
+            height: 26
+            chamferTL: false
+            chamferTR: true
+            chamferBL: false
+            chamferBR: false
+            chamferSize: Theme.chamferSm
+            fillColor: Theme.flintBase
+            borderColor: Theme.hairlineOuter
+            borderWidth: Theme.borderWidth
+            opacity: (!Profile.isTablet && root._hoveredItem !== null && !root._contextMenuVisible && !root._reorderActive) ? 1.0 : 0.0
 
             Behavior on opacity {
                 NumberAnimation {
-                    duration: Theme.motionFast
+                    duration: Theme.snapFastMs
                     easing.type: Easing.OutCubic
                 }
             }
@@ -569,19 +777,20 @@ Scope {
             Text {
                 id: tooltipText
                 anchors.centerIn: parent
-                width: Math.min(implicitWidth, parent.width - 20)
+                width: Math.min(implicitWidth, parent.width - 16)
                 text: tooltipPill.labelText
-                color: Theme.inkHi
-                font.family: Theme.fontSans
-                font.pixelSize: 12
+                color: Theme.chalkText
+                font.family: Theme.fontMono
+                font.pixelSize: 11
                 font.weight: Font.Medium
+                font.features: ({ "tnum": 1 })
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
             }
         }
     }
 
-    // PC-only right-click context menu pill (reuses longPressWindow styling cleanly).
+    // PC-only chamfered right-click context menu including runtime Pin/Unpin toggle.
     PanelWindow {
         id: contextMenuWindow
         screen: root.targetScreen ? root.targetScreen : null
@@ -595,7 +804,7 @@ Scope {
         }
         margins.bottom: ctrl.longPressBottomMargin
         implicitWidth: contextRow.implicitWidth + 20
-        implicitHeight: 52
+        implicitHeight: 50
         exclusiveZone: 0
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
@@ -608,10 +817,13 @@ Scope {
             Keys.onEscapePressed: root._closeContextMenu()
         }
 
-        Surface {
+        ChamferSurface {
             anchors.fill: parent
-            radius: Theme.radiusPill
-            elevation: "high"
+            chamferSize: Theme.chamferMd
+            fillColor: Theme.flintBase
+            borderColor: Theme.hairlineOuter
+            borderWidth: Theme.borderWidth
+            insetHairline: true
 
             Row {
                 id: contextRow
@@ -623,33 +835,47 @@ Scope {
                         {
                             id: "newWindow",
                             icon: "󰐕",
-                            label: "New Window",
+                            label: "NEW WINDOW",
+                            shown: !!(root._contextMenuItem && root._contextMenuItem.appId)
+                        },
+                        {
+                            id: "togglePin",
+                            icon: (root._contextMenuItem && ctrl.isPinned(root._contextMenuItem.appId)) ? "󰐃" : "󰐄",
+                            label: (root._contextMenuItem && ctrl.isPinned(root._contextMenuItem.appId)) ? "UNPIN" : "PIN",
                             shown: !!(root._contextMenuItem && root._contextMenuItem.appId)
                         },
                         {
                             id: "float",
                             icon: "󰖲",
-                            label: "Float / Tile",
+                            label: "FLOAT / TILE",
                             shown: !!(root._contextMenuItem && root._contextMenuItem.running && root._contextMenuItem.address)
                         },
                         {
                             id: "close",
                             icon: "󰅖",
-                            label: "Close",
+                            label: "CLOSE",
                             shown: !!(root._contextMenuItem && root._contextMenuItem.running && root._contextMenuItem.address)
                         }
                     ]
 
-                    delegate: Rectangle {
+                    delegate: ChamferSurface {
                         id: ctxBtn
                         required property var modelData
                         visible: !!modelData.shown
-                        height: 36
-                        width: ctxBtnRow.implicitWidth + 20
-                        radius: Theme.radiusPill
-                        color: ctxTap.pressed ? Theme.surfacePress : (ctxHover.hovered ? Theme.surfaceHigh : Theme.surfaceTonal)
-                        border.width: 1
-                        border.color: Theme.hairline
+                        height: 32
+                        width: ctxBtnRow.implicitWidth + 18
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: ctxTap.pressed
+                            ? Theme.surfacePress
+                            : (ctxHover.hovered ? Theme.surfaceHigh : Theme.flintPlate)
+                        borderColor: ctxBtn.modelData.id === "close" && ctxHover.hovered
+                            ? Theme.dangerOxide
+                            : Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
 
                         Row {
                             id: ctxBtnRow
@@ -659,16 +885,17 @@ Scope {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: String(ctxBtn.modelData.icon)
-                                color: Theme.inkHi
+                                color: ctxBtn.modelData.id === "close" ? Theme.dangerOxide : Theme.chalkText
                                 font.family: Theme.fontMono
-                                font.pixelSize: 14
+                                font.pixelSize: 13
                             }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: String(ctxBtn.modelData.label)
-                                color: Theme.inkHi
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
+                                color: ctxBtn.modelData.id === "close" ? Theme.dangerOxide : Theme.chalkText
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                font.letterSpacing: 0.8
                                 font.weight: Font.Medium
                             }
                         }
@@ -683,6 +910,7 @@ Scope {
                             gesturePolicy: TapHandler.ReleaseWithinBounds
                             onTapped: {
                                 if (ctxBtn.modelData.id === "newWindow") root._launchNewWindow(root._contextMenuItem);
+                                else if (ctxBtn.modelData.id === "togglePin") root._togglePinItem(root._contextMenuItem);
                                 else if (ctxBtn.modelData.id === "float") root._toggleFloatItem(root._contextMenuItem);
                                 else if (ctxBtn.modelData.id === "close") root._closeAppWindow(root._contextMenuItem);
                             }
@@ -693,11 +921,11 @@ Scope {
         }
     }
 
-    // Main floating Dock surface.
+    // Main floating Architectural Mineral Dock surface.
     PanelWindow {
         id: dockWindow
         screen: root.targetScreen ? root.targetScreen : null
-        readonly property bool dockShown: (ctrl.isVisible || root._contextMenuVisible) && (Profile.isTabletWindowed || root.dockItems.length > 0)
+        readonly property bool dockShown: (ctrl.isVisible || root._contextMenuVisible || root._reorderActive) && (Profile.isTabletWindowed || root.dockItems.length > 0)
         readonly property bool dragRevealing: Profile.isTabletFullscreen && !root.isHomeVisible && !ctrl.isVisible && root.dragRevealProgress > 0
         readonly property real clampedDragReveal: Math.max(0, Math.min(1, root.dragRevealProgress))
         readonly property int hiddenOffsetY: ctrl.dockHeight + ctrl.bottomMargin
@@ -736,19 +964,26 @@ Scope {
         }
         margins.bottom: ctrl.bottomMargin
         exclusiveZone: dockWindow.dockShown ? ctrl.exclusiveZone : 0
-        WlrLayershell.layer: (ctrl.isOverlayPeek || dockWindow.dragRevealing || ctrl.longPressVisible || root._contextMenuVisible) ? WlrLayer.Overlay : WlrLayer.Top
+        WlrLayershell.layer: (ctrl.isOverlayPeek || dockWindow.dragRevealing || ctrl.longPressVisible || root._contextMenuVisible || root._reorderActive) ? WlrLayer.Overlay : WlrLayer.Top
         WlrLayershell.namespace: "pale-flint-dock"
         color: "transparent"
 
-        readonly property int itemSize: Profile.isTablet ? 60 : 40
-        implicitWidth: dockRow.implicitWidth + (Profile.isTablet ? 32 : 20)
+        // Sized so bottom padding stays >= 12px desktop / >= 14px tablet with zero pip clipping.
+        readonly property int itemSize: Profile.isTablet ? 58 : 36
+        readonly property int pipAreaHeight: Profile.isTablet ? 8 : 6
+        implicitWidth: dockRow.implicitWidth + (Profile.isTablet ? 32 : 24)
         implicitHeight: ctrl.dockHeight
 
-        Surface {
+        ChamferSurface {
             id: dockSurface
             anchors.fill: parent
-            radius: Profile.isTablet ? 26 : 18
-            elevation: "panel"
+            chamferSize: Theme.chamferMd
+            fillColor: Theme.flintBase
+            borderColor: Theme.hairlineOuter
+            borderWidth: Theme.borderWidth
+            insetHairline: true
+            insetColor: Theme.hairlineInner
+            clip: false
             opacity: dockWindow.dockShown
                 ? 1.0
                 : (dockWindow.dragRevealing ? Math.min(1.0, dockWindow.clampedDragReveal * 1.15) : 0.0)
@@ -756,7 +991,7 @@ Scope {
             Behavior on opacity {
                 enabled: !dockWindow.dragRevealing
                 NumberAnimation {
-                    duration: Theme.motionFast
+                    duration: Theme.snapFastMs
                     easing.type: Easing.OutCubic
                 }
             }
@@ -776,7 +1011,6 @@ Scope {
             }
 
             // Desktop/laptop pointer hover watcher ONLY. Disabled on tablet/touch.
-            // Uses HoverHandler so hovering child dock icon MouseAreas never triggers false leave.
             HoverHandler {
                 id: dockHoverHandler
                 enabled: ctrl.pointerAutoHideActive
@@ -784,7 +1018,7 @@ Scope {
                     if (!ctrl.pointerAutoHideActive) return;
                     if (hovered) {
                         ctrl.onPointerEnter();
-                    } else if (!root._contextMenuVisible) {
+                    } else if (!root._contextMenuVisible && !root._reorderActive) {
                         ctrl.onPointerLeave();
                     }
                 }
@@ -792,7 +1026,9 @@ Scope {
 
             Row {
                 id: dockRow
-                anchors.centerIn: parent
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: Profile.isTablet ? 14 : 12
                 spacing: Profile.isTablet ? 14 : 8
 
                 // Launcher button on Tablet Windowed persistent taskbar.
@@ -802,19 +1038,24 @@ Scope {
                     variant: "tonal"
                     buttonSize: 48
                     accessibleLabel: "Launcher"
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: Math.round((dockWindow.itemSize - 48) / 2) + dockWindow.pipAreaHeight
                     onClicked: {
                         ctrl.onAppLaunched();
                         root.launcherRequested();
                     }
                 }
 
+                // Diagonal `/` hairline divider after launcher button on Tablet Windowed.
                 Rectangle {
                     visible: Profile.isTabletWindowed && root.dockItems.length > 0
-                    width: 1
-                    height: 32
-                    color: Theme.hairline
-                    anchors.verticalCenter: parent.verticalCenter
+                    width: Theme.borderWidth
+                    height: 30
+                    radius: 0
+                    rotation: 20
+                    color: Theme.hairlineOuter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: Math.round((dockWindow.itemSize - 30) / 2) + dockWindow.pipAreaHeight
                 }
 
                 Repeater {
@@ -822,53 +1063,80 @@ Scope {
                     delegate: Row {
                         id: dockSlot
                         required property var modelData
-                        readonly property bool showDiv: Profile.isTablet && ctrl.showRecentsDivider && !!dockSlot.modelData.showDividerBefore
+                        required property int index
+                        readonly property bool isPinnedSlot: dockSlot.modelData.section === "pinned"
+                        readonly property bool isReorderGhost: root._reorderActive && dockSlot.isPinnedSlot && dockSlot.index === root._reorderSourceIndex
+                        readonly property bool showDiv: ctrl.showRecentsDivider && !!dockSlot.modelData.showDividerBefore
                         spacing: Profile.isTablet ? 14 : 8
-                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.bottom: parent.bottom
 
+                        // Crisp diagonal `/` hairline dividing pinned vs recent apps.
                         Rectangle {
                             visible: dockSlot.showDiv
-                            width: 1
-                            height: 38
-                            color: Theme.hairline
-                            anchors.verticalCenter: parent.verticalCenter
+                            width: Theme.borderWidth
+                            height: Profile.isTablet ? 40 : 28
+                            radius: 0
+                            rotation: 20
+                            color: Theme.hairlineOuter
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: Math.round((dockWindow.itemSize - height) / 2) + dockWindow.pipAreaHeight
                         }
 
                         Item {
                             id: dockItem
                             width: dockWindow.itemSize
-                            height: dockWindow.itemSize + 8
+                            height: dockWindow.itemSize + dockWindow.pipAreaHeight
 
-                            AppIcon {
+                            // RecessedWell icon slot (ghosted when lifted during reorder).
+                            RecessedWell {
+                                id: iconWell
                                 anchors.top: parent.top
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                appId: dockSlot.modelData.appId
-                                label: dockSlot.modelData.label
-                                iconSource: root._resolveItemIconSource(dockSlot.modelData)
-                                iconSize: dockWindow.itemSize
-                                isAndroid: (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false) && !!dockSlot.modelData.isAndroid
-                                badgeCount: root.notificationService
-                                    ? root.notificationService.badgeCountFor(dockSlot.modelData.appId)
-                                    : 0
-                                scale: (iconMouse.pressed && !root._dragActive) ? 0.92 : 1.0
+                                width: dockWindow.itemSize
+                                height: dockWindow.itemSize
+                                chamferTL: true
+                                chamferTR: true
+                                chamferBL: true
+                                chamferBR: true
+                                chamferSize: Theme.chamferMd
+                                fillColor: Theme.flintWell
+                                topBorderColor: dockSlot.isReorderGhost ? Theme.sparkDim : Theme.wellBorder
+                                bottomBorderColor: dockSlot.isReorderGhost ? Theme.sparkDim : Theme.wellCatchlight
+                                opacity: dockSlot.isReorderGhost ? 0.55 : 1.0
 
-                                Behavior on scale {
-                                    NumberAnimation {
-                                        duration: Theme.motionFast
-                                        easing.type: Easing.OutCubic
+                                // Colored app icon preserved inside chamfered mineral frame.
+                                AppIcon {
+                                    anchors.centerIn: parent
+                                    visible: !dockSlot.isReorderGhost
+                                    appId: dockSlot.modelData.appId
+                                    label: dockSlot.modelData.label
+                                    iconSource: root._resolveItemIconSource(dockSlot.modelData)
+                                    iconSize: dockWindow.itemSize - 4
+                                    isAndroid: (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false) && !!dockSlot.modelData.isAndroid
+                                    badgeCount: root.notificationService
+                                        ? root.notificationService.badgeCountFor(dockSlot.modelData.appId)
+                                        : 0
+                                    scale: (iconMouse.pressed && !root._dragActive && !root._reorderActive) ? 0.92 : 1.0
+
+                                    Behavior on scale {
+                                        NumberAnimation {
+                                            duration: Theme.snapFastMs
+                                            easing.type: Easing.OutCubic
+                                        }
                                     }
                                 }
                             }
 
-                            // Running indicator dot below squircle.
+                            // Non-clipping 4x3 sparkAmber running pip cleanly inside inner bevel.
                             Rectangle {
-                                visible: !!dockSlot.modelData.running
+                                objectName: "dockRunningPip"
+                                visible: !!dockSlot.modelData.running && !dockSlot.isReorderGhost
                                 anchors.bottom: parent.bottom
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                width: dockSlot.modelData.windowCount > 1 ? 10 : 5
-                                height: 4
-                                radius: 2
-                                color: Theme.inkHi
+                                width: dockSlot.modelData.windowCount > 1 ? 10 : 4
+                                height: 3
+                                radius: 0
+                                color: Theme.sparkAmber
                             }
 
                             MouseArea {
@@ -878,18 +1146,55 @@ Scope {
                                 hoverEnabled: !Profile.isTablet
                                 pressAndHoldInterval: 420
                                 onEntered: {
-                                    if (!Profile.isTablet) {
+                                    if (!Profile.isTablet && !root._reorderActive) {
                                         root._hoveredItem = dockSlot.modelData;
                                         root._hoveredCenterX = dockItem.mapToItem(dockSurface, dockItem.width / 2, 0).x;
                                     }
                                 }
                                 onExited: {
-                                    if (!Profile.isTablet && root._hoveredItem === dockSlot.modelData) {
+                                    if (!Profile.isTablet && !root._reorderActive && root._hoveredItem === dockSlot.modelData) {
                                         root._hoveredItem = null;
                                     }
                                 }
+                                onPressed: function(mouse) {
+                                    if (Profile.isTablet || mouse.button === Qt.LeftButton) {
+                                        const pt = dockItem.mapToItem(dockSurface, mouse.x, mouse.y);
+                                        root._armReorderPress(dockItem, dockSlot.modelData, dockSlot.index, pt.x, pt.y);
+                                    }
+                                }
+                                onPositionChanged: function(mouse) {
+                                    if (!Profile.isTablet && pressed && root._reorderSourceIndex === dockSlot.index) {
+                                        const pt = dockItem.mapToItem(dockSurface, mouse.x, mouse.y);
+                                        root._updateReorderGesture(
+                                            pt.x - root._reorderPressStartX,
+                                            pt.y - root._reorderPressStartY,
+                                            pt.x
+                                        );
+                                    }
+                                }
+                                onReleased: function(mouse) {
+                                    void mouse;
+                                    if (root._reorderActive) {
+                                        root._commitReorder();
+                                    } else if (!dockDrag.active) {
+                                        root._resetReorderState();
+                                    }
+                                }
+                                onCanceled: {
+                                    // On tablet, DragHandler steals the grab from MouseArea; let dockDrag own cancel/commit.
+                                    if (!Profile.isTablet) {
+                                        if (root._reorderActive) {
+                                            root._cancelReorder();
+                                        } else {
+                                            root._resetReorderState();
+                                        }
+                                    }
+                                }
                                 onClicked: function(mouse) {
-                                    if (root._dragActive) return;
+                                    if (root._dragActive || root._reorderActive || root._reorderJustFinished) {
+                                        root._reorderJustFinished = false;
+                                        return;
+                                    }
                                     if (!Profile.isTablet && mouse.button === Qt.RightButton) {
                                         root._openContextMenu(dockSlot.modelData);
                                     } else {
@@ -898,7 +1203,7 @@ Scope {
                                     }
                                 }
                                 onPressAndHold: function(mouse) {
-                                    if (root._dragActive || dockDrag.active) return;
+                                    if (root._dragActive || root._reorderActive || dockDrag.active) return;
                                     if (Profile.isTablet || mouse.button === Qt.LeftButton) {
                                         ctrl.openLongPressMenu(dockSlot.modelData.appId, dockSlot.modelData.address);
                                     }
@@ -933,6 +1238,9 @@ Scope {
                                 }
 
                                 onCanceled: {
+                                    if (root._reorderActive) {
+                                        root._cancelReorder();
+                                    }
                                     root._dragCanceled = true;
                                     root._clearDockDrag();
                                 }
@@ -941,12 +1249,16 @@ Scope {
                     }
                 }
 
+                // Diagonal `/` hairline dividing dock apps from App Library button on tablet fullscreen.
                 Rectangle {
                     visible: Profile.isTablet && !Profile.isTabletWindowed && ctrl.showAppLibraryButton && root.dockItems.length > 0
-                    width: 1
-                    height: 38
-                    color: Theme.hairline
-                    anchors.verticalCenter: parent.verticalCenter
+                    width: Theme.borderWidth
+                    height: 36
+                    radius: 0
+                    rotation: 20
+                    color: Theme.hairlineOuter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: Math.round((dockWindow.itemSize - 36) / 2) + dockWindow.pipAreaHeight
                 }
 
                 IconButton {
@@ -956,14 +1268,58 @@ Scope {
                     iconText: "󰀻"
                     variant: "tonal"
                     circular: false
-                    radius: 12
+                    radius: Theme.chamferMd
                     buttonSize: 48
                     accessibleLabel: "App Library"
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: Math.round((dockWindow.itemSize - 48) / 2) + dockWindow.pipAreaHeight
                     onClicked: {
                         ctrl.onAppLaunched();
                         root.launcherRequested();
                     }
+                }
+            }
+
+            // 2px sparkAmber vertical drop bar indicating target slot during reorder.
+            Rectangle {
+                id: reorderDropBar
+                objectName: "dockReorderDropBar"
+                visible: root._reorderActive
+                z: 8
+                x: Math.round(root._reorderDropBarX - width / 2)
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: Profile.isTablet ? 14 : 12
+                width: Theme.sparkLineWidth
+                height: dockWindow.itemSize + dockWindow.pipAreaHeight
+                radius: 0
+                color: Theme.sparkAmber
+            }
+
+            // Lifted pinned tile with sparkAmber frame following horizontal slide during reorder.
+            ChamferSurface {
+                id: reorderLiftedTile
+                objectName: "dockReorderLiftedTile"
+                visible: root._reorderActive && root._reorderItem !== null
+                z: 10
+                x: Math.round(root._reorderDragX - width / 2)
+                y: (dockSurface.height - (Profile.isTablet ? 14 : 12) - dockWindow.pipAreaHeight - dockWindow.itemSize) - 6
+                width: dockWindow.itemSize
+                height: dockWindow.itemSize
+                chamferSize: Theme.chamferMd
+                fillColor: Theme.flintPlate
+                borderColor: Theme.sparkAmber
+                borderWidth: Theme.borderWidth
+                cornerNotch: true
+                sparkColor: Theme.sparkAmber
+
+                AppIcon {
+                    anchors.centerIn: parent
+                    appId: root._reorderItem ? String(root._reorderItem.appId || "") : ""
+                    label: root._reorderItem ? String(root._reorderItem.label || "") : ""
+                    iconSource: root._reorderItem ? String(root._reorderItem.iconSource || "") : ""
+                    iconSize: dockWindow.itemSize - 4
+                    isAndroid: !!(root._reorderItem && root._reorderItem.isAndroid)
+                    badgeCount: 0
                 }
             }
         }

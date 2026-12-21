@@ -6,9 +6,8 @@ import Quickshell.Wayland
 import "../core"
 import "../components"
 
-// Floating Slide Over pill bar (when drawer is visible) and sleek 28x88px edge
-// pull-tab (when Slide Over stack is hidden). Never overlaps 40px StatusBar or
-// 52px 3-button NavBar.
+// Architectural Mineral chamfered Slide Over control bar and slim edge pull-tab
+// with sparkAmber active indicator bars.
 Scope {
     id: root
 
@@ -26,7 +25,7 @@ Scope {
         && tabletWindowService.stashedCount > 0
         && tabletWindowService.stashEdge === edge)
 
-    // Compact floating control pill aligned to the top of the Slide Over drawer.
+    // Compact chamfered control bar aligned to the top of the Slide Over drawer.
     PanelWindow {
         id: barWindow
 
@@ -37,7 +36,6 @@ Scope {
             left: root.onLeftEdge
             right: !root.onLeftEdge
         }
-        // PanelWindow already respects StatusBar exclusiveZone; use drawerMargin directly.
         margins.top: root.drawerMargin
         margins.left: root.onLeftEdge ? root.drawerMargin : 0
         margins.right: !root.onLeftEdge ? root.drawerMargin : 0
@@ -50,18 +48,23 @@ Scope {
         implicitWidth: Math.max(pillRow.implicitWidth + 16, root.rect ? root.rect.width : 340)
         implicitHeight: 44
 
-        Surface {
+        ChamferSurface {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(parent.width, pillRow.implicitWidth + 16)
             height: 44
-            radius: Theme.radiusPill
-            elevation: "high"
+            chamferSize: Theme.chamferMd
+            fillColor: Theme.flintBase
+            borderColor: Theme.hairlineOuter
+            borderWidth: Theme.borderWidth
+            insetHairline: true
+            topSparkActive: root.isVisible
+            sparkColor: Theme.sparkAmber
             opacity: root.isVisible ? 1.0 : 0.0
 
             Behavior on opacity {
                 NumberAnimation {
-                    duration: Theme.motionFast
+                    duration: Theme.snapFastMs
                     easing.type: Easing.OutCubic
                 }
             }
@@ -74,7 +77,7 @@ Scope {
                 IconButton {
                     iconText: root.onLeftEdge ? "󰁔" : "󰁍"
                     variant: "ghost"
-                    buttonSize: 44
+                    buttonSize: 40
                     accessibleLabel: "Flip Slide Over edge"
                     onClicked: {
                         if (root.slideOverService) root.slideOverService.toggleEdge();
@@ -85,20 +88,18 @@ Scope {
                     visible: root.stackCount > 1
                     iconText: "󰅁"
                     variant: "ghost"
-                    buttonSize: 44
+                    buttonSize: 40
                     accessibleLabel: "Previous Slide Over app"
                     onClicked: {
                         if (root.slideOverService) root.slideOverService.cycle(-1);
                     }
                 }
 
-                Rectangle {
+                RecessedWell {
                     visible: root.stackCount > 1
                     anchors.verticalCenter: parent.verticalCenter
                     width: countLabel.implicitWidth + 12
                     height: 22
-                    radius: 11
-                    color: Theme.surfaceTonal
 
                     Text {
                         id: countLabel
@@ -106,10 +107,11 @@ Scope {
                         text: root.slideOverService
                             ? ((root.slideOverService.activeIndex + 1) + "/" + root.stackCount)
                             : ""
-                        color: Theme.inkHi
+                        color: Theme.chalkText
                         font.family: Theme.fontMono
                         font.pixelSize: 11
                         font.weight: Font.Medium
+                        font.features: ({ "tnum": 1 })
                     }
                 }
 
@@ -117,7 +119,7 @@ Scope {
                     visible: root.stackCount > 1
                     iconText: "󰅂"
                     variant: "ghost"
-                    buttonSize: 44
+                    buttonSize: 40
                     accessibleLabel: "Next Slide Over app"
                     onClicked: {
                         if (root.slideOverService) root.slideOverService.cycle(1);
@@ -127,7 +129,7 @@ Scope {
                 IconButton {
                     iconText: "󰊓"
                     variant: "tonal"
-                    buttonSize: 44
+                    buttonSize: 40
                     accessibleLabel: "Detach from Slide Over"
                     onClicked: {
                         if (root.slideOverService) root.slideOverService.detach("");
@@ -137,7 +139,7 @@ Scope {
                 IconButton {
                     iconText: "󰅖"
                     variant: "ghost"
-                    buttonSize: 44
+                    buttonSize: 40
                     accessibleLabel: "Hide Slide Over"
                     onClicked: {
                         if (root.slideOverService) root.slideOverService.hide();
@@ -147,7 +149,7 @@ Scope {
         }
     }
 
-    // Sleek 28x88px edge pull-tab when Slide Over stack has windows but is hidden.
+    // Slim vertical chamfered edge pull-tab when Slide Over stack has windows but is hidden.
     PanelWindow {
         id: pullTabWindow
 
@@ -171,10 +173,16 @@ Scope {
         implicitWidth: 28
         implicitHeight: 88
 
-        Surface {
+        ChamferSurface {
             anchors.fill: parent
-            radius: 14
-            elevation: "panel"
+            chamferTL: !root.onLeftEdge
+            chamferBL: !root.onLeftEdge
+            chamferTR: root.onLeftEdge
+            chamferBR: root.onLeftEdge
+            chamferSize: Theme.chamferSm
+            fillColor: Theme.flintBase
+            borderColor: Theme.hairlineOuter
+            borderWidth: Theme.borderWidth
 
             Column {
                 anchors.centerIn: parent
@@ -182,26 +190,27 @@ Scope {
 
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 4
+                    width: Theme.sparkLineWidth
                     height: 28
-                    radius: 2
-                    color: Theme.inkHi
+                    radius: 0
+                    color: Theme.sparkAmber
                 }
 
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 20
+                    width: 18
                     height: 18
-                    radius: 9
-                    color: Theme.accent
+                    radius: 0
+                    color: Theme.chalkSurface
 
                     Text {
                         anchors.centerIn: parent
                         text: String(root.stackCount)
-                        color: Theme.accentFg
+                        color: Theme.inkOnChalk
                         font.family: Theme.fontMono
                         font.pixelSize: 10
                         font.weight: Font.Bold
+                        font.features: ({ "tnum": 1 })
                     }
                 }
             }

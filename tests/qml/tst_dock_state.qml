@@ -400,5 +400,15 @@ TestCase {
         verify(splitSlice.indexOf("iconText: \"󰤼\"") >= 0);
         verify(slideSlice.indexOf("iconText: \"󰯌\"") >= 0);
         verify(splitSlice.indexOf("iconText: \"󰯌\"") < 0);
+
+        // Wave M2 mineral tray, recessed wells, non-clipping sparkAmber pips, diagonal divider.
+        verify(dockSrc.indexOf("ChamferSurface {") >= 0);
+        verify(dockSrc.indexOf("RecessedWell {") >= 0);
+        verify(dockSrc.indexOf("dockRunningPip") >= 0);
+        verify(dockSrc.indexOf("Theme.sparkAmber") >= 0);
+        verify(dockSrc.indexOf("Profile.isTablet ? 14 : 12") >= 0);
+        verify(dockSrc.indexOf("rotation: 20") >= 0);
+        verify(dockSrc.indexOf("radiusPill") < 0);
+        verify(dockSrc.indexOf("ColorOverlay") < 0);
     }
 }

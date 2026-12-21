@@ -28,6 +28,9 @@ Scope {
     property real memTotalGiB: 0
     property int tempCelsius: -1
     readonly property bool hasTemp: tempCelsius > 0
+    property var cpuHistory: []
+    property var memHistory: []
+    readonly property int historyMaxSamples: 24
 
     property var _prevCpuSample: null
 
@@ -82,6 +85,7 @@ Scope {
             const cpuRes = SysmonModel.parseProcStat(statLine, root._prevCpuSample);
             root._prevCpuSample = cpuRes.sample;
             root.cpuPercent = cpuRes.percent;
+            root.cpuHistory = SysmonModel.appendHistorySample(root.cpuHistory, cpuRes.percent, root.historyMaxSamples);
         }
 
         if (memLines.length > 0) {
@@ -89,6 +93,7 @@ Scope {
             root.memPercent = memRes.percent;
             root.memUsedGiB = memRes.usedGiB;
             root.memTotalGiB = memRes.totalGiB;
+            root.memHistory = SysmonModel.appendHistorySample(root.memHistory, memRes.percent, root.historyMaxSamples);
         }
 
         root.tempCelsius = SysmonModel.parseThermalMillicelsius(tempRaw);

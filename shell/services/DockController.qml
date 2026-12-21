@@ -3,6 +3,7 @@ import "../core"
 import "../core/ListUtil.js" as ListUtil
 import "../core/AppIdentityModel.js" as AppIdentity
 import "../core/Geometry.js" as Geometry
+import "../core/DockReorderModel.js" as DockReorder
 
 // Pure, touch-safe Dock state controller (zero Quickshell imports so qmltestrunner runs offscreen).
 // Guarantees:
@@ -49,6 +50,9 @@ QtObject {
     }
 
     readonly property var pinnedApps: {
+        if (Config.stateData && Config.stateData.dock && ListUtil.isListLike(Config.stateData.dock.pinned)) {
+            return ListUtil.toArray(Config.stateData.dock.pinned);
+        }
         if (Config.dock && ListUtil.isListLike(Config.dock.pinned)) {
             return ListUtil.toArray(Config.dock.pinned);
         }
@@ -200,6 +204,82 @@ QtObject {
             return;
         }
         pointerHovered = false;
+    }
+
+    function isPinned(appId) {
+        const raw = String(appId || "").trim();
+        if (!raw) return false;
+        const target = AppIdentity.stripDesktop(raw);
+        const pins = ListUtil.toArray(pinnedApps);
+        for (let i = 0; i < pins.length; i++) {
+            const cur = String(pins[i] || "").trim();
+            if (!cur) continue;
+            if (cur === raw || (target && AppIdentity.stripDesktop(cur) === target)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function pinApp(appId) {
+        const raw = String(appId || "").trim();
+        const cur = ListUtil.toArray(pinnedApps);
+        if (!raw || isPinned(raw)) {
+            return cur;
+        }
+        const next = DockReorder.pinApp(cur, raw);
+        Config.setStateValue("dock.pinned", next);
+        return next;
+    }
+
+    function unpinApp(appId) {
+        const raw = String(appId || "").trim();
+        const cur = ListUtil.toArray(pinnedApps);
+        if (!raw) {
+            return cur;
+        }
+        const target = AppIdentity.stripDesktop(raw);
+        let next = DockReorder.unpinApp(cur, raw);
+        if (next.length === cur.length && target) {
+            const filtered = [];
+            for (let i = 0; i < cur.length; i++) {
+                const p = String(cur[i] || "").trim();
+                if (!p) continue;
+                if (AppIdentity.stripDesktop(p) !== target) {
+                    filtered.push(p);
+                }
+            }
+            next = filtered;
+        }
+        if (next.length !== cur.length) {
+            Config.setStateValue("dock.pinned", next);
+        }
+        return next;
+    }
+
+    function togglePinApp(appId) {
+        if (isPinned(appId)) {
+            return unpinApp(appId);
+        }
+        return pinApp(appId);
+    }
+
+    function reorderPinned(fromIndex, toIndex) {
+        const cur = ListUtil.toArray(pinnedApps);
+        const next = DockReorder.moveItem(cur, fromIndex, toIndex);
+        let changed = next.length !== cur.length;
+        if (!changed) {
+            for (let i = 0; i < cur.length; i++) {
+                if (next[i] !== cur[i]) {
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if (changed) {
+            Config.setStateValue("dock.pinned", next);
+        }
+        return next;
     }
 
     function openLongPressMenu(appId, address) {

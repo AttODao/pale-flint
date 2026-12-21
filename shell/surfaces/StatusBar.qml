@@ -8,12 +8,15 @@ import "../core/PrivacyModel.js" as PrivacyModel
 import "../core/DateFormat.js" as DateFormat
 import "../core/BarLayoutModel.js" as BarLayoutModel
 import "../core/MonitorLayoutModel.js" as MonitorLayout
+import "../core/ThemeTokens.js" as ThemeTokens
 import "../compositor"
+import "../components"
 import "bar"
 import "bar/modules"
 
-// Unified adaptive top StatusBar rendering PC, tablet fullscreen, and tablet windowed
-// layouts through one modular slot renderer backed by shell/surfaces/bar/modules/*.
+// Unified adaptive top StatusBar rendering the 3-zone Architectural Mineral bar with
+// SteppedCenterIsland overhang Region mask on PC / tablet windowed / peek overlay,
+// while preserving attopad tablet fullscreen auto-hide/peek and optional 28px slim bar.
 PanelWindow {
     id: root
 
@@ -39,6 +42,9 @@ PanelWindow {
     property bool trueFullscreenActive: false
     property bool hasActiveToplevel: false
     property bool multitaskActive: false
+    property bool controlCenterOpen: false
+    property bool isSplitActive: false
+    property bool isSlideOverActive: false
 
     signal launcherRequested()
     signal calendarRequested()
@@ -160,6 +166,39 @@ PanelWindow {
         : 20
     readonly property bool useTabletSlimBar: Profile.isTabletFullscreen && root.tabletAlwaysVisible
 
+    readonly property bool showCenterIsland: !root.useTabletSlimBar && !(Profile.isTabletFullscreen && root.isHomeVisible)
+    readonly property bool hasMediaPlayer: !!(root.mprisService && root.mprisService.hasPlayer)
+    readonly property bool centerHasMpris: root.centerModules.indexOf("mpris") !== -1
+    readonly property bool embedMediaInIsland: root.showCenterIsland && !root.centerHasMpris
+    readonly property int islandDrop: root.showCenterIsland ? BarLayoutModel.computeIslandDrop(Profile.isTablet) : 0
+    readonly property int computedViewportWidth: root.width > 0 ? root.width : ((root.screen && root.screen.width) ? root.screen.width : 0)
+    readonly property bool showSparklines: BarLayoutModel.shouldShowSparklines(
+        root.computedViewportWidth,
+        Profile.isPortrait || CompositorAdapter.isPortrait(null)
+    )
+    readonly property int targetIslandWidth: BarLayoutModel.computeIslandWidth(
+        root.computedViewportWidth,
+        root.hasMediaPlayer && root.showCenterIsland,
+        Profile.isTablet
+    )
+    readonly property int resolvedIslandWidth: root.showCenterIsland
+        ? Math.max(root.targetIslandWidth, Math.round(centerIslandRow.implicitWidth + (Profile.isTablet ? 28 : 24)))
+        : 0
+    readonly property var overhangMask: BarLayoutModel.computeOverhangMaskRect(
+        root.computedViewportWidth,
+        root.barBaseHeight,
+        root.resolvedIslandWidth,
+        root.islandDrop,
+        root.barAtBottom
+    )
+
+    readonly property int configuredBarHeight: (Config.bar && typeof Config.bar.height === "number" && Config.bar.height > 0)
+        ? Config.bar.height
+        : ThemeTokens.BAR_HEIGHT_DESKTOP
+    readonly property int barBaseHeight: Profile.isTablet
+        ? (root.useTabletSlimBar ? root.tabletSlimHeight : ThemeTokens.BAR_HEIGHT_TABLET)
+        : (monitorLayout.compactBar ? Math.max(28, configuredBarHeight - 8) : configuredBarHeight)
+
     readonly property var barState: BarLayoutModel.computeStatusBarState({
         showBar: monitorLayout.showBar,
         isTabletFullscreen: Profile.isTabletFullscreen,
@@ -170,12 +209,17 @@ PanelWindow {
         tabletReserveSpace: root.tabletReserveSpace,
         gameModeActive: root.gameModeActive,
         trueFullscreenActive: root.trueFullscreenActive,
-        barHeight: root.implicitHeight
+        barHeight: root.barBaseHeight
     })
 
     WlrLayershell.layer: root.barState.overlayLayer ? WlrLayer.Overlay : WlrLayer.Top
     WlrLayershell.namespace: "pale-flint-statusbar"
     color: "transparent"
+
+    mask: Region {
+        item: barBaseMaskItem
+        Region { item: centerIslandMaskItem }
+    }
 
     readonly property string outputName: (screen && screen.name) ? String(screen.name) : ""
     readonly property var monitorLayout: MonitorLayout.resolveMonitorConfig(
@@ -199,12 +243,7 @@ PanelWindow {
     readonly property bool showPrivacyDot: privacyIndicatorEnabled && privacyState.active
     property bool privacyPopoverOpen: false
 
-    readonly property int configuredBarHeight: (Config.bar && typeof Config.bar.height === "number" && Config.bar.height > 0)
-        ? Config.bar.height
-        : 36
-    implicitHeight: Profile.isTablet
-        ? (root.useTabletSlimBar ? root.tabletSlimHeight : 40)
-        : (monitorLayout.compactBar ? Math.max(28, configuredBarHeight - 8) : configuredBarHeight)
+    implicitHeight: root.barBaseHeight + (root.showCenterIsland ? (root.islandDrop + 2) : 0)
     exclusiveZone: root.barState.exclusiveZone
 
     readonly property bool hideClockOnHome: !Config.bar || Config.bar.hideClockOnHome !== false
@@ -212,14 +251,19 @@ PanelWindow {
     readonly property string configuredClockFormat: (Config.bar && typeof Config.bar.clockFormat === "string")
         ? Config.bar.clockFormat.trim()
         : ""
+    readonly property bool usesCustomClockFormat: configuredClockFormat.length > 0 && configuredClockFormat !== "HH:mm"
 
     property string clockText: ""
+    property string clockTimeText: ""
+    property string clockDateText: ""
     property string dateClockText: ""
 
     function _updateClock() {
         const now = new Date();
         clockText = DateFormat.formatTime(now);
-        dateClockText = (configuredClockFormat.length > 0 && configuredClockFormat !== "HH:mm")
+        clockTimeText = clockText;
+        clockDateText = DateFormat.formatShortDayDate(now);
+        dateClockText = usesCustomClockFormat
             ? DateFormat.formatWithPattern(now, configuredClockFormat)
             : DateFormat.formatJaDateTime(now);
     }
@@ -280,189 +324,273 @@ PanelWindow {
         onTriggered: root._updateClock()
     }
 
+    // Region mask geometry items driven by BarLayoutModel.computeOverhangMaskRect.
+    Item {
+        id: barBaseMaskItem
+        x: root.overhangMask.barRect.x
+        y: root.overhangMask.barRect.y
+        width: root.overhangMask.barRect.width
+        height: root.overhangMask.barRect.height
+    }
+
+    Item {
+        id: centerIslandMaskItem
+        x: root.overhangMask.islandRect.x
+        y: root.overhangMask.islandRect.y
+        width: root.showCenterIsland ? root.overhangMask.islandRect.width : 0
+        height: root.showCenterIsland ? root.overhangMask.islandRect.height : 0
+    }
+
+    // Main horizontal matte Architectural Mineral bar strip (excludes island overhang).
     Rectangle {
-        anchors.fill: parent
-        color: Profile.isTabletFullscreen
-            ? (root.isHomeVisible ? "transparent" : Theme.surfaceSolid)
-            : (Profile.isTabletWindowed ? Theme.surfaceSolid : Theme.surface)
+        id: barStrip
+        anchors.left: parent.left
+        anchors.right: parent.right
+        y: root.barAtBottom ? (root.showCenterIsland ? (root.islandDrop + 2) : 0) : 0
+        height: root.barBaseHeight
+        color: (Profile.isTabletFullscreen && root.isHomeVisible) ? "transparent" : Theme.flintBase
 
         Rectangle {
             visible: !(Profile.isTabletFullscreen && root.isHomeVisible)
             anchors.left: parent.left
             anchors.right: parent.right
             y: root.barAtBottom ? 0 : (parent.height - height)
-            height: 1
-            color: Theme.hairline
+            height: Theme.borderWidth
+            color: Theme.hairlineOuter
         }
-    }
-
-    Item {
-        id: barContent
-        anchors.fill: parent
 
         Item {
-            id: pullDownZone
+            id: barContent
             anchors.fill: parent
-            visible: Profile.isTablet
 
-            property bool triggered: false
-            property real pressX: 0
+            Item {
+                id: pullDownZone
+                anchors.fill: parent
+                visible: Profile.isTablet
 
-            function _maybeTrigger() {
-                if (!pullDownDrag.active || pullDownZone.triggered) {
-                    return;
-                }
-                const dy = Math.max(0, pullDownDrag.activeTranslation.y);
-                const action = BarLayoutModel.classifyTopEdgePull(
-                    pullDownZone.pressX,
-                    pullDownZone.width,
-                    dy
-                );
-                if (action === "quick-settings") {
-                    pullDownZone.triggered = true;
-                    root.quickSettingsPullRequested();
-                } else if (action === "notifications") {
-                    pullDownZone.triggered = true;
-                    root.notificationsPullRequested();
-                }
-            }
+                property bool triggered: false
+                property real pressX: 0
 
-            DragHandler {
-                id: pullDownDrag
-                enabled: Profile.isTablet
-                target: null
-                xAxis.enabled: false
-                yAxis.enabled: true
-                dragThreshold: 6
-                acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
-
-                onActiveChanged: {
-                    if (active) {
-                        pullDownZone.triggered = false;
-                        pullDownZone.pressX = centroid.pressPosition.x;
-                        pullDownZone._maybeTrigger();
-                    } else {
-                        pullDownZone.triggered = false;
+                function _maybeTrigger() {
+                    if (!pullDownDrag.active || pullDownZone.triggered) {
+                        return;
+                    }
+                    const dy = Math.max(0, pullDownDrag.activeTranslation.y);
+                    const action = BarLayoutModel.classifyTopEdgePull(
+                        pullDownZone.pressX,
+                        pullDownZone.width,
+                        dy
+                    );
+                    if (action === "quick-settings") {
+                        pullDownZone.triggered = true;
+                        root.quickSettingsPullRequested();
+                    } else if (action === "notifications") {
+                        pullDownZone.triggered = true;
+                        root.notificationsPullRequested();
                     }
                 }
 
-                onActiveTranslationChanged: pullDownZone._maybeTrigger()
+                DragHandler {
+                    id: pullDownDrag
+                    enabled: Profile.isTablet
+                    target: null
+                    xAxis.enabled: false
+                    yAxis.enabled: true
+                    dragThreshold: 6
+                    acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
 
-                onCanceled: {
-                    pullDownZone.triggered = false;
+                    onActiveChanged: {
+                        if (active) {
+                            pullDownZone.triggered = false;
+                            pullDownZone.pressX = centroid.pressPosition.x;
+                            pullDownZone._maybeTrigger();
+                        } else {
+                            pullDownZone.triggered = false;
+                        }
+                    }
+
+                    onActiveTranslationChanged: pullDownZone._maybeTrigger()
+
+                    onCanceled: {
+                        pullDownZone.triggered = false;
+                    }
                 }
             }
-        }
 
-        BarHotCorners {
-            anchors.fill: parent
-            visible: !Profile.isTablet
-            targetScreen: root.screen
-            showBar: root.monitorLayout.showBar
-            barAtBottom: root.barAtBottom
-            onHotCornerTriggered: function(action) { root.hotCornerTriggered(action); }
-        }
-
-        Item {
-            visible: Profile.isTabletFullscreen
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            width: Math.max(180, leftSlotRow.implicitWidth + 24)
-
-            TapHandler {
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: root.notificationsRequested()
+            BarHotCorners {
+                anchors.fill: parent
+                visible: !Profile.isTablet
+                targetScreen: root.screen
+                showBar: root.monitorLayout.showBar
+                barAtBottom: root.barAtBottom
+                onHotCornerTriggered: function(action) { root.hotCornerTriggered(action); }
             }
-        }
 
-        Row {
-            id: leftSlotRow
-            anchors.left: parent.left
-            anchors.leftMargin: root.useTabletSlimBar ? root.tabletHorizontalMargin : (Profile.isTabletFullscreen ? 14 : (Profile.isTabletWindowed ? 10 : 8))
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: Profile.isTabletWindowed ? 10 : 8
+            Item {
+                visible: Profile.isTabletFullscreen
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: Math.max(180, leftSlotRow.implicitWidth + 24)
 
-            Repeater {
-                model: root.leftModules
-                delegate: barModuleSlotDelegate
+                TapHandler {
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                    onTapped: root.notificationsRequested()
+                }
             }
-        }
 
-        Row {
-            anchors.centerIn: parent
-            spacing: 8
+            Row {
+                id: leftSlotRow
+                anchors.left: parent.left
+                anchors.leftMargin: root.useTabletSlimBar ? root.tabletHorizontalMargin : (Profile.isTabletFullscreen ? 14 : (Profile.isTabletWindowed ? 10 : 8))
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Profile.isTabletWindowed ? 8 : 6
 
-            Repeater {
-                model: root.centerModules
-                delegate: barModuleSlotDelegate
+                Repeater {
+                    model: root.leftModules
+                    delegate: barModuleSlotDelegate
+                }
             }
-        }
 
-        Item {
-            id: statusBarMultitaskPill
-            objectName: "statusBarMultitaskPill"
-            z: 1
-            anchors.centerIn: parent
-            visible: root.useTabletSlimBar
-                && !root.isHomeVisible
-                && root.hasActiveToplevel
-                && !root.gameModeActive
-            width: 72
-            height: Math.max(28, barContent.height)
-
-            Rectangle {
-                id: statusBarMultitaskPillVisual
-                objectName: "statusBarMultitaskPillVisual"
+            // Flat center slot row used only on tablet slim bar / tablet Home (no island overhang).
+            Row {
+                id: flatCenterRow
+                visible: !root.showCenterIsland
                 anchors.centerIn: parent
-                width: 48
-                height: 18
-                radius: 9
-                color: statusBarMultitaskTap.pressed ? Theme.surfacePress : Theme.surfaceHigh
-                border.width: 1
-                border.color: root.multitaskActive ? Theme.accent : Theme.hairlineTop
-                scale: statusBarMultitaskTap.pressed ? 0.94 : 1.0
+                spacing: 8
 
-                Behavior on scale {
-                    NumberAnimation {
-                        duration: Theme.motionFast
-                        easing.type: Easing.OutCubic
-                    }
+                Repeater {
+                    model: root.showCenterIsland ? [] : root.centerModules
+                    delegate: barModuleSlotDelegate
                 }
+            }
 
-                Row {
+            // Embedded chamfered `[•••]` multitask button for 28px slim bar mode.
+            Item {
+                id: statusBarMultitaskPill
+                objectName: "statusBarMultitaskPill"
+                z: 1
+                anchors.centerIn: parent
+                visible: root.useTabletSlimBar
+                    && !root.isHomeVisible
+                    && root.hasActiveToplevel
+                    && !root.gameModeActive
+                width: 72
+                height: Math.max(28, barContent.height)
+
+                ChamferSurface {
+                    id: statusBarMultitaskPillVisual
+                    objectName: "statusBarMultitaskPillVisual"
                     anchors.centerIn: parent
-                    spacing: 4
+                    width: 48
+                    height: 18
+                    chamferTL: false
+                    chamferTR: true
+                    chamferBL: false
+                    chamferBR: true
+                    chamferSize: Theme.chamferSm
+                    fillColor: root.multitaskActive
+                        ? Theme.chalkSurface
+                        : (statusBarMultitaskTap.pressed ? Theme.surfacePress : Theme.flintPlate)
+                    borderColor: root.multitaskActive ? Theme.chalkSurface : Theme.hairlineOuter
+                    borderWidth: Theme.borderWidth
+                    cornerNotch: root.multitaskActive
+                    sparkColor: Theme.sparkAmber
+                    scale: statusBarMultitaskTap.pressed ? 0.94 : 1.0
 
-                    Repeater {
-                        model: 3
-                        delegate: Rectangle {
-                            width: 4
-                            height: 4
-                            radius: 2
-                            color: root.multitaskActive ? Theme.accent : Theme.inkHi
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: Theme.snapFastMs
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 4
+
+                        Repeater {
+                            model: 3
+                            delegate: Rectangle {
+                                width: 3
+                                height: 3
+                                radius: 0
+                                color: root.multitaskActive ? Theme.inkOnChalk : Theme.chalkText
+                            }
                         }
                     }
                 }
+
+                TapHandler {
+                    id: statusBarMultitaskTap
+                    objectName: "statusBarMultitaskTap"
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                    onTapped: root.multitaskRequested()
+                }
             }
 
-            TapHandler {
-                id: statusBarMultitaskTap
-                objectName: "statusBarMultitaskTap"
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: root.multitaskRequested()
+            Row {
+                anchors.right: parent.right
+                anchors.rightMargin: root.useTabletSlimBar ? root.tabletHorizontalMargin : (Profile.isTablet ? 10 : 8)
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Profile.isTablet ? 8 : 6
+
+                Repeater {
+                    model: root.rightModules
+                    delegate: barModuleSlotDelegate
+                }
             }
         }
+    }
+
+    // SteppedCenterIsland projecting islandDrop px below the baseline with 45-deg bottom chamfers.
+    ChamferSurface {
+        id: steppedCenterIsland
+        objectName: "steppedCenterIsland"
+        z: 2
+        visible: root.showCenterIsland
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: root.barAtBottom ? 2 : 0
+        width: root.resolvedIslandWidth
+        height: root.barBaseHeight + root.islandDrop
+        chamferTL: root.barAtBottom
+        chamferTR: root.barAtBottom
+        chamferBL: !root.barAtBottom
+        chamferBR: !root.barAtBottom
+        chamferSize: Theme.chamferMd
+        fillColor: Theme.flintBase
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        insetHairline: true
+        insetColor: Theme.hairlineInner
+        openBottom: root.barAtBottom
+        topGapStart: root.barAtBottom ? -1 : 0
+        topGapEnd: root.barAtBottom ? -1 : width
 
         Row {
-            anchors.right: parent.right
-            anchors.rightMargin: root.useTabletSlimBar ? root.tabletHorizontalMargin : (Profile.isTablet ? 10 : 8)
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: Profile.isTablet ? 8 : 6
+            id: centerIslandRow
+            anchors.centerIn: parent
+            anchors.verticalCenterOffset: root.barAtBottom ? -1 : 1
+            spacing: 10
 
             Repeater {
-                model: root.rightModules
+                model: root.showCenterIsland ? root.centerModules : []
                 delegate: barModuleSlotDelegate
+            }
+
+            Rectangle {
+                visible: root.embedMediaInIsland && root.hasMediaPlayer && root.centerModules.length > 0
+                anchors.verticalCenter: parent.verticalCenter
+                width: Theme.borderWidth
+                height: Profile.isTablet ? 20 : 16
+                color: Theme.hairlineInner
+            }
+
+            MediaMiniCluster {
+                visible: root.embedMediaInIsland && root.hasMediaPlayer
+                anchors.verticalCenter: parent.verticalCenter
+                mprisService: root.mprisService
+                maxTitleWidth: Profile.isTablet ? 116 : 108
             }
         }
     }
@@ -503,7 +631,7 @@ PanelWindow {
         showPrivacyDot: root.showPrivacyDot
         privacyState: root.privacyState
         audioService: root.audioService
-        barHeight: root.implicitHeight
+        barHeight: root.barBaseHeight
         barAtBottom: root.barAtBottom
         onCloseRequested: root.privacyPopoverOpen = false
         onRecorderToggleRequested: root.recorderToggleRequested()

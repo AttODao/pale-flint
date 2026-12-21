@@ -30,6 +30,13 @@ function formatJaDate(date) {
     return (d.getMonth() + 1) + "月" + d.getDate() + "日 (" + formatJaWeekday(d) + ")";
 }
 
+function formatShortDayDate(date) {
+    var d = _resolveDate(date);
+    var wd = (d.getDay() >= 0 && d.getDay() < 7) ? d.getDay() : 0;
+    var monIdx = (d.getMonth() >= 0 && d.getMonth() < 12) ? d.getMonth() : 0;
+    return WEEKDAYS_SHORT[wd].toUpperCase() + " " + pad2(d.getDate()) + " " + MONTHS_SHORT[monIdx].toUpperCase();
+}
+
 function formatJaDateTime(date) {
     var d = _resolveDate(date);
     return formatJaDate(d) + " " + formatTime(d);

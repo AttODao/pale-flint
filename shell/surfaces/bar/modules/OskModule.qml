@@ -3,6 +3,7 @@ import "../../../core"
 import "../../../compositor"
 import "../../../components"
 
+// Chamfered on-screen keyboard toggle button for desktop and tablet bars.
 Item {
     id: root
 
@@ -10,8 +11,8 @@ Item {
     readonly property bool isTab: Profile.isTablet
     readonly property bool moduleVisible: true
 
-    implicitWidth: isTab ? 36 : 28
-    implicitHeight: isTab ? 32 : 28
+    implicitWidth: isTab ? 32 : 28
+    implicitHeight: isTab ? 26 : 24
     width: implicitWidth
     height: implicitHeight
 
@@ -20,25 +21,31 @@ Item {
         anchors.fill: parent
         iconText: "󰌌"
         variant: "ghost"
-        buttonSize: 28
+        buttonSize: 24
         implicitWidth: 28
-        implicitHeight: 28
+        implicitHeight: 24
         accessibleLabel: "On-Screen Keyboard"
         onClicked: CompositorAdapter.oskCommand("toggle")
     }
 
-    Rectangle {
+    ChamferSurface {
         visible: root.isTab
         anchors.fill: parent
-        radius: Theme.radiusPill
-        color: oskTap.pressed ? Theme.surfacePress : "transparent"
+        chamferTL: false
+        chamferTR: true
+        chamferBL: false
+        chamferBR: false
+        chamferSize: Theme.chamferSm
+        fillColor: oskTap.pressed ? Theme.surfacePress : "transparent"
+        borderColor: oskTap.pressed ? Theme.hairlineOuter : "transparent"
+        borderWidth: oskTap.pressed ? Theme.borderWidth : 0
 
         Text {
             anchors.centerIn: parent
             text: "󰌌"
-            color: Theme.inkHi
+            color: Theme.chalkText
             font.family: Theme.fontMono
-            font.pixelSize: 16
+            font.pixelSize: 15
         }
 
         TapHandler {

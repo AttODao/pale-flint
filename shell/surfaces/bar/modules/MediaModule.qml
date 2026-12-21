@@ -1,50 +1,27 @@
 import QtQuick
 import "../../../core"
+import "../../../components"
 
-Rectangle {
+// Standalone bar wrapper for MediaMiniCluster. Automatically yields when
+// StatusBar embeds MediaMiniCluster directly inside SteppedCenterIsland.
+Item {
     id: root
 
     property var bar: null
     readonly property var mprisService: bar ? bar.mprisService : null
-    readonly property bool moduleVisible: !!(mprisService && mprisService.hasPlayer && mprisService.trackTitle.length > 0)
+    readonly property bool embeddedInIsland: !!(bar && bar.embedMediaInIsland)
+    readonly property bool moduleVisible: !embeddedInIsland && !!(mprisService && mprisService.hasPlayer)
 
-    implicitWidth: Math.min(180, mprisRow.implicitWidth + 16)
-    implicitHeight: 24
+    implicitWidth: cluster.implicitWidth
+    implicitHeight: cluster.implicitHeight
     width: implicitWidth
     height: implicitHeight
-    radius: Theme.radiusPill
-    color: Theme.surfaceTonal
-    border.width: 1
-    border.color: Theme.hairline
 
-    Row {
-        id: mprisRow
-        anchors.centerIn: parent
-        spacing: 5
-
-        Text {
-            text: (root.mprisService && root.mprisService.isPlaying) ? "󰏤" : "󰐊"
-            color: Theme.inkHi
-            font.family: Theme.fontMono
-            font.pixelSize: Theme.px(11)
-            anchors.verticalCenter: parent.verticalCenter
-        }
-
-        Text {
-            text: root.mprisService ? root.mprisService.trackTitle : ""
-            color: Theme.ink
-            font.family: Theme.fontSans
-            font.pixelSize: Theme.px(11)
-            elide: Text.ElideRight
-            width: Math.min(implicitWidth, 136)
-            anchors.verticalCenter: parent.verticalCenter
-        }
-    }
-
-    TapHandler {
-        acceptedButtons: Qt.LeftButton
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: if (root.mprisService) root.mprisService.togglePlaying()
+    MediaMiniCluster {
+        id: cluster
+        anchors.verticalCenter: parent.verticalCenter
+        mprisService: root.mprisService
+        maxTitleWidth: Profile.isTablet ? 116 : 112
     }
 
     TapHandler {

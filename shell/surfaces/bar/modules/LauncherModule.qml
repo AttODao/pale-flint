@@ -2,6 +2,7 @@ import QtQuick
 import "../../../core"
 import "../../../components"
 
+// Pale Chalk chamfered APPS inlay badge with 4px sparkAmber top-right corner notch.
 Item {
     id: root
 
@@ -9,41 +10,26 @@ Item {
     readonly property bool moduleVisible: true
     readonly property bool isWindowed: Profile.isTabletWindowed
 
-    implicitWidth: isWindowed ? 34 : 28
-    implicitHeight: isWindowed ? 30 : 28
+    implicitWidth: launcherBadge.implicitWidth
+    implicitHeight: isWindowed ? 28 : 22
     width: implicitWidth
     height: implicitHeight
 
-    IconButton {
-        visible: !root.isWindowed
+    InlayBadge {
+        id: launcherBadge
         anchors.fill: parent
-        iconText: "󰀻"
-        variant: "ghost"
-        buttonSize: 28
-        implicitWidth: 28
-        implicitHeight: 28
-        accessibleLabel: "Launcher"
+        text: "APPS"
+        active: true
+        showCornerNotch: true
+        chamferTL: false
+        chamferTR: true
+        chamferBL: false
+        chamferBR: false
+        chamferSize: Theme.chamferSm
+        fontPixelSize: root.isWindowed ? 11 : 10
+        horizontalPadding: root.isWindowed ? 10 : 8
+        verticalPadding: root.isWindowed ? 5 : 3
+        clickable: true
         onClicked: if (root.bar) root.bar.launcherRequested()
-    }
-
-    Rectangle {
-        visible: root.isWindowed
-        anchors.fill: parent
-        radius: Theme.radiusPill
-        color: winTap.pressed ? Theme.surfacePress : Theme.surfaceTonal
-
-        Text {
-            anchors.centerIn: parent
-            text: "󰀻"
-            color: Theme.inkHi
-            font.family: Theme.fontMono
-            font.pixelSize: 15
-        }
-
-        TapHandler {
-            id: winTap
-            gesturePolicy: TapHandler.ReleaseWithinBounds
-            onTapped: if (root.bar) root.bar.launcherRequested()
-        }
     }
 }

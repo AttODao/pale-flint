@@ -81,27 +81,27 @@ Scope {
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 8 - dragOffsetY
                 width: pillWidth
-                height: 4
-                radius: 2
-                color: holdHighlighted ? Theme.accent : Theme.inkMuted
-                opacity: holdHighlighted ? 0.96 : 0.72
+                height: 2
+                radius: 0
+                color: holdHighlighted ? Theme.sparkAmber : Theme.chalkSurface
+                opacity: holdHighlighted ? 1.0 : 0.88
 
                 Behavior on dragOffsetX {
                     enabled: !bottomDrag.active
-                    NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: Theme.panelTransitionMs; easing.type: Easing.OutCubic }
                 }
 
                 Behavior on dragOffsetY {
                     enabled: !bottomDrag.active
-                    NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: Theme.panelTransitionMs; easing.type: Easing.OutCubic }
                 }
 
                 Behavior on pillWidth {
-                    NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: Theme.panelTransitionMs; easing.type: Easing.OutCubic }
                 }
 
                 Behavior on color {
-                    ColorAnimation { duration: 120 }
+                    ColorAnimation { duration: Theme.snapFastMs }
                 }
             }
 
@@ -441,14 +441,14 @@ Scope {
 
         Rectangle {
             anchors.fill: parent
-            color: Theme.surfaceSolid
+            color: Theme.flintBase
 
             Rectangle {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                height: 1
-                color: Theme.hairline
+                height: Theme.borderWidth
+                color: Theme.hairlineOuter
             }
 
             // Centered Android 15 3-button cluster: Back / Home / Recents.

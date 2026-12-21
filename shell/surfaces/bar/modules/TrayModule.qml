@@ -44,7 +44,7 @@ Row {
                 onTapped: function(eventPoint) {
                     if (trayDelegate.modelData.hasMenu && root.bar) {
                         const pos = trayDelegate.mapToItem(null, eventPoint.position.x, eventPoint.position.y);
-                        trayDelegate.modelData.display(root.bar, pos.x, root.bar.barAtBottom ? 0 : root.bar.implicitHeight);
+                        trayDelegate.modelData.display(root.bar, pos.x, root.bar.barAtBottom ? 0 : (root.bar.barBaseHeight || root.bar.implicitHeight));
                     } else {
                         trayDelegate.modelData.secondaryActivate();
                     }

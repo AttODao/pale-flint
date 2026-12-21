@@ -3,8 +3,11 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../../../core"
 import "../../../compositor"
+import "../../../components"
 
-Rectangle {
+// RecessedWell containing bracketed tabular 01, 02, ... workspace indices.
+// Active slot uses Pale Chalk inlay + 2px bottom sparkAmber pip.
+RecessedWell {
     id: root
 
     property var bar: null
@@ -14,12 +17,10 @@ Rectangle {
         : (bar ? bar.filteredWorkspaces : CompositorAdapter.workspaces)
     readonly property bool moduleVisible: !Profile.isTabletFullscreen && workspaceList.length > 0
 
-    implicitWidth: isWindowed ? (wsRow.implicitWidth + 16) : wsRow.implicitWidth
-    implicitHeight: isWindowed ? 28 : 20
+    implicitWidth: wsRow.implicitWidth + 6
+    implicitHeight: isWindowed ? 28 : 22
     width: implicitWidth
     height: implicitHeight
-    radius: isWindowed ? Theme.radiusPill : 0
-    color: isWindowed ? Theme.surfaceTonal : "transparent"
 
     WheelHandler {
         onWheel: function(event) {
@@ -34,34 +35,64 @@ Rectangle {
     Row {
         id: wsRow
         anchors.centerIn: parent
-        spacing: root.isWindowed ? 8 : 5
+        spacing: 2
 
         Repeater {
             model: root.workspaceList
             delegate: Rectangle {
-                id: wsDot
+                id: wsSlot
                 required property var modelData
+                required property int index
                 readonly property bool isActive: !!(CompositorAdapter.activeWorkspace
-                    && CompositorAdapter.activeWorkspace.id === wsDot.modelData.id)
+                    && CompositorAdapter.activeWorkspace.id === wsSlot.modelData.id)
+                readonly property int wsNum: (wsSlot.modelData && typeof wsSlot.modelData.id === "number" && wsSlot.modelData.id > 0)
+                    ? Math.floor(wsSlot.modelData.id)
+                    : (wsSlot.index + 1)
+                readonly property string wsLabel: wsNum < 10 ? ("0" + wsNum) : String(wsNum)
 
-                width: isActive ? 20 : (root.isWindowed ? 8 : 7)
-                height: root.isWindowed ? 8 : 7
-                radius: 4
+                width: root.isWindowed ? 28 : 22
+                height: root.isWindowed ? 24 : 18
+                radius: 0
                 anchors.verticalCenter: parent.verticalCenter
-                color: isActive ? (root.isWindowed ? Theme.accent : Theme.inkHi) : Theme.inkFaint
+                color: wsSlot.isActive
+                    ? Theme.chalkSurface
+                    : (wsHover.hovered ? Theme.flintPlate : "transparent")
 
-                Behavior on width {
-                    NumberAnimation { duration: Theme.motionFast }
+                Behavior on color {
+                    ColorAnimation { duration: Theme.snapFastMs }
                 }
 
-                Item {
-                    anchors.fill: parent
-                    anchors.margins: root.isWindowed ? -8 : -4
+                Text {
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: wsSlot.isActive ? -1 : 0
+                    text: wsSlot.wsLabel
+                    color: wsSlot.isActive
+                        ? Theme.inkOnChalk
+                        : (wsHover.hovered ? Theme.chalkText : Theme.flintTextMuted)
+                    font.family: Theme.fontMono
+                    font.pixelSize: root.isWindowed ? 11 : 10
+                    font.weight: wsSlot.isActive ? Font.Bold : Font.Medium
+                    font.features: ({ "tnum": 1 })
+                }
 
-                    TapHandler {
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: CompositorAdapter.focusWorkspace(wsDot.modelData.id)
-                    }
+                Rectangle {
+                    visible: wsSlot.isActive
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: Theme.sparkLineWidth
+                    color: Theme.sparkAmber
+                }
+
+                HoverHandler {
+                    id: wsHover
+                    enabled: !Profile.isTablet
+                    cursorShape: Qt.PointingHandCursor
+                }
+
+                TapHandler {
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                    onTapped: CompositorAdapter.focusWorkspace(wsSlot.modelData.id)
                 }
             }
         }

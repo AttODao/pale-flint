@@ -6,8 +6,7 @@ import Quickshell.Wayland
 import "../core"
 import "../components"
 
-// Sleek 40x96px side-edge pill tab rendered whenever one or more floating
-// tablet windows are stashed. Tapping unstashes and focuses the top stashed window.
+// Slim vertical chamfered screen-edge tab with 2px vertical sparkAmber indicator bar.
 PanelWindow {
     id: root
 
@@ -35,16 +34,33 @@ PanelWindow {
     WlrLayershell.namespace: "pale-flint-freeform-stash"
     color: "transparent"
 
-    implicitWidth: 40
+    implicitWidth: 36
     implicitHeight: 96
 
-    Surface {
+    ChamferSurface {
         anchors.fill: parent
-        radius: 20
-        elevation: "panel"
+        chamferTL: !root.onLeftEdge
+        chamferBL: !root.onLeftEdge
+        chamferTR: root.onLeftEdge
+        chamferBR: root.onLeftEdge
+        chamferSize: Theme.chamferSm
+        fillColor: Theme.flintBase
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+
+        // 2px vertical sparkAmber indicator bar along screen-facing edge.
+        Rectangle {
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.left: root.onLeftEdge ? parent.left : undefined
+            anchors.right: root.onLeftEdge ? undefined : parent.right
+            width: Theme.sparkLineWidth
+            color: Theme.sparkAmber
+        }
 
         Column {
             anchors.centerIn: parent
+            anchors.horizontalCenterOffset: root.onLeftEdge ? 1 : -1
             spacing: 6
 
             AppIcon {
@@ -52,40 +68,40 @@ PanelWindow {
                 appId: root.entryAppId
                 label: root.entryTitle
                 iconSource: root.appInfo ? (root.appInfo.iconSource || "") : ""
-                iconSize: 24
+                iconSize: 22
             }
 
             Rectangle {
                 visible: root.stashedCount > 1
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: 20
+                width: 18
                 height: 16
-                radius: 8
-                color: Theme.accent
+                radius: 0
+                color: Theme.chalkSurface
 
                 Text {
                     anchors.centerIn: parent
                     text: String(root.stashedCount)
-                    color: Theme.accentFg
+                    color: Theme.inkOnChalk
                     font.family: Theme.fontMono
                     font.pixelSize: 10
                     font.weight: Font.Bold
+                    font.features: ({ "tnum": 1 })
                 }
             }
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: root.onLeftEdge ? "󰅂" : "󰅁"
-                color: Theme.inkMuted
+                color: Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: 14
+                font.pixelSize: 13
             }
         }
 
-        MouseArea {
-            anchors.fill: parent
-            hoverEnabled: false
-            onClicked: {
+        TapHandler {
+            gesturePolicy: TapHandler.ReleaseWithinBounds
+            onTapped: {
                 if (root.tabletWindowService) {
                     root.tabletWindowService.unstashWindow("");
                 }

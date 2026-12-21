@@ -468,4 +468,59 @@ TestCase {
         verify(appIconSrc.indexOf("ColorOverlay") < 0 && appIconSrc.indexOf("Desaturate") < 0 && appIconSrc.indexOf("layer.effect") < 0,
                "AppIcon.qml must preserve original colored icons with zero monochrome filters");
     }
+
+    function test_waveM2StatusBarDockWorkspaceChromeInvariants() {
+        const coreQmldir = _readRelativeFile("../../shell/core/qmldir");
+        verify(coreQmldir.indexOf("DockReorderModel 1.0 DockReorderModel.js") >= 0,
+               "shell/core/qmldir must register DockReorderModel.js");
+
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        const blocks = _extractVariantsBlocks(shellSrc);
+        let statusBarBlock = "";
+        for (let i = 0; i < blocks.length; i++) {
+            if (blocks[i].indexOf("id: statusBarVariants") >= 0) statusBarBlock = blocks[i];
+        }
+        verify(statusBarBlock.indexOf("controlCenterOpen: controlCenter.active") >= 0,
+               "statusBarVariants must bind controlCenterOpen: controlCenter.active");
+        verify(statusBarBlock.indexOf("isSplitActive: tabletWindowSvc.isSplitActive") >= 0,
+               "statusBarVariants must bind isSplitActive: tabletWindowSvc.isSplitActive");
+        verify(statusBarBlock.indexOf("isSlideOverActive: slideOverSvc.visible") >= 0,
+               "statusBarVariants must bind isSlideOverActive: slideOverSvc.visible");
+
+        const navSrc = _readRelativeFile("../../shell/surfaces/NavBar.qml");
+        verify(navSrc.indexOf("height: 2") >= 0 && navSrc.indexOf("Theme.chalkSurface") >= 0,
+               "NavBar.qml must render 2px solid chalkSurface gesture bar");
+        verify(navSrc.indexOf("dockRevealProgress") >= 0 && navSrc.indexOf("BottomGesture.classifyCornerSwipe") >= 0,
+               "NavBar.qml must preserve bottom gesture and corner diagonal swipe wiring");
+
+        const reorderJs = _readRelativeFile("../../shell/core/DockReorderModel.js");
+        verify(reorderJs.length > 0 && reorderJs.indexOf("Array.isArray(") < 0,
+               "DockReorderModel.js must not use Array.isArray");
+        verify(reorderJs.indexOf("import Quickshell") < 0,
+               "DockReorderModel.js must stay pure JS with zero Quickshell imports");
+
+        const m2QmlFiles = [
+            "../../shell/surfaces/StatusBar.qml",
+            "../../shell/surfaces/StatusBarPeekTrigger.qml",
+            "../../shell/surfaces/bar/BarModuleSlot.qml",
+            "../../shell/surfaces/bar/BarPrivacyPopover.qml",
+            "../../shell/surfaces/Dock.qml",
+            "../../shell/surfaces/NavBar.qml",
+            "../../shell/surfaces/MultitaskMenu.qml",
+            "../../shell/surfaces/FreeformHeader.qml",
+            "../../shell/surfaces/FreeformStashTab.qml",
+            "../../shell/surfaces/SplitDivider.qml",
+            "../../shell/surfaces/SlideOverBar.qml",
+            "../../shell/surfaces/SnapPreviewOverlay.qml",
+            "../../shell/services/DockController.qml",
+            "../../shell/services/SysmonService.qml"
+        ];
+        const fracPixelRe = /font\.pixelSize:\s*[0-9]+\.[0-9]+/;
+        for (let j = 0; j < m2QmlFiles.length; j++) {
+            const src = _readRelativeFile(m2QmlFiles[j]);
+            verify(src.length > 0, "Failed to read " + m2QmlFiles[j]);
+            verify(src.indexOf("Array.isArray(") < 0, m2QmlFiles[j] + " must not use Array.isArray");
+            verify(!fracPixelRe.test(src), m2QmlFiles[j] + " must not use fractional font.pixelSize");
+        }
+    }
 }

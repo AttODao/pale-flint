@@ -8,9 +8,9 @@ import "../core/MultitaskMenuModel.js" as MultitaskModel
 import "../compositor"
 import "../components"
 
-// Subtle iPadOS-style top-center `•••` multitasking pill and dismissible mode popover.
-// Keeps input pass-through closed by pairing a tiny Overlay-layer pill PanelWindow with an
-// OverlayPanelWindow popover (outside-tap scrim + Escape dismissal).
+// Architectural Mineral top-center `[•••]` multitasking grip and dismissible mode popover.
+// Hosts a 2x2 chamfered layout tile grid (Full, Split, Slide Over, Windowed/Freeform)
+// plus contextual secondary actions inside an OverlayPanelWindow.
 Scope {
     id: root
 
@@ -67,6 +67,28 @@ Scope {
 
     readonly property string windowMode: MultitaskModel.resolveWindowMode(activeWin, isSplitActive, isSlideOverActive)
     readonly property var actions: MultitaskModel.buildActions(windowMode, slideOverEnabled)
+    readonly property var modeActions: {
+        const out = [];
+        const src = root.actions || [];
+        for (let i = 0; i < src.length; i++) {
+            const id = src[i].id;
+            if (id === "fullscreen" || id === "split" || id === "slideover" || id === "freeform") {
+                out.push(src[i]);
+            }
+        }
+        return out;
+    }
+    readonly property var secondaryActions: {
+        const out = [];
+        const src = root.actions || [];
+        for (let i = 0; i < src.length; i++) {
+            const id = src[i].id;
+            if (id !== "fullscreen" && id !== "split" && id !== "slideover" && id !== "freeform") {
+                out.push(src[i]);
+            }
+        }
+        return out;
+    }
 
     function open() {
         if (!menuAvailable) return;
@@ -158,7 +180,7 @@ Scope {
         }
     }
 
-    // Subtle top-center 64x30 touch target hosting the 44x16 frosted `•••` pill.
+    // Subtle top-center 64x30 touch target hosting the chamfered `[•••]` grip.
     PanelWindow {
         id: pillWindow
 
@@ -182,24 +204,34 @@ Scope {
         Item {
             anchors.fill: parent
 
-            Surface {
+            ChamferSurface {
                 anchors.centerIn: parent
                 width: 44
                 height: 16
-                radius: 8
-                elevation: "panel"
-                opacity: pillTap.pressed ? 0.96 : 0.78
+                chamferTL: false
+                chamferTR: true
+                chamferBL: false
+                chamferBR: true
+                chamferSize: Theme.chamferSm
+                fillColor: root.active
+                    ? Theme.chalkSurface
+                    : (pillTap.pressed ? Theme.surfacePress : Theme.flintBase)
+                borderColor: root.active ? Theme.chalkSurface : Theme.hairlineOuter
+                borderWidth: Theme.borderWidth
+                cornerNotch: root.active
+                sparkColor: Theme.sparkAmber
+                opacity: pillTap.pressed ? 1.0 : 0.92
                 scale: pillTap.pressed ? 0.94 : 1.0
 
                 Behavior on opacity {
                     NumberAnimation {
-                        duration: Theme.motionFast
+                        duration: Theme.snapFastMs
                         easing.type: Easing.OutCubic
                     }
                 }
                 Behavior on scale {
                     NumberAnimation {
-                        duration: Theme.motionFast
+                        duration: Theme.snapFastMs
                         easing.type: Easing.OutCubic
                     }
                 }
@@ -211,10 +243,10 @@ Scope {
                     Repeater {
                         model: 3
                         delegate: Rectangle {
-                            width: 4
-                            height: 4
-                            radius: 2
-                            color: root.active ? Theme.accent : Theme.inkHi
+                            width: 3
+                            height: 3
+                            radius: 0
+                            color: root.active ? Theme.inkOnChalk : Theme.chalkText
                         }
                     }
                 }
@@ -228,39 +260,43 @@ Scope {
         }
     }
 
-    // Dismissible OverlayPanelWindow popover listing 48px multitasking controls.
+    // Dismissible OverlayPanelWindow chamfered popover with 2x2 layout tiles + secondary actions.
     OverlayPanelWindow {
         id: popoverWindow
 
         panelNamespace: "pale-flint-multitask-menu"
         showScrim: true
         handleEscape: true
-        fadeOutDuration: Theme.motionFast
+        fadeOutDuration: Theme.panelTransitionMs
         onDismissRequested: root.close()
 
-        Surface {
+        ChamferSurface {
             id: menuCard
             anchors.top: parent.top
             anchors.topMargin: root.popoverTopMargin
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(264, Math.max(216, parent.width - 32))
-            height: cardCol.implicitHeight + 20
-            radius: Theme.radiusLg
-            elevation: "high"
+            width: Math.min(284, Math.max(240, parent.width - 32))
+            height: cardCol.implicitHeight + 24
+            chamferSize: Theme.chamferMd
+            fillColor: Theme.flintBase
+            borderColor: Theme.hairlineOuter
+            borderWidth: Theme.borderWidth
+            insetHairline: true
+            topSparkActive: true
             opacity: popoverWindow.active ? 1.0 : 0.0
             scale: popoverWindow.active ? 1.0 : 0.96
             transformOrigin: Item.Top
 
             Behavior on opacity {
                 NumberAnimation {
-                    duration: Theme.motionFast
-                    easing.type: Easing.OutCubic
+                    duration: Theme.panelTransitionMs
+                    easing.type: Easing.OutQuart
                 }
             }
             Behavior on scale {
                 NumberAnimation {
-                    duration: Theme.motionFast
-                    easing.type: Easing.OutCubic
+                    duration: Theme.panelTransitionMs
+                    easing.type: Easing.OutQuart
                 }
             }
 
@@ -269,38 +305,105 @@ Scope {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 10
-                spacing: 6
+                anchors.margins: 12
+                spacing: 8
 
-                // Active window title header
-                Item {
+                // Active window header strip inside recessed well.
+                RecessedWell {
                     width: parent.width
                     height: 28
 
                     Text {
                         anchors.left: parent.left
-                        anchors.leftMargin: 6
+                        anchors.leftMargin: 8
                         anchors.right: parent.right
-                        anchors.rightMargin: 6
+                        anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.winTitle
-                        color: Theme.inkMuted
-                        font.family: Theme.fontSans
-                        font.pixelSize: 12
+                        text: root.winTitle.toUpperCase()
+                        color: Theme.flintTextMuted
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                        font.letterSpacing: 0.8
                         font.weight: Font.Medium
                         elide: Text.ElideRight
                         horizontalAlignment: Text.AlignHCenter
                     }
                 }
 
-                Rectangle {
+                // 4 primary layout tiles: Full, Split, Slide Over, Windowed (Freeform).
+                Grid {
+                    id: modeGrid
                     width: parent.width
-                    height: 1
-                    color: Theme.hairline
+                    columns: 2
+                    spacing: 6
+
+                    Repeater {
+                        model: root.modeActions
+
+                        delegate: ChamferSurface {
+                            id: modeTile
+                            required property var modelData
+                            readonly property bool isActive: !!modelData.active
+                            readonly property int tileW: Math.floor((modeGrid.width - modeGrid.spacing) / 2)
+
+                            width: tileW
+                            height: Math.max(48, Profile.minTouchTarget)
+                            chamferTL: false
+                            chamferTR: true
+                            chamferBL: false
+                            chamferBR: false
+                            chamferSize: Theme.chamferSm
+                            fillColor: modeTile.isActive
+                                ? Theme.chalkSurface
+                                : (tileTap.pressed ? Theme.surfacePress : Theme.flintPlate)
+                            borderColor: modeTile.isActive ? Theme.chalkSurface : Theme.hairlineOuter
+                            borderWidth: Theme.borderWidth
+                            cornerNotch: modeTile.isActive
+                            sparkColor: Theme.sparkAmber
+
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 4
+
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: String(modeTile.modelData.icon || "")
+                                    color: modeTile.isActive ? Theme.inkOnChalk : Theme.chalkText
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 16
+                                }
+
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: String(modeTile.modelData.label || "").toUpperCase()
+                                    color: modeTile.isActive ? Theme.inkOnChalk : Theme.chalkText
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                    font.letterSpacing: 0.6
+                                    font.weight: modeTile.isActive ? Font.Bold : Font.Medium
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            TapHandler {
+                                id: tileTap
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                onTapped: root.executeAction(modeTile.modelData.id)
+                            }
+                        }
+                    }
                 }
 
+                Rectangle {
+                    visible: root.secondaryActions.length > 0
+                    width: parent.width
+                    height: Theme.borderWidth
+                    color: Theme.hairlineInner
+                }
+
+                // Contextual secondary actions (swap, ratio, corner, stash, close).
                 Repeater {
-                    model: root.actions
+                    model: root.secondaryActions
 
                     delegate: Item {
                         id: actionSlot
@@ -312,100 +415,80 @@ Scope {
                             : ""
 
                         width: cardCol.width
-                        height: actionBtn.height + (isDanger ? 7 : 0)
+                        height: actionBtn.height
 
-                        Rectangle {
-                            visible: actionSlot.isDanger
-                            anchors.top: parent.top
-                            anchors.topMargin: 2
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            height: 1
-                            color: Theme.hairline
-                        }
-
-                        Rectangle {
+                        ChamferSurface {
                             id: actionBtn
                             anchors.left: parent.left
                             anchors.right: parent.right
-                            anchors.bottom: parent.bottom
                             height: Math.max(48, Profile.minTouchTarget)
-                            radius: Theme.radiusMd
-                            color: {
-                                if (actionSlot.isActive) {
-                                    return btnTap.pressed ? Theme.accentHover : Theme.accent;
-                                }
+                            chamferTL: false
+                            chamferTR: true
+                            chamferBL: false
+                            chamferBR: false
+                            chamferSize: Theme.chamferSm
+                            fillColor: {
+                                if (actionSlot.isActive) return Theme.chalkSurface;
                                 if (actionSlot.isDanger) {
                                     return btnTap.pressed
-                                        ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.24)
-                                        : Theme.surfaceTonal;
+                                        ? Qt.rgba(Theme.dangerOxide.r, Theme.dangerOxide.g, Theme.dangerOxide.b, 0.28)
+                                        : Theme.flintPlate;
                                 }
-                                return btnTap.pressed ? Theme.surfacePress : Theme.surfaceTonal;
+                                return btnTap.pressed ? Theme.surfacePress : Theme.flintPlate;
                             }
-                            border.width: 1
-                            border.color: {
-                                if (actionSlot.isActive) return Theme.accent;
-                                if (actionSlot.isDanger && btnTap.pressed) {
-                                    return Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.48);
-                                }
-                                return Theme.hairline;
-                            }
+                            borderColor: actionSlot.isActive
+                                ? Theme.chalkSurface
+                                : (actionSlot.isDanger && btnTap.pressed ? Theme.dangerOxide : Theme.hairlineOuter)
+                            borderWidth: Theme.borderWidth
+                            cornerNotch: actionSlot.isActive
+                            sparkColor: Theme.sparkAmber
 
                             Row {
                                 anchors.left: parent.left
-                                anchors.leftMargin: 14
-                                anchors.right: ratioPill.visible ? ratioPill.left : parent.right
-                                anchors.rightMargin: ratioPill.visible ? 8 : 14
+                                anchors.leftMargin: 12
+                                anchors.right: ratioBadge.visible ? ratioBadge.left : parent.right
+                                anchors.rightMargin: ratioBadge.visible ? 8 : 12
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: 12
+                                spacing: 10
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 20
                                     text: String(actionSlot.modelData.icon || "")
                                     color: actionSlot.isActive
-                                        ? Theme.accentFg
-                                        : (actionSlot.isDanger ? Theme.danger : Theme.ink)
+                                        ? Theme.inkOnChalk
+                                        : (actionSlot.isDanger ? Theme.dangerOxide : Theme.chalkText)
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 16
+                                    font.pixelSize: 15
                                     horizontalAlignment: Text.AlignHCenter
                                 }
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: String(actionSlot.modelData.label || "")
+                                    text: String(actionSlot.modelData.label || "").toUpperCase()
                                     color: actionSlot.isActive
-                                        ? Theme.accentFg
-                                        : (actionSlot.isDanger ? Theme.danger : Theme.inkHi)
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 14
-                                    font.weight: actionSlot.isActive ? Font.DemiBold : Font.Medium
+                                        ? Theme.inkOnChalk
+                                        : (actionSlot.isDanger ? Theme.dangerOxide : Theme.chalkText)
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 11
+                                    font.letterSpacing: 0.6
+                                    font.weight: actionSlot.isActive ? Font.Bold : Font.Medium
                                     elide: Text.ElideRight
                                 }
                             }
 
-                            Rectangle {
-                                id: ratioPill
+                            InlayBadge {
+                                id: ratioBadge
                                 visible: actionSlot.ratioSuffix.length > 0
                                 anchors.right: parent.right
-                                anchors.rightMargin: 12
+                                anchors.rightMargin: 10
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: ratioText.implicitWidth + 12
-                                height: 22
-                                radius: 11
-                                color: Theme.surfaceHigh
-                                border.width: 1
-                                border.color: Theme.hairline
-
-                                Text {
-                                    id: ratioText
-                                    anchors.centerIn: parent
-                                    text: actionSlot.ratioSuffix
-                                    color: Theme.inkHi
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 11
-                                    font.weight: Font.DemiBold
-                                }
+                                text: actionSlot.ratioSuffix
+                                active: false
+                                showCornerNotch: false
+                                fontPixelSize: 10
+                                horizontalPadding: 6
+                                verticalPadding: 2
                             }
 
                             TapHandler {

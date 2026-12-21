@@ -147,6 +147,20 @@ function formatCompactPill(metrics, opts) {
     return parts.join(" · ");
 }
 
+function appendHistorySample(history, value, maxSamples) {
+    var arr = ListUtil.toArray(history).slice();
+    var cap = (typeof maxSamples === "number" && isFinite(maxSamples) && maxSamples > 0)
+        ? Math.floor(maxSamples)
+        : 24;
+    var n = Number(value);
+    if (!isFinite(n)) n = 0;
+    arr.push(n);
+    if (arr.length > cap) {
+        arr = arr.slice(arr.length - cap);
+    }
+    return arr;
+}
+
 function isSysmonEnabledInBar(barConfig) {
     if (!barConfig || !barConfig.modules || typeof barConfig.modules !== "object") {
         return false;

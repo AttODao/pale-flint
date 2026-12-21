@@ -7,9 +7,8 @@ import "../core"
 import "../compositor"
 import "../components"
 
-// Touch-friendly (>=44px targets) header bar for floating/freeform or split
-// tablet windows. Provides focus/title handle, Snap Left/Right (or Top/Bottom
-// in portrait), Maximize, Freeform toggle, futaba OSK toggle, and Close.
+// Chamfered Architectural Mineral header bar for floating/freeform or split
+// tablet windows. Shows 2px sparkAmber top edge when focused and monospace [•••] grip.
 PanelWindow {
     id: root
 
@@ -19,6 +18,7 @@ PanelWindow {
     readonly property var activeWin: CompositorAdapter.activeToplevel
     readonly property string winAddress: activeWin ? String(activeWin.address || "") : ""
     readonly property string winTitle: activeWin ? String(activeWin.title || activeWin.appId || "Window") : ""
+    readonly property bool winFocused: !!(activeWin && activeWin.focused !== false)
     readonly property bool winFloating: !!(activeWin && (
         activeWin.floating === true
         || (activeWin.lastIpcObject && activeWin.lastIpcObject.floating === true)
@@ -47,56 +47,64 @@ PanelWindow {
     implicitWidth: Math.min(720, headerRow.implicitWidth + 24)
     implicitHeight: 54
 
-    Surface {
+    ChamferSurface {
         anchors.fill: parent
-        radius: 27
-        elevation: "panel"
+        chamferSize: Theme.chamferMd
+        fillColor: Theme.flintBase
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        insetHairline: true
+        topSparkActive: root.winFocused
+        sparkColor: Theme.sparkAmber
 
         Row {
             id: headerRow
             anchors.centerIn: parent
             spacing: 6
 
-            // Touch drag / focus handle with active window title
+            // Monospace [•••] focus handle and active window title.
             Item {
-                width: Math.min(200, Math.max(96, titleText.implicitWidth + 24))
+                width: Math.min(220, Math.max(120, titleRow.implicitWidth + 16))
                 height: 44
 
                 Row {
+                    id: titleRow
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
                     anchors.leftMargin: 8
                     anchors.right: parent.right
                     spacing: 8
 
-                    Rectangle {
+                    Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 18
-                        height: 4
-                        radius: 2
-                        color: Theme.inkMuted
+                        text: "[•••]"
+                        color: root.winFocused ? Theme.sparkAmber : Theme.flintTextMuted
+                        font.family: Theme.fontMono
+                        font.pixelSize: 11
+                        font.weight: Font.Bold
+                        font.letterSpacing: 0.6
                     }
 
                     Text {
                         id: titleText
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(40, parent.width - 26)
-                        text: root.winTitle
-                        color: Theme.inkHi
-                        font.family: Theme.fontSans
-                        font.pixelSize: 13
+                        width: Math.max(40, parent.width - 52)
+                        text: root.winTitle.toUpperCase()
+                        color: Theme.chalkText
+                        font.family: Theme.fontMono
+                        font.pixelSize: 11
                         font.weight: Font.DemiBold
+                        font.letterSpacing: 0.6
                         elide: Text.ElideRight
                     }
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: CompositorAdapter.focusToplevel(root.winAddress)
+                TapHandler {
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                    onTapped: CompositorAdapter.focusToplevel(root.winAddress)
                 }
             }
 
-            // Snap Left (landscape) / Top (portrait)
             IconButton {
                 iconText: root.isPortrait ? "󰘀" : "󰤼"
                 variant: "tonal"
@@ -111,7 +119,6 @@ PanelWindow {
                 }
             }
 
-            // Snap Right (landscape) / Bottom (portrait)
             IconButton {
                 iconText: root.isPortrait ? "󰘁" : "󰤻"
                 variant: "tonal"
@@ -122,29 +129,33 @@ PanelWindow {
                 }
             }
 
-            // 2-Split Ratio Preset Chip (50:50 / 65:35 / 35:65) while inSplit
-            Rectangle {
+            ChamferSurface {
                 visible: root.inSplit
                 width: 64
                 height: 44
-                radius: 22
-                color: Theme.surfaceTonal
-                border.width: 1
-                border.color: Theme.hairline
+                chamferTL: false
+                chamferTR: true
+                chamferBL: false
+                chamferBR: false
+                chamferSize: Theme.chamferSm
+                fillColor: ratioTap.pressed ? Theme.surfacePress : Theme.flintPlate
+                borderColor: Theme.hairlineOuter
+                borderWidth: Theme.borderWidth
 
                 Text {
                     anchors.centerIn: parent
                     text: root.tabletWindowService ? root.tabletWindowService.splitRatioLabel : "50:50"
-                    color: Theme.inkHi
+                    color: Theme.chalkText
                     font.family: Theme.fontMono
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
+                    font.features: ({ "tnum": 1 })
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: false
-                    onClicked: {
+                TapHandler {
+                    id: ratioTap
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                    onTapped: {
                         if (root.tabletWindowService) {
                             root.tabletWindowService.cycleSplitRatio();
                         }
@@ -152,7 +163,6 @@ PanelWindow {
                 }
             }
 
-            // 2-Split Swap Left/Right (Top/Bottom) while inSplit
             IconButton {
                 visible: root.inSplit
                 iconText: "󰓡"
@@ -166,7 +176,6 @@ PanelWindow {
                 }
             }
 
-            // 4-Corner Snap (cycles corners) while floating
             IconButton {
                 visible: root.winFloating
                 iconText: "󰹑"
@@ -180,7 +189,6 @@ PanelWindow {
                 }
             }
 
-            // Side-Edge Stash while floating
             IconButton {
                 visible: root.winFloating
                 iconText: "󰁍"
@@ -194,7 +202,6 @@ PanelWindow {
                 }
             }
 
-            // Float / Freeform toggle
             IconButton {
                 iconText: "󰖲"
                 variant: root.winFloating ? "accent" : "tonal"
@@ -209,7 +216,6 @@ PanelWindow {
                 }
             }
 
-            // Maximize (return to Android-like default maximized)
             IconButton {
                 iconText: "󰊓"
                 variant: "accent"
@@ -224,7 +230,6 @@ PanelWindow {
                 }
             }
 
-            // futaba OSK quick toggle
             IconButton {
                 iconText: "󰌌"
                 variant: "tonal"
@@ -233,15 +238,13 @@ PanelWindow {
                 onClicked: CompositorAdapter.oskCommand("toggle")
             }
 
-            // Visual separation before destructive Close button
             Rectangle {
-                width: 1
+                width: Theme.borderWidth
                 height: 20
                 anchors.verticalCenter: parent.verticalCenter
-                color: Theme.hairline
+                color: Theme.hairlineOuter
             }
 
-            // Close window (danger press/hover tint)
             IconButton {
                 iconText: "󰅖"
                 variant: "danger"

@@ -13,9 +13,9 @@ PanelWindow {
 
     property bool open: false
     property bool showPrivacyDot: false
-    property var privacyState: ({ active: false, micActive: false, screenActive: false, dotColor: "#D97706", entries: [] })
+    property var privacyState: ({ active: false, micActive: false, screenActive: false, dotColor: "", entries: [] })
     property var audioService: null
-    property int barHeight: 36
+    property int barHeight: 34
     property bool barAtBottom: false
 
     signal closeRequested()
@@ -46,7 +46,7 @@ PanelWindow {
         focus: privacyPopover.visible
         Keys.onEscapePressed: privacyPopover.closeRequested()
 
-        Surface {
+        ChamferSurface {
             anchors.top: privacyPopover.barAtBottom ? undefined : parent.top
             anchors.bottom: privacyPopover.barAtBottom ? parent.bottom : undefined
             anchors.right: parent.right
@@ -55,8 +55,13 @@ PanelWindow {
             anchors.rightMargin: 16
             width: 280
             height: privacyCol.implicitHeight + 28
-            radius: Theme.radiusLg
-            elevation: "panel"
+            chamferSize: Theme.chamferMd
+            fillColor: Theme.flintBase
+            borderColor: Theme.hairlineOuter
+            borderWidth: Theme.borderWidth
+            insetHairline: true
+            topSparkActive: true
+            sparkColor: privacyPopover.privacyState.screenActive ? Theme.dangerOxide : Theme.sparkAmber
 
             Column {
                 id: privacyCol
@@ -72,16 +77,17 @@ PanelWindow {
                     Rectangle {
                         width: 8
                         height: 8
-                        radius: 4
-                        color: privacyPopover.privacyState.dotColor || "#D97706"
+                        radius: 0
+                        color: privacyPopover.privacyState.screenActive ? Theme.dangerOxide : Theme.sparkAmber
                         anchors.verticalCenter: parent.verticalCenter
                     }
 
                     Text {
-                        text: privacyPopover.privacyState.screenActive ? "Recording Active" : "Microphone Active"
-                        color: Theme.inkHi
-                        font.family: Theme.fontSans
-                        font.pixelSize: 13
+                        text: privacyPopover.privacyState.screenActive ? "RECORDING ACTIVE" : "MICROPHONE ACTIVE"
+                        color: Theme.chalkText
+                        font.family: Theme.fontMono
+                        font.pixelSize: 11
+                        font.letterSpacing: 0.8
                         font.weight: Font.DemiBold
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -90,13 +96,11 @@ PanelWindow {
                 Repeater {
                     model: privacyPopover.privacyState.entries || []
 
-                    delegate: Rectangle {
+                    delegate: RecessedWell {
                         id: privEntry
                         required property var modelData
                         width: privacyCol.width
                         height: 32
-                        radius: Theme.radiusSm
-                        color: Theme.surfaceTonal
 
                         Row {
                             anchors.left: parent.left
@@ -108,7 +112,7 @@ PanelWindow {
 
                             Text {
                                 text: privEntry.modelData.kind === "screen" ? "󰑋" : "󰍬"
-                                color: privEntry.modelData.kind === "screen" ? "#DC2626" : "#D97706"
+                                color: privEntry.modelData.kind === "screen" ? Theme.dangerOxide : Theme.sparkAmber
                                 font.family: Theme.fontMono
                                 font.pixelSize: 13
                                 anchors.verticalCenter: parent.verticalCenter
@@ -116,7 +120,7 @@ PanelWindow {
 
                             Text {
                                 text: String(privEntry.modelData.label || "Active")
-                                color: Theme.inkHi
+                                color: Theme.chalkText
                                 font.family: Theme.fontSans
                                 font.pixelSize: 12
                                 elide: Text.ElideRight
@@ -131,53 +135,65 @@ PanelWindow {
                     width: parent.width
                     spacing: 8
 
-                    Rectangle {
+                    ChamferSurface {
                         visible: privacyPopover.privacyState.micActive && privacyPopover.audioService !== null
                         height: 36
                         width: privacyPopover.privacyState.screenActive ? Math.floor((parent.width - 8) / 2) : parent.width
-                        radius: Theme.radiusPill
-                        color: muteMicArea.pressed ? Theme.surfacePress : Theme.surfaceTonal
-                        border.width: 1
-                        border.color: Theme.hairline
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: muteMicTap.pressed ? Theme.surfacePress : Theme.flintPlate
+                        borderColor: Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
 
                         Text {
                             anchors.centerIn: parent
-                            text: (privacyPopover.audioService && privacyPopover.audioService.micMuted) ? "Unmute Mic" : "Mute Mic"
-                            color: Theme.inkHi
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
+                            text: (privacyPopover.audioService && privacyPopover.audioService.micMuted) ? "UNMUTE MIC" : "MUTE MIC"
+                            color: Theme.chalkText
+                            font.family: Theme.fontMono
+                            font.pixelSize: 11
+                            font.letterSpacing: 0.6
                             font.weight: Font.Medium
                         }
 
-                        MouseArea {
-                            id: muteMicArea
-                            anchors.fill: parent
-                            onClicked: {
+                        TapHandler {
+                            id: muteMicTap
+                            gesturePolicy: TapHandler.ReleaseWithinBounds
+                            onTapped: {
                                 if (privacyPopover.audioService) privacyPopover.audioService.toggleMicMute();
                             }
                         }
                     }
 
-                    Rectangle {
+                    ChamferSurface {
                         visible: privacyPopover.privacyState.screenActive
                         height: 36
                         width: (privacyPopover.privacyState.micActive && privacyPopover.audioService !== null) ? Math.floor((parent.width - 8) / 2) : parent.width
-                        radius: Theme.radiusPill
-                        color: stopRecArea.pressed ? Theme.surfacePress : "#DC2626"
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: stopRecTap.pressed ? Theme.surfacePress : Theme.dangerOxide
+                        borderColor: Theme.dangerOxide
+                        borderWidth: Theme.borderWidth
 
                         Text {
                             anchors.centerIn: parent
-                            text: "Stop Recording"
-                            color: "#FFFFFF"
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.Medium
+                            text: "STOP REC"
+                            color: Theme.chalkText
+                            font.family: Theme.fontMono
+                            font.pixelSize: 11
+                            font.letterSpacing: 0.6
+                            font.weight: Font.DemiBold
                         }
 
-                        MouseArea {
-                            id: stopRecArea
-                            anchors.fill: parent
-                            onClicked: {
+                        TapHandler {
+                            id: stopRecTap
+                            gesturePolicy: TapHandler.ReleaseWithinBounds
+                            onTapped: {
                                 privacyPopover.closeRequested();
                                 privacyPopover.recorderToggleRequested();
                             }

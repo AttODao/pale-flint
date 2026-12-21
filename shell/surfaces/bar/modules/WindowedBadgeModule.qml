@@ -1,47 +1,47 @@
 import QtQuick
 import "../../../core"
+import "../../../components"
 
-Rectangle {
+// Mode badge displaying HOME / WINDOWED / SPLIT / SLIDE.
+// Uses Pale Chalk inlay + sparkAmber corner notch when in an active multitask mode.
+Item {
     id: root
 
     property var bar: null
-    readonly property bool moduleVisible: Profile.isTabletWindowed
+    readonly property bool isHome: !!(bar && bar.isHomeVisible)
+    readonly property bool isSplit: !!(bar && bar.isSplitActive)
+    readonly property bool isSlide: !!(bar && bar.isSlideOverActive)
+    readonly property bool isWindowed: Profile.isTabletWindowed
+    readonly property string modeLabel: isHome
+        ? "HOME"
+        : (isSlide ? "SLIDE" : (isSplit ? "SPLIT" : (isWindowed ? "WINDOWED" : "FULL")))
+    readonly property bool isMultitaskActive: isSplit || isSlide || isWindowed
+    readonly property bool moduleVisible: isWindowed || (!Profile.isTabletFullscreen && (isHome || isSplit || isSlide))
 
-    implicitWidth: modePillRow.implicitWidth + 16
-    implicitHeight: 28
+    implicitWidth: badge.implicitWidth
+    implicitHeight: isWindowed ? 28 : 22
     width: implicitWidth
     height: implicitHeight
-    radius: Theme.radiusPill
-    color: modeTap.pressed ? Theme.accent : Theme.surfaceTonal
-    border.width: 1
-    border.color: Theme.hairline
 
-    Row {
-        id: modePillRow
-        anchors.centerIn: parent
-        spacing: 5
-
-        Text {
-            text: "󰖲"
-            color: Theme.inkHi
-            font.family: Theme.fontMono
-            font.pixelSize: 13
-            anchors.verticalCenter: parent.verticalCenter
+    InlayBadge {
+        id: badge
+        anchors.fill: parent
+        text: root.modeLabel
+        active: root.isMultitaskActive
+        showCornerNotch: root.isMultitaskActive
+        chamferTL: false
+        chamferTR: true
+        chamferBL: false
+        chamferBR: false
+        chamferSize: Theme.chamferSm
+        fontPixelSize: 10
+        horizontalPadding: 8
+        verticalPadding: 3
+        clickable: root.isWindowed
+        onClicked: {
+            if (root.isWindowed) {
+                Profile.setTabletDisplayMode("fullscreen");
+            }
         }
-
-        Text {
-            text: "Windowed"
-            color: Theme.inkHi
-            font.family: Theme.fontSans
-            font.pixelSize: 11
-            font.weight: Font.Medium
-            anchors.verticalCenter: parent.verticalCenter
-        }
-    }
-
-    TapHandler {
-        id: modeTap
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: Profile.setTabletDisplayMode("fullscreen")
     }
 }

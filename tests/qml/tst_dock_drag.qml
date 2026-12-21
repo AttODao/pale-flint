@@ -115,6 +115,12 @@ TestCase {
         verify(dockSrc.indexOf("DockDragModel.shouldActivateDrag(") >= 0);
         verify(dockSrc.indexOf("DockDragModel.classifyDropZone(") >= 0);
         verify(dockSrc.indexOf("slideOverService.setEdge(targetEdge)") >= 0);
+        verify(dockSrc.indexOf("DockReorderModel.js") >= 0);
+        verify(dockSrc.indexOf("DockReorderModel.REORDER_HOLD_MS") >= 0);
+        verify(dockSrc.indexOf("DockReorderModel.classifyDockGesture(") >= 0);
+        verify(dockSrc.indexOf("ctrl.reorderPinned(") >= 0);
+        verify(dockSrc.indexOf("dockReorderDropBar") >= 0);
+        verify(dockSrc.indexOf("dockReorderLiftedTile") >= 0);
         verify(dockSrc.indexOf("Array.isArray(") < 0);
     }
 }

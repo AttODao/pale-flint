@@ -1,7 +1,10 @@
 import QtQuick
 import "../../../core"
+import "../../../components"
 
-Rectangle {
+// Elevated flintPlate cluster with Wi-Fi bars, Bluetooth glyph, audio glyph,
+// SegmentedMeter 5-block battery gauge, tabular %, and sparkAmber charging bolt.
+ChamferSurface {
     id: root
 
     property var bar: null
@@ -11,89 +14,111 @@ Rectangle {
     readonly property var audioService: bar ? bar.audioService : null
     readonly property var powerService: bar ? bar.powerService : null
     readonly property bool tailscaleConnected: !!(bar && bar.tailscaleConnected)
+    readonly property bool hasBattery: !!(powerService && powerService.hasBattery)
+    readonly property int batteryPct: powerService ? Math.max(0, Math.min(100, Math.round(powerService.percentage))) : 100
+    readonly property bool isCharging: !!(powerService && powerService.isCharging)
+    readonly property bool batteryLow: hasBattery && !isCharging && batteryPct <= 20
     readonly property bool moduleVisible: true
 
-    implicitWidth: clusterRow.implicitWidth + (isTab ? 16 : 20)
-    implicitHeight: isTab ? 32 : 26
+    implicitWidth: clusterRow.implicitWidth + (isTab ? 16 : 18)
+    implicitHeight: isTab ? 28 : 24
     width: implicitWidth
     height: implicitHeight
-    radius: isTab ? Theme.radiusPill : 13
-    color: isTab
-        ? (clusterTap.pressed ? Theme.surfacePress : "transparent")
-        : (clusterTap.pressed
-            ? Theme.surfacePress
-            : (clusterHover.hovered ? Theme.surfaceHigh : Theme.surfaceTonal))
-    border.width: isTab ? 0 : 1
-    border.color: clusterHover.hovered ? Theme.hairlineTop : Theme.hairline
 
-    Behavior on color {
-        ColorAnimation { duration: Theme.motionFast }
-    }
+    chamferTL: false
+    chamferTR: true
+    chamferBL: false
+    chamferBR: false
+    chamferSize: Theme.chamferSm
+    fillColor: clusterTap.pressed
+        ? Theme.surfacePress
+        : (clusterHover.hovered ? Theme.surfaceHigh : Theme.flintPlate)
+    borderColor: clusterHover.hovered ? Theme.chalkSurface : Theme.hairlineOuter
+    borderWidth: Theme.borderWidth
 
     Row {
         id: clusterRow
         anchors.centerIn: parent
-        spacing: 8
+        spacing: 7
 
-        Text {
+        // Tailscale diamond sparkAmber indicator on tablet slots.
+        Rectangle {
             visible: root.isTab && root.tailscaleConnected
-            text: "󰖂"
-            color: Theme.ok
-            font.family: Theme.fontMono
-            font.pixelSize: 14
             anchors.verticalCenter: parent.verticalCenter
+            width: 6
+            height: 6
+            radius: 0
+            rotation: 45
+            color: Theme.sparkAmber
         }
 
         Text {
             text: root.networkService ? root.networkService.iconText : "󰤨"
             color: (root.networkService && !root.networkService.connected && !root.networkService.wiredConnected)
-                ? Theme.inkFaint
-                : (root.isTab ? Theme.inkHi : Theme.ink)
+                ? Theme.flintTextMuted
+                : Theme.chalkText
             font.family: Theme.fontMono
-            font.pixelSize: root.isTab ? 14 : Theme.px(13)
+            font.pixelSize: root.isTab ? 13 : Theme.px(12)
             anchors.verticalCenter: parent.verticalCenter
         }
 
         Text {
             text: root.bluetoothService ? root.bluetoothService.iconText : "󰂯"
             color: (!root.bluetoothService || !root.bluetoothService.enabled)
-                ? Theme.inkFaint
+                ? Theme.flintTextMuted
                 : ((root.bluetoothService.connectedDevices && root.bluetoothService.connectedDevices.length > 0)
-                    ? Theme.inkHi
-                    : Theme.inkMuted)
+                    ? Theme.chalkText
+                    : Theme.flintTextMuted)
             font.family: Theme.fontMono
-            font.pixelSize: root.isTab ? 14 : Theme.px(13)
+            font.pixelSize: root.isTab ? 13 : Theme.px(12)
             anchors.verticalCenter: parent.verticalCenter
         }
 
         Text {
             text: (root.audioService && root.audioService.muted) ? "󰝟" : "󰕾"
-            color: root.isTab ? Theme.inkHi : Theme.ink
+            color: (root.audioService && root.audioService.muted) ? Theme.flintTextMuted : Theme.chalkText
             font.family: Theme.fontMono
-            font.pixelSize: root.isTab ? 14 : Theme.px(13)
+            font.pixelSize: root.isTab ? 13 : Theme.px(12)
             anchors.verticalCenter: parent.verticalCenter
         }
 
         Row {
-            visible: root.isTab || !!(root.powerService && root.powerService.hasBattery)
-            spacing: root.isTab ? 4 : 3
+            visible: root.isTab || root.hasBattery
+            spacing: 5
             anchors.verticalCenter: parent.verticalCenter
 
-            Text {
-                text: root.powerService ? root.powerService.batteryIcon : "󰁹"
-                color: root.isTab ? Theme.inkHi : Theme.ink
-                font.family: Theme.fontMono
-                font.pixelSize: root.isTab ? 14 : Theme.px(13)
+            SegmentedMeter {
                 anchors.verticalCenter: parent.verticalCenter
+                segments: 5
+                value: root.batteryPct / 100.0
+                gap: 2
+                implicitWidth: root.isTab ? 32 : 28
+                implicitHeight: 6
+                width: implicitWidth
+                height: implicitHeight
+                fillColor: Theme.chalkSurface
+                emptyColor: Theme.hairlineInner
+                low: root.batteryLow
+                lowColor: Theme.dangerOxide
             }
 
             Text {
-                text: root.powerService ? (root.powerService.percentage + "%") : (root.isTab ? "100%" : "")
-                color: root.isTab ? Theme.inkHi : Theme.inkMuted
-                font.family: Theme.fontSans
-                font.pixelSize: root.isTab ? 12 : Theme.px(11)
-                font.weight: root.isTab ? Font.Medium : Font.Normal
+                visible: root.isCharging
                 anchors.verticalCenter: parent.verticalCenter
+                text: "󱐋"
+                color: Theme.sparkAmber
+                font.family: Theme.fontMono
+                font.pixelSize: 12
+            }
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.batteryPct + "%"
+                color: root.batteryLow ? Theme.dangerOxide : Theme.chalkText
+                font.family: Theme.fontMono
+                font.pixelSize: root.isTab ? 11 : Theme.px(10)
+                font.weight: Font.DemiBold
+                font.features: ({ "tnum": 1 })
             }
         }
     }
@@ -101,6 +126,7 @@ Rectangle {
     HoverHandler {
         id: clusterHover
         enabled: !root.isTab
+        cursorShape: Qt.PointingHandCursor
     }
 
     TapHandler {

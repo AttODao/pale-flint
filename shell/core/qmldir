@@ -54,4 +54,5 @@ AppIdentityModel 1.0 AppIdentityModel.js
 MultitaskMenuModel 1.0 MultitaskMenuModel.js
 SplitDividerModel 1.0 SplitDividerModel.js
 DockDragModel 1.0 DockDragModel.js
+DockReorderModel 1.0 DockReorderModel.js
 ChamferGeometry 1.0 ChamferGeometry.js

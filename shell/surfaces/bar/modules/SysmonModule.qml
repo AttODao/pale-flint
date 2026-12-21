@@ -1,65 +1,104 @@
 import QtQuick
 import "../../../core"
-import "../../../core/SysmonModel.js" as SysmonModel
+import "../../../components"
 
-Rectangle {
+// Recessed telemetry well hosting SparklineReadout pairs for CPU XX% and MEM X.XG.
+// Condenses to tabular text readouts on narrow portrait viewports.
+RecessedWell {
     id: root
 
     property var bar: null
     readonly property var sysmonService: bar ? bar.sysmonService : null
     readonly property var cfg: (Config.bar && Config.bar.sysmon) ? Config.bar.sysmon : ({})
-    readonly property string pillText: sysmonService
-        ? SysmonModel.formatCompactPill(
-            {
-                cpuPercent: sysmonService.cpuPercent,
-                memPercent: sysmonService.memPercent,
-                tempCelsius: sysmonService.tempCelsius
-            },
-            {
-                showCpu: cfg.showCpu !== false,
-                showMemory: cfg.showMemory !== false,
-                showTemp: cfg.showTemp !== false
-            }
-        )
-        : ""
-    readonly property bool highLoad: !!(sysmonService && (
-        (cfg.showCpu !== false && sysmonService.cpuPercent >= 85)
-        || (cfg.showMemory !== false && sysmonService.memPercent >= 85)
-        || (cfg.showTemp !== false && sysmonService.tempCelsius >= 85)
-    ))
-    readonly property bool moduleVisible: sysmonService !== null && pillText.length > 0
+    readonly property bool showCpu: cfg.showCpu !== false
+    readonly property bool showMem: cfg.showMemory !== false
+    readonly property bool showSparklines: !bar || bar.showSparklines !== false
+    readonly property int cpuVal: sysmonService ? Math.max(0, Math.min(100, Math.round(sysmonService.cpuPercent))) : 0
+    readonly property real memGiB: sysmonService ? Number(sysmonService.memUsedGiB || 0) : 0
+    readonly property int memPct: sysmonService ? Math.max(0, Math.min(100, Math.round(sysmonService.memPercent))) : 0
+    readonly property bool highCpu: cpuVal >= 85
+    readonly property bool highMem: memPct >= 85
+    readonly property bool moduleVisible: sysmonService !== null && (showCpu || showMem)
 
-    implicitWidth: sysmonLbl.implicitWidth + 16
-    implicitHeight: 24
+    implicitWidth: (showSparklines ? sparkRow.implicitWidth : compactRow.implicitWidth) + 14
+    implicitHeight: Profile.isTablet ? 28 : 24
     width: implicitWidth
     height: implicitHeight
-    radius: Theme.radiusPill
-    color: sysmonTap.pressed
-        ? Theme.surfacePress
-        : (sysmonHover.hovered ? Theme.surfaceHigh : Theme.surfaceTonal)
-    border.width: 1
-    border.color: highLoad
-        ? Theme.accent
-        : (sysmonHover.hovered ? Theme.hairlineTop : Theme.hairline)
 
-    Text {
-        id: sysmonLbl
+    Row {
+        id: sparkRow
+        visible: root.showSparklines
         anchors.centerIn: parent
-        text: root.pillText
-        color: root.highLoad ? "#D97706" : Theme.ink
-        font.family: Theme.fontMono
-        font.pixelSize: Theme.px(11)
-        font.weight: Font.Medium
+        spacing: 10
+
+        SparklineReadout {
+            visible: root.showCpu
+            anchors.verticalCenter: parent.verticalCenter
+            label: "CPU"
+            valueText: root.cpuVal + "%"
+            values: root.sysmonService ? root.sysmonService.cpuHistory : []
+            lineColor: root.highCpu ? Theme.dangerOxide : Theme.sparkAmber
+            valueColor: root.highCpu ? Theme.dangerOxide : Theme.chalkText
+            sparkWidth: 38
+            sparkHeight: 16
+        }
+
+        Rectangle {
+            visible: root.showCpu && root.showMem
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.borderWidth
+            height: 14
+            color: Theme.hairlineInner
+        }
+
+        SparklineReadout {
+            visible: root.showMem
+            anchors.verticalCenter: parent.verticalCenter
+            label: "MEM"
+            valueText: root.memGiB.toFixed(1) + "G"
+            values: root.sysmonService ? root.sysmonService.memHistory : []
+            lineColor: root.highMem ? Theme.dangerOxide : Theme.sparkAmber
+            valueColor: root.highMem ? Theme.dangerOxide : Theme.chalkText
+            sparkWidth: 38
+            sparkHeight: 16
+        }
+    }
+
+    Row {
+        id: compactRow
+        visible: !root.showSparklines
+        anchors.centerIn: parent
+        spacing: 8
+
+        Text {
+            visible: root.showCpu
+            anchors.verticalCenter: parent.verticalCenter
+            text: "CPU " + root.cpuVal + "%"
+            color: root.highCpu ? Theme.dangerOxide : Theme.chalkText
+            font.family: Theme.fontMono
+            font.pixelSize: 10
+            font.weight: Font.DemiBold
+            font.features: ({ "tnum": 1 })
+        }
+
+        Text {
+            visible: root.showMem
+            anchors.verticalCenter: parent.verticalCenter
+            text: "MEM " + root.memGiB.toFixed(1) + "G"
+            color: root.highMem ? Theme.dangerOxide : Theme.chalkText
+            font.family: Theme.fontMono
+            font.pixelSize: 10
+            font.weight: Font.DemiBold
+            font.features: ({ "tnum": 1 })
+        }
     }
 
     HoverHandler {
-        id: sysmonHover
         enabled: !Profile.isTablet
         cursorShape: Qt.PointingHandCursor
     }
 
     TapHandler {
-        id: sysmonTap
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: if (root.bar) root.bar.systemTabRequested()
     }

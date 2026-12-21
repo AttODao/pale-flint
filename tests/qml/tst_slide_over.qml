@@ -142,4 +142,16 @@ TestCase {
         compare(svc.stackCount, 0);
         compare(svc.visible, false);
     }
+
+    function test_slideOverBarMineralSurface() {
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", Qt.resolvedUrl("../../shell/surfaces/SlideOverBar.qml"), false);
+        xhr.send();
+        const src = String(xhr.responseText || "");
+        verify(src.length > 0);
+        verify(src.indexOf("ChamferSurface {") >= 0);
+        verify(src.indexOf("Theme.sparkAmber") >= 0);
+        verify(src.indexOf("radiusPill") < 0);
+        verify(src.indexOf("_swipedInward") >= 0);
+    }
 }
