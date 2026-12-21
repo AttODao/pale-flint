@@ -25,6 +25,7 @@ Surface {
 
     elevation: "tonal"
     radius: Theme.chamferMd
+    clip: true
     implicitHeight: topFixedCol.implicitHeight
         + 8
         + Math.min(root.listMaxHeight, peersCol.implicitHeight)
@@ -48,6 +49,7 @@ Surface {
                 objectName: "tailscaleToggleBtn"
                 width: parent.width
                 height: root.rowHeight
+                clip: true
                 chamferTL: false
                 chamferTR: true
                 chamferBL: false
@@ -64,7 +66,10 @@ Surface {
                 Row {
                     anchors.left: parent.left
                     anchors.leftMargin: 12
+                    anchors.right: statusActionText.left
+                    anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
+                    clip: true
                     spacing: 10
 
                     Rectangle {
@@ -78,6 +83,8 @@ Surface {
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(0, parent.width - 18)
+                        elide: Text.ElideRight
                         text: root.connected ? "接続済み" : "未接続"
                         color: root.connected ? Theme.inkOnChalk : Theme.chalkText
                         font.family: Theme.fontSans
@@ -87,6 +94,7 @@ Surface {
                 }
 
                 Text {
+                    id: statusActionText
                     anchors.right: parent.right
                     anchors.rightMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
@@ -109,6 +117,7 @@ Surface {
                 visible: root.activeExitNodeName.length > 0
                 width: parent.width
                 height: Profile.isTablet ? 48 : 38
+                clip: true
                 chamferTL: false
                 chamferTR: true
                 chamferBL: false
@@ -139,7 +148,8 @@ Surface {
                     anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
                     height: Profile.isTablet ? 40 : 28
-                    width: clearExitLbl.implicitWidth + 18
+                    width: Math.min(Math.max(40, Math.floor(parent.width * 0.4)), clearExitLbl.implicitWidth + 18)
+                    clip: true
                     chamferTL: false
                     chamferTR: true
                     chamferBL: false
@@ -152,6 +162,9 @@ Surface {
                     Text {
                         id: clearExitLbl
                         anchors.centerIn: parent
+                        width: Math.min(implicitWidth, Math.max(0, parent.width - 10))
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
                         text: "解除"
                         color: Theme.chalkText
                         font.family: Theme.fontSans
@@ -211,6 +224,7 @@ Surface {
 
                         width: peersCol.width
                         height: root.rowHeight
+                        clip: true
                         chamferTL: false
                         chamferTR: true
                         chamferBL: false
@@ -230,6 +244,7 @@ Surface {
                             anchors.right: peerIp.left
                             anchors.rightMargin: 8
                             anchors.verticalCenter: parent.verticalCenter
+                            clip: true
                             spacing: 8
 
                             Rectangle {
@@ -244,7 +259,7 @@ Surface {
                             }
 
                             Text {
-                                width: Math.max(40, parent.width - 15)
+                                width: Math.max(0, parent.width - 15)
                                 text: String(peerRow.modelData.name || "")
                                     + (peerRow.isExitActive ? " (出口)" : (peerRow.canBeExit ? " · 出口可" : ""))
                                 color: peerRow.isExitActive ? Theme.inkOnChalk : Theme.chalkText
@@ -260,6 +275,8 @@ Surface {
                             anchors.right: parent.right
                             anchors.rightMargin: 12
                             anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(implicitWidth, Math.max(0, Math.floor(peerRow.width * 0.42)))
+                            elide: Text.ElideRight
                             text: String(peerRow.modelData.ip || "")
                             color: peerRow.isExitActive ? Theme.inkOnChalk : Theme.flintTextMuted
                             font.family: Theme.fontMono
@@ -296,6 +313,7 @@ Surface {
             color: Theme.inkMuted
             font.family: Theme.fontSans
             font.pixelSize: Theme.px(12)
+            wrapMode: Text.Wrap
         }
     }
 }

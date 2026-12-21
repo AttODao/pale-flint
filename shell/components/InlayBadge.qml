@@ -43,6 +43,7 @@ Item {
         id: plate
         anchors.fill: parent
         y: (root.clickable && tapHandler.pressed) ? 1 : 0
+        clip: true
         chamferTL: root.chamferTL
         chamferTR: root.chamferTR
         chamferBL: root.chamferBL
@@ -65,17 +66,22 @@ Item {
             id: badgeText
             objectName: "inlayBadgeText"
             anchors.centerIn: parent
-            width: root.maxWidth > 0
-                ? Math.min(implicitWidth, Math.max(0, root.maxWidth - root.horizontalPadding * 2))
-                : implicitWidth
+            width: {
+                const bound = root.maxWidth > 0
+                    ? (plate.width > 0 ? Math.min(plate.width, root.maxWidth) : root.maxWidth)
+                    : plate.width;
+                return bound > 0
+                    ? Math.min(implicitWidth, Math.max(0, bound - root.horizontalPadding * 2))
+                    : implicitWidth;
+            }
             horizontalAlignment: Text.AlignHCenter
-            elide: root.maxWidth > 0 ? Text.ElideRight : Text.ElideNone
+            elide: (plate.width > 0 || root.maxWidth > 0) ? Text.ElideRight : Text.ElideNone
             text: root.displayText
             color: root.resolvedTextColor
-            font.family: Theme.fontMono
+            font.family: root.uppercase ? Theme.fontMono : Theme.fontSans
             font.pixelSize: Math.round(root.fontPixelSize)
             font.weight: Font.DemiBold
-            font.letterSpacing: 0.8
+            font.letterSpacing: root.uppercase ? 0.8 : 0.2
             font.features: ({ "tnum": 1 })
         }
     }

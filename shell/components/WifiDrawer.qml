@@ -72,6 +72,7 @@ Surface {
 
     elevation: "tonal"
     radius: Theme.chamferMd
+    clip: true
     implicitHeight: topFixedCol.implicitHeight
         + (topFixedCol.implicitHeight > 0 ? 8 : 0)
         + Math.min(root.listMaxHeight, netListCol.implicitHeight)
@@ -162,7 +163,8 @@ Surface {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     height: Profile.isTablet ? 48 : 30
-                    width: Math.max(Profile.isTablet ? 88 : 64, scanLabel.implicitWidth + 24)
+                    width: Math.min(Math.max(48, parent.width - 60), Math.max(Profile.isTablet ? 88 : 64, scanLabel.implicitWidth + 24))
+                    clip: true
                     chamferTL: false
                     chamferTR: true
                     chamferBL: false
@@ -177,6 +179,9 @@ Surface {
                     Text {
                         id: scanLabel
                         anchors.centerIn: parent
+                        width: Math.min(implicitWidth, Math.max(0, parent.width - 12))
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
                         text: root.scanning ? "スキャン中..." : "スキャン"
                         color: Theme.chalkText
                         font.family: Theme.fontSans
@@ -262,7 +267,7 @@ Surface {
                         spacing: 6
 
                         RecessedWell {
-                            width: parent.width - showPwBtn.width - 6
+                            width: Math.max(0, parent.width - showPwBtn.width - 6)
                             height: Profile.isTablet ? 48 : 38
                             fillColor: Theme.flintWell
                             topBorderColor: pwInput.activeFocus ? Theme.sparkAmber : Theme.wellBorder
@@ -337,7 +342,8 @@ Surface {
                             id: cancelPwBtn
                             objectName: "wifiCancelPwBtn"
                             height: Profile.isTablet ? 48 : 34
-                            width: 88
+                            width: Math.min(88, Math.max(40, Math.floor((pwCol.width - 8) / 2)))
+                            clip: true
                             chamferTL: false
                             chamferTR: true
                             chamferBL: false
@@ -349,6 +355,9 @@ Surface {
 
                             Text {
                                 anchors.centerIn: parent
+                                width: Math.min(implicitWidth, Math.max(0, parent.width - 8))
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
                                 text: "キャンセル"
                                 color: Theme.chalkText
                                 font.family: Theme.fontSans
@@ -366,7 +375,8 @@ Surface {
                             id: connectBtn
                             objectName: "wifiConnectBtn"
                             height: Profile.isTablet ? 48 : 34
-                            width: 88
+                            width: Math.min(88, Math.max(40, Math.floor((pwCol.width - 8) / 2)))
+                            clip: true
                             chamferTL: false
                             chamferTR: true
                             chamferBL: false
@@ -380,6 +390,9 @@ Surface {
 
                             Text {
                                 anchors.centerIn: parent
+                                width: Math.min(implicitWidth, Math.max(0, parent.width - 8))
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
                                 text: "接続"
                                 color: Theme.inkOnChalk
                                 font.family: Theme.fontSans
@@ -445,6 +458,8 @@ Surface {
 
                         width: netListCol.width
                         implicitHeight: netCardCol.implicitHeight
+                        height: implicitHeight
+                        clip: true
                         chamferTL: false
                         chamferTR: true
                         chamferBL: false
@@ -483,6 +498,7 @@ Surface {
                                         anchors.right: badgesRow.left
                                         anchors.rightMargin: 8
                                         anchors.verticalCenter: parent.verticalCenter
+                                        clip: true
                                         spacing: 8
 
                                         Text {
@@ -495,7 +511,7 @@ Surface {
 
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
-                                            width: Math.max(40, parent.width - 54)
+                                            width: Math.max(0, parent.width - 26)
                                             text: netCard.ssid
                                             color: netCard.isActive ? Theme.inkOnChalk : Theme.chalkText
                                             font.family: Theme.fontSans
@@ -524,6 +540,7 @@ Surface {
                                         InlayBadge {
                                             visible: netCard.isActive || netCard.isSaved
                                             anchors.verticalCenter: parent.verticalCenter
+                                            maxWidth: Math.max(50, Math.floor(netRowHit.width * 0.45))
                                             text: netCard.isActive ? "接続済み" : "保存済み"
                                             uppercase: false
                                             active: netCard.isActive
@@ -604,7 +621,8 @@ Surface {
                                     id: disconnectBtn
                                     objectName: "wifiDisconnectBtn_" + netCard.index
                                     height: Profile.isTablet ? 48 : 32
-                                    width: Math.max(88, Math.floor((netCardCol.width - 28) / 2))
+                                    width: Math.max(40, Math.floor((netCardCol.width - 28) / 2))
+                                    clip: true
                                     chamferTL: false
                                     chamferTR: true
                                     chamferBL: false
@@ -639,7 +657,8 @@ Surface {
                                     id: forgetActiveBtn
                                     objectName: "wifiForgetBtn_" + netCard.index
                                     height: Profile.isTablet ? 48 : 32
-                                    width: Math.max(88, Math.floor((netCardCol.width - 28) / 2))
+                                    width: Math.max(40, Math.floor((netCardCol.width - 28) / 2))
+                                    clip: true
                                     chamferTL: false
                                     chamferTR: true
                                     chamferBL: false
@@ -687,6 +706,7 @@ Surface {
             color: Theme.inkMuted
             font.family: Theme.fontSans
             font.pixelSize: Theme.px(12)
+            wrapMode: Text.Wrap
         }
     }
 }

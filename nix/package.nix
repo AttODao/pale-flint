@@ -240,8 +240,9 @@ stdenvNoCC.mkDerivation {
   installPhase = ''
     runHook preInstall
 
-    mkdir -p "$out/share/pale-flint" "$out/share/applications" "$out/bin"
+    mkdir -p "$out/share/pale-flint" "$out/share/applications" "$out/share/icons/hicolor/scalable/apps" "$out/bin"
     cp -r shell "$out/share/pale-flint/shell"
+    install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.Settings.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Settings.svg"
     install -m 0644 "${fontconfigFile}" "$out/share/pale-flint/fonts.conf"
     cat > "$out/share/applications/cc.attodao.PaleFlint.Settings.desktop" <<'EOF'
     [Desktop Entry]
@@ -251,7 +252,7 @@ stdenvNoCC.mkDerivation {
     Comment=pale-flint System & Shell Settings
     Comment[ja]=pale-flint のシステム・シェル設定
     Exec=pale-flint-ctl settings open
-    Icon=preferences-system
+    Icon=cc.attodao.PaleFlint.Settings
     Terminal=false
     Categories=Settings;DesktopSettings;
     StartupWMClass=cc.attodao.PaleFlint.Settings

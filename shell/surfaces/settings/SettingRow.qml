@@ -60,7 +60,10 @@ Rectangle {
         return SettingsModel.formatValue(val);
     }
 
-    readonly property bool _useStacked: root.stacked || (root.width > 0 && root.width < 400)
+    readonly property real _ctrlHeight: Math.max(controlSlot.implicitHeight, controlSlot.childrenRect.height)
+    readonly property bool _useStacked: root.stacked
+        || (root.width > 0 && root.width < 460)
+        || (root.width > 0 && controlSlot.childrenRect.width > Math.floor(root.width * 0.42))
     readonly property int _minHeight: Profile.isTablet ? 48 : 40
     readonly property int _padV: 8
     readonly property int _padH: 10
@@ -69,9 +72,11 @@ Rectangle {
     implicitHeight: Math.max(
         root._minHeight,
         root._useStacked
-            ? (labelCol.implicitHeight + (controlSlot.childrenRect.height > 0 ? (controlSlot.childrenRect.height + 8) : 0) + root._padV * 2)
-            : (Math.max(labelCol.implicitHeight, controlSlot.childrenRect.height) + root._padV * 2)
+            ? (labelCol.implicitHeight + (root._ctrlHeight > 0 ? (root._ctrlHeight + 8) : 0) + root._padV * 2)
+            : (Math.max(labelCol.implicitHeight, root._ctrlHeight) + root._padV * 2)
     )
+    height: implicitHeight
+    clip: true
     radius: 0
     color: root.highlighted ? Qt.rgba(Theme.sparkAmber.r, Theme.sparkAmber.g, Theme.sparkAmber.b, 0.08) : Theme.flintWell
     border.width: 1
@@ -109,11 +114,12 @@ Rectangle {
                 font.family: Theme.fontSans
                 font.pixelSize: Theme.px(13)
                 font.weight: Font.DemiBold
-                wrapMode: Text.Wrap
+                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             }
 
             InlayBadge {
                 visible: root.nixReadOnly
+                maxWidth: Math.max(60, parent.width)
                 text: "MANAGED BY NIX"
                 active: false
                 showCornerNotch: false
@@ -177,7 +183,7 @@ Rectangle {
             color: Theme.flintTextMuted
             font.family: Theme.fontSans
             font.pixelSize: Theme.px(11)
-            wrapMode: Text.Wrap
+            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         }
 
         Flow {
@@ -186,6 +192,8 @@ Rectangle {
             spacing: 8
 
             Text {
+                width: Math.min(implicitWidth, parent.width)
+                elide: Text.ElideRight
                 text: "Nix既定: " + root._formattedNixBase
                 color: Theme.flintTextMuted
                 font.family: Theme.fontMono
@@ -199,13 +207,14 @@ Rectangle {
                 id: resetTouchWrap
                 objectName: "settingRowResetBtn"
                 implicitWidth: resetBadge.implicitWidth
-                implicitHeight: Profile.isTablet ? 48 : 24
+                implicitHeight: Math.max(Profile.isTablet ? 48 : 24, resetBadge.implicitHeight)
                 width: implicitWidth
                 height: implicitHeight
 
                 InlayBadge {
                     id: resetBadge
                     anchors.centerIn: parent
+                    maxWidth: Math.max(80, labelCol.width)
                     text: "↺ Nixに戻す"
                     uppercase: false
                     clickable: false

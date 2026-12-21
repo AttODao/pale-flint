@@ -157,7 +157,9 @@ Column {
                         readonly property bool isDefault: !!(root.audioSvc && root.audioSvc.defaultSink === modelData)
 
                         width: sinkListCol.width
-                        height: Profile.isTablet ? 48 : 36
+                        implicitHeight: Profile.isTablet ? 48 : 36
+                        height: implicitHeight
+                        clip: true
                         chamferTL: false
                         chamferTR: true
                         chamferBL: false
@@ -187,7 +189,7 @@ Column {
 
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: Math.max(40, parent.width - 28)
+                                width: Math.max(0, parent.width - 28)
                                 text: root._nodeLabel(sinkRow.modelData, "Output")
                                 color: sinkRow.isDefault ? Theme.inkOnChalk : Theme.chalkText
                                 font.family: Theme.fontSans
@@ -288,7 +290,9 @@ Column {
                         readonly property bool isDefault: !!(root.audioSvc && root.audioSvc.defaultSource === modelData)
 
                         width: srcListCol.width
-                        height: Profile.isTablet ? 48 : 36
+                        implicitHeight: Profile.isTablet ? 48 : 36
+                        height: implicitHeight
+                        clip: true
                         chamferTL: false
                         chamferTR: true
                         chamferBL: false
@@ -318,7 +322,7 @@ Column {
 
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: Math.max(40, parent.width - 28)
+                                width: Math.max(0, parent.width - 28)
                                 text: root._nodeLabel(srcRow.modelData, "Microphone")
                                 color: srcRow.isDefault ? Theme.inkOnChalk : Theme.chalkText
                                 font.family: Theme.fontSans
@@ -351,6 +355,7 @@ Column {
             color: Theme.flintTextMuted
             font.family: Theme.fontSans
             font.pixelSize: Theme.px(12)
+            wrapMode: Text.Wrap
         }
 
         Repeater {
@@ -395,7 +400,7 @@ Column {
                     }
 
                     ChannelSlider {
-                        width: Math.max(80, parent.width - (Profile.isTablet ? 56 : 44))
+                        width: Math.max(40, parent.width - (Profile.isTablet ? 56 : 44))
                         height: Profile.isTablet ? 48 : 34
                         from: 0.0
                         to: 1.0

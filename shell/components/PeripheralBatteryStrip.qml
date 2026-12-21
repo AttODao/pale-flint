@@ -18,6 +18,8 @@ Surface {
 
     visible: active && !!(powerService && powerService.hasPeripheralBatteries)
     implicitHeight: periphFlow.implicitHeight + (isTab ? 18 : 16)
+    height: implicitHeight
+    clip: true
     elevation: "tonal"
     radius: Theme.chamferMd
 
@@ -39,6 +41,7 @@ Surface {
 
                 width: Math.min(periphFlow.width, periphRow.implicitWidth + (root.isTab ? 18 : 14))
                 height: root.isTab ? 30 : 26
+                clip: true
                 chamferTL: false
                 chamferTR: true
                 chamferBL: false

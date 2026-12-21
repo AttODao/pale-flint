@@ -109,7 +109,7 @@ Scope {
                 genericName: String(entry.genericName || ""),
                 comment: String(entry.comment || ""),
                 icon: String(entry.icon || ""),
-                iconSource: entry.icon ? Quickshell.iconPath(entry.icon, true) : "",
+                iconSource: _resolveIconSource(entryId, entry.icon),
                 execString: execStr,
                 startupWMClass: wmClass,
                 categories: cats,
@@ -134,7 +134,7 @@ Scope {
                 genericName: String(ex.genericName || ""),
                 comment: String(ex.comment || ""),
                 icon: String(ex.icon || ""),
-                iconSource: ex.iconSource || (ex.icon ? Quickshell.iconPath(ex.icon, true) : ""),
+                iconSource: ex.iconSource || _resolveIconSource(exId, ex.icon),
                 execString: String(ex.execString || ""),
                 startupWMClass: String(ex.startupWMClass || ex.startupClass || ""),
                 categories: ListUtil.toArray(ex.categories),
@@ -146,6 +146,16 @@ Scope {
             });
         }
         return result;
+    }
+
+    function _resolveIconSource(appId, iconName) {
+        const name = String(iconName || "").trim();
+        const resolved = name ? String(Quickshell.iconPath(name, true) || "") : "";
+        if (resolved.length > 0) return resolved;
+        if (AppIdentity.stripDesktop(String(appId || "")) === "cc.attodao.paleflint.settings") {
+            return String(Qt.resolvedUrl("../assets/icons/cc.attodao.PaleFlint.Settings.svg"));
+        }
+        return "";
     }
 
     function _deriveAndroidPackage(entryId, explicitPkg, isAndroid) {
@@ -283,7 +293,7 @@ Scope {
                 genericName: String(direct.genericName || ""),
                 comment: String(direct.comment || ""),
                 icon: String(direct.icon || ""),
-                iconSource: direct.icon ? Quickshell.iconPath(direct.icon, true) : "",
+                iconSource: _resolveIconSource(directId, direct.icon),
                 execString: directExec,
                 startupWMClass: String(direct.startupClass || ""),
                 categories: directCats,

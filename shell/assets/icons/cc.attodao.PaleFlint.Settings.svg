@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>pale-flint Settings</title>
+  <!-- Chamfered dark flint chassis -->
+  <path d="M 24 6 L 104 6 L 122 24 L 122 104 L 104 122 L 24 122 L 6 104 L 6 24 Z"
+        fill="#1E2125" stroke="#383E47" stroke-width="3" stroke-linejoin="miter"/>
+  <!-- Inner recessed bevel hairline -->
+  <path d="M 27 12 L 101 12 L 116 27 L 116 101 L 101 116 L 27 116 L 12 101 L 12 27 Z"
+        fill="none" stroke="#2D323A" stroke-width="1.5" stroke-linejoin="miter"/>
+  <!-- Top-right Spark Amber precision notch -->
+  <path d="M 109 6 L 122 6 L 122 19 Z" fill="#E0A35C"/>
+  <!-- Subtle outer calibration ring -->
+  <circle cx="64" cy="64" r="46" fill="none" stroke="#2D323A" stroke-width="1.5"/>
+  <!-- Pale Chalk 8-tooth precision gear -->
+  <path d="M 57.66 34.17 L 58.86 23.32 L 69.14 23.32 L 70.34 34.17 L 80.61 38.42 L 89.13 31.60 L 96.40 38.87 L 89.58 47.39 L 93.83 57.66 L 104.68 58.86 L 104.68 69.14 L 93.83 70.34 L 89.58 80.61 L 96.40 89.13 L 89.13 96.40 L 80.61 89.58 L 70.34 93.83 L 69.14 104.68 L 58.86 104.68 L 57.66 93.83 L 47.39 89.58 L 38.87 96.40 L 31.60 89.13 L 38.42 80.61 L 34.17 70.34 L 23.32 69.14 L 23.32 58.86 L 34.17 57.66 L 38.42 47.39 L 31.60 38.87 L 38.87 31.60 L 47.39 38.42 Z"
+        fill="#E6E5E0" stroke="#181A1D" stroke-width="1.5" stroke-linejoin="miter"/>
+  <!-- Inner dark recess -->
+  <circle cx="64" cy="64" r="19" fill="#181A1D" stroke="#383E47" stroke-width="2"/>
+  <!-- Spark Amber center core -->
+  <circle cx="64" cy="64" r="9.5" fill="#E0A35C"/>
+  <!-- Precision axle bore -->
+  <circle cx="64" cy="64" r="3.5" fill="#181A1D"/>
+</svg>

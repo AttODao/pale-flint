@@ -37,6 +37,7 @@ Surface {
 
     elevation: "tonal"
     radius: Theme.chamferMd
+    clip: true
     implicitHeight: topFixedCol.implicitHeight
         + (topFixedCol.implicitHeight > 0 ? 8 : 0)
         + Math.min(root.listMaxHeight, btListCol.implicitHeight)
@@ -100,7 +101,8 @@ Surface {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     height: Profile.isTablet ? 48 : 30
-                    width: Math.max(Profile.isTablet ? 88 : 64, scanLabel.implicitWidth + 24)
+                    width: Math.min(Math.max(48, parent.width - 90), Math.max(Profile.isTablet ? 88 : 64, scanLabel.implicitWidth + 24))
+                    clip: true
                     chamferTL: false
                     chamferTR: true
                     chamferBL: false
@@ -117,6 +119,9 @@ Surface {
                     Text {
                         id: scanLabel
                         anchors.centerIn: parent
+                        width: Math.min(implicitWidth, Math.max(0, parent.width - 12))
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
                         text: root.discovering ? "停止" : "スキャン"
                         color: root.discovering ? Theme.inkOnChalk : Theme.chalkText
                         font.family: Theme.fontSans
@@ -207,6 +212,7 @@ Surface {
 
                         width: btListCol.width
                         height: root.rowHeight
+                        clip: true
                         chamferTL: false
                         chamferTR: true
                         chamferBL: false
@@ -236,6 +242,7 @@ Surface {
                                 anchors.right: btBadge.left
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
+                                clip: true
                                 spacing: 8
 
                                 Text {
@@ -249,7 +256,7 @@ Surface {
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: Math.max(40, parent.width - 28)
+                                    width: Math.max(0, parent.width - 26)
                                     text: btCard.devName
                                     color: btCard.isConnected ? Theme.inkOnChalk : Theme.chalkText
                                     font.family: Theme.fontSans
@@ -264,6 +271,7 @@ Surface {
                                 anchors.right: parent.right
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
+                                maxWidth: Math.max(50, Math.floor(devHit.width * 0.45))
                                 text: btCard.badgeText
                                 uppercase: false
                                 active: btCard.isConnected
@@ -341,6 +349,7 @@ Surface {
             color: Theme.inkMuted
             font.family: Theme.fontSans
             font.pixelSize: Theme.px(12)
+            wrapMode: Text.Wrap
         }
 
         Item {
@@ -359,6 +368,7 @@ Surface {
                 anchors.left: parent.left
                 height: Profile.isTablet ? 48 : 30
                 width: Math.min(parent.width, unnamedToggleLabel.implicitWidth + 24)
+                clip: true
                 chamferTL: false
                 chamferTR: true
                 chamferBL: false
@@ -374,6 +384,9 @@ Surface {
                     id: unnamedToggleLabel
                     objectName: "btToggleUnnamedLabel"
                     anchors.centerIn: parent
+                    width: Math.min(implicitWidth, Math.max(0, parent.width - 16))
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
                     text: root.showUnnamedDevices
                         ? "名前なしを隠す"
                         : ("名前なしを表示 (+" + root.hiddenUnnamedCount + ")")

@@ -19,11 +19,14 @@ Column {
     RecessedWell {
         width: parent.width
         height: 38
+        clip: true
         fillColor: Theme.flintWell
 
         Row {
             anchors.left: parent.left
             anchors.leftMargin: 12
+            anchors.right: parent.right
+            anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
 
@@ -37,6 +40,8 @@ Column {
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(0, parent.width - 14)
+                elide: Text.ElideRight
                 text: Theme.isMineral
                     ? "ARCHITECTURAL MINERAL // DARK"
                     : (Theme.preset.toUpperCase() + " // DARK")

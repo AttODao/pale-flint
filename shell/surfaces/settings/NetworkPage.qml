@@ -46,6 +46,8 @@ Column {
 
         WifiDrawer {
             width: parent.width
+            height: implicitHeight
+            clip: true
             networkService: root.networkSvc
             oskAutoService: root.oskAutoSvc
             showHeader: true
@@ -95,6 +97,8 @@ Column {
 
         BluetoothDrawer {
             width: parent.width
+            height: implicitHeight
+            clip: true
             bluetoothService: root.bluetoothSvc
             showHeader: true
             fillHeight: false
@@ -112,6 +116,8 @@ Column {
 
         TailscaleDrawer {
             width: parent.width
+            height: implicitHeight
+            clip: true
             tailscaleService: root.tailscaleSvc
             fillHeight: false
             listMaxHeight: 2000

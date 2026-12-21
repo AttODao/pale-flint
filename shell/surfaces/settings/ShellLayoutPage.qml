@@ -390,10 +390,12 @@ Column {
         }
 
         SettingRow {
+            id: dockPinnedRow
             configKey: "dock.pinned"
             label: "ピン留めアプリ"
             description: "現在のピン留め: " + root.dockPinnedCount + " 件"
                 + (root.dockPinnedOverridden ? " (実行時変更あり)" : " (Nix 既定値)")
+            stacked: true
             highlighted: root.highlightItemId === "dock.pinned"
             valueFormatter: function(val) {
                 if (ListUtil.isListLike(val)) {
@@ -405,7 +407,7 @@ Column {
             Item {
                 objectName: "dockPinnedResetBtn"
                 implicitWidth: dockPinnedResetBadge.implicitWidth
-                implicitHeight: Profile.isTablet ? 48 : 30
+                implicitHeight: Math.max(Profile.isTablet ? 48 : 30, dockPinnedResetBadge.implicitHeight)
                 width: implicitWidth
                 height: implicitHeight
                 opacity: root.dockPinnedOverridden ? 1.0 : 0.45
@@ -413,6 +415,7 @@ Column {
                 InlayBadge {
                     id: dockPinnedResetBadge
                     anchors.centerIn: parent
+                    maxWidth: Math.max(80, dockPinnedRow.width - 20)
                     text: "Dockピン留めをNix既定値に戻す"
                     uppercase: false
                     chamferSize: Theme.chamferSm
@@ -501,11 +504,12 @@ Column {
                         readonly property bool canMoveUp: activeTileRow.index > 0
                         readonly property bool canMoveDown: activeTileRow.index < (root.activeTileIds.length - 1)
                         readonly property bool canHide: root.activeTileIds.length > 1
-                        readonly property int btnSize: Profile.isTablet ? 48 : 30
+                        readonly property int btnSize: activeTileRow.width < 340 ? 36 : (Profile.isTablet ? 44 : 30)
 
                         objectName: "qsActiveTileRow_" + activeTileRow.modelData
                         width: activeTilesCol.width
-                        height: Profile.isTablet ? 56 : 40
+                        height: Math.max(Profile.isTablet ? 56 : 40, activeTileRow.btnSize + 8)
+                        clip: true
                         chamferTL: false
                         chamferTR: true
                         chamferBL: false
@@ -568,6 +572,8 @@ Column {
                                 variant: "ghost"
                                 circular: false
                                 radius: Theme.chamferSm
+                                width: activeTileRow.btnSize
+                                height: activeTileRow.btnSize
                                 buttonSize: activeTileRow.btnSize
                                 enabled: activeTileRow.canMoveUp
                                 opacity: activeTileRow.canMoveUp ? 1.0 : 0.3
@@ -581,6 +587,8 @@ Column {
                                 variant: "ghost"
                                 circular: false
                                 radius: Theme.chamferSm
+                                width: activeTileRow.btnSize
+                                height: activeTileRow.btnSize
                                 buttonSize: activeTileRow.btnSize
                                 enabled: activeTileRow.canMoveDown
                                 opacity: activeTileRow.canMoveDown ? 1.0 : 0.3
@@ -594,6 +602,8 @@ Column {
                                 variant: "ghost"
                                 circular: false
                                 radius: Theme.chamferSm
+                                width: activeTileRow.btnSize
+                                height: activeTileRow.btnSize
                                 buttonSize: activeTileRow.btnSize
                                 enabled: activeTileRow.canHide
                                 opacity: activeTileRow.canHide ? 1.0 : 0.3
@@ -629,9 +639,11 @@ Column {
                 color: Theme.flintTextMuted
                 font.family: Theme.fontSans
                 font.pixelSize: Theme.px(11)
+                wrapMode: Text.Wrap
             }
 
             Flow {
+                id: hiddenTilesFlow
                 visible: root.hiddenTilePoolIds.length > 0
                 width: parent.width
                 spacing: 8
@@ -643,18 +655,19 @@ Column {
                         id: hiddenTileWrap
                         required property string modelData
                         objectName: "qsHiddenTileWrap_" + hiddenTileWrap.modelData
-                        implicitWidth: hiddenTileBadge.implicitWidth
-                        implicitHeight: Profile.isTablet ? 48 : 32
+                        implicitWidth: hiddenTileBadge.width
+                        implicitHeight: Math.max(Profile.isTablet ? 48 : 32, hiddenRow.implicitHeight + 10)
                         width: implicitWidth
                         height: implicitHeight
 
                         ChamferSurface {
                             id: hiddenTileBadge
                             anchors.centerIn: parent
-                            implicitWidth: hiddenRow.implicitWidth + 18
-                            implicitHeight: Profile.isTablet ? 48 : 32
+                            implicitWidth: Math.min(hiddenTilesFlow.width, hiddenRow.implicitWidth + 18)
+                            implicitHeight: Math.max(Profile.isTablet ? 48 : 32, hiddenRow.implicitHeight + 10)
                             width: implicitWidth
                             height: implicitHeight
+                            clip: true
                             chamferTL: false
                             chamferTR: true
                             chamferBL: false
@@ -688,10 +701,12 @@ Column {
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.min(implicitWidth, Math.max(20, hiddenTilesFlow.width - 56))
                                     text: QuickSettingsLayoutModel.tileLabel(hiddenTileWrap.modelData)
                                     color: Theme.chalkText
                                     font.family: Theme.fontSans
                                     font.pixelSize: Theme.px(11)
+                                    elide: Text.ElideRight
                                 }
                             }
                         }

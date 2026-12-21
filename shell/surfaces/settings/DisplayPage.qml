@@ -271,6 +271,7 @@ Column {
         }
 
         SettingRow {
+            id: hdrRow
             label: "HDR 保護"
             description: root.nightlightHdrDetected
                 ? "HDR 有効モニターを検出済み。自動スキップが動作しています。"
@@ -281,6 +282,7 @@ Column {
             highlighted: root.highlightItemId === "nightlight.disableOnHdr"
 
             InlayBadge {
+                maxWidth: Math.max(80, hdrRow.width - 20)
                 text: root.nightlightSkippedForHdr
                     ? "SKIPPING (HDR)"
                     : (root.nightlightDisableOnHdr ? "HDR保護 ON" : "HDR保護 OFF")
@@ -338,6 +340,7 @@ Column {
             color: Theme.flintTextMuted
             font.family: Theme.fontSans
             font.pixelSize: Theme.px(12)
+            wrapMode: Text.Wrap
         }
 
         Repeater {

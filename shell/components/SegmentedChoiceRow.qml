@@ -33,10 +33,10 @@ Column {
 
     FontMetrics {
         id: labelMetrics
-        font.family: Theme.fontMono
+        font.family: root.monospace ? Theme.fontMono : Theme.fontSans
         font.pixelSize: Math.max(1, Math.round(root.fontSize))
         font.weight: Font.DemiBold
-        font.letterSpacing: 0.8
+        font.letterSpacing: root.monospace ? 0.8 : 0.2
     }
 
     function _optionLabel(entry) {
@@ -52,7 +52,7 @@ Column {
         for (let i = 0; i < list.length; i++) {
             const rawLabel = root._optionLabel(list[i]);
             const displayLabel = root.monospace ? rawLabel.toUpperCase() : rawLabel;
-            const measured = Math.ceil(labelMetrics.advanceWidth(displayLabel)) + 4 + pad;
+            const measured = Math.ceil(labelMetrics.advanceWidth(displayLabel)) + 8 + pad;
             out.push(Math.max(measured, 40));
         }
         return out;
@@ -62,7 +62,7 @@ Column {
         const measured = root._measuredWidths;
         const out = [];
         for (let i = 0; i < measured.length; i++) {
-            out.push(root.optionWidth > 0 ? root.optionWidth : measured[i]);
+            out.push(root.optionWidth > 0 ? Math.max(root.optionWidth, measured[i]) : measured[i]);
         }
         return out;
     }
@@ -134,15 +134,21 @@ Column {
         font.letterSpacing: 0.8
     }
 
+    readonly property int _trayHeight: root._effectiveRows * root._resolvedRowHeight
+        + (root._effectiveRows - 1) * root._itemSpacing
+        + root._trayPad
+    readonly property int _rawTrayWidth: root._isConstrained
+        ? (root._effectiveColumns * root._computedSlotWidth + (root._effectiveColumns - 1) * root._itemSpacing + root._trayPad)
+        : (root._naturalTotalWidth + root._trayPad)
+
     RecessedWell {
         id: tray
         objectName: "segmentedChoiceTray"
+        clip: true
         implicitWidth: root._naturalTotalWidth + root._trayPad
-        implicitHeight: root._resolvedRowHeight + root._trayPad
-        width: root._isConstrained
-            ? (root._effectiveColumns * root._computedSlotWidth + (root._effectiveColumns - 1) * root._itemSpacing + root._trayPad)
-            : (root._naturalTotalWidth + root._trayPad)
-        height: root._effectiveRows * root._resolvedRowHeight + (root._effectiveRows - 1) * root._itemSpacing + root._trayPad
+        implicitHeight: root._trayHeight
+        width: root.width > 0 ? Math.min(root.width, root._rawTrayWidth) : root._rawTrayWidth
+        height: root._trayHeight
         fillColor: Theme.flintWell
         topBorderColor: Theme.wellBorder
         bottomBorderColor: Theme.wellCatchlight

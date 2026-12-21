@@ -22,11 +22,14 @@ Column {
     spacing: 6
 
     Item {
+        id: headerRow
         visible: root.title.length > 0 || root.badgeText.length > 0 || root.actionLabel.length > 0
         width: parent.width
+        clip: true
         implicitHeight: Math.max(
             Profile.isTablet && root.actionLabel.length > 0 ? 48 : 22,
-            titleRow.implicitHeight
+            titleRow.implicitHeight,
+            actionSlot.implicitHeight
         )
         height: implicitHeight
 
@@ -34,12 +37,18 @@ Column {
             id: titleRow
             anchors.left: parent.left
             anchors.right: actionSlot.left
-            anchors.rightMargin: 8
+            anchors.rightMargin: actionSlot.visible ? 8 : 0
             anchors.verticalCenter: parent.verticalCenter
+            clip: true
             spacing: 8
 
             Text {
+                id: sectionTitleText
                 anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(
+                    implicitWidth,
+                    Math.max(40, titleRow.width - (badgeItem.visible ? (badgeItem.width + 8) : 0))
+                )
                 text: String(root.title || "").toUpperCase()
                 color: Theme.flintTextMuted
                 font.family: Theme.fontMono
@@ -50,8 +59,10 @@ Column {
             }
 
             InlayBadge {
+                id: badgeItem
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.badgeText.length > 0
+                maxWidth: Math.max(60, titleRow.width > 0 ? Math.floor(titleRow.width * 0.55) : 160)
                 text: root.badgeText
                 active: root.badgeAmber
                 showCornerNotch: root.badgeAmber
@@ -73,13 +84,14 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.actionLabel.length > 0
             implicitWidth: visible ? actionBadge.implicitWidth : 0
-            implicitHeight: visible ? (Profile.isTablet ? 48 : actionBadge.implicitHeight) : 0
+            implicitHeight: visible ? Math.max(Profile.isTablet ? 48 : 0, actionBadge.implicitHeight) : 0
             width: implicitWidth
             height: implicitHeight
 
             InlayBadge {
                 id: actionBadge
                 anchors.centerIn: parent
+                maxWidth: Math.max(80, Math.floor(root.width * 0.45))
                 text: root.actionLabel
                 uppercase: false
                 clickable: true
@@ -99,6 +111,8 @@ Column {
         id: card
         width: parent.width
         implicitHeight: contentCol.implicitHeight + root.bodyPadding * 2
+        height: implicitHeight
+        clip: true
         chamferTL: false
         chamferTR: true
         chamferBL: false
@@ -111,10 +125,9 @@ Column {
 
         Column {
             id: contentCol
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: root.bodyPadding
+            x: root.bodyPadding
+            y: root.bodyPadding
+            width: Math.max(0, card.width - root.bodyPadding * 2)
             spacing: root.bodySpacing
         }
     }

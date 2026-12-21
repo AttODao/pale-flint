@@ -378,11 +378,18 @@ Column {
                     readonly property string keyText: String(ovRow.modelData.key || "")
                     readonly property string curText: SettingsModel.formatValue(ovRow.modelData.value)
                     readonly property string nixText: SettingsModel.formatValue(ovRow.modelData.nixValue)
+                    readonly property bool isStacked: ovRow.width > 0 && ovRow.width < 360
 
                     objectName: "overrideInspectorRow_" + ovRow.keyText
                     width: parent ? parent.width : 400
-                    implicitHeight: Math.max(Profile.isTablet ? 52 : 42, ovInfoCol.implicitHeight + 14)
+                    implicitHeight: Math.max(
+                        Profile.isTablet ? 52 : 42,
+                        ovRow.isStacked
+                            ? (ovInfoCol.implicitHeight + ovResetWrap.implicitHeight + 22)
+                            : (Math.max(ovInfoCol.implicitHeight, ovResetWrap.implicitHeight) + 14)
+                    )
                     height: implicitHeight
+                    clip: true
                     radius: 0
                     color: Theme.flintWell
                     border.width: 1
@@ -392,9 +399,11 @@ Column {
                         id: ovInfoCol
                         anchors.left: parent.left
                         anchors.leftMargin: 10
-                        anchors.right: ovResetWrap.left
-                        anchors.rightMargin: 8
-                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.right: ovRow.isStacked ? parent.right : ovResetWrap.left
+                        anchors.rightMargin: ovRow.isStacked ? 10 : 8
+                        anchors.top: ovRow.isStacked ? parent.top : undefined
+                        anchors.topMargin: ovRow.isStacked ? 8 : 0
+                        anchors.verticalCenter: ovRow.isStacked ? undefined : parent.verticalCenter
                         spacing: 2
 
                         Text {
@@ -421,17 +430,22 @@ Column {
                     Item {
                         id: ovResetWrap
                         objectName: "overrideInspectorReset_" + ovRow.keyText
-                        anchors.right: parent.right
-                        anchors.rightMargin: 8
-                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: ovRow.isStacked ? parent.left : undefined
+                        anchors.leftMargin: ovRow.isStacked ? 10 : 0
+                        anchors.right: ovRow.isStacked ? undefined : parent.right
+                        anchors.rightMargin: ovRow.isStacked ? 0 : 8
+                        anchors.top: ovRow.isStacked ? ovInfoCol.bottom : undefined
+                        anchors.topMargin: ovRow.isStacked ? 6 : 0
+                        anchors.verticalCenter: ovRow.isStacked ? undefined : parent.verticalCenter
                         implicitWidth: ovResetBadge.implicitWidth
-                        implicitHeight: Profile.isTablet ? 48 : 26
+                        implicitHeight: Math.max(Profile.isTablet ? 48 : 26, ovResetBadge.implicitHeight)
                         width: implicitWidth
                         height: implicitHeight
 
                         InlayBadge {
                             id: ovResetBadge
                             anchors.centerIn: parent
+                            maxWidth: Math.max(80, ovRow.width - 20)
                             text: "↺ Nixに戻す"
                             uppercase: false
                             chamferSize: Theme.chamferSm
@@ -455,6 +469,7 @@ Column {
 
         // 2-tap inline confirmation for clearing all setting overrides
         Flow {
+            id: resetAllFlow
             width: parent.width
             spacing: 8
 
@@ -462,7 +477,7 @@ Column {
                 id: resetAllWrap
                 objectName: "systemResetAllOverridesBtn"
                 implicitWidth: resetAllBadge.implicitWidth
-                implicitHeight: Profile.isTablet ? 48 : 34
+                implicitHeight: Math.max(Profile.isTablet ? 48 : 34, resetAllBadge.implicitHeight)
                 width: implicitWidth
                 height: implicitHeight
                 opacity: root.overrideEntries.length > 0 ? 1.0 : 0.45
@@ -470,6 +485,7 @@ Column {
                 InlayBadge {
                     id: resetAllBadge
                     anchors.centerIn: parent
+                    maxWidth: Math.max(80, resetAllFlow.width)
                     text: root._confirmResetAll
                         ? "本当にリセットしますか？ (もう一度タップ)"
                         : "全実行時オーバーライドをリセット"
@@ -508,13 +524,14 @@ Column {
                 visible: root._confirmResetAll
                 objectName: "systemResetAllCancelBtn"
                 implicitWidth: cancelBadge.implicitWidth
-                implicitHeight: Profile.isTablet ? 48 : 34
+                implicitHeight: Math.max(Profile.isTablet ? 48 : 34, cancelBadge.implicitHeight)
                 width: implicitWidth
                 height: implicitHeight
 
                 InlayBadge {
                     id: cancelBadge
                     anchors.centerIn: parent
+                    maxWidth: Math.max(80, resetAllFlow.width)
                     text: "キャンセル"
                     uppercase: false
                     chamferSize: Theme.chamferSm
@@ -572,6 +589,7 @@ Column {
         }
 
         SettingRow {
+            id: caldavSyncRow
             label: "CalDAV カレンダー同期"
             description: (root.caldavEnabled ? "有効" : "無効")
                 + " · アカウント " + root.caldavSourceCount + " 件"
@@ -579,12 +597,13 @@ Column {
                     ? (root.caldavSvc.refreshing ? "同期中..." : String(root.caldavSvc.lastSyncSummary || "未同期"))
                     : "サービス未接続")
             nixReadOnly: true
+            stacked: true
             highlighted: root.highlightItemId === "system.caldavSync"
 
             Item {
                 objectName: "systemCaldavSyncBtn"
                 implicitWidth: caldavSyncBadge.implicitWidth
-                implicitHeight: Profile.isTablet ? 48 : 30
+                implicitHeight: Math.max(Profile.isTablet ? 48 : 30, caldavSyncBadge.implicitHeight)
                 width: implicitWidth
                 height: implicitHeight
                 opacity: root.canSyncCaldav ? 1.0 : 0.45
@@ -592,6 +611,7 @@ Column {
                 InlayBadge {
                     id: caldavSyncBadge
                     anchors.centerIn: parent
+                    maxWidth: Math.max(80, caldavSyncRow.width - 20)
                     text: (root.caldavSvc && root.caldavSvc.refreshing) ? "同期中..." : "カレンダーを今すぐ同期"
                     uppercase: false
                     chamferSize: Theme.chamferSm

@@ -301,13 +301,14 @@ Rectangle {
                     id: overrideFilterWrap
                     objectName: "settingsOverrideFilterBtn"
                     implicitWidth: overrideFilterBadge.implicitWidth
-                    implicitHeight: Profile.isTablet ? 48 : 28
+                    implicitHeight: Math.max(Profile.isTablet ? 48 : 28, overrideFilterBadge.implicitHeight)
                     width: implicitWidth
                     height: implicitHeight
 
                     InlayBadge {
                         id: overrideFilterBadge
                         anchors.centerIn: parent
+                        maxWidth: Math.max(80, toolbarCol.width)
                         text: "変更済みのみ (" + root.totalOverrideCount + ")"
                         uppercase: false
                         active: root.onlyOverridden
@@ -336,7 +337,7 @@ Rectangle {
                     objectName: "settingsPageResetBtn"
                     visible: !root.showSearchResults && (!root._isDrilldown || root.drilldownShowingDetail)
                     implicitWidth: pageResetBadge.implicitWidth
-                    implicitHeight: Profile.isTablet ? 48 : 28
+                    implicitHeight: Math.max(Profile.isTablet ? 48 : 28, pageResetBadge.implicitHeight)
                     width: implicitWidth
                     height: implicitHeight
                     opacity: root.activeCategoryOverrideCount > 0 ? 1.0 : 0.45
@@ -344,6 +345,7 @@ Rectangle {
                     InlayBadge {
                         id: pageResetBadge
                         anchors.centerIn: parent
+                        maxWidth: Math.max(80, toolbarCol.width)
                         text: "↺ このページをNix既定値に戻す"
                             + (root.activeCategoryOverrideCount > 0 ? " (" + root.activeCategoryOverrideCount + ")" : "")
                         uppercase: false
@@ -546,7 +548,7 @@ Rectangle {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             contentWidth: width
-            contentHeight: detailWrapper.implicitHeight + 32
+            contentHeight: detailWrapper.implicitHeight
             clip: true
             boundsBehavior: Flickable.DragAndOvershootBounds
             boundsMovement: Flickable.FollowBoundsBehavior
@@ -563,7 +565,8 @@ Rectangle {
             Item {
                 id: detailWrapper
                 width: detailFlick.width
-                implicitHeight: detailInner.implicitHeight
+                implicitHeight: detailInner.implicitHeight + 32
+                height: implicitHeight
 
                 Column {
                     id: detailInner
@@ -611,6 +614,7 @@ Rectangle {
                                 width: detailInner.width
                                 implicitHeight: Math.max(Profile.isTablet ? 56 : 48, resCol.implicitHeight + 16)
                                 height: implicitHeight
+                                clip: true
                                 chamferTL: false
                                 chamferTR: true
                                 chamferBL: false
@@ -636,6 +640,8 @@ Rectangle {
                                         spacing: 6
 
                                         Text {
+                                            width: Math.min(implicitWidth, parent.width)
+                                            elide: Text.ElideRight
                                             text: String(resultRow.modelData.label || "")
                                             color: Theme.chalkText
                                             font.family: Theme.fontSans
@@ -644,6 +650,7 @@ Rectangle {
                                         }
 
                                         InlayBadge {
+                                            maxWidth: parent.width
                                             text: String(resultRow.modelData.categoryTitle || "")
                                             uppercase: false
                                             chamferSize: Theme.chamferSm
@@ -656,6 +663,7 @@ Rectangle {
                                         }
 
                                         InlayBadge {
+                                            maxWidth: parent.width
                                             visible: !!resultRow.modelData.overridden
                                             text: "OVERRIDE"
                                             active: true
@@ -711,10 +719,13 @@ Rectangle {
                             spacing: 4
 
                             Row {
+                                width: parent.width
                                 spacing: 8
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
+                                    width: 18
+                                    horizontalAlignment: Text.AlignHCenter
                                     text: String(root.activeCategoryMeta.icon || "")
                                     color: Theme.sparkAmber
                                     font.family: Theme.fontMono
@@ -723,11 +734,13 @@ Rectangle {
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.max(40, parent.width - 26)
                                     text: String(root.activeCategoryMeta.title || "")
                                     color: Theme.chalkText
                                     font.family: Theme.fontSans
                                     font.pixelSize: Theme.px(18)
                                     font.weight: Font.Bold
+                                    wrapMode: Text.Wrap
                                 }
                             }
 
