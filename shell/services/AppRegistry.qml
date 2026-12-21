@@ -185,8 +185,11 @@ Scope {
         }
     }
 
-    onAppResumed: function() {
-        if (root._pendingLaunchIntent !== null) {
+    onAppResumed: function(appId) {
+        const intent = root._pendingLaunchIntent;
+        if (!intent) return;
+        if (!intent.appId || !appId
+                || AppIdentity.stripDesktop(intent.appId) === AppIdentity.stripDesktop(appId)) {
             root._pendingLaunchIntent = null;
             launchIntentTimer.stop();
         }
@@ -403,27 +406,60 @@ Scope {
                 const addr = String(existing.address);
                 recordUsage(appId);
                 recordRecent(appId);
+                const pendingIntent = root._pendingLaunchIntent;
+                const matchesIntent = !!(pendingIntent && (!pendingIntent.appId
+                    || AppIdentity.stripDesktop(pendingIntent.appId) === AppIdentity.stripDesktop(appId)));
+                if (matchesIntent) {
+                    root._pendingLaunchIntent = null;
+                    launchIntentTimer.stop();
+                }
+                const intentAction = matchesIntent ? String(pendingIntent.action || "") : "";
+                const isSlideOverIntent = (intentAction === "slideover"
+                    || intentAction === "slideover-left"
+                    || intentAction === "slideover-right");
+
                 let wasStashed = false;
                 if (tabletWindowService) {
                     const stashedMap = tabletWindowService.stashedAddressMap();
                     wasStashed = !!(stashedMap && stashedMap[addr]);
-                    if (wasStashed) {
-                        tabletWindowService.unstashWindow(addr);
-                    }
-                    const pair = tabletWindowService.splitPair;
-                    const inActiveSplit = !!(tabletWindowService.isSplitActive
-                        && pair
-                        && (String(pair.primary || "") === addr || String(pair.secondary || "") === addr));
-                    const winMode = (typeof tabletWindowService.windowModeFor === "function")
-                        ? tabletWindowService.windowModeFor(addr)
-                        : "";
-                    const isFreeform = wasStashed || (winMode === "freeform") || !!existing.floating;
-                    _focusAndRaiseToplevel(existing, wasStashed);
-                    if (!inActiveSplit && !isFreeform && !existing.fullscreen && !existing.maximized) {
-                        tabletWindowService.maximize(addr);
+                    if (intentAction.length > 0) {
+                        if (wasStashed && !isSlideOverIntent) {
+                            tabletWindowService.unstashWindow(addr, { focus: false });
+                        }
+                        if (!isSlideOverIntent) {
+                            _focusAndRaiseToplevel(existing, wasStashed);
+                        }
+                        if (!(intentAction === "freeform" && wasStashed)) {
+                            root._applyWindowIntent(intentAction, addr, pendingIntent.activeBefore || "");
+                        }
+                    } else {
+                        if (wasStashed) {
+                            tabletWindowService.unstashWindow(addr);
+                        }
+                        const inActiveSplit = (typeof tabletWindowService.isWindowInSplit === "function")
+                            ? tabletWindowService.isWindowInSplit(addr)
+                            : !!(tabletWindowService.isSplitActive
+                                && tabletWindowService.splitPair
+                                && (String(tabletWindowService.splitPair.primary || "") === addr
+                                    || String(tabletWindowService.splitPair.secondary || "") === addr));
+                        const winMode = (typeof tabletWindowService.windowModeFor === "function")
+                            ? tabletWindowService.windowModeFor(addr)
+                            : "";
+                        const isFreeform = wasStashed || (winMode === "freeform") || !!existing.floating;
+                        _focusAndRaiseToplevel(existing, wasStashed);
+                        if (!inActiveSplit && !isFreeform && !existing.fullscreen && !existing.maximized) {
+                            tabletWindowService.maximize(addr);
+                        }
                     }
                 } else {
-                    _focusAndRaiseToplevel(existing, false);
+                    if (intentAction.length > 0) {
+                        if (!isSlideOverIntent) {
+                            _focusAndRaiseToplevel(existing, false);
+                        }
+                        root._applyWindowIntent(intentAction, addr, pendingIntent.activeBefore || "");
+                    } else {
+                        _focusAndRaiseToplevel(existing, false);
+                    }
                 }
                 appResumed(appId, addr);
                 appLaunched(appId);

@@ -234,9 +234,24 @@ function computeOverhangMaskRect(viewportWidth, barHeight, islandWidth, islandDr
     };
 }
 
-function shouldUseTrueFullscreen(isTabletFullscreen, tabletAlwaysVisible, tabletReserveSpace) {
-    if (!isTabletFullscreen) return false;
-    return !(!!tabletAlwaysVisible && tabletReserveSpace !== false);
+// Shell maximization on tablet ALWAYS uses Hyprland internal=1, client=0 so
+// WlrLayer.Top surfaces (NavBar, FreeformStashTab, SlideOverBar) and floating /
+// Slide Over windows stay visible above maximized apps. True fullscreen
+// (internal=2) is strictly reserved for explicit client/manual fullscreen.
+function shouldUseTrueFullscreen(_isTabletFullscreen, _tabletAlwaysVisible, _tabletReserveSpace) {
+    return false;
+}
+
+function ensureTabletDeviceRightModules(modules, isTabletDevice) {
+    var out = ListUtil.toArray(modules).slice();
+    if (!isTabletDevice) return out;
+    var required = ["windowedBadge", "osk"];
+    for (var i = required.length - 1; i >= 0; i--) {
+        if (out.indexOf(required[i]) === -1) {
+            out.unshift(required[i]);
+        }
+    }
+    return out;
 }
 
 function computeStatusBarState(opts) {

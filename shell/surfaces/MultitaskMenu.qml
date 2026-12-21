@@ -20,6 +20,7 @@ Scope {
     property bool gameModeActive: false
     property bool anyShadeOpen: false
     property bool trueFullscreenActive: false
+    property bool statusBarPeeking: false
     property bool dockPeeking: false
     property bool anyOverlayOpen: false
 
@@ -27,7 +28,10 @@ Scope {
     readonly property var activeWin: CompositorAdapter.activeToplevel
     readonly property string winAddress: activeWin ? String(activeWin.address || "") : ""
     readonly property string winTitle: activeWin ? String(activeWin.title || activeWin.appId || "Window") : ""
-    readonly property bool isSplitActive: !!(tabletWindowService && tabletWindowService.isSplitActive)
+    readonly property bool isSplitActive: !!(tabletWindowService
+        && winAddress.length > 0
+        && typeof tabletWindowService.isWindowInSplit === "function"
+        && tabletWindowService.isWindowInSplit(winAddress))
     readonly property bool isSlideOverActive: !!(
         slideOverService
         && slideOverService.visible
@@ -63,7 +67,7 @@ Scope {
 
     readonly property bool pillVisible: menuAvailable
         && !embedInSlimBar
-        && !(barAlwaysVisible && trueFullscreenActive)
+        && (!trueFullscreenActive || statusBarPeeking || active)
 
     readonly property string windowMode: MultitaskModel.resolveWindowMode(activeWin, isSplitActive, isSlideOverActive)
     readonly property var actions: MultitaskModel.buildActions(windowMode, slideOverEnabled)
@@ -113,21 +117,21 @@ Scope {
         }
 
         if (id === "fullscreen") {
-            if (root.isSlideOverActive && root.slideOverService) {
-                root.slideOverService.detach(addr);
-            } else if (root.tabletWindowService) {
+            if (root.tabletWindowService) {
                 root.tabletWindowService.maximize(addr);
+            } else if (root.isSlideOverActive && root.slideOverService) {
+                root.slideOverService.detach(addr);
             } else {
                 CompositorAdapter.setMaximized(addr, true);
             }
             root.close();
         } else if (id === "split") {
-            if (root.isSlideOverActive && root.slideOverService) {
-                root.slideOverService.detach(addr);
-            }
             if (root.tabletWindowService) {
                 root.tabletWindowService.enterSplit(addr, "");
             } else {
+                if (root.isSlideOverActive && root.slideOverService && typeof root.slideOverService.detachForTransition === "function") {
+                    root.slideOverService.detachForTransition(addr);
+                }
                 CompositorAdapter.snapToplevel(addr, root.isPortrait ? "up" : "left");
             }
             root.close();
@@ -141,11 +145,11 @@ Scope {
             }
             root.close();
         } else if (id === "freeform") {
-            if (root.isSlideOverActive && root.slideOverService) {
-                root.slideOverService.detach(addr);
-            }
             if (root.tabletWindowService) {
                 root.tabletWindowService.toggleFreeform(addr);
+            } else if (root.isSlideOverActive && root.slideOverService && typeof root.slideOverService.detachForTransition === "function") {
+                root.slideOverService.detachForTransition(addr);
+                CompositorAdapter.setFloating(addr, true);
             } else {
                 CompositorAdapter.toggleFloat(addr);
             }

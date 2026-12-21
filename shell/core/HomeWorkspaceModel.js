@@ -13,13 +13,36 @@ function _toList(val) {
     return out;
 }
 
+function findLowestFreeWorkspace(toplevels, excludeWorkspaceIds) {
+    var occupied = {};
+    var excludes = _toList(excludeWorkspaceIds);
+    for (var e = 0; e < excludes.length; e++) {
+        var ex = Number(excludes[e]);
+        if (isFinite(ex) && ex >= 1) {
+            occupied[Math.floor(ex)] = true;
+        }
+    }
+    var list = _toList(toplevels);
+    for (var i = 0; i < list.length; i++) {
+        var win = list[i];
+        if (!win) continue;
+        var wsId = Number(win.workspaceId);
+        if (!isFinite(wsId) || wsId < 1) continue;
+        occupied[Math.floor(wsId)] = true;
+    }
+    var targetWs = 1;
+    while (occupied[targetWs]) {
+        targetWs += 1;
+    }
+    return targetWs;
+}
+
 function planHomeReturn(homeWorkspaceId, toplevels) {
     var homeWs = (typeof homeWorkspaceId === "number" && isFinite(homeWorkspaceId) && homeWorkspaceId >= 1)
         ? Math.floor(homeWorkspaceId)
         : 1;
 
     var list = _toList(toplevels);
-    var occupied = {};
     var homeWindows = [];
 
     for (var i = 0; i < list.length; i++) {
@@ -28,7 +51,6 @@ function planHomeReturn(homeWorkspaceId, toplevels) {
         var wsId = Number(win.workspaceId);
         if (!isFinite(wsId) || wsId < 1) continue;
         wsId = Math.floor(wsId);
-        occupied[wsId] = true;
         if (wsId === homeWs) {
             var addr = String(win.address || "");
             if (addr.length > 0) {
@@ -44,10 +66,7 @@ function planHomeReturn(homeWorkspaceId, toplevels) {
         };
     }
 
-    var targetWs = 1;
-    while (targetWs === homeWs || occupied[targetWs]) {
-        targetWs += 1;
-    }
+    var targetWs = findLowestFreeWorkspace(list, [homeWs]);
 
     var moveCommands = [];
     for (var j = 0; j < homeWindows.length; j++) {

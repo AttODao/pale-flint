@@ -79,7 +79,16 @@ in
       autoSwitch = lib.mkOption {
         type = lib.types.bool;
         default = true;
-        description = "Automatically shift tablet density toward laptop mode when a hardware keyboard or pointer is attached.";
+        description = "Automatically switch tablet mode when a hardware keyboard or pointer is attached.";
+      };
+
+      tabletTargetMode = lib.mkOption {
+        type = lib.types.enum [
+          "windowed"
+          "laptop"
+        ];
+        default = "windowed";
+        description = "Target mode when hardware keyboard or pointer attaches on a tablet profile (\"windowed\" keeps tablet touch UI in Tablet Windowed mode; \"laptop\" switches to compact laptop density).";
       };
 
       keepTabletGestures = lib.mkOption {

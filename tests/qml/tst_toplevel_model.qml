@@ -67,11 +67,27 @@ TestCase {
 
         var maxWin = ToplevelModel.normalizeToplevel({
             address: "0xmax",
-            lastIpcObject: { "class": "floorp", fullscreen: 1, floating: false, pinned: false }
+            lastIpcObject: { "class": "floorp", fullscreen: 1, fullscreenClient: 0, floating: false, pinned: false }
         });
         compare(maxWin.fullscreen, true);
         compare(maxWin.maximized, true);
         compare(maxWin.trueFullscreen, false);
+
+        var clientFsWin = ToplevelModel.normalizeToplevel({
+            address: "0xclientfs",
+            lastIpcObject: { "class": "mpv", fullscreen: 1, fullscreenClient: 2, floating: false, pinned: false }
+        });
+        compare(clientFsWin.fullscreen, true);
+        compare(clientFsWin.maximized, true);
+        compare(clientFsWin.trueFullscreen, true);
+
+        var clientOnlyFsWin = ToplevelModel.normalizeToplevel({
+            address: "0xclientonly",
+            lastIpcObject: { "class": "mpv", fullscreen: 0, fullscreenClient: 2, floating: false, pinned: false }
+        });
+        compare(clientOnlyFsWin.fullscreen, true);
+        compare(clientOnlyFsWin.maximized, false);
+        compare(clientOnlyFsWin.trueFullscreen, true);
 
         var normalWin = ToplevelModel.normalizeToplevel({
             address: "0xnorm",

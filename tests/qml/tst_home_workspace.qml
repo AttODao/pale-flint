@@ -102,4 +102,17 @@ TestCase {
         compare(CompositorAdapter.activeWorkspace.id, 1);
         compare(CompositorAdapter.toplevels[0].workspaceId, 2);
     }
+
+    function test_findLowestFreeWorkspace() {
+        compare(HomeWorkspaceModel.findLowestFreeWorkspace([], [1]), 2);
+        compare(HomeWorkspaceModel.findLowestFreeWorkspace([
+            { address: "0x1", workspaceId: 2 },
+            { address: "0x2", workspaceId: 3 },
+            { address: "0x3", workspaceId: 5 }
+        ], [1]), 4);
+        compare(HomeWorkspaceModel.findLowestFreeWorkspace([
+            { address: "0x1", workspaceId: 2 },
+            { address: "0x2", workspaceId: -99 }
+        ], [1, 2]), 3);
+    }
 }

@@ -321,7 +321,7 @@ QtObject {
         stateUpdated();
     }
 
-    function stashFloating(address, stash, workspaceId, rect) {
+    function stashFloating(address, stash, workspaceId, rect, skipFocus) {
         const targetWs = stash
             ? -99
             : ((typeof workspaceId === "number" && workspaceId > 0)
@@ -331,7 +331,8 @@ QtObject {
             address: address,
             stash: !!stash,
             workspaceId: targetWs,
-            rect: rect || null
+            rect: rect || null,
+            skipFocus: !!skipFocus
         });
         for (let i = 0; i < toplevels.length; i++) {
             if (toplevels[i].address === address) {
@@ -346,7 +347,7 @@ QtObject {
                 break;
             }
         }
-        if (!stash && address) {
+        if (!stash && !skipFocus && address) {
             focusToplevel(address);
         } else {
             _recomputeFocused();

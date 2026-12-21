@@ -116,6 +116,15 @@ QtObject {
         const addr = String(address || (CompositorAdapter.activeToplevel ? (CompositorAdapter.activeToplevel.address || "") : ""));
         if (!addr) return false;
 
+        if (tabletWindowService) {
+            if (typeof tabletWindowService.isStashed === "function" && tabletWindowService.isStashed(addr)) {
+                tabletWindowService.unstashWindow(addr, { focus: false });
+            }
+            if (typeof tabletWindowService.isWindowInSplit === "function" && tabletWindowService.isWindowInSplit(addr)) {
+                tabletWindowService.removeFromSplit(addr);
+            }
+        }
+
         const prevActive = activeAddress;
         const wasVisible = visible;
         const nextState = Model.attachWindow(_state, addr);
@@ -129,8 +138,8 @@ QtObject {
         return true;
     }
 
-    function detach(address) {
-        const addr = _resolveAddress(address);
+    function detachForTransition(address) {
+        const addr = String(address || "");
         if (!addr || !Model.hasAddress(_state, addr)) return false;
 
         const wasActive = (addr === activeAddress);
@@ -140,11 +149,6 @@ QtObject {
 
         CompositorAdapter.setSlideOverHidden(addr, false, 0);
         CompositorAdapter.setPinned(addr, false);
-        if (tabletWindowService && Profile.isTabletFullscreen) {
-            tabletWindowService.maximize(addr);
-        } else {
-            CompositorAdapter.focusToplevel(addr);
-        }
         windowDetached(addr);
 
         if (wasActive && wasVisible && nextState.visible) {
@@ -154,6 +158,34 @@ QtObject {
             }
         }
         slideOverChanged();
+        return true;
+    }
+
+    function detachAll() {
+        const items = stack.slice();
+        if (items.length === 0) return 0;
+        _state = Model.createState(configuredEdge);
+        for (let i = 0; i < items.length; i++) {
+            const addr = String(items[i] || "");
+            if (!addr) continue;
+            CompositorAdapter.setSlideOverHidden(addr, false, 0);
+            CompositorAdapter.setPinned(addr, false);
+            windowDetached(addr);
+        }
+        slideOverChanged();
+        return items.length;
+    }
+
+    function detach(address) {
+        const addr = _resolveAddress(address);
+        if (!addr || !Model.hasAddress(_state, addr)) return false;
+
+        detachForTransition(addr);
+        if (tabletWindowService && Profile.isTabletFullscreen) {
+            tabletWindowService.maximize(addr);
+        } else {
+            CompositorAdapter.focusToplevel(addr);
+        }
         return true;
     }
 

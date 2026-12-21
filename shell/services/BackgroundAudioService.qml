@@ -241,6 +241,14 @@ Scope {
         }
     }
 
+    Connections {
+        target: root.tabletWindowService
+        ignoreUnknownSignals: true
+        function onStashChanged() {
+            root.scheduleSync(80);
+        }
+    }
+
     Timer {
         id: syncDebounceTimer
         interval: 80

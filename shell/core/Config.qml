@@ -58,6 +58,7 @@ QtObject {
             },
             convergence: {
                 autoSwitch: true,
+                tabletTargetMode: "windowed",
                 override: "auto",
                 keepTabletGestures: true
             },

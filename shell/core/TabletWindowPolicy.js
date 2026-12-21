@@ -240,6 +240,29 @@ function transitionEnterSplit(state, addrA, addrB, isPortrait, preferredRatio) {
     return { commands: commands, state: next, orientation: edges.orientation };
 }
 
+function transitionEnterFreeform(state, address) {
+    var st = state || createState();
+    var next = {
+        modes: _cloneModes(st.modes),
+        splitPair: _cloneSplitPair(st.splitPair)
+    };
+    var addr = String(address || "");
+    if (!addr) return { commands: [], state: next, mode: "freeform" };
+
+    if (isInSplit(next, addr)) {
+        next.splitPair = null;
+    }
+    next.modes[addr] = "freeform";
+    return {
+        commands: [
+            { type: "unmaximizeIfMaximized", address: addr },
+            { type: "floatIfTiled", address: addr }
+        ],
+        state: next,
+        mode: "freeform"
+    };
+}
+
 function transitionToggleFreeform(state, address, currentlyFloating) {
     var st = state || createState();
     var next = {

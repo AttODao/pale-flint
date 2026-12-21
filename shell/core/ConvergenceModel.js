@@ -102,22 +102,26 @@ function classifyDevices(devicesObj) {
     return result;
 }
 
-function resolveEffectiveProfile(configuredProfile, autoSwitch, overrideMode, hardwareInputAttached, keepTabletGestures) {
+function resolveEffectiveProfile(configuredProfile, autoSwitch, overrideMode, hardwareInputAttached, keepTabletGestures, tabletTargetMode) {
     var cfg = String(configuredProfile || "desktop");
     var ov = String(overrideMode || "auto");
+    var target = (String(tabletTargetMode || "windowed") === "laptop") ? "laptop" : "windowed";
     var isTabletDevice = (cfg === "tablet");
+    var isConverged = (isTabletDevice && autoSwitch !== false && !!hardwareInputAttached && ov === "auto");
     var effective = cfg;
 
     if (ov === "tablet" || ov === "desktop" || ov === "laptop") {
         effective = ov;
-    } else if (isTabletDevice && autoSwitch !== false && !!hardwareInputAttached) {
-        effective = "laptop";
+    } else if (isConverged) {
+        effective = (target === "laptop") ? "laptop" : "tablet";
     }
 
     return {
         effectiveProfile: effective,
         isTabletDevice: isTabletDevice,
+        isConverged: isConverged,
         convergedToLaptop: isTabletDevice && effective === "laptop",
+        convergedToWindowed: isConverged && target === "windowed",
         keepTabletGestures: isTabletDevice && (keepTabletGestures !== false)
     };
 }

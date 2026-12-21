@@ -54,21 +54,76 @@ TestCase {
     function test_tabletConvergenceAutoSwitchAndOverride() {
         Config.loadConfigObject({
             profile: "tablet",
+            tablet: {
+                displayMode: "fullscreen"
+            },
             convergence: {
                 autoSwitch: true,
                 override: "auto"
             }
         });
         compare(Profile.activeProfile, "tablet");
+        compare(Profile.convergenceTargetMode, "windowed");
+        verify(!Profile.isConverged);
+        verify(Profile.isTabletFullscreen);
 
+        // Default Owner #1A: attaching hardware keyboard/pointer switches to Tablet Windowed.
+        Profile.hardwareInputAttached = true;
+        compare(Profile.activeProfile, "tablet");
+        verify(Profile.isTablet);
+        verify(Profile.isConverged);
+        verify(Profile.isTabletWindowed);
+        verify(!Profile.isTabletFullscreen);
+        verify(!Profile.blurEnabled); // Still a tablet device (Turnip GPU)
+
+        // Manual display-mode toggle works while converged without mutating config/state displayMode.
+        Profile.setTabletDisplayMode("toggle");
+        compare(Profile.tabletDisplayMode, "fullscreen");
+        verify(Profile.isTabletFullscreen);
+        verify(Profile.isConverged);
+        compare(Config.stateData.tablet ? Config.stateData.tablet.displayMode : undefined, undefined);
+
+        Profile.setTabletDisplayMode("toggle");
+        compare(Profile.tabletDisplayMode, "windowed");
+        verify(Profile.isTabletWindowed);
+
+        // Detaching restores declarative tablet.displayMode ("fullscreen").
+        Profile.hardwareInputAttached = false;
+        verify(!Profile.isConverged);
+        compare(Profile.tabletDisplayMode, "fullscreen");
+        verify(Profile.isTabletFullscreen);
+
+        // Opt-in convergence.tabletTargetMode = "laptop" switches density to laptop.
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: { displayMode: "fullscreen" },
+            convergence: {
+                autoSwitch: true,
+                tabletTargetMode: "laptop",
+                override: "auto"
+            }
+        });
         Profile.hardwareInputAttached = true;
         compare(Profile.activeProfile, "laptop");
         verify(Profile.isLaptop);
-        verify(!Profile.blurEnabled); // Still a tablet device (Turnip GPU)
+        verify(Profile.isConverged);
+        verify(!Profile.blurEnabled);
 
+        // Manual override to tablet wins even while hardware input is attached.
         Profile.setConvergenceOverride("tablet");
         compare(Profile.activeProfile, "tablet");
         verify(Profile.isTablet);
+        verify(!Profile.isConverged);
+
+        // Manual laptop override + setTabletDisplayMode("toggle") toggles cleanly against effective mode.
+        Profile.hardwareInputAttached = false;
+        Profile.setConvergenceOverride("laptop");
+        compare(Profile.activeProfile, "laptop");
+        compare(Profile.tabletDisplayMode, "fullscreen");
+        Profile.setTabletDisplayMode("toggle");
+        compare(Profile.tabletDisplayMode, "windowed");
+        Profile.setTabletDisplayMode("toggle");
+        compare(Profile.tabletDisplayMode, "fullscreen");
     }
 
     function test_tabletDisplayModeFullscreenVsWindowed() {

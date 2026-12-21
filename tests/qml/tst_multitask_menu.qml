@@ -23,7 +23,8 @@ TestCase {
         compare(MultitaskModel.resolveWindowMode({ floating: false }, false, false), "fullscreen");
         compare(MultitaskModel.resolveWindowMode({ floating: true }, false, false), "freeform");
         compare(MultitaskModel.resolveWindowMode({ lastIpcObject: { floating: true } }, false, false), "freeform");
-        compare(MultitaskModel.resolveWindowMode({ floating: true }, true, false), "split");
+        compare(MultitaskModel.resolveWindowMode({ floating: true }, true, false), "freeform");
+        compare(MultitaskModel.resolveWindowMode({ floating: false }, true, false), "split");
         compare(MultitaskModel.resolveWindowMode({ floating: true }, true, true), "slideover");
     }
 
@@ -100,7 +101,14 @@ TestCase {
         const pillVisBlock = menuSrc.slice(pillVisIdx, menuSrc.indexOf("readonly property string windowMode:", pillVisIdx));
         verify(pillVisBlock.indexOf("menuAvailable") >= 0);
         verify(pillVisBlock.indexOf("!embedInSlimBar") >= 0);
-        verify(pillVisBlock.indexOf("!(barAlwaysVisible && trueFullscreenActive)") >= 0);
+        verify(pillVisBlock.indexOf("!trueFullscreenActive || statusBarPeeking || active") >= 0);
+        verify(menuSrc.indexOf("tabletWindowService.isWindowInSplit(winAddress)") >= 0);
+        verify(menuSrc.indexOf("property bool statusBarPeeking: false") >= 0);
+        const freeformBranchIdx = menuSrc.indexOf('} else if (id === "freeform") {');
+        verify(freeformBranchIdx >= 0);
+        const freeformBranch = menuSrc.slice(freeformBranchIdx, menuSrc.indexOf('} else if (id === "swap") {', freeformBranchIdx));
+        verify(freeformBranch.indexOf("root.slideOverService.detach(addr)") < 0);
+        verify(freeformBranch.indexOf("root.tabletWindowService.toggleFreeform(addr)") >= 0);
         verify(menuSrc.indexOf("Profile.isTablet") >= 0);
         verify(menuSrc.indexOf("!gameModeActive") >= 0);
         verify(menuSrc.indexOf("!anyShadeOpen") >= 0);

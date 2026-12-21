@@ -3,18 +3,18 @@
 // Pure model helpers for the iPadOS-style top-center multitasking menu pill & popover.
 // Zero Quickshell imports so qmltestrunner tests it directly.
 
-function resolveWindowMode(activeWin, isSplitActive, isSlideOverActive) {
+function resolveWindowMode(activeWin, isActiveWinInSplit, isSlideOverActive) {
     if (isSlideOverActive) {
         return "slideover";
-    }
-    if (isSplitActive) {
-        return "split";
     }
     if (activeWin && (
         activeWin.floating === true
         || (activeWin.lastIpcObject && activeWin.lastIpcObject.floating === true)
     )) {
         return "freeform";
+    }
+    if (isActiveWinInSplit) {
+        return "split";
     }
     return "fullscreen";
 }

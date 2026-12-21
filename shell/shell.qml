@@ -41,6 +41,7 @@ ShellRoot {
     // MRU window address order for bottom gesture pill quick app switching.
     property var mruOrder: []
     property var _pendingNotifRecords: []
+    property bool _osdReady: false
 
     function _effectiveLidStatePath() {
         const raw = (Config.idle && Config.idle.lidStatePath) ? String(Config.idle.lidStatePath).trim() : "";
@@ -119,6 +120,7 @@ ShellRoot {
         const stPath = Quickshell.env("PALE_FLINT_STATE")
             || (xdgState ? (xdgState + "/pale-flint/state.json") : "");
         Config.configurePaths(cfgPath, stPath);
+        root._osdReady = true;
 
         const compBackend = Quickshell.env("PALE_FLINT_COMPOSITOR") || "hyprland";
         const adapter = CompositorAdapter.selectBackend(compBackend);
@@ -272,6 +274,7 @@ ShellRoot {
 
     TabletWindowService {
         id: tabletWindowSvc
+        slideOverService: slideOverSvc
     }
 
     SensorService {
@@ -372,6 +375,28 @@ ShellRoot {
 
     ScreenshotService {
         id: screenshotSvc
+    }
+
+    Connections {
+        target: convergenceSvc
+        function onConvergenceChanged(hardwareAttached, effectiveProfile) {
+            if (!root._osdReady || !Profile.isTabletDevice) return;
+            const modeText = hardwareAttached
+                ? (effectiveProfile === "laptop" ? "CONVERGED // LAPTOP" : "CONVERGED // WINDOWED")
+                : (Profile.isTabletWindowed ? "TABLET // WINDOWED" : "TABLET // FULL");
+            osdOverlay.show(hardwareAttached ? "󰌌" : "󰓶", modeText, 0, false, false);
+        }
+    }
+
+    Connections {
+        target: Profile
+        function onTabletDisplayModeChanged() {
+            if (!root._osdReady || !Profile.isTablet) return;
+            const label = Profile.isTabletWindowed
+                ? (Profile.isConverged ? "CONVERGED // WINDOWED" : "TABLET // WINDOWED")
+                : "TABLET // FULL";
+            osdOverlay.show(Profile.isTabletWindowed ? "󰖲" : "󰊓", label, 0, false, false);
+        }
     }
 
     Connections {
@@ -1055,6 +1080,7 @@ ShellRoot {
         gameModeActive: gameModeSvc.active
         anyShadeOpen: root.anyShadeOpen
         trueFullscreenActive: root.activeWindowTrueFullscreen
+        statusBarPeeking: root.anyStatusBarPeekActive
         dockPeeking: root.anyDockPeeking
         anyOverlayOpen: root.anyOverlayExceptMultitask
     }

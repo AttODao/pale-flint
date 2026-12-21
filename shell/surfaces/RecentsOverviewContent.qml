@@ -730,7 +730,12 @@ Item {
                                                 cardWrap._dragActiveSincePress = false;
                                                 return;
                                             }
-                                            if (root.tabletWindowService && Profile.isTabletFullscreen && !root.tabletWindowService.isSplitActive) {
+                                            if (root.tabletWindowService
+                                                    && Profile.isTabletFullscreen
+                                                    && !(typeof root.tabletWindowService.isWindowInSplit === "function"
+                                                        ? root.tabletWindowService.isWindowInSplit(cardWrap.address)
+                                                        : root.tabletWindowService.isSplitActive)
+                                                    && !(cardWrap.windowObj && cardWrap.windowObj.floating)) {
                                                 root.tabletWindowService.maximize(cardWrap.address);
                                             } else {
                                                 CompositorAdapter.focusToplevel(cardWrap.address);

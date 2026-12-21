@@ -374,9 +374,9 @@ Item {
 
             compare(BarLayoutModel.shouldUseTrueFullscreen(false, false, true), false);
             compare(BarLayoutModel.shouldUseTrueFullscreen(false, true, true), false);
-            compare(BarLayoutModel.shouldUseTrueFullscreen(true, false, true), true);
-            compare(BarLayoutModel.shouldUseTrueFullscreen(true, false, false), true);
-            compare(BarLayoutModel.shouldUseTrueFullscreen(true, true, false), true);
+            compare(BarLayoutModel.shouldUseTrueFullscreen(true, false, true), false);
+            compare(BarLayoutModel.shouldUseTrueFullscreen(true, false, false), false);
+            compare(BarLayoutModel.shouldUseTrueFullscreen(true, true, false), false);
             compare(BarLayoutModel.shouldUseTrueFullscreen(true, true, true), false);
             compare(BarLayoutModel.shouldUseTrueFullscreen(true, true, undefined), false);
         }
@@ -421,6 +421,14 @@ Item {
 
             compare(BarLayoutModel.normalizeModuleId("windowed-badge"), "windowedBadge");
             compare(BarLayoutModel.normalizeModuleId("windowedBadge"), "windowedBadge");
+
+            // Tablet devices converged/switched to laptop/desktop keep windowedBadge + osk visible.
+            const kept = BarLayoutModel.ensureTabletDeviceRightModules(["privacy", "systemCluster"], true);
+            compare(kept, ["windowedBadge", "osk", "privacy", "systemCluster"]);
+            const noDup = BarLayoutModel.ensureTabletDeviceRightModules(["windowedBadge", "privacy", "osk"], true);
+            compare(noDup, ["windowedBadge", "privacy", "osk"]);
+            const pcUnchanged = BarLayoutModel.ensureTabletDeviceRightModules(["privacy", "systemCluster"], false);
+            compare(pcUnchanged, ["privacy", "systemCluster"]);
 
             const xhr = new XMLHttpRequest();
             xhr.open("GET", Qt.resolvedUrl("../../shell/surfaces/StatusBar.qml"), false);

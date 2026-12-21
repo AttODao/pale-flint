@@ -56,7 +56,8 @@ PanelWindow {
     visible: Profile.isTablet
         && !isHomeVisible
         && !!tabletWindowService
-        && tabletWindowService.isSplitActive
+        && tabletWindowService.isSplitActiveOnCurrentWorkspace
+        && !!(tabletWindowService.splitPair && tabletWindowService.splitPair.secondary)
 
     anchors {
         top: true
@@ -94,7 +95,7 @@ PanelWindow {
 
     function _commitRelease(posPx) {
         const svc = root.tabletWindowService;
-        if (!svc || !svc.isSplitActive) return;
+        if (!svc || !svc.isSplitActiveOnCurrentWorkspace) return;
         const pair = svc.splitPair;
         const res = _classifyAt(posPx);
         if (res.action === "dismiss-primary") {
@@ -224,7 +225,7 @@ PanelWindow {
                 const now = Date.now();
                 if (root._lastTapMs > 0 && (now - root._lastTapMs) <= 320) {
                     root._lastTapMs = 0;
-                    if (root.tabletWindowService && root.tabletWindowService.isSplitActive) {
+                    if (root.tabletWindowService && root.tabletWindowService.isSplitActiveOnCurrentWorkspace) {
                         root.tabletWindowService.swapSplit();
                     }
                 } else {

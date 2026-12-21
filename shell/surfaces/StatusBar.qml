@@ -112,11 +112,14 @@ PanelWindow {
 
     readonly property var rightModules: Profile.isTablet
         ? tabletCustomModules.concat(profileSlots.right)
-        : BarLayoutModel.resolveSlotModules(
-            (Config.bar && Config.bar.modules) ? Config.bar.modules.right : null,
-            profileSlots.right,
-            customModuleNames,
-            { isTabletFullscreen: false }
+        : BarLayoutModel.ensureTabletDeviceRightModules(
+            BarLayoutModel.resolveSlotModules(
+                (Config.bar && Config.bar.modules) ? Config.bar.modules.right : null,
+                profileSlots.right,
+                customModuleNames,
+                { isTabletFullscreen: false }
+            ),
+            Profile.isTabletDevice
         )
 
     readonly property var _moduleComponents: ({

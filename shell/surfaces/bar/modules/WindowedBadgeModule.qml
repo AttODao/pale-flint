@@ -2,7 +2,7 @@ import QtQuick
 import "../../../core"
 import "../../../components"
 
-// Mode badge displaying HOME / WINDOWED / SPLIT / SLIDE.
+// Mode badge displaying HOME / CONVERGED / WINDOWED / LAPTOP / SPLIT / SLIDE.
 // Uses Pale Chalk inlay + sparkAmber corner notch when in an active multitask mode.
 Item {
     id: root
@@ -12,14 +12,25 @@ Item {
     readonly property bool isSplit: !!(bar && bar.isSplitActive)
     readonly property bool isSlide: !!(bar && bar.isSlideOverActive)
     readonly property bool isWindowed: Profile.isTabletWindowed
+    readonly property bool isConvergedWindowed: Profile.isConverged && Profile.isTabletWindowed
+    readonly property bool isLaptopOnTablet: Profile.isTabletDevice && !Profile.isTablet
     readonly property string modeLabel: isHome
         ? "HOME"
-        : (isSlide ? "SLIDE" : (isSplit ? "SPLIT" : (isWindowed ? "WINDOWED" : "FULL")))
-    readonly property bool isMultitaskActive: isSplit || isSlide || isWindowed
-    readonly property bool moduleVisible: isWindowed || (!Profile.isTabletFullscreen && (isHome || isSplit || isSlide))
+        : (isSlide
+            ? "SLIDE"
+            : (isSplit
+                ? "SPLIT"
+                : (isLaptopOnTablet
+                    ? (Profile.isLaptop ? "LAPTOP" : "DESKTOP")
+                    : (isConvergedWindowed
+                        ? "CONVERGED"
+                        : (isWindowed ? "WINDOWED" : "FULL")))))
+    readonly property bool isMultitaskActive: isSplit || isSlide || isWindowed || isLaptopOnTablet
+    readonly property bool moduleVisible: isWindowed || isLaptopOnTablet || (!Profile.isTabletFullscreen && (isHome || isSplit || isSlide))
+    readonly property bool canToggle: isWindowed || isLaptopOnTablet
 
     implicitWidth: badge.implicitWidth
-    implicitHeight: isWindowed ? 28 : 22
+    implicitHeight: (isWindowed || isLaptopOnTablet) ? 28 : 22
     width: implicitWidth
     height: implicitHeight
 
@@ -37,9 +48,11 @@ Item {
         fontPixelSize: 10
         horizontalPadding: 8
         verticalPadding: 3
-        clickable: root.isWindowed
+        clickable: root.canToggle
         onClicked: {
-            if (root.isWindowed) {
+            if (root.isLaptopOnTablet) {
+                Profile.setConvergenceOverride("tablet");
+            } else if (root.isWindowed) {
                 Profile.setTabletDisplayMode("fullscreen");
             }
         }

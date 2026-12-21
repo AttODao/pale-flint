@@ -92,7 +92,8 @@ TestCase {
         const src = _readRelativeFile("../../shell/surfaces/SplitDivider.qml");
         verify(src.length > 0);
         verify(src.indexOf("pale-flint-split-divider") >= 0);
-        verify(src.indexOf("tabletWindowService.isSplitActive") >= 0);
+        verify(src.indexOf("tabletWindowService.isSplitActiveOnCurrentWorkspace") >= 0);
+        verify(src.indexOf("tabletWindowService.splitPair.secondary") >= 0);
         verify(src.indexOf("SplitModel.SNAP_PRESETS") >= 0);
         verify(src.indexOf("DragHandler {") >= 0);
         verify(src.indexOf("TapHandler {") >= 0);

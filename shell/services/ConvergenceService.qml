@@ -19,6 +19,8 @@ Scope {
     readonly property bool autoSwitchEnabled: Profile.autoSwitchEnabled
     readonly property bool keepTabletGestures: Profile.keepTabletGestures
     readonly property bool hardwareInputAttached: Profile.hardwareInputAttached
+    readonly property bool isConverged: Profile.isConverged
+    readonly property bool convergedToWindowed: Profile.isConverged && Profile.isTabletWindowed
     readonly property bool convergedToLaptop: Profile.isTabletDevice && Profile.isLaptop
 
     signal convergenceChanged(bool hardwareAttached, string effectiveProfile)

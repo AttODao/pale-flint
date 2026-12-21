@@ -50,8 +50,8 @@ TestCase {
         compare(log[log.length - 1].command, "setMaximized");
         compare(log[log.length - 1].args.address, "0x101");
         compare(log[log.length - 1].args.maximized, true);
-        compare(log[log.length - 1].args.trueFullscreen, true);
-        compare(log[log.length - 1].args.internalMode, 2);
+        compare(log[log.length - 1].args.trueFullscreen, false);
+        compare(log[log.length - 1].args.internalMode, 1);
     }
 
     function test_dialog_and_pip_stay_floating() {
@@ -467,7 +467,7 @@ TestCase {
     }
 
     function test_closing_split_partner_auto_maximizes_survivor() {
-        // Closing primary auto-maximizes secondary to true fullscreen (internalMode 2).
+        // Closing primary auto-maximizes secondary using shell maximize (internalMode 1).
         CompositorAdapter.impl.openToplevel({
             address: "0xc01",
             appId: "zed",
@@ -495,10 +495,10 @@ TestCase {
             return c.command === "setMaximized" && c.args.address === "0xc02" && c.args.maximized === true;
         });
         compare(maxCmds.length, 1);
-        compare(maxCmds[0].args.trueFullscreen, true);
-        compare(maxCmds[0].args.internalMode, 2);
+        compare(maxCmds[0].args.trueFullscreen, false);
+        compare(maxCmds[0].args.internalMode, 1);
 
-        // Closing secondary auto-maximizes primary to true fullscreen (internalMode 2).
+        // Closing secondary auto-maximizes primary using shell maximize (internalMode 1).
         CompositorAdapter.impl.openToplevel({
             address: "0xc03",
             appId: "zed",
@@ -526,8 +526,8 @@ TestCase {
             return c.command === "setMaximized" && c.args.address === "0xc03" && c.args.maximized === true;
         });
         compare(maxCmds.length, 1);
-        compare(maxCmds[0].args.trueFullscreen, true);
-        compare(maxCmds[0].args.internalMode, 2);
+        compare(maxCmds[0].args.trueFullscreen, false);
+        compare(maxCmds[0].args.internalMode, 1);
     }
 
     function test_verifyPendingMaximizesRetriesUnfullscreenedAppWithoutFightingExemptions() {
@@ -620,7 +620,7 @@ TestCase {
         compare(log[log.length - 1].args.internalMode, 1);
         compare(CompositorAdapter.impl.toplevels[0].trueFullscreen, false);
 
-        // When tabletReserveSpace is false, tablet apps fall back to true fullscreen (internal = 2).
+        // Even when tabletReserveSpace is false, shell maximize stays internal = 1 (never internal = 2).
         Config.loadConfigObject({
             profile: "tablet",
             bar: {
@@ -636,8 +636,8 @@ TestCase {
         });
         CompositorAdapter.setMaximized("0xe01", true);
         const logAfter = CompositorAdapter.impl.commandLog;
-        compare(logAfter[logAfter.length - 1].args.trueFullscreen, true);
-        compare(logAfter[logAfter.length - 1].args.internalMode, 2);
-        compare(CompositorAdapter.impl.toplevels[0].trueFullscreen, true);
+        compare(logAfter[logAfter.length - 1].args.trueFullscreen, false);
+        compare(logAfter[logAfter.length - 1].args.internalMode, 1);
+        compare(CompositorAdapter.impl.toplevels[0].trueFullscreen, false);
     }
 }

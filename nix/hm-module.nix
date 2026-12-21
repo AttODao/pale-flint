@@ -67,7 +67,12 @@ let
     };
 
     convergence = {
-      inherit (cfg.convergence) autoSwitch keepTabletGestures override;
+      inherit (cfg.convergence)
+        autoSwitch
+        tabletTargetMode
+        keepTabletGestures
+        override
+        ;
     };
 
     theme = {

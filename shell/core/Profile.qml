@@ -9,13 +9,20 @@ QtObject {
     // Set by hardware input watcher (Wave 4) or tests when a physical keyboard/pointer
     // is attached to a tablet.
     property bool hardwareInputAttached: false
+    property string _convergedDisplayModeOverride: ""
+
+    onHardwareInputAttachedChanged: {
+        _convergedDisplayModeOverride = "";
+    }
 
     // Set by SensorService or compositor monitor orientation updates.
     property bool isPortrait: false
 
     readonly property string configuredProfile: Config.profile
     readonly property string convergenceOverride: String((Config.convergence && Config.convergence.override) || "auto")
+    readonly property string convergenceTargetMode: (Config.convergence && Config.convergence.tabletTargetMode === "laptop") ? "laptop" : "windowed"
     readonly property bool autoSwitchEnabled: !Config.convergence || Config.convergence.autoSwitch !== false
+    readonly property bool isConverged: isTabletDevice && autoSwitchEnabled && hardwareInputAttached && convergenceOverride === "auto"
     readonly property bool keepTabletGestures: isTabletDevice && (!Config.convergence || Config.convergence.keepTabletGestures !== false)
     readonly property bool rotationLocked: {
         const t = Config.tablet;
@@ -31,7 +38,7 @@ QtObject {
             return convergenceOverride;
         }
         if (configuredProfile === "tablet" && autoSwitchEnabled && hardwareInputAttached) {
-            return "laptop";
+            return (convergenceTargetMode === "laptop") ? "laptop" : "tablet";
         }
         return configuredProfile;
     }
@@ -44,11 +51,14 @@ QtObject {
     readonly property bool isTabletDevice: configuredProfile === "tablet"
 
     readonly property string tabletDisplayMode: {
-        if (isTabletDevice && ((Config.tablet && Config.tablet.displayMode === "windowed")
-                || (autoSwitchEnabled && hardwareInputAttached && convergenceOverride === "auto"))) {
+        if (!isTabletDevice) return "fullscreen";
+        if (isConverged) {
+            if (_convergedDisplayModeOverride === "fullscreen" || _convergedDisplayModeOverride === "windowed") {
+                return _convergedDisplayModeOverride;
+            }
             return "windowed";
         }
-        return "fullscreen";
+        return (Config.tablet && Config.tablet.displayMode === "windowed") ? "windowed" : "fullscreen";
     }
     readonly property bool isTabletFullscreen: isTablet && tabletDisplayMode === "fullscreen"
     readonly property bool isTabletWindowed: isTablet && tabletDisplayMode === "windowed"
@@ -95,10 +105,14 @@ QtObject {
     }
 
     function setTabletDisplayMode(mode) {
-        if (mode === "toggle") {
-            Config.setStateValue("tablet.displayMode", isTabletWindowed ? "fullscreen" : "windowed");
-        } else if (mode === "fullscreen" || mode === "windowed") {
-            Config.setStateValue("tablet.displayMode", mode);
+        const next = (mode === "toggle")
+            ? (tabletDisplayMode === "windowed" ? "fullscreen" : "windowed")
+            : ((mode === "fullscreen" || mode === "windowed") ? mode : "");
+        if (!next) return;
+        if (isConverged) {
+            _convergedDisplayModeOverride = next;
+        } else {
+            Config.setStateValue("tablet.displayMode", next);
         }
     }
 }

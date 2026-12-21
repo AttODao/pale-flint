@@ -145,7 +145,7 @@ QtObject {
     function setSplitRatio(address, ratio) { if (impl && impl.setSplitRatio) impl.setSplitRatio(address, ratio); }
     function swapSplit(primary, secondary, orientation) { if (impl && impl.swapSplit) impl.swapSplit(primary, secondary, orientation); }
     function moveResizeFloating(address, x, y, w, h) { if (impl && impl.moveResizeFloating) impl.moveResizeFloating(address, x, y, w, h); }
-    function stashFloating(address, stash, workspaceId, rect) { if (impl && impl.stashFloating) impl.stashFloating(address, stash, workspaceId, rect); }
+    function stashFloating(address, stash, workspaceId, rect, skipFocus) { if (impl && impl.stashFloating) impl.stashFloating(address, stash, workspaceId, rect, skipFocus); }
     function setPinned(address, pinned, force) { if (impl && impl.setPinned) impl.setPinned(address, pinned, force); }
     function moveToSpecialWorkspace(address, specialName, restore, workspaceId) { if (impl && impl.moveToSpecialWorkspace) impl.moveToSpecialWorkspace(address, specialName, restore, workspaceId); }
     function setSlideOverHidden(address, hidden, workspaceId) { if (impl && impl.setSlideOverHidden) impl.setSlideOverHidden(address, hidden, workspaceId); }

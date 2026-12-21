@@ -604,6 +604,9 @@ in
 
         jq -e '
           .profile == "tablet" and
+          .convergence.autoSwitch == true and
+          .convergence.tabletTargetMode == "windowed" and
+          .convergence.keepTabletGestures == true and
           .tablet.displayMode == "fullscreen" and
           .tablet.defaultWindowMode == "maximized" and
           .tablet.legacyFreeformHeader == false and

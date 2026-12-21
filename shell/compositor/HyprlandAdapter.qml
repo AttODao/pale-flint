@@ -2,7 +2,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import "../core"
-import "../core/BarLayoutModel.js" as BarLayoutModel
 import "../core/ListUtil.js" as ListUtil
 import "ToplevelModel.js" as ToplevelModel
 import "HyprlandLua.js" as HyprlandLua
@@ -267,12 +266,7 @@ Scope {
         if (maximized && address) {
             _dispatch(HyprlandLua.focusToplevel(address));
         }
-        const trueFs = BarLayoutModel.shouldUseTrueFullscreen(
-            Profile.isTabletFullscreen,
-            !!(Config.bar && Config.bar.tabletAlwaysVisible === true),
-            !Config.bar || Config.bar.tabletReserveSpace !== false
-        );
-        _dispatch(HyprlandLua.maximizeState(maximized, trueFs, address));
+        _dispatch(HyprlandLua.maximizeState(maximized, false, address));
         _refreshToplevels();
     }
 
@@ -300,11 +294,13 @@ Scope {
         _dispatch(HyprlandLua.moveWindow(address, x, y));
     }
 
-    function stashFloating(address, stash, workspaceId, rect) {
+    function stashFloating(address, stash, workspaceId, rect, skipFocus) {
         if (!address) return;
         moveToSpecialWorkspace(address, "pf-stash", !stash, workspaceId);
         if (!stash) {
-            _dispatch(HyprlandLua.focusToplevel(address));
+            if (!skipFocus) {
+                _dispatch(HyprlandLua.focusToplevel(address));
+            }
             if (rect && typeof rect.width === "number" && typeof rect.height === "number") {
                 moveResizeFloating(address, rect.x, rect.y, rect.width, rect.height);
             }

@@ -69,25 +69,31 @@ function normalizeToplevel(raw) {
     var fullscreen = false;
     var maximized = false;
     var trueFullscreen = false;
+    var ipcFsClient = (ipc && typeof ipc.fullscreenClient === "number") ? ipc.fullscreenClient : undefined;
+    var rawFsClient = (typeof raw.fullscreenClient === "number") ? raw.fullscreenClient : undefined;
     if (ipc && ipc.fullscreen !== undefined) {
         if (typeof ipc.fullscreen === "number") {
-            fullscreen = ipc.fullscreen > 0;
+            fullscreen = ipc.fullscreen > 0 || ipcFsClient === 2;
             maximized = (ipc.fullscreen === 1 || ipc.fullscreen === 3);
-            trueFullscreen = (ipc.fullscreen === 2 || ipc.fullscreen === 3);
+            trueFullscreen = (ipc.fullscreen === 2 || ipc.fullscreen === 3 || ipcFsClient === 2);
         } else {
-            fullscreen = !!ipc.fullscreen;
+            fullscreen = !!ipc.fullscreen || ipcFsClient === 2;
             maximized = raw.maximized !== undefined ? !!raw.maximized : false;
-            trueFullscreen = (raw.trueFullscreen !== undefined) ? !!raw.trueFullscreen : (fullscreen && !maximized);
+            trueFullscreen = (raw.trueFullscreen !== undefined)
+                ? !!raw.trueFullscreen
+                : (ipcFsClient === 2 || (fullscreen && !maximized));
         }
     } else {
         if (typeof raw.fullscreen === "number") {
-            fullscreen = raw.fullscreen > 0;
+            fullscreen = raw.fullscreen > 0 || rawFsClient === 2;
             maximized = (raw.maximized !== undefined) ? !!raw.maximized : (raw.fullscreen === 1 || raw.fullscreen === 3);
-            trueFullscreen = (raw.fullscreen === 2 || raw.fullscreen === 3);
+            trueFullscreen = (raw.fullscreen === 2 || raw.fullscreen === 3 || rawFsClient === 2);
         } else {
-            fullscreen = !!raw.fullscreen;
+            fullscreen = !!raw.fullscreen || rawFsClient === 2;
             maximized = !!raw.maximized;
-            trueFullscreen = (raw.trueFullscreen !== undefined) ? !!raw.trueFullscreen : (fullscreen && !maximized);
+            trueFullscreen = (raw.trueFullscreen !== undefined)
+                ? !!raw.trueFullscreen
+                : (rawFsClient === 2 || (fullscreen && !maximized));
         }
     }
 
