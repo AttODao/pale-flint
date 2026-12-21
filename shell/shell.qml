@@ -17,12 +17,16 @@ import "surfaces"
 ShellRoot {
     id: root
 
-    // Home is visible on tablet when HomeScreen is enabled and the active workspace has no windows.
+    // Home is visible on tablet when HomeScreen is enabled and the home workspace itself is active and empty.
     readonly property bool isHomeVisible: {
         if (!Profile.homeScreenEnabled) return false;
         const ws = CompositorAdapter.activeWorkspace;
+        const homeWs = (Config.tablet && typeof Config.tablet.homeWorkspaceId === "number")
+            ? Config.tablet.homeWorkspaceId
+            : 1;
+        if (!ws || ws.id !== homeWs) return false;
         const wins = CompositorAdapter.toplevels;
-        if (!ws || !wins || typeof wins === "string" || typeof wins.length !== "number") return true;
+        if (!wins || typeof wins === "string" || typeof wins.length !== "number") return true;
         for (let i = 0; i < wins.length; i++) {
             if (wins[i] && wins[i].workspaceId === ws.id) {
                 return false;
@@ -275,6 +279,7 @@ ShellRoot {
     TabletWindowService {
         id: tabletWindowSvc
         slideOverService: slideOverSvc
+        oskAutoService: oskAutoSvc
         onSnapPreviewRequested: function(zone, ratio) {
             snapPreviewOverlay.showZone(zone, ratio, false);
         }
@@ -316,6 +321,7 @@ ShellRoot {
     SlideOverService {
         id: slideOverSvc
         tabletWindowService: tabletWindowSvc
+        oskAutoService: oskAutoSvc
         topBarInsetOverride: root.effectiveTopBarInset
     }
 
@@ -631,6 +637,8 @@ ShellRoot {
             if (!arg || arg === "toggle") slideOverSvc.toggleEdge();
             else slideOverSvc.setEdge(arg);
             snapPreviewOverlay.showZone("slideover-" + slideOverSvc.edge);
+        } else if (action === "edge-swipe") {
+            slideOverSvc.edgeSwipe(arg || "");
         }
     }
 
@@ -746,14 +754,8 @@ ShellRoot {
                 }
                 return;
             }
-            if (Profile.isTablet) {
-                root.closeAllOverlays("recents");
-                if (action === "confirm") recentsOverview.close();
-                else recentsOverview.toggle();
-            } else {
-                root.closeAllOverlays("switcher");
-                windowSwitcher.handleAction(action);
-            }
+            root.closeAllOverlays("switcher");
+            windowSwitcher.handleAction(action);
         }
 
         onOskActionRequested: function(action) {
@@ -804,8 +806,31 @@ ShellRoot {
             else if (action === "prev") CompositorAdapter.stepWorkspace(-1);
         }
 
+        onGestureActionRequested: function(action, arg) {
+            if (action === "swipe-h") {
+                if (!gameModeSvc.checkFullscreenGesture("gesture:swipe-h")) return;
+                const dir = (String(arg || "").trim().toLowerCase() === "prev") ? "prev" : "next";
+                if (Profile.isTabletFullscreen) {
+                    ipcRouter.switcherAction(dir === "prev" ? "mru-prev" : "mru-next");
+                } else {
+                    CompositorAdapter.stepWorkspace(dir === "prev" ? -1 : 1);
+                }
+            } else if (action === "home-3f") {
+                if (!gameModeSvc.checkFullscreenGesture("gesture:home-3f")) return;
+                root.performHomeShow();
+            }
+        }
+
         onSlideOverActionRequested: function(action, arg) {
-            if (!ipcRouter.skipGameModeGuard && (action === "toggle" || action === "show") && !slideOverSvc.visible && !gameModeSvc.checkEdgeGesture("slideover:show")) return;
+            if (action === "edge-swipe") {
+                const e = String(arg || "").trim().toLowerCase();
+                if ((e === "left" || e === "right") && e !== slideOverSvc.edge) return;
+                if (slideOverSvc.stackCount === 0) return;
+                if (!ipcRouter.skipGameModeGuard && !slideOverSvc.visible && !gameModeSvc.checkEdgeGesture("slideover:show")) return;
+                root.performSlideOverAction("edge-swipe", e);
+                return;
+            }
+            if (!ipcRouter.skipGameModeGuard && (action === "toggle" || action === "show") && !slideOverSvc.visible && slideOverSvc.stackCount > 0 && !gameModeSvc.checkEdgeGesture("slideover:show")) return;
             root.performSlideOverAction(action, arg);
         }
 
@@ -999,6 +1024,7 @@ ShellRoot {
             isHomeVisible: root.isHomeVisible
             anyShadeOpen: root.anyShadeOpen
             gameModeActive: gameModeSvc.active
+            gameModeService: gameModeSvc
             trueFullscreenActive: root.activeWindowTrueFullscreen
             hasActiveToplevel: !!(CompositorAdapter.activeToplevel && String(CompositorAdapter.activeToplevel.address || "").length > 0)
             multitaskActive: multitaskMenu.active
@@ -1200,6 +1226,8 @@ ShellRoot {
         SnapPreviewOverlay {
             required property var modelData
             screen: modelData
+            topBarInset: root.effectiveTopBarInset
+            navBarInset: Profile.navBarHeight
         }
     }
 

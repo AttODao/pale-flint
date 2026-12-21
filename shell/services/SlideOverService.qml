@@ -10,6 +10,7 @@ QtObject {
     id: root
 
     property var tabletWindowService: null
+    property var oskAutoService: null
 
     readonly property bool enabled: !Config.tablet || !Config.tablet.slideOver || Config.tablet.slideOver.enable !== false
     readonly property string configuredEdge: (Config.tablet && Config.tablet.slideOver && Config.tablet.slideOver.edge === "left")
@@ -37,9 +38,17 @@ QtObject {
     readonly property int effectiveTopInset: (typeof topBarInsetOverride === "number" && isFinite(topBarInsetOverride) && topBarInsetOverride >= 0)
         ? Math.round(topBarInsetOverride)
         : defaultTopInset
+    readonly property int configuredOskInsetPx: (Config.tablet && Config.tablet.osk && typeof Config.tablet.osk.insetPx === "number" && Config.tablet.osk.insetPx >= 0)
+        ? Math.round(Config.tablet.osk.insetPx)
+        : Model.DEFAULT_OSK_INSET_PX
+    readonly property int oskInsetPx: (oskAutoService && oskAutoService.effectiveFocused && !Profile.hardwareInputAttached)
+        ? configuredOskInsetPx
+        : 0
+    readonly property int showToggleDebounceMs: 250
 
     property var _state: Model.createState(configuredEdge)
     property string _lastAppliedGeomKey: ""
+    property double _lastShowMs: 0
 
     readonly property var stack: (_state && ListUtil.isListLike(_state.stack)) ? ListUtil.toArray(_state.stack) : []
     readonly property int stackCount: stack.length
@@ -53,6 +62,14 @@ QtObject {
     signal windowDetached(string address)
 
     onEffectiveTopInsetChanged: _relayoutIfVisible()
+    onOskInsetPxChanged: _relayoutIfVisible()
+
+    property Connections _oskConn: Connections {
+        target: root.oskAutoService
+        function onEffectiveFocusedChanged() {
+            root._relayoutIfVisible();
+        }
+    }
 
     property Connections _profileConn: Connections {
         target: Profile
@@ -76,6 +93,7 @@ QtObject {
 
     function reset() {
         _lastAppliedGeomKey = "";
+        _lastShowMs = 0;
         _state = Model.createState(configuredEdge);
         slideOverChanged();
     }
@@ -110,8 +128,9 @@ QtObject {
             minWidth: minWidth,
             maxWidth: maxWidth,
             margin: drawerMargin,
-            barReserve: Model.DEFAULT_BAR_RESERVE
-        });
+            barReserve: Model.DEFAULT_BAR_RESERVE,
+            oskInsetPx: oskInsetPx
+        }, oskInsetPx);
         if (rect) {
             rect.x += vp.x;
             rect.y += vp.y;
@@ -249,8 +268,10 @@ QtObject {
         return true;
     }
 
-    function show() {
+    function show(nowMs) {
         if (!enabled || stackCount === 0) return false;
+        const ts = (typeof nowMs === "number") ? nowMs : Date.now();
+        _lastShowMs = ts;
         const nextState = Model.setVisible(_state, true);
         _state = nextState;
         const addr = Model.activeAddress(nextState);
@@ -265,6 +286,7 @@ QtObject {
         if (!visible) return false;
         const cur = activeAddress;
         _lastAppliedGeomKey = "";
+        _lastShowMs = 0;
         _state = Model.setVisible(_state, false);
         if (cur) {
             _hideWindowFromDrawer(cur);
@@ -273,9 +295,22 @@ QtObject {
         return true;
     }
 
-    function toggle() {
+    function toggle(nowMs) {
         if (!enabled || stackCount === 0) return false;
-        return visible ? hide() : show();
+        const ts = (typeof nowMs === "number") ? nowMs : Date.now();
+        if (visible && _lastShowMs > 0 && (ts - _lastShowMs) >= 0 && (ts - _lastShowMs) < showToggleDebounceMs) {
+            return false;
+        }
+        return visible ? hide() : show(ts);
+    }
+
+    function edgeSwipe(edgeName, nowMs) {
+        if (!enabled || stackCount === 0) return false;
+        const e = String(edgeName || "").trim().toLowerCase();
+        if ((e === "left" || e === "right") && e !== edge) {
+            return false;
+        }
+        return toggle(nowMs);
     }
 
     function cycle(delta) {

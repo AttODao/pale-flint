@@ -12,6 +12,7 @@ var CORNERS = [
 ];
 
 var DEFAULT_SNAP_MARGIN = 16;
+var DEFAULT_OSK_INSET_PX = 300;
 var DEFAULT_FREEFORM_WIDTH_RATIO = 0.62;
 var DEFAULT_FREEFORM_HEIGHT_RATIO = 0.68;
 var FREEFORM_AUTO_RESIZE_THRESHOLD = 0.85;
@@ -132,19 +133,22 @@ function nextCorner(currentCorner) {
 
 // Compute exact { corner, x, y, width, height } strictly inside:
 //   x in [margin, viewportW - margin]
-//   y in [topBarH + margin, viewportH - navBarH - margin]
-function computeCornerRect(corner, viewportW, viewportH, topBarH, navBarH, winW, winH, margin) {
+//   y in [topBarH + margin, viewportH - max(navBarH, oskInsetPx) - margin]
+function computeCornerRect(corner, viewportW, viewportH, topBarH, navBarH, winW, winH, margin, oskInsetPx) {
     var c = normalizeCorner(corner);
     var m = (typeof margin === "number" && margin >= 0) ? margin : DEFAULT_SNAP_MARGIN;
     var vw = Math.max(320, Number(viewportW || 1600));
     var vh = Math.max(320, Number(viewportH || 1068));
     var topH = Math.max(0, Number(topBarH || 0));
     var navH = Math.max(0, Number(navBarH || 0));
+    var rawOsk = (oskInsetPx !== undefined && oskInsetPx !== null) ? Number(oskInsetPx) : 0;
+    var oskH = (isFinite(rawOsk) && rawOsk > 0) ? Math.round(rawOsk) : 0;
+    var bottomInset = Math.max(navH, oskH);
 
     var minX = m;
     var maxX = Math.max(minX + 160, vw - m);
     var minY = topH + m;
-    var maxY = Math.max(minY + 120, vh - navH - m);
+    var maxY = Math.max(minY + 120, vh - bottomInset - m);
 
     var availW = maxX - minX;
     var availH = maxY - minY;

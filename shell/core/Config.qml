@@ -135,6 +135,7 @@ QtObject {
                     autoOnFullscreen: false,
                     desktopAutoEnable: false,
                     requireDoubleSwipe: true,
+                    blockFullscreenGestures: true,
                     doubleSwipeWindowMs: 2500,
                     suppressToasts: true
                 },
@@ -149,7 +150,8 @@ QtObject {
                 osk: {
                     autoShow: true,
                     hideOnPhysicalKeyboard: true,
-                    hideDelayMs: 250
+                    hideDelayMs: 250,
+                    insetPx: 300
                 },
                 slideOver: {
                     enable: true,

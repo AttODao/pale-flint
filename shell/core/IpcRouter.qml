@@ -33,6 +33,7 @@ Scope {
     signal tabletModeRequested(string mode)
     signal tabletGameModeRequested(string mode)
     signal workspaceActionRequested(string action, int workspaceId)
+    signal gestureActionRequested(string action, string arg)
     signal slideOverActionRequested(string action, string arg)
     signal noteActionRequested(string action, string text)
     signal displayHzRequested(string rateSpec)
@@ -193,6 +194,21 @@ Scope {
                 }
                 return true;
             }
+            if (t === "gesture") {
+                if (act === "swipe-h") {
+                    const rawDir = (a.length > 0 && a[0] !== undefined && a[0] !== null)
+                        ? String(a[0]).trim().toLowerCase()
+                        : "next";
+                    const dir = (rawDir === "prev") ? "prev" : "next";
+                    root.gestureActionRequested("swipe-h", dir);
+                    return true;
+                }
+                if (act === "home-3f" || act === "home3f") {
+                    root.gestureActionRequested("home-3f", "");
+                    return true;
+                }
+                return false;
+            }
             if (t === "slideover") {
                 let soArg = a.length > 0 && a[0] !== undefined && a[0] !== null ? String(a[0]) : "";
                 if (act === "edge" && !soArg) soArg = "toggle";
@@ -262,6 +278,8 @@ Scope {
     function panelClose(name) { root.dispatch("panel", "close", [name || ""]); }
     function launcherOpen(mode) { root.dispatch("launcher", "open", [mode || "apps"]); }
     function switcherAction(action) { root.dispatch("switcher", action, []); }
+    function gestureSwipeH(direction) { root.dispatch("gesture", "swipe-h", [direction || "next"]); }
+    function gestureHome3f() { root.dispatch("gesture", "home-3f", []); }
 
     IpcHandler {
         target: "panel"
@@ -413,6 +431,13 @@ Scope {
         function next(): void { root.dispatch("slideover", "next", []); }
         function prev(): void { root.dispatch("slideover", "prev", []); }
         function edge(side: string): void { root.dispatch("slideover", "edge", [side || "toggle"]); }
+        function edgeSwipe(side: string): void { root.dispatch("slideover", "edgeSwipe", [side || ""]); }
+    }
+
+    IpcHandler {
+        target: "gesture"
+        function swipeH(direction: string): void { root.dispatch("gesture", "swipeH", [direction || "next"]); }
+        function home3f(): void { root.dispatch("gesture", "home3f", []); }
     }
 
     IpcHandler {

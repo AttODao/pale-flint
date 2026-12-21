@@ -26,6 +26,7 @@ QtObject {
     signal stateUpdated()
     signal toplevelOpened(var toplevel)
     signal toplevelClosed(string address)
+    signal configReloaded()
 
     function openToplevel(toplevel) {
         const norm = ToplevelModel.normalizeToplevel(toplevel);

@@ -775,4 +775,70 @@ TestCase {
         verify(cfgSrc.indexOf("suspendAfterSec: null,\n                suspendOnAc: true") >= 0,
                "Config.qml greeter defaults must define suspendOnAc: true");
     }
+
+    function test_waveW4CanonicalGuardsGesturesKbdAndSnapInsets() {
+        const navSrc = _readRelativeFile("../../shell/surfaces/NavBar.qml");
+        verify(navSrc.indexOf("\"nav-recents\"") < 0, "NavBar must not use legacy nav-recents guard key");
+        verify(navSrc.indexOf("\"nav-dock\"") < 0, "NavBar must not use legacy nav-dock guard key");
+        verify(navSrc.indexOf("\"nav-home\"") < 0, "NavBar must not use legacy nav-home guard key");
+        verify(navSrc.indexOf("\"nav-\" + action") < 0, "NavBar must not build legacy nav-* guard keys");
+        verify(navSrc.indexOf("checkEdgeGesture(\"recents:toggle\")") >= 0);
+        verify(navSrc.indexOf("checkEdgeGesture(\"home:show\")") >= 0);
+        verify(navSrc.indexOf("checkEdgeGesture(\"dock:peek\")") >= 0);
+        verify(navSrc.indexOf("\"mru:switch\"") >= 0);
+
+        const slideSrc = _readRelativeFile("../../shell/surfaces/SlideOverBar.qml");
+        verify(slideSrc.indexOf("\"slideover-\" + root.edge") < 0, "SlideOverBar must not use slideover-<edge> guard key");
+        verify(slideSrc.indexOf("\"slideover-right\"") < 0 && slideSrc.indexOf("\"slideover-left\"") < 0);
+        verify(slideSrc.indexOf("checkEdgeGesture(\"slideover:show\")") >= 0);
+
+        const statusSrc = _readRelativeFile("../../shell/surfaces/StatusBar.qml");
+        verify(statusSrc.indexOf("property var gameModeService: null") >= 0);
+        verify(statusSrc.indexOf("root.gameModeService.checkEdgeGesture(\"panel:\" + action)") >= 0);
+
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.indexOf("if (!ws || ws.id !== homeWs) return false;") >= 0,
+               "shell.qml isHomeVisible must restrict HomeScreen to homeWorkspaceId");
+        verify(shellSrc.indexOf("onGestureActionRequested:") >= 0);
+        verify(shellSrc.indexOf("gameModeSvc.checkFullscreenGesture(\"gesture:swipe-h\")") >= 0);
+        verify(shellSrc.indexOf("gameModeSvc.checkFullscreenGesture(\"gesture:home-3f\")") >= 0);
+        verify(shellSrc.indexOf("gameModeService: gameModeSvc") >= 0);
+        verify(shellSrc.indexOf("oskAutoService: oskAutoSvc") >= 0);
+        verify(shellSrc.indexOf("topBarInset: root.effectiveTopBarInset") >= 0);
+        verify(shellSrc.indexOf("navBarInset: Profile.navBarHeight") >= 0);
+
+        const blocks = _extractVariantsBlocks(shellSrc);
+        let statusBarBlock = "";
+        let snapBlock = "";
+        for (let i = 0; i < blocks.length; i++) {
+            if (blocks[i].indexOf("id: statusBarVariants") >= 0) statusBarBlock = blocks[i];
+            if (blocks[i].indexOf("id: snapPreviewVariants") >= 0) snapBlock = blocks[i];
+        }
+        verify(statusBarBlock.indexOf("gameModeService: gameModeSvc") >= 0);
+        verify(snapBlock.indexOf("topBarInset: root.effectiveTopBarInset") >= 0);
+        verify(snapBlock.indexOf("navBarInset: Profile.navBarHeight") >= 0);
+
+        const swStart = shellSrc.indexOf("onSwitcherActionRequested:");
+        const swEnd = shellSrc.indexOf("onOskActionRequested:", swStart);
+        verify(swStart >= 0 && swEnd > swStart);
+        const swBlock = shellSrc.slice(swStart, swEnd);
+        verify(swBlock.indexOf("recentsOverview") < 0, "SUPER+TAB switcher must not toggle recentsOverview on tablet");
+        verify(swBlock.indexOf("windowSwitcher.handleAction(action)") >= 0);
+
+        const hyprAdapterSrc = _readRelativeFile("../../shell/compositor/HyprlandAdapter.qml");
+        verify(hyprAdapterSrc.indexOf("evName === \"configreloaded\"") >= 0);
+        verify(hyprAdapterSrc.indexOf("root.configReloaded()") >= 0);
+
+        const snapSrc = _readRelativeFile("../../shell/surfaces/SnapPreviewOverlay.qml");
+        verify(snapSrc.indexOf("root.topBarInset,") >= 0);
+        verify(snapSrc.indexOf("root.navBarInset,") >= 0);
+
+        const hyprNixSrc = _readRelativeFile("../../nix/hm/hyprland.nix");
+        verify(hyprNixSrc.indexOf("{ \"SUPER + F\", M.ctl .. \" window maximize\" }") >= 0);
+        verify(hyprNixSrc.indexOf("{ \"SUPER + R\", M.ctl .. \" window float\" }") >= 0);
+        verify(hyprNixSrc.indexOf("{ \"SUPER + S\", M.ctl .. \" window split\" }") >= 0);
+        verify(hyprNixSrc.indexOf("{ \"SUPER + Backslash\", M.ctl .. \" slideover toggle\" }") >= 0);
+        verify(hyprNixSrc.indexOf("{ \"SUPER + ALT + R\", M.ctl .. \" recorder toggle\" }") >= 0);
+        verify(hyprNixSrc.indexOf("\"SUPER + SHIFT + R\"") < 0);
+    }
 }

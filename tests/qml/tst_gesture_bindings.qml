@@ -28,7 +28,10 @@ TestCase {
         compare(tg.edgeTop, "bar peek");
         compare(tg.edgeBottom, "home show");
         compare(tg.edgeLeft, "back");
-        compare(tg.edgeRight, "slideover toggle");
+        compare(tg.edgeRight, "slideover edge-swipe right");
+        compare(tg.swipe3Down, "gesture home-3f");
+        compare(tg.swipe3Left, "gesture swipe-h next");
+        compare(tg.swipe3Right, "gesture swipe-h prev");
         compare(tg.bottomLeftCorner, "screenshot fullscreen");
         compare(tg.bottomRightCorner, "note toggle");
     }

@@ -182,7 +182,7 @@ Scope {
                         }
                         gestureZone._holdTriggered = true;
                         root.dockRevealProgress = 0;
-                        if (root.gameModeService && !root.gameModeService.checkEdgeGesture("nav-recents")) {
+                        if (root.gameModeService && !root.gameModeService.checkEdgeGesture("recents:toggle")) {
                             return;
                         }
                         gestureZone._applyPillVisual(gestureZone._lastDx, gestureZone._lastDy, true, true);
@@ -242,7 +242,11 @@ Scope {
                             if (action === "none") {
                                 return;
                             }
-                            if (root.gameModeService && !root.gameModeService.checkEdgeGesture("nav-" + action)) {
+                            const guardKey = (action === "home") ? "home:show"
+                                : (action === "dock-peek") ? "dock:peek"
+                                : (action === "mru-next" || action === "mru-prev") ? "mru:switch"
+                                : action;
+                            if (root.gameModeService && !root.gameModeService.checkEdgeGesture(guardKey)) {
                                 return;
                             }
                             if (action === "mru-next") {
@@ -311,7 +315,7 @@ Scope {
                                 gestureZone._dragActiveSincePress = false;
                                 return;
                             }
-                            if (root.gameModeService && !root.gameModeService.checkEdgeGesture("nav-dock")) {
+                            if (root.gameModeService && !root.gameModeService.checkEdgeGesture("dock:peek")) {
                                 return;
                             }
                             root.dockPeekRequested();
@@ -469,7 +473,12 @@ Scope {
                     variant: "ghost"
                     buttonSize: 48
                     accessibleLabel: "Home"
-                    onClicked: root.homeRequested()
+                    onClicked: {
+                        if (root.gameModeService && !root.gameModeService.checkEdgeGesture("home:show")) {
+                            return;
+                        }
+                        root.homeRequested();
+                    }
                 }
 
                 IconButton {
@@ -477,7 +486,12 @@ Scope {
                     variant: "ghost"
                     buttonSize: 48
                     accessibleLabel: "Recents"
-                    onClicked: root.recentsRequested()
+                    onClicked: {
+                        if (root.gameModeService && !root.gameModeService.checkEdgeGesture("recents:toggle")) {
+                            return;
+                        }
+                        root.recentsRequested();
+                    }
                 }
             }
 
@@ -493,7 +507,12 @@ Scope {
                     variant: "ghost"
                     buttonSize: 44
                     accessibleLabel: "Dock Peek"
-                    onClicked: root.dockPeekRequested()
+                    onClicked: {
+                        if (root.gameModeService && !root.gameModeService.checkEdgeGesture("dock:peek")) {
+                            return;
+                        }
+                        root.dockPeekRequested();
+                    }
                 }
 
                 IconButton {

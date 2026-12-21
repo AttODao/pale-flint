@@ -39,6 +39,7 @@ PanelWindow {
     property bool tabletPeekActive: false
     property bool anyShadeOpen: false
     property bool gameModeActive: false
+    property var gameModeService: null
     property bool trueFullscreenActive: false
     property bool hasActiveToplevel: false
     property bool multitaskActive: false
@@ -390,12 +391,16 @@ PanelWindow {
                         pullDownZone.width,
                         dy
                     );
-                    if (action === "quick-settings") {
+                    if (action === "quick-settings" || action === "notifications") {
                         pullDownZone.triggered = true;
-                        root.quickSettingsPullRequested();
-                    } else if (action === "notifications") {
-                        pullDownZone.triggered = true;
-                        root.notificationsPullRequested();
+                        if (root.gameModeActive && root.gameModeService && !root.gameModeService.checkEdgeGesture("panel:" + action)) {
+                            return;
+                        }
+                        if (action === "quick-settings") {
+                            root.quickSettingsPullRequested();
+                        } else {
+                            root.notificationsPullRequested();
+                        }
                     }
                 }
 

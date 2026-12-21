@@ -20,6 +20,7 @@ QtObject {
         : Policy.DEFAULT_AUTO_APP_PATTERNS
     readonly property bool autoOnFullscreen: !!(Config.tablet && Config.tablet.gameMode && Config.tablet.gameMode.autoOnFullscreen === true)
     readonly property bool requireDoubleSwipe: !Config.tablet || !Config.tablet.gameMode || Config.tablet.gameMode.requireDoubleSwipe !== false
+    readonly property bool blockFullscreenGestures: !Config.tablet || !Config.tablet.gameMode || Config.tablet.gameMode.blockFullscreenGestures !== false
     readonly property int doubleSwipeWindowMs: (Config.tablet && Config.tablet.gameMode && typeof Config.tablet.gameMode.doubleSwipeWindowMs === "number" && Config.tablet.gameMode.doubleSwipeWindowMs > 0)
         ? Config.tablet.gameMode.doubleSwipeWindowMs
         : Policy.DEFAULT_DOUBLE_SWIPE_WINDOW_MS
@@ -69,6 +70,20 @@ QtObject {
 
     function toggle() {
         return setManual("toggle");
+    }
+
+    function isFullscreenGestureBlocked() {
+        return active && blockFullscreenGestures;
+    }
+
+    // Hard-blocks fullscreen multi-finger gestures (3-finger swipes, etc.)
+    // when Game Mode is active and blockFullscreenGestures is enabled.
+    function checkFullscreenGesture(action) {
+        const res = Policy.evaluateFullscreenGesture(action, {
+            active: active,
+            blockFullscreenGestures: blockFullscreenGestures
+        });
+        return res.allow;
     }
 
     // Returns true if the edge-triggered action may execute now, or false if

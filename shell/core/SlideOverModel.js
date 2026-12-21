@@ -7,6 +7,7 @@ var DEFAULT_MIN_WIDTH = 340;
 var DEFAULT_MAX_WIDTH = 440;
 var DEFAULT_MARGIN = 16;
 var DEFAULT_BAR_RESERVE = 48;
+var DEFAULT_OSK_INSET_PX = 300;
 
 function _normEdge(edge) {
     return String(edge || "right").toLowerCase() === "left" ? "left" : "right";
@@ -31,7 +32,7 @@ function _cloneState(state) {
     };
 }
 
-function computeDrawerRect(edge, viewportW, viewportH, topBarH, navBarH, opts) {
+function computeDrawerRect(edge, viewportW, viewportH, topBarH, navBarH, opts, oskInsetPx) {
     const e = _normEdge(edge);
     const vw = Math.max(320, Math.round(Number(viewportW || 1600)));
     const vh = Math.max(320, Math.round(Number(viewportH || 1068)));
@@ -52,6 +53,11 @@ function computeDrawerRect(edge, viewportW, viewportH, topBarH, navBarH, opts) {
     const barReserve = (typeof o.barReserve === "number" && isFinite(o.barReserve) && o.barReserve >= 0)
         ? Math.round(o.barReserve)
         : DEFAULT_BAR_RESERVE;
+    const rawOsk = (oskInsetPx !== undefined && oskInsetPx !== null)
+        ? Number(oskInsetPx)
+        : ((o.oskInsetPx !== undefined && o.oskInsetPx !== null) ? Number(o.oskInsetPx) : 0);
+    const oskH = (isFinite(rawOsk) && rawOsk > 0) ? Math.round(rawOsk) : 0;
+    const bottomInset = Math.max(navH, oskH);
 
     const maxAvailW = Math.max(200, vw - margin * 2);
     const rawW = Math.round(vw * widthRatio);
@@ -59,7 +65,7 @@ function computeDrawerRect(edge, viewportW, viewportH, topBarH, navBarH, opts) {
     const width = Math.min(maxAvailW, clampedW);
 
     const minY = topH + margin;
-    const maxBottom = Math.max(minY + 120, vh - navH - margin);
+    const maxBottom = Math.max(minY + 120, vh - bottomInset - margin);
     const y = Math.min(maxBottom - 120, minY + barReserve);
     const height = Math.max(120, maxBottom - y);
 

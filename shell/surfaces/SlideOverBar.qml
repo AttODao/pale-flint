@@ -299,7 +299,7 @@ Scope {
                     const swipedInward = root.onLeftEdge ? (dx > 12) : (dx < -12);
                     if (swipedInward && root.slideOverService) {
                         pullTabWindow._swipedInward = true;
-                        if (root.gameModeService && !root.gameModeService.checkEdgeGesture("slideover-" + root.edge)) {
+                        if (root.gameModeService && !root.gameModeService.checkEdgeGesture("slideover:show")) {
                             return;
                         }
                         root.slideOverService.show();
@@ -311,7 +311,7 @@ Scope {
                         return;
                     }
                     if (root.slideOverService) {
-                        if (root.gameModeService && !root.gameModeService.checkEdgeGesture("slideover-" + root.edge)) {
+                        if (root.gameModeService && !root.gameModeService.checkEdgeGesture("slideover:show")) {
                             return;
                         }
                         root.slideOverService.show();

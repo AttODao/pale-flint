@@ -117,6 +117,10 @@ TestCase {
         verify(src.indexOf("showDropGuides") >= 0);
         verify(src.indexOf("snapGuide_") >= 0);
         verify(src.indexOf("function showZone(zone, ratio, persistent, showGuides)") >= 0);
+        verify(src.indexOf("property int topBarInset: 0") >= 0);
+        verify(src.indexOf("property int navBarInset: 0") >= 0);
+        verify(src.indexOf("root.topBarInset,") >= 0);
+        verify(src.indexOf("root.navBarInset,") >= 0);
         verify(src.indexOf("radiusPill") < 0);
     }
 }

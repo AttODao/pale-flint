@@ -26,6 +26,7 @@ Scope {
     signal stateUpdated()
     signal toplevelOpened(var toplevel)
     signal toplevelClosed(string address)
+    signal configReloaded()
 
     property int _revision: 0
     property var _knownAddresses: ({})
@@ -78,6 +79,9 @@ Scope {
                     || evName === "workspace"
                     || evName === "workspacev2") {
                 root._refreshToplevels();
+            }
+            if (evName === "configreloaded") {
+                root.configReloaded();
             }
             if (evName === "focusedmon"
                     || evName === "focusedmonv2"

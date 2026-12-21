@@ -620,6 +620,7 @@ in
           .tablet.gameMode.enable == true and
           (.tablet.gameMode.autoAppPatterns | index("arcaea") != null) and
           .tablet.gameMode.requireDoubleSwipe == true and
+          .tablet.gameMode.blockFullscreenGestures == true and
           .tablet.gameMode.doubleSwipeWindowMs == 2500 and
           .tablet.gameMode.suppressToasts == true and
           .tablet.split.defaultRatio == 0.5 and
@@ -729,17 +730,24 @@ in
 
         grep -q 'hl.dsp.exec_cmd' "$hyprLuaPath"
         grep -q '{ "SUPER_L", M.ctl .. " switcher confirm", { release = true } }' "$hyprLuaPath"
+        grep -q '{ "SUPER + F", M.ctl .. " window maximize" }' "$hyprLuaPath"
+        grep -q '{ "SUPER + R", M.ctl .. " window float" }' "$hyprLuaPath"
+        grep -q '{ "SUPER + S", M.ctl .. " window split" }' "$hyprLuaPath"
+        grep -q '{ "SUPER + Backslash", M.ctl .. " slideover toggle" }' "$hyprLuaPath"
+        grep -q '{ "SUPER + ALT + R", M.ctl .. " recorder toggle" }' "$hyprLuaPath"
+        ! grep -q '"SUPER + SHIFT + R"' "$hyprLuaPath"
         grep -q 'M.tablet_gestures_enabled = true' "$hyprLuaPath"
         grep -q 'M.default_maximized_enabled = true' "$hyprLuaPath"
         grep -q 'M.window_rule = {' "$hyprLuaPath"
         grep -q 'match = { class = M.floating_class_regex }, float = true' "$hyprLuaPath"
         grep -q 'Picture-in-Picture|ピクチャーインピクチャー' "$hyprLuaPath"
         grep -q 'pattern = { kind = "edge", origin = "left", direction = "right" }, cmd = M.ctl .. " panel toggle notifications"' "$hyprLuaPath"
-        grep -q 'pattern = { kind = "edge", origin = "right", direction = "left" }, cmd = M.ctl .. " slideover toggle"' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "edge", origin = "right", direction = "left" }, cmd = M.ctl .. " slideover edge-swipe right"' "$hyprLuaPath"
         grep -q 'pattern = { kind = "edge", origin = "up", direction = "down" }, cmd = M.ctl .. " bar peek"' "$hyprLuaPath"
         grep -q 'pattern = { kind = "edge", origin = "down", direction = "up" }, cmd = M.ctl .. " dock peek"' "$hyprLuaPath"
-        grep -q 'pattern = { kind = "swipe", fingers = 3, direction = "left" }, cmd = M.ctl .. " workspace next"' "$hyprLuaPath"
-        grep -q 'pattern = { kind = "swipe", fingers = 3, direction = "right" }, cmd = M.ctl .. " workspace prev"' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "swipe", fingers = 3, direction = "down" }, cmd = M.ctl .. " gesture home-3f"' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "swipe", fingers = 3, direction = "left" }, cmd = M.ctl .. " gesture swipe-h next"' "$hyprLuaPath"
+        grep -q 'pattern = { kind = "swipe", fingers = 3, direction = "right" }, cmd = M.ctl .. " gesture swipe-h prev"' "$hyprLuaPath"
         grep -q 'pattern = { kind = "swipe", fingers = 4, direction = "up" }, cmd = "footclient"' "$hyprLuaPath"
         grep -q 'pattern = { kind = "edge", origin = "down", direction = "right" }, cmd = M.ctl .. " note toggle"' "$hyprLuaPath"
         ! grep -q 'origin = "down", direction = "left"' "$hyprLuaPath"

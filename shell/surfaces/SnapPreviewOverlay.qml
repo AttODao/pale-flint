@@ -19,6 +19,8 @@ PanelWindow {
     property string currentZone: ""
     property var previewRect: null
     property real splitRatio: 0.5
+    property int topBarInset: 0
+    property int navBarInset: 0
 
     readonly property bool isPortrait: Profile.isPortrait || CompositorAdapter.isPortrait(null)
     readonly property int guideDockBandPx: Profile.isTablet ? 102 : 76
@@ -70,8 +72,8 @@ PanelWindow {
             zone,
             vpW,
             vpH,
-            0,
-            0,
+            root.topBarInset,
+            root.navBarInset,
             {
                 splitRatio: usedRatio,
                 margin: 12,

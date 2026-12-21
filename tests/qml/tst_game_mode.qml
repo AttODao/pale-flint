@@ -144,17 +144,16 @@ TestCase {
 
         // Single-guard flow per gesture: first swipe blocks & arms, second matching swipe unlocks.
         var actions = [
-            "nav-home",
-            "nav-recents",
-            "slideover-right",
-            "corner-bl",
-            "corner-br",
             "home:show",
-            "slideover:show",
+            "recents:toggle",
             "dock:peek",
+            "slideover:show",
             "bar:peek",
             "panel:notifications",
-            "panel:quick-settings"
+            "panel:quick-settings",
+            "mru:switch",
+            "corner-bl",
+            "corner-br"
         ];
         var ts = 10000;
         for (var i = 0; i < actions.length; i++) {
@@ -167,6 +166,56 @@ TestCase {
             compare(armedSpy.count, 1);
             ts += 4000;
         }
+    }
+
+    function test_fullscreen_gestures_hard_blocked_in_game_mode() {
+        // Inactive -> allowed.
+        verify(!svc.isFullscreenGestureBlocked());
+        verify(svc.checkFullscreenGesture("gesture:swipe-h"));
+        verify(svc.checkFullscreenGesture("gesture:home-3f"));
+        verify(svc.checkFullscreenGesture("mru:switch"));
+
+        // Auto-activate via Arcaea.
+        CompositorAdapter.focusToplevel("0x2");
+        verify(svc.active);
+        verify(svc.isFullscreenGestureBlocked());
+
+        // Repeated calls are hard-blocked with zero arming or double-swipe bypass.
+        var fsActions = ["gesture:swipe-h", "gesture:home-3f", "mru:switch"];
+        for (var i = 0; i < fsActions.length; i++) {
+            var act = fsActions[i];
+            var res = Policy.evaluateFullscreenGesture(act, { active: true, blockFullscreenGestures: true });
+            verify(!res.allow);
+            verify(!res.armed);
+            verify(res.blocked);
+            verify(!svc.checkFullscreenGesture(act));
+            verify(!svc.checkFullscreenGesture(act));
+            verify(!svc.checkFullscreenGesture(act));
+        }
+        compare(armedSpy.count, 0);
+
+        // Edge gestures retain canonicalized double-swipe escape.
+        verify(!svc.checkEdgeGesture("home:show", 20000));
+        compare(armedSpy.count, 1);
+        verify(svc.checkEdgeGesture("home:show", 20500));
+        compare(armedSpy.count, 1);
+
+        // Explicit opt-out allows fullscreen gestures again.
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: {
+                gameMode: {
+                    enable: true,
+                    autoAppPatterns: ["arcaea"],
+                    blockFullscreenGestures: false,
+                    requireDoubleSwipe: true
+                }
+            }
+        });
+        verify(svc.active);
+        verify(!svc.isFullscreenGestureBlocked());
+        verify(svc.checkFullscreenGesture("gesture:swipe-h"));
+        verify(svc.checkFullscreenGesture("gesture:home-3f"));
     }
 
     function test_qvariant_like_auto_app_patterns() {

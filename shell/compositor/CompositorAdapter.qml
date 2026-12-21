@@ -22,6 +22,7 @@ QtObject {
     signal stateUpdated()
     signal toplevelOpened(var toplevel)
     signal toplevelClosed(string address)
+    signal configReloaded()
 
     property Connections _implConn: Connections {
         target: root.impl
@@ -34,6 +35,9 @@ QtObject {
         }
         function onToplevelClosed(address) {
             root.toplevelClosed(address);
+        }
+        function onConfigReloaded() {
+            root.configReloaded();
         }
     }
 

@@ -13,6 +13,11 @@ TestCase {
         id: svc
     }
 
+    QtObject {
+        id: mockOsk
+        property bool effectiveFocused: false
+    }
+
     SignalSpy {
         id: previewSpy
         target: svc
@@ -42,6 +47,8 @@ TestCase {
                 { address: "0x701", appId: "footclient", title: "Foot", floating: true, fullscreen: false, workspaceId: 1, focused: true, width: 640, height: 420 }
             ]
         });
+        svc.oskAutoService = null;
+        mockOsk.effectiveFocused = false;
         svc.reset();
         previewSpy.clear();
     }
@@ -229,5 +236,69 @@ TestCase {
         verify(handleSrc.indexOf("radiusPill") < 0);
         verify(handleSrc.indexOf("Array.isArray(") < 0);
         verify(!/font\.pixelSize:\s*[0-9]+\.[0-9]+/.test(handleSrc));
+    }
+
+    function test_osk_inset_lifts_bottom_corners_and_restores() {
+        const blOpen = Stash.computeCornerRect("bottom-left", 1600, 1068, 40, 52, 600, 400, 16, 0);
+        const brOsk = Stash.computeCornerRect("bottom-right", 1600, 1068, 40, 52, 600, 400, 16, 300);
+        const blOsk = Stash.computeCornerRect("bottom-left", 1600, 1068, 40, 52, 600, 400, 16, 300);
+        compare(blOpen.y + blOpen.height, 1068 - 52 - 16);
+        verify(blOsk.y + blOsk.height <= 1068 - 300 - 16);
+        verify(brOsk.y + brOsk.height <= 1068 - 300 - 16);
+        verify(blOsk.y < blOpen.y);
+        compare(blOsk.height, 400);
+
+        // Tall corner window clamps above OSK and restores original height via service.
+        CompositorAdapter.impl.loadFixtureObject({
+            monitors: [{ name: "DSI-1", width: 1600, height: 1068, transform: 0, focused: true, activeWorkspaceId: 1 }],
+            workspaces: [{ id: 1, name: "Main", active: true }],
+            toplevels: [
+                { address: "0x704", appId: "footclient", title: "Foot", floating: true, fullscreen: false, workspaceId: 1, focused: true, width: 600, height: 800 }
+            ]
+        });
+        svc.oskAutoService = mockOsk;
+        const initialRect = svc.snapCorner("0x704", "bottom-right");
+        compare(initialRect.height, 800);
+        const initialY = initialRect.y;
+
+        CompositorAdapter.impl.commandLog = [];
+        mockOsk.effectiveFocused = true;
+        compare(svc.oskInsetPx, 300);
+        const liftMoves = CompositorAdapter.impl.commandLog.filter(function(c) {
+            return c.command === "moveResizeFloating" && c.args.address === "0x704";
+        });
+        verify(liftMoves.length >= 1);
+        const lifted = liftMoves[liftMoves.length - 1].args;
+        verify(lifted.y + lifted.height <= 1068 - 300 - 16);
+        verify(lifted.height < 800);
+
+        // Hardware keyboard suppresses OSK avoidance immediately.
+        CompositorAdapter.impl.commandLog = [];
+        Profile.hardwareInputAttached = true;
+        compare(svc.oskInsetPx, 0);
+        const hwMoves = CompositorAdapter.impl.commandLog.filter(function(c) {
+            return c.command === "moveResizeFloating" && c.args.address === "0x704";
+        });
+        verify(hwMoves.length >= 1);
+        compare(hwMoves[hwMoves.length - 1].args.height, 800);
+        compare(hwMoves[hwMoves.length - 1].args.y, initialY);
+
+        Profile.hardwareInputAttached = false;
+        mockOsk.effectiveFocused = false;
+    }
+
+    function test_configReloaded_resyncs_tablet_layout_style() {
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: { displayMode: "fullscreen", navBarMode: "gestures" }
+        });
+        CompositorAdapter.impl.tabletGaplessStyle = false;
+        CompositorAdapter.impl.commandLog = [];
+        CompositorAdapter.impl.configReloaded();
+        const styleCmds = CompositorAdapter.impl.commandLog.filter(function(c) {
+            return c.command === "setTabletGaplessStyle";
+        });
+        compare(styleCmds.length, 1);
+        compare(styleCmds[0].args.gapless, true);
     }
 }

@@ -629,6 +629,12 @@ in
           description = "Require a second matching edge swipe within doubleSwipeWindowMs to open dock, shades, or home while Game Mode is active.";
         };
 
+        blockFullscreenGestures = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Hard-block fullscreen multi-finger gestures (3-finger horizontal and 3-finger down swipes) with no double-swipe bypass while Game Mode is active.";
+        };
+
         doubleSwipeWindowMs = lib.mkOption {
           type = lib.types.ints.positive;
           default = 2500;

@@ -205,6 +205,7 @@ let
           autoOnFullscreen
           desktopAutoEnable
           requireDoubleSwipe
+          blockFullscreenGestures
           doubleSwipeWindowMs
           suppressToasts
           ;

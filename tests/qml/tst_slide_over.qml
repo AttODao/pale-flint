@@ -13,6 +13,11 @@ TestCase {
         id: svc
     }
 
+    QtObject {
+        id: mockOsk
+        property bool effectiveFocused: false
+    }
+
     function init() {
         Config.resetToDefaults();
         Config.loadConfigObject({
@@ -42,6 +47,8 @@ TestCase {
             ]
         });
         svc.topBarInsetOverride = undefined;
+        svc.oskAutoService = null;
+        mockOsk.effectiveFocused = false;
         svc.reset();
     }
 
@@ -232,5 +239,70 @@ TestCase {
         });
         verify(tMoves.length >= 1);
         verify(tMoves[tMoves.length - 1].args.x + tMoves[tMoves.length - 1].args.width <= 1068);
+    }
+
+    function test_show_to_toggle_debounce_and_edge_swipe() {
+        // Empty stack is a silent no-op.
+        verify(!svc.show(1000));
+        verify(!svc.toggle(1000));
+        verify(!svc.edgeSwipe("right", 1000));
+
+        verify(svc.attach("0x801"));
+        verify(svc.hide());
+        compare(svc.visible, false);
+
+        // show() followed by toggle() within 250ms ignores the redundant toggle.
+        verify(svc.show(1000));
+        compare(svc.visible, true);
+        verify(!svc.toggle(1100));
+        compare(svc.visible, true);
+        verify(!svc.edgeSwipe("right", 1249));
+        compare(svc.visible, true);
+
+        // Once 250ms elapses, toggle() hides normally.
+        verify(svc.toggle(1250));
+        compare(svc.visible, false);
+
+        // Edge swipe respects SlideOverService.edge (flipped to left).
+        verify(!svc.edgeSwipe("left", 1500));
+        compare(svc.visible, false);
+        compare(svc.toggleEdge(), "left");
+        verify(!svc.edgeSwipe("right", 1600));
+        compare(svc.visible, false);
+        verify(svc.edgeSwipe("left", 1700));
+        compare(svc.visible, true);
+    }
+
+    function test_osk_inset_clamps_and_restores_drawer_rect() {
+        const openRect = SlideOver.computeDrawerRect("right", 1600, 1068, 40, 52, { margin: 16 }, 0);
+        const oskRect = SlideOver.computeDrawerRect("right", 1600, 1068, 40, 52, { margin: 16 }, 300);
+        verify(oskRect.y + oskRect.height <= 1068 - 300 - 16);
+        verify(oskRect.height < openRect.height);
+
+        svc.oskAutoService = mockOsk;
+        verify(svc.attach("0x801"));
+        const fullH = svc.drawerRect.height;
+        CompositorAdapter.impl.commandLog = [];
+
+        mockOsk.effectiveFocused = true;
+        compare(svc.oskInsetPx, 300);
+        verify(svc.drawerRect.y + svc.drawerRect.height <= 1068 - 300 - 16);
+        verify(svc.drawerRect.height < fullH);
+        const oskMoves = CompositorAdapter.impl.commandLog.filter(function(c) {
+            return c.command === "moveResizeFloating" && c.args.address === "0x801";
+        });
+        verify(oskMoves.length >= 1);
+        compare(oskMoves[oskMoves.length - 1].args.height, svc.drawerRect.height);
+
+        // Hardware keyboard suppresses OSK inset.
+        Profile.hardwareInputAttached = true;
+        compare(svc.oskInsetPx, 0);
+        Profile.hardwareInputAttached = false;
+        compare(svc.oskInsetPx, 300);
+
+        // Hiding OSK restores full drawer height smoothly.
+        mockOsk.effectiveFocused = false;
+        compare(svc.oskInsetPx, 0);
+        compare(svc.drawerRect.height, fullH);
     }
 }

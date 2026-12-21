@@ -16,6 +16,8 @@ QtObject {
     property var policyState: Policy.createState()
     property var stashState: Stash.createStashState()
     property var slideOverService: null
+    property var oskAutoService: null
+    property var _preOskCornerHeights: ({})
     property bool active: Profile.isTabletFullscreen && Profile.defaultWindowMode === "maximized"
     property var _pendingMaximizeVerify: ({})
     property Timer _verifyMaximizeTimer: Timer {
@@ -54,6 +56,12 @@ QtObject {
     readonly property int snapMargin: (Config.tablet && Config.tablet.freeform && typeof Config.tablet.freeform.snapMargin === "number")
         ? Config.tablet.freeform.snapMargin
         : Stash.DEFAULT_SNAP_MARGIN
+    readonly property int configuredOskInsetPx: (Config.tablet && Config.tablet.osk && typeof Config.tablet.osk.insetPx === "number" && Config.tablet.osk.insetPx >= 0)
+        ? Math.round(Config.tablet.osk.insetPx)
+        : Stash.DEFAULT_OSK_INSET_PX
+    readonly property int oskInsetPx: (oskAutoService && oskAutoService.effectiveFocused && !Profile.hardwareInputAttached)
+        ? configuredOskInsetPx
+        : 0
 
     signal windowModeChanged(string address, string mode)
     signal splitChanged(var pair)
@@ -68,11 +76,23 @@ QtObject {
         _syncTabletLayoutStyle();
     }
 
+    onOskInsetPxChanged: relayoutForOrientation()
+
+    property Connections _oskConn: Connections {
+        target: root.oskAutoService
+        function onEffectiveFocusedChanged() {
+            root.relayoutForOrientation();
+        }
+    }
+
     property Connections _compConn: Connections {
         target: CompositorAdapter
         function onAdapterReady(backendName) {
             const vp = root._viewportSize();
             root._lastViewportKey = vp.width + "x" + vp.height;
+            root._syncTabletLayoutStyle();
+        }
+        function onConfigReloaded() {
             root._syncTabletLayoutStyle();
         }
         function onFocusedMonitorChanged() {
@@ -261,6 +281,7 @@ QtObject {
 
     function reset() {
         _clearPendingMaximizeVerify();
+        _preOskCornerHeights = ({});
         policyState = Policy.createState();
         stashState = Stash.createStashState();
         splitChanged(null);
@@ -421,6 +442,8 @@ QtObject {
 
         const corners = (stashState && stashState.cornerByAddress) ? stashState.cornerByAddress : {};
         const addrs = Object.keys(corners);
+        const nextPreOsk = Object.assign({}, _preOskCornerHeights || {});
+        let preOskChanged = false;
         for (let i = 0; i < addrs.length; i++) {
             const addr = addrs[i];
             if (!addr || !corners[addr]) continue;
@@ -429,9 +452,22 @@ QtObject {
             const win = _findToplevel(addr);
             if (!win || !win.floating) continue;
             const winW = (typeof win.width === "number" && win.width > 0) ? win.width : 0;
-            const winH = (typeof win.height === "number" && win.height > 0) ? win.height : 0;
-            const rect = Stash.computeCornerRect(corners[addr], vp.width, vp.height, usable.topBarH, usable.navBarH, winW, winH, snapMargin);
+            let winH = (typeof win.height === "number" && win.height > 0) ? win.height : 0;
+            if (oskInsetPx > 0) {
+                if (nextPreOsk[addr] === undefined && winH > 0) {
+                    nextPreOsk[addr] = winH;
+                    preOskChanged = true;
+                }
+            } else if (nextPreOsk[addr] !== undefined) {
+                winH = nextPreOsk[addr];
+                delete nextPreOsk[addr];
+                preOskChanged = true;
+            }
+            const rect = Stash.computeCornerRect(corners[addr], vp.width, vp.height, usable.topBarH, usable.navBarH, winW, winH, snapMargin, oskInsetPx);
             CompositorAdapter.moveResizeFloating(addr, rect.x, rect.y, rect.width, rect.height);
+        }
+        if (preOskChanged) {
+            _preOskCornerHeights = nextPreOsk;
         }
     }
 
@@ -535,6 +571,11 @@ QtObject {
             stashChanged(stashedWindows);
         } else {
             stashState = Stash.removeWindow(stashState, addr);
+        }
+        if (_preOskCornerHeights && _preOskCornerHeights[addr] !== undefined) {
+            const nextPre = Object.assign({}, _preOskCornerHeights);
+            delete nextPre[addr];
+            _preOskCornerHeights = nextPre;
         }
     }
 
@@ -744,12 +785,17 @@ QtObject {
             : Stash.normalizeCorner(spec);
 
         const vp = _viewportSize();
-        const topBarH = Profile.barHeight;
+        const topBarH = _effectiveTopReservePx();
         const navBarH = Profile.navBarHeight;
         const winW = (win && typeof win.width === "number" && win.width > 0) ? win.width : 0;
         const winH = (win && typeof win.height === "number" && win.height > 0) ? win.height : 0;
+        if (oskInsetPx === 0 && _preOskCornerHeights && _preOskCornerHeights[addr] !== undefined) {
+            const nextPre = Object.assign({}, _preOskCornerHeights);
+            delete nextPre[addr];
+            _preOskCornerHeights = nextPre;
+        }
 
-        const rect = Stash.computeCornerRect(targetCorner, vp.width, vp.height, topBarH, navBarH, winW, winH, snapMargin);
+        const rect = Stash.computeCornerRect(targetCorner, vp.width, vp.height, topBarH, navBarH, winW, winH, snapMargin, oskInsetPx);
         CompositorAdapter.moveResizeFloating(addr, rect.x, rect.y, rect.width, rect.height);
         stashState = Stash.setWindowCorner(stashState, addr, rect.corner);
         return rect;

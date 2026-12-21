@@ -15,6 +15,45 @@ var DEFAULT_AUTO_APP_PATTERNS = [
 
 var DEFAULT_DOUBLE_SWIPE_WINDOW_MS = 2500;
 
+var FULLSCREEN_GESTURE_ACTIONS = [
+    "gesture:swipe-h",
+    "gesture:home-3f",
+    "mru:switch"
+];
+
+function isFullscreenGestureAction(action) {
+    var act = String(action || "").trim().toLowerCase();
+    for (var i = 0; i < FULLSCREEN_GESTURE_ACTIONS.length; i++) {
+        if (FULLSCREEN_GESTURE_ACTIONS[i] === act) return true;
+    }
+    return false;
+}
+
+// Evaluate a fullscreen multi-finger gesture while Game Mode is active.
+// Unlike edge gestures, fullscreen multi-finger gestures are hard-blocked
+// with zero double-swipe bypass so rhythm/multi-touch gameplay cannot
+// accidentally exit or switch apps.
+function evaluateFullscreenGesture(action, options) {
+    var opts = options || {};
+    var active = (opts.active !== undefined) ? !!opts.active : true;
+    var blockFullscreen = (opts.blockFullscreenGestures !== undefined) ? !!opts.blockFullscreenGestures : true;
+    var act = String(action || "").trim().toLowerCase();
+    if (active && blockFullscreen && isFullscreenGestureAction(act)) {
+        return {
+            allow: false,
+            armed: false,
+            blocked: true,
+            reason: "game-mode-fullscreen-lock"
+        };
+    }
+    return {
+        allow: true,
+        armed: false,
+        blocked: false,
+        reason: ""
+    };
+}
+
 function createState() {
     return {
         armedAction: "",

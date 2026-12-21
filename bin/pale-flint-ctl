@@ -35,7 +35,8 @@ Usage:
   pale-flint-ctl profile set <tablet|desktop|laptop|auto>
   pale-flint-ctl theme <toggle|dark|light>
   pale-flint-ctl window <float|maximize|split|split-ratio <0.5|0.65|0.35|cycle>|split-swap|snap-corner <tl|tr|bl|br|next>|stash|unstash|preview <zone>>
-  pale-flint-ctl slideover <toggle|show|hide|attach [addr]|detach [addr]|next|prev|edge [left|right|toggle]>
+  pale-flint-ctl slideover <toggle|show|hide|attach [addr]|detach [addr]|next|prev|edge [left|right|toggle]|edge-swipe [left|right]>
+  pale-flint-ctl gesture <swipe-h <next|prev>|home-3f>
   pale-flint-ctl note <toggle|open|close|append <text>>
   pale-flint-ctl display hz <rate|cycle>
   pale-flint-ctl display extra-dim <on|off|toggle|set <0.10-0.75>>
@@ -133,6 +134,21 @@ case "${target}:${action}" in
     if [[ $# -eq 0 ]]; then
       qs_call slideover edge "toggle"
     fi
+    ;;
+  slideover:edge-swipe)
+    action="edgeSwipe"
+    if [[ $# -eq 0 ]]; then
+      qs_call slideover edgeSwipe ""
+    fi
+    ;;
+  gesture:swipe-h)
+    action="swipeH"
+    if [[ $# -eq 0 ]]; then
+      qs_call gesture swipeH "next"
+    fi
+    ;;
+  gesture:home-3f)
+    action="home3f"
     ;;
   note:append)
     qs_call note append "$*"

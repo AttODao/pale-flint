@@ -130,6 +130,7 @@ OverlayPanelWindow {
     }
 
     function confirmSelection() {
+        if (!active) return;
         if (selectedIndex >= 0 && selectedIndex < orderedWindows.length) {
             const win = orderedWindows[selectedIndex];
             if (win && win.address) {

@@ -27,6 +27,8 @@ Item {
     SignalSpy { id: sessionActionSpy; target: router; signalName: "sessionActionRequested" }
     SignalSpy { id: noteSpy; target: router; signalName: "noteActionRequested" }
     SignalSpy { id: navSpy; target: router; signalName: "navActionRequested" }
+    SignalSpy { id: gestureSpy; target: router; signalName: "gestureActionRequested" }
+    SignalSpy { id: slideOverSpy; target: router; signalName: "slideOverActionRequested" }
     SignalSpy { id: lockPeekSpy; target: router; signalName: "lockPeekRequested" }
     SignalSpy { id: userWakeSpy; target: router; signalName: "userWakeRequested" }
 
@@ -55,6 +57,8 @@ Item {
             sessionActionSpy.clear();
             noteSpy.clear();
             navSpy.clear();
+            gestureSpy.clear();
+            slideOverSpy.clear();
             lockPeekSpy.clear();
             userWakeSpy.clear();
             observedSkipGuard = false;
@@ -151,6 +155,27 @@ Item {
             verify(router.dispatch("sleep", "userWake", []));
             compare(userWakeSpy.count, 2);
 
+            verify(router.dispatch("gesture", "swipe-h", ["next"]));
+            verify(router.dispatch("gesture", "swipeH", ["prev"]));
+            verify(router.dispatch("gesture", "home-3f", []));
+            verify(router.dispatch("gesture", "home3f", []));
+            compare(gestureSpy.count, 4);
+            compare(gestureSpy.signalArguments[0][0], "swipe-h");
+            compare(gestureSpy.signalArguments[0][1], "next");
+            compare(gestureSpy.signalArguments[1][0], "swipe-h");
+            compare(gestureSpy.signalArguments[1][1], "prev");
+            compare(gestureSpy.signalArguments[2][0], "home-3f");
+            compare(gestureSpy.signalArguments[3][0], "home-3f");
+            compare(router.dispatch("gesture", "unknown", []), false);
+
+            verify(router.dispatch("slideover", "edge-swipe", ["right"]));
+            verify(router.dispatch("slideover", "edgeSwipe", ["left"]));
+            compare(slideOverSpy.count, 2);
+            compare(slideOverSpy.signalArguments[0][0], "edge-swipe");
+            compare(slideOverSpy.signalArguments[0][1], "right");
+            compare(slideOverSpy.signalArguments[1][0], "edge-swipe");
+            compare(slideOverSpy.signalArguments[1][1], "left");
+
             compare(router.dispatch("nonexistent", "noop", []), false);
             compare(router.dispatch("power", "unknown", []), false);
             compare(router.dispatch("lock", "unknown", []), false);
@@ -201,7 +226,7 @@ Item {
                 "panel", "launcher", "dock", "bar", "home", "nav", "session",
                 "monitors", "audio", "brightness", "media", "recorder",
                 "screenshot", "switcher", "osk", "profile", "theme",
-                "window", "tablet", "workspace", "slideover", "note",
+                "window", "tablet", "workspace", "gesture", "slideover", "note",
                 "display", "power", "lock", "sleep"
             ];
             const found = {};
