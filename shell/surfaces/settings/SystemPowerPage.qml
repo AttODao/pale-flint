@@ -378,15 +378,25 @@ Column {
                     readonly property string keyText: String(ovRow.modelData.key || "")
                     readonly property string curText: SettingsModel.formatValue(ovRow.modelData.value)
                     readonly property string nixText: SettingsModel.formatValue(ovRow.modelData.nixValue)
+                    readonly property int _padLeft: 10
+                    readonly property int _padRight: 8
+                    readonly property int _padV: 8
+                    readonly property int _colGap: 8
+                    readonly property real _innerWidth: Math.max(0, ovRow.width - ovRow._padLeft - ovRow._padRight)
+                    readonly property real _resetWidth: ovResetBadge.implicitWidth
+                    readonly property real _resetHeight: Math.max(Profile.isTablet ? 48 : 26, ovResetBadge.implicitHeight)
                     readonly property bool isStacked: ovRow.width > 0 && ovRow.width < 360
+                    readonly property real _infoWidth: ovRow.isStacked
+                        ? ovRow._innerWidth
+                        : Math.max(0, ovRow._innerWidth - ovRow._resetWidth - ovRow._colGap)
 
                     objectName: "overrideInspectorRow_" + ovRow.keyText
-                    width: parent ? parent.width : 400
+                    width: parent ? parent.width : 600
                     implicitHeight: Math.max(
                         Profile.isTablet ? 52 : 42,
                         ovRow.isStacked
-                            ? (ovInfoCol.implicitHeight + ovResetWrap.implicitHeight + 22)
-                            : (Math.max(ovInfoCol.implicitHeight, ovResetWrap.implicitHeight) + 14)
+                            ? (ovInfoCol.implicitHeight + ovRow._resetHeight + 22)
+                            : (Math.max(ovInfoCol.implicitHeight, ovRow._resetHeight) + 14)
                     )
                     height: implicitHeight
                     clip: true
@@ -397,13 +407,12 @@ Column {
 
                     Column {
                         id: ovInfoCol
-                        anchors.left: parent.left
-                        anchors.leftMargin: 10
-                        anchors.right: ovRow.isStacked ? parent.right : ovResetWrap.left
-                        anchors.rightMargin: ovRow.isStacked ? 10 : 8
-                        anchors.top: ovRow.isStacked ? parent.top : undefined
-                        anchors.topMargin: ovRow.isStacked ? 8 : 0
-                        anchors.verticalCenter: ovRow.isStacked ? undefined : parent.verticalCenter
+                        objectName: "overrideInspectorInfoCol_" + ovRow.keyText
+                        x: ovRow._padLeft
+                        y: ovRow.isStacked
+                            ? ovRow._padV
+                            : Math.max(0, Math.round((ovRow.height - ovInfoCol.implicitHeight) / 2))
+                        width: ovRow._infoWidth
                         spacing: 2
 
                         Text {
@@ -430,17 +439,16 @@ Column {
                     Item {
                         id: ovResetWrap
                         objectName: "overrideInspectorReset_" + ovRow.keyText
-                        anchors.left: ovRow.isStacked ? parent.left : undefined
-                        anchors.leftMargin: ovRow.isStacked ? 10 : 0
-                        anchors.right: ovRow.isStacked ? undefined : parent.right
-                        anchors.rightMargin: ovRow.isStacked ? 0 : 8
-                        anchors.top: ovRow.isStacked ? ovInfoCol.bottom : undefined
-                        anchors.topMargin: ovRow.isStacked ? 6 : 0
-                        anchors.verticalCenter: ovRow.isStacked ? undefined : parent.verticalCenter
-                        implicitWidth: ovResetBadge.implicitWidth
-                        implicitHeight: Math.max(Profile.isTablet ? 48 : 26, ovResetBadge.implicitHeight)
-                        width: implicitWidth
-                        height: implicitHeight
+                        x: ovRow.isStacked
+                            ? ovRow._padLeft
+                            : Math.max(ovRow._padLeft, Math.round(ovRow.width - ovRow._padRight - ovRow._resetWidth))
+                        y: ovRow.isStacked
+                            ? (ovRow._padV + ovInfoCol.implicitHeight + 6)
+                            : Math.max(0, Math.round((ovRow.height - ovRow._resetHeight) / 2))
+                        implicitWidth: ovRow._resetWidth
+                        implicitHeight: ovRow._resetHeight
+                        width: ovRow._resetWidth
+                        height: ovRow._resetHeight
 
                         InlayBadge {
                             id: ovResetBadge

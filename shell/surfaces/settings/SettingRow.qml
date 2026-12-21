@@ -60,15 +60,48 @@ Rectangle {
         return SettingsModel.formatValue(val);
     }
 
-    readonly property real _ctrlHeight: Math.max(controlSlot.implicitHeight, controlSlot.childrenRect.height)
-    readonly property bool _useStacked: root.stacked
-        || (root.width > 0 && root.width < 460)
-        || (root.width > 0 && controlSlot.childrenRect.width > Math.floor(root.width * 0.42))
     readonly property int _minHeight: Profile.isTablet ? 48 : 40
     readonly property int _padV: 8
     readonly property int _padH: 10
+    readonly property int _colGap: 12
+    readonly property real _innerWidth: Math.max(0, root.width - root._padH * 2)
 
-    width: parent ? parent.width : 400
+    // Measure natural control width only when not explicitly stacked so
+    // full-width children (`width: parent.width`) never feed back into width.
+    readonly property real _naturalCtrlWidth: {
+        if (root.stacked) return 0;
+        let maxW = 0;
+        const kids = controlSlot.children;
+        for (let i = 0; i < kids.length; i++) {
+            const k = kids[i];
+            if (!k || !k.visible) continue;
+            const w = Math.max(0, Number(k.implicitWidth) || 0);
+            if (w > maxW) maxW = w;
+        }
+        return maxW;
+    }
+    readonly property real _ctrlHeight: {
+        let maxH = 0;
+        const kids = controlSlot.children;
+        for (let i = 0; i < kids.length; i++) {
+            const k = kids[i];
+            if (!k || !k.visible) continue;
+            const h = Math.max(0, Number(k.implicitHeight) || 0, Number(k.height) || 0);
+            if (h > maxH) maxH = h;
+        }
+        return maxH;
+    }
+    readonly property bool _useStacked: root.stacked
+        || (root.width > 0 && root.width < 460)
+        || (!root.stacked && root.width > 0 && root._naturalCtrlWidth > Math.floor(root.width * 0.42))
+    readonly property real _ctrlWidth: root._useStacked
+        ? root._innerWidth
+        : Math.min(root._naturalCtrlWidth, Math.floor(root._innerWidth * 0.45))
+    readonly property real _labelWidth: root._useStacked
+        ? root._innerWidth
+        : Math.max(0, root._innerWidth - (root._ctrlWidth > 0 ? (root._ctrlWidth + root._colGap) : 0))
+
+    width: parent ? parent.width : 600
     implicitHeight: Math.max(
         root._minHeight,
         root._useStacked
@@ -94,13 +127,12 @@ Rectangle {
 
     Column {
         id: labelCol
-        anchors.left: parent.left
-        anchors.leftMargin: root._padH
-        anchors.right: root._useStacked ? parent.right : controlSlot.left
-        anchors.rightMargin: root._useStacked ? root._padH : 12
-        anchors.top: root._useStacked ? parent.top : undefined
-        anchors.topMargin: root._useStacked ? root._padV : 0
-        anchors.verticalCenter: root._useStacked ? undefined : parent.verticalCenter
+        objectName: "settingRowLabelCol"
+        x: root._padH
+        y: root._useStacked
+            ? root._padV
+            : Math.max(root._padV, Math.round((root.height - labelCol.implicitHeight) / 2))
+        width: root._labelWidth
         spacing: 4
 
         Flow {
@@ -240,16 +272,14 @@ Rectangle {
 
     Item {
         id: controlSlot
-        anchors.right: parent.right
-        anchors.rightMargin: root._padH
-        anchors.left: root._useStacked ? parent.left : undefined
-        anchors.leftMargin: root._useStacked ? root._padH : 0
-        anchors.top: root._useStacked ? labelCol.bottom : undefined
-        anchors.topMargin: root._useStacked ? 8 : 0
-        anchors.verticalCenter: root._useStacked ? undefined : parent.verticalCenter
-        implicitWidth: root._useStacked ? Math.max(0, root.width - root._padH * 2) : childrenRect.width
-        implicitHeight: childrenRect.height
-        width: implicitWidth
-        height: implicitHeight
+        objectName: "settingRowControlSlot"
+        x: root._useStacked
+            ? root._padH
+            : Math.max(root._padH, Math.round(root.width - root._padH - root._ctrlWidth))
+        y: root._useStacked
+            ? (root._padV + labelCol.implicitHeight + 8)
+            : Math.max(root._padV, Math.round((root.height - root._ctrlHeight) / 2))
+        width: root._ctrlWidth
+        height: root._ctrlHeight
     }
 }

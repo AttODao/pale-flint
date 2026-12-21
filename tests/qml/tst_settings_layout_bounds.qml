@@ -310,6 +310,161 @@ Item {
             return best;
         }
 
+        function _findDirectChildByObjectName(item, name) {
+            if (!item) return null;
+            const kids = item.children || [];
+            for (let i = 0; i < kids.length; i++) {
+                if (kids[i] && kids[i].objectName === name) return kids[i];
+            }
+            return null;
+        }
+
+        function _hasVisibleChild(item) {
+            if (!item) return false;
+            const kids = item.children || [];
+            for (let i = 0; i < kids.length; i++) {
+                if (kids[i] && kids[i].visible) return true;
+            }
+            return false;
+        }
+
+        function _auditSettingRowLayout(violations, stats, ctxLabel, row) {
+            const rowLabel = ctxLabel + " > SettingRow(" + row.label + ")";
+            const labelCol = _findDirectChildByObjectName(row, "settingRowLabelCol");
+            const controlSlot = _findDirectChildByObjectName(row, "settingRowControlSlot");
+            if (!labelCol || !controlSlot) {
+                violations.push(rowLabel + " missing settingRowLabelCol or settingRowControlSlot");
+                return;
+            }
+            const hasCtrl = _hasVisibleChild(controlSlot);
+            if (row._useStacked) {
+                stats.stackedRows++;
+                if (labelCol.y < -1 || labelCol.y + labelCol.height > row.height + 1) {
+                    violations.push(
+                        rowLabel + " stacked labelCol clipped vertically: y=" + Math.round(labelCol.y)
+                        + " h=" + Math.round(labelCol.height) + " rowH=" + Math.round(row.height)
+                    );
+                }
+                if (hasCtrl) {
+                    if (controlSlot.width <= 0 || controlSlot.height <= 0) {
+                        violations.push(rowLabel + " stacked controlSlot collapsed: " + controlSlot.width + "x" + controlSlot.height);
+                    }
+                    if (labelCol.y + labelCol.height > controlSlot.y + 1) {
+                        violations.push(
+                            rowLabel + " stacked vertical overlap: labelBottom=" + Math.round(labelCol.y + labelCol.height)
+                            + " controlY=" + Math.round(controlSlot.y)
+                        );
+                    }
+                    if (controlSlot.y < 0 || controlSlot.y + controlSlot.height > row.height + 1) {
+                        violations.push(
+                            rowLabel + " stacked controlSlot clipped vertically: y=" + Math.round(controlSlot.y)
+                            + " h=" + Math.round(controlSlot.height) + " rowH=" + Math.round(row.height)
+                        );
+                    }
+                }
+            } else {
+                stats.nonStackedRows++;
+                stats.nonStackedLabels.push(String(row.label));
+                if (settingsView.width >= 560 && labelCol.width < 200) {
+                    violations.push(
+                        rowLabel + " wide non-stacked labelCol collapsed: width=" + Math.round(labelCol.width)
+                        + " (rowW=" + Math.round(row.width) + ")"
+                    );
+                }
+                if (labelCol.y < 0 || labelCol.y + labelCol.height > row.height + 1) {
+                    violations.push(
+                        rowLabel + " non-stacked labelCol clipped vertically: y=" + Math.round(labelCol.y)
+                        + " h=" + Math.round(labelCol.height) + " rowH=" + Math.round(row.height)
+                    );
+                }
+                if (hasCtrl) {
+                    if (controlSlot.width <= 0 || controlSlot.height <= 0) {
+                        violations.push(rowLabel + " non-stacked controlSlot collapsed: " + controlSlot.width + "x" + controlSlot.height);
+                    }
+                    if (settingsView.width >= 560 && labelCol.x + labelCol.width > controlSlot.x - 8) {
+                        violations.push(
+                            rowLabel + " non-stacked horizontal overlap: labelRight=" + Math.round(labelCol.x + labelCol.width)
+                            + " controlX=" + Math.round(controlSlot.x) + " (rowW=" + Math.round(row.width) + ")"
+                        );
+                    }
+                    if (settingsView.width >= 560 && controlSlot.x < row.width * 0.5) {
+                        violations.push(
+                            rowLabel + " non-stacked controlSlot not right-aligned: controlX=" + Math.round(controlSlot.x)
+                            + " rowW=" + Math.round(row.width)
+                        );
+                    }
+                    if (controlSlot.y < 0 || controlSlot.y + controlSlot.height > row.height + 1) {
+                        violations.push(
+                            rowLabel + " non-stacked controlSlot clipped vertically: y=" + Math.round(controlSlot.y)
+                            + " h=" + Math.round(controlSlot.height) + " rowH=" + Math.round(row.height)
+                        );
+                    }
+                }
+            }
+        }
+
+        function _auditOverrideRowLayout(violations, stats, ctxLabel, ovRow) {
+            const key = String(ovRow.keyText || "");
+            const ovLabel = ctxLabel + " > " + ovRow.objectName;
+            const infoCol = _findDirectChildByObjectName(ovRow, "overrideInspectorInfoCol_" + key);
+            const resetWrap = _findDirectChildByObjectName(ovRow, "overrideInspectorReset_" + key);
+            if (!infoCol || !resetWrap) {
+                violations.push(ovLabel + " missing overrideInspectorInfoCol or overrideInspectorReset");
+                return;
+            }
+            stats.overrideRows++;
+            if (ovRow.isStacked) {
+                stats.stackedOverrideRows++;
+                if (infoCol.y + infoCol.height > resetWrap.y + 1) {
+                    violations.push(
+                        ovLabel + " stacked vertical overlap: infoBottom=" + Math.round(infoCol.y + infoCol.height)
+                        + " resetY=" + Math.round(resetWrap.y)
+                    );
+                }
+                if (resetWrap.y < 0 || resetWrap.y + resetWrap.height > ovRow.height + 1) {
+                    violations.push(
+                        ovLabel + " stacked resetWrap clipped vertically: y=" + Math.round(resetWrap.y)
+                        + " h=" + Math.round(resetWrap.height) + " rowH=" + Math.round(ovRow.height)
+                    );
+                }
+            } else {
+                stats.nonStackedOverrideRows++;
+                if (settingsView.width >= 560 && infoCol.width < 200) {
+                    violations.push(
+                        ovLabel + " wide non-stacked ovInfoCol collapsed: width=" + Math.round(infoCol.width)
+                        + " (rowW=" + Math.round(ovRow.width) + ")"
+                    );
+                }
+                if (resetWrap.width <= 0 || resetWrap.height <= 0) {
+                    violations.push(ovLabel + " non-stacked ovResetWrap collapsed: " + resetWrap.width + "x" + resetWrap.height);
+                }
+                if (settingsView.width >= 560 && infoCol.x + infoCol.width > resetWrap.x - 7) {
+                    violations.push(
+                        ovLabel + " non-stacked horizontal overlap: infoRight=" + Math.round(infoCol.x + infoCol.width)
+                        + " resetX=" + Math.round(resetWrap.x) + " (rowW=" + Math.round(ovRow.width) + ")"
+                    );
+                }
+                if (settingsView.width >= 560 && resetWrap.x < ovRow.width * 0.5) {
+                    violations.push(
+                        ovLabel + " non-stacked ovResetWrap not right-aligned: resetX=" + Math.round(resetWrap.x)
+                        + " rowW=" + Math.round(ovRow.width)
+                    );
+                }
+                if (infoCol.y < 0 || infoCol.y + infoCol.height > ovRow.height + 1) {
+                    violations.push(
+                        ovLabel + " non-stacked ovInfoCol clipped vertically: y=" + Math.round(infoCol.y)
+                        + " h=" + Math.round(infoCol.height) + " rowH=" + Math.round(ovRow.height)
+                    );
+                }
+                if (resetWrap.y < 0 || resetWrap.y + resetWrap.height > ovRow.height + 1) {
+                    violations.push(
+                        ovLabel + " non-stacked ovResetWrap clipped vertically: y=" + Math.round(resetWrap.y)
+                        + " h=" + Math.round(resetWrap.height) + " rowH=" + Math.round(ovRow.height)
+                    );
+                }
+            }
+        }
+
         function _auditSubtreeInsideContainer(violations, ctxLabel, node, container, tol) {
             if (!node || !node.visible) return;
             const kids = node.children || [];
@@ -419,6 +574,7 @@ Item {
 
             if (tag === "SettingRow") {
                 stats.rows++;
+                _auditSettingRowLayout(violations, stats, ctxLabel, node);
                 _auditSubtreeInsideContainer(violations, ctxLabel + " > SettingRow(" + node.label + ")", node, node, tol);
             }
 
@@ -429,6 +585,7 @@ Item {
                 _auditSubtreeInsideContainer(violations, ctxLabel + " > " + node.objectName, node, node, tol);
             }
             if (node.objectName && node.objectName.indexOf("overrideInspectorRow_") === 0) {
+                _auditOverrideRowLayout(violations, stats, ctxLabel, node);
                 _auditSubtreeInsideContainer(violations, ctxLabel + " > " + node.objectName, node, node, tol);
             }
 
@@ -499,7 +656,18 @@ Item {
             wait(10);
             waitForItemPolished(settingsView);
             const violations = [];
-            const stats = { sections: 0, rows: 0, badges: 0, choices: 0 };
+            const stats = {
+                sections: 0,
+                rows: 0,
+                badges: 0,
+                choices: 0,
+                stackedRows: 0,
+                nonStackedRows: 0,
+                nonStackedLabels: [],
+                overrideRows: 0,
+                stackedOverrideRows: 0,
+                nonStackedOverrideRows: 0
+            };
             const filterBtn = _findByObjectName(settingsView, "settingsOverrideFilterBtn");
             const resetBtn = _findByObjectName(settingsView, "settingsPageResetBtn");
             if (filterBtn && filterBtn.visible) {
@@ -616,6 +784,79 @@ Item {
                 settingsView.searchQuery = "設定";
                 _auditCurrentView("tablet@" + w + "/search-ja");
                 settingsView.searchQuery = "";
+            }
+        }
+
+        function test_dynamic_resize_setting_rows_and_overrides_no_overlap() {
+            const settingRowSrc = _readRelativeFile("../../shell/surfaces/settings/SettingRow.qml");
+            verify(settingRowSrc.length > 0, "SettingRow.qml must be readable");
+            verify(settingRowSrc.indexOf("controlSlot.childrenRect") < 0,
+                   "SettingRow.qml must not read controlSlot.childrenRect");
+            verify(settingRowSrc.indexOf("anchors.right: root._useStacked") < 0
+                   && settingRowSrc.indexOf("anchors.left: root._useStacked") < 0
+                   && settingRowSrc.indexOf("anchors.top: root._useStacked") < 0
+                   && settingRowSrc.indexOf("anchors.verticalCenter: root._useStacked") < 0,
+                   "SettingRow.qml must not use conditional anchors on labelCol/controlSlot");
+
+            const sysPowerSrc = _readRelativeFile("../../shell/surfaces/settings/SystemPowerPage.qml");
+            verify(sysPowerSrc.length > 0, "SystemPowerPage.qml must be readable");
+            verify(sysPowerSrc.indexOf("anchors.right: ovRow.isStacked") < 0
+                   && sysPowerSrc.indexOf("anchors.left: ovRow.isStacked") < 0
+                   && sysPowerSrc.indexOf("anchors.top: ovRow.isStacked") < 0
+                   && sysPowerSrc.indexOf("anchors.verticalCenter: ovRow.isStacked") < 0,
+                   "SystemPowerPage.qml ovRow must not use conditional anchors on ovInfoCol/ovResetWrap");
+
+            _seedOverrides();
+            Profile.hardwareInputAttached = false;
+            verify(Profile.isTablet);
+
+            const resizeSequence = [340, 860, 340, 1200];
+            const cats = ["display", "audio", "network", "appearance", "shell", "tablet", "system"];
+            const requiredDisplayLabels = [
+                "Extra Dim (極低輝度)",
+                "夜間照明 (Nightlight)",
+                "HDR 保護"
+            ];
+
+            for (let ci = 0; ci < cats.length; ci++) {
+                const cat = cats[ci];
+                settingsView.searchQuery = "";
+                settingsView.onlyOverridden = false;
+                settingsView.width = 340;
+                settingsView.activeCategory = cat;
+                settingsView.drilldownShowingDetail = true;
+
+                for (let ri = 0; ri < resizeSequence.length; ri++) {
+                    const w = resizeSequence[ri];
+                    settingsView.width = w;
+                    const st = _auditCurrentView("resize@" + cat + "#" + ri + "(" + w + ")", true);
+
+                    if (w === 340) {
+                        verify(st.stackedRows > 0 && st.nonStackedRows === 0,
+                               "Expected all rows stacked at 340px in " + cat + ", got " + JSON.stringify(st));
+                        if (cat === "system") {
+                            verify(st.overrideRows > 0 && st.stackedOverrideRows === st.overrideRows,
+                                   "Expected all ovRows stacked at 340px, got " + JSON.stringify(st));
+                        }
+                    } else if (w === 860 || w === 1200) {
+                        if (cat === "display") {
+                            for (let li = 0; li < requiredDisplayLabels.length; li++) {
+                                const target = requiredDisplayLabels[li];
+                                verify(st.nonStackedLabels.indexOf(target) >= 0,
+                                       "Expected DisplayPage row '" + target + "' non-stacked after resize to "
+                                       + w + "px (step " + ri + "), got " + JSON.stringify(st.nonStackedLabels));
+                            }
+                        }
+                        if (cat === "system") {
+                            verify(st.nonStackedLabels.indexOf("バッテリー状態") >= 0,
+                                   "Expected battery row non-stacked after resize to " + w + "px");
+                            verify(st.nonStackedLabels.indexOf("Caffeine (スリープ抑止)") >= 0,
+                                   "Expected Caffeine row non-stacked after resize to " + w + "px");
+                            verify(st.overrideRows > 0 && st.nonStackedOverrideRows === st.overrideRows,
+                                   "Expected all ovRows non-stacked after resize to " + w + "px, got " + JSON.stringify(st));
+                        }
+                    }
+                }
             }
         }
 
