@@ -958,4 +958,91 @@ TestCase {
         verify(shellSrc.indexOf("controlCenter.active && controlCenter.activeTab === \"system\"") >= 0);
         verify(shellSrc.indexOf("onOpenSettingsPageRequested:") >= 0);
     }
+
+    function test_waveS3SettingsAppHostAndPagesInvariants() {
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.length > 0);
+        const firstLine = shellSrc.split(/\r?\n/)[0].trim();
+        compare(firstLine, "//@ pragma AppId cc.attodao.PaleFlint.Settings",
+                "shell.qml line 1 must declare AppId pragma");
+        verify(shellSrc.indexOf("SettingsWindow {") >= 0, "shell.qml must instantiate SettingsWindow");
+        verify(shellSrc.indexOf("SettingsPanel {") < 0, "shell.qml must replace SettingsPanel with SettingsWindow");
+        verify(shellSrc.indexOf("settingsPanel.active") < 0, "shell.qml must not reference settingsPanel.active");
+        verify(shellSrc.indexOf("onSettingsActionRequested:") >= 0, "shell.qml must wire onSettingsActionRequested");
+        verify(shellSrc.indexOf("onSettingsLaunchRequested") >= 0, "shell.qml must wire onSettingsLaunchRequested");
+        verify(shellSrc.indexOf("settingsWindow.open(pageId || \"\")") >= 0, "shell.qml must forward pageId to settingsWindow.open");
+
+        const regMatch = shellSrc.match(/readonly property var _overlayRegistry:\s*\(\{([\s\S]*?)\n    \}\)/);
+        verify(regMatch !== null, "Expected _overlayRegistry in shell.qml");
+        verify(regMatch[1].indexOf("\"settings\":") < 0, "Settings must be decoupled from _overlayRegistry / closeAllOverlays");
+
+        const winSrc = _readRelativeFile("../../shell/surfaces/SettingsWindow.qml");
+        verify(winSrc.indexOf("LazyLoader {") >= 0, "SettingsWindow must use LazyLoader");
+        verify(winSrc.indexOf("FloatingWindow {") >= 0, "SettingsWindow must use FloatingWindow");
+        verify(winSrc.indexOf("implicitWidth: 860") >= 0);
+        verify(winSrc.indexOf("implicitHeight: 600") >= 0);
+        verify(winSrc.indexOf("minimumSize: Qt.size(340, 460)") >= 0);
+        verify(winSrc.indexOf("onClosed:") >= 0);
+        verify(winSrc.indexOf("onVisibleChanged:") >= 0);
+        verify(winSrc.indexOf("AppLaunchModel.findMatchingToplevel") >= 0);
+
+        const appRegSrc = _readRelativeFile("../../shell/services/AppRegistry.qml");
+        verify(appRegSrc.indexOf("signal settingsLaunchRequested(") >= 0);
+        verify(appRegSrc.indexOf("cc.attodao.paleflint.settings") >= 0);
+
+        const pkgSrc = _readRelativeFile("../../nix/package.nix");
+        verify(pkgSrc.indexOf("cc.attodao.PaleFlint.Settings.desktop") >= 0);
+        verify(pkgSrc.indexOf("StartupWMClass=cc.attodao.PaleFlint.Settings") >= 0);
+        verify(pkgSrc.indexOf("Exec=pale-flint-ctl settings open") >= 0);
+
+        const ctlSrc = _readRelativeFile("../../bin/pale-flint-ctl");
+        verify(ctlSrc.indexOf("settings:open)") >= 0);
+        verify(ctlSrc.indexOf("settings:toggle)") >= 0);
+
+        const s3Files = [
+            "../../shell/surfaces/SettingsWindow.qml",
+            "../../shell/surfaces/settings/SettingSection.qml",
+            "../../shell/surfaces/settings/SettingRow.qml",
+            "../../shell/surfaces/settings/SettingToggle.qml",
+            "../../shell/surfaces/settings/SettingsView.qml",
+            "../../shell/surfaces/settings/DisplayPage.qml",
+            "../../shell/surfaces/settings/AudioNotificationsPage.qml",
+            "../../shell/surfaces/settings/NetworkPage.qml",
+            "../../shell/surfaces/settings/AppearancePage.qml",
+            "../../shell/surfaces/settings/ShellLayoutPage.qml",
+            "../../shell/surfaces/settings/TabletWindowingPage.qml",
+            "../../shell/surfaces/settings/SystemPowerPage.qml"
+        ];
+        const fracPixelRe = /font\.pixelSize:\s*[0-9]+\.[0-9]+/;
+        const pillRadiusRe = /radius:\s*Math\.round\((height|width)\s*\/\s*2\)|Theme\.radiusPill/;
+        const lightToggleRe = /Theme\.toggleMode\(|Theme\.setMode\(|Theme\.isLight/;
+        for (let i = 0; i < s3Files.length; i++) {
+            const path = s3Files[i];
+            const src = _readRelativeFile(path);
+            verify(src.length > 0, "Failed to read " + path);
+            verify(src.indexOf("Array.isArray(") < 0, path + " must not use Array.isArray");
+            verify(!fracPixelRe.test(src), path + " must not use fractional font.pixelSize");
+            verify(!pillRadiusRe.test(src), path + " must not use pill radii");
+            verify(!lightToggleRe.test(src), path + " must not expose Light/Dark theme toggles");
+            verify(src.indexOf("MultiEffect") < 0, path + " must not apply blur effects");
+            verify(src.indexOf("Flickable.StopAtBounds") < 0, path + " must not use StopAtBounds");
+        }
+
+        const viewSrc = _readRelativeFile("../../shell/surfaces/settings/SettingsView.qml");
+        verify(viewSrc.indexOf("Flickable.DragAndOvershootBounds") >= 0);
+        verify(viewSrc.indexOf("Flickable.FollowBoundsBehavior") >= 0);
+        verify(viewSrc.indexOf("Theme.flickDeceleration") >= 0);
+        verify(viewSrc.indexOf("Theme.flickMaxVelocity") >= 0);
+        verify(viewSrc.indexOf("Theme.elasticReboundMs") >= 0);
+
+        const appPageSrc = _readRelativeFile("../../shell/surfaces/settings/AppearancePage.qml");
+        verify(appPageSrc.indexOf("visible: !Theme.isMineral") >= 0,
+               "AppearancePage must gate legacy Corner Style/Surface Opacity on !Theme.isMineral");
+        verify(appPageSrc.indexOf("Corner Style") >= 0);
+        verify(appPageSrc.indexOf("Surface Opacity") >= 0);
+        verify(appPageSrc.indexOf("setDensity") < 0 && appPageSrc.indexOf("theme.density") < 0 && appPageSrc.indexOf("Density") < 0,
+               "AppearancePage must remove unwired Density control completely");
+        verify(appPageSrc.indexOf("ARCHITECTURAL MINERAL // DARK") >= 0);
+        verify(appPageSrc.indexOf("label: \"Light\"") < 0);
+    }
 }

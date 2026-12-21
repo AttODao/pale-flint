@@ -19,6 +19,7 @@ Usage:
   pale-flint-ctl panel toggle <name>
   pale-flint-ctl panel open <name> [tab]
   pale-flint-ctl panel close <name>
+  pale-flint-ctl settings <open [page]|close|toggle [page]>
   pale-flint-ctl launcher open [apps|emoji|svc|calc]
   pale-flint-ctl dock <peek|show|hide|toggle>
   pale-flint-ctl bar <peek|hide|toggle>
@@ -99,6 +100,16 @@ case "${target}:${action}" in
   panel:open)
     if [[ $# -eq 1 ]]; then
       qs_call panel open "$1" ""
+    fi
+    ;;
+  settings:open)
+    if [[ $# -eq 0 ]]; then
+      qs_call settings open ""
+    fi
+    ;;
+  settings:toggle)
+    if [[ $# -eq 0 ]]; then
+      qs_call settings toggle ""
     fi
     ;;
   launcher:open)

@@ -11,6 +11,7 @@ Scope {
     signal panelToggleRequested(string name)
     signal panelOpenRequested(string name, string tab)
     signal panelCloseRequested(string name)
+    signal settingsActionRequested(string action, string page)
     signal launcherOpenRequested(string mode)
     signal dockActionRequested(string action)
     signal barActionRequested(string action)
@@ -73,6 +74,22 @@ Scope {
                     root.panelToggleRequested(pName);
                 }
                 return true;
+            }
+            if (t === "settings") {
+                const sAct = act || "toggle";
+                if (sAct === "open") {
+                    root.settingsActionRequested("open", a.length > 0 ? String(a[0] || "") : "");
+                    return true;
+                }
+                if (sAct === "close") {
+                    root.settingsActionRequested("close", "");
+                    return true;
+                }
+                if (sAct === "toggle") {
+                    root.settingsActionRequested("toggle", a.length > 0 ? String(a[0] || "") : "");
+                    return true;
+                }
+                return false;
             }
             if (t === "launcher") {
                 const lMode = (act === "open")
@@ -276,6 +293,9 @@ Scope {
     function panelToggle(name) { root.dispatch("panel", "toggle", [name]); }
     function panelOpen(name, tab) { root.dispatch("panel", "open", [name, tab || ""]); }
     function panelClose(name) { root.dispatch("panel", "close", [name || ""]); }
+    function settingsOpen(page) { root.dispatch("settings", "open", [page || ""]); }
+    function settingsClose() { root.dispatch("settings", "close", []); }
+    function settingsToggle(page) { root.dispatch("settings", "toggle", [page || ""]); }
     function launcherOpen(mode) { root.dispatch("launcher", "open", [mode || "apps"]); }
     function switcherAction(action) { root.dispatch("switcher", action, []); }
     function gestureSwipeH(direction) { root.dispatch("gesture", "swipe-h", [direction || "next"]); }
@@ -286,6 +306,13 @@ Scope {
         function toggle(name: string): void { root.dispatch("panel", "toggle", [name]); }
         function open(name: string, tab: string): void { root.dispatch("panel", "open", [name, tab]); }
         function close(name: string): void { root.dispatch("panel", "close", [name]); }
+    }
+
+    IpcHandler {
+        target: "settings"
+        function open(page: string): void { root.dispatch("settings", "open", [page || ""]); }
+        function close(): void { root.dispatch("settings", "close", []); }
+        function toggle(page: string): void { root.dispatch("settings", "toggle", [page || ""]); }
     }
 
     IpcHandler {

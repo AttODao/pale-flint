@@ -240,9 +240,23 @@ stdenvNoCC.mkDerivation {
   installPhase = ''
     runHook preInstall
 
-    mkdir -p "$out/share/pale-flint" "$out/bin"
+    mkdir -p "$out/share/pale-flint" "$out/share/applications" "$out/bin"
     cp -r shell "$out/share/pale-flint/shell"
     install -m 0644 "${fontconfigFile}" "$out/share/pale-flint/fonts.conf"
+    cat > "$out/share/applications/cc.attodao.PaleFlint.Settings.desktop" <<'EOF'
+    [Desktop Entry]
+    Type=Application
+    Name=Settings
+    Name[ja]=設定
+    Comment=pale-flint System & Shell Settings
+    Comment[ja]=pale-flint のシステム・シェル設定
+    Exec=pale-flint-ctl settings open
+    Icon=preferences-system
+    Terminal=false
+    Categories=Settings;DesktopSettings;
+    StartupWMClass=cc.attodao.PaleFlint.Settings
+    Keywords=settings;preferences;config;wifi;bluetooth;audio;display;power;設定;
+    EOF
 
     "${python3}/bin/python3" - "$out/share/pale-flint/notify-chime.wav" <<'PY'
     import math

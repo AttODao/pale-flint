@@ -1,0 +1,140 @@
+import QtQuick
+import QtTest
+import "../../shell/core/SettingsModel.js" as SettingsModel
+
+TestCase {
+    name: "SettingsModelTests"
+
+    function test_resolvePaneModeBreakpoints() {
+        compare(SettingsModel.resolvePaneMode(340), "drilldown");
+        compare(SettingsModel.resolvePaneMode(519), "drilldown");
+        compare(SettingsModel.resolvePaneMode(520), "rail");
+        compare(SettingsModel.resolvePaneMode(719), "rail");
+        compare(SettingsModel.resolvePaneMode(720), "sidebar");
+        compare(SettingsModel.resolvePaneMode(860), "sidebar");
+        compare(SettingsModel.resolvePaneMode(NaN), "drilldown");
+    }
+
+    function test_categoriesAndTabletVisibility() {
+        compare(SettingsModel.CATEGORIES.length, 7);
+        verify(SettingsModel.isValidCategory("display"));
+        verify(SettingsModel.isValidCategory("audio"));
+        verify(SettingsModel.isValidCategory("network"));
+        verify(SettingsModel.isValidCategory("appearance"));
+        verify(SettingsModel.isValidCategory("shell"));
+        verify(SettingsModel.isValidCategory("tablet"));
+        verify(SettingsModel.isValidCategory("system"));
+        verify(!SettingsModel.isValidCategory("nonexistent"));
+
+        const tabletCats = SettingsModel.visibleCategories(true);
+        compare(tabletCats.length, 7);
+
+        const desktopCats = SettingsModel.visibleCategories(false);
+        compare(desktopCats.length, 6);
+        for (let i = 0; i < desktopCats.length; i++) {
+            verify(desktopCats[i].id !== "tablet", "tablet category should be hidden on desktop context");
+        }
+
+        compare(SettingsModel.getCategory("NETWORK").id, "network");
+        compare(SettingsModel.getCategory("missing").id, "display");
+    }
+
+    function test_categoryPrefixMappingAndOverrideCounts() {
+        verify(SettingsModel.keyBelongsToCategory("display.extraDim.enable", "display"));
+        verify(SettingsModel.keyBelongsToCategory("nightlight.nightTemp", "display"));
+        verify(!SettingsModel.keyBelongsToCategory("audio.overdrive", "display"));
+
+        verify(SettingsModel.keyBelongsToCategory("audio.overdrive", "audio"));
+        verify(SettingsModel.keyBelongsToCategory("notifications.dnd", "audio"));
+        verify(SettingsModel.keyBelongsToCategory("lockScreen.showMedia", "audio"));
+
+        verify(SettingsModel.keyBelongsToCategory("theme.fontScale", "appearance"));
+        verify(SettingsModel.keyBelongsToCategory("bar.position", "shell"));
+        verify(SettingsModel.keyBelongsToCategory("dock.enabled", "shell"));
+        verify(SettingsModel.keyBelongsToCategory("quickSettings.tiles", "shell"));
+        verify(SettingsModel.keyBelongsToCategory("tablet.osk.autoShow", "tablet"));
+        verify(SettingsModel.keyBelongsToCategory("convergence.override", "tablet"));
+
+        verify(SettingsModel.keyBelongsToCategory("profile", "system"));
+        verify(!SettingsModel.keyBelongsToCategory("profileExtra", "system"));
+        verify(SettingsModel.keyBelongsToCategory("idle.lockAfterSec", "system"));
+
+        const overrides = [
+            { key: "display.extraDim.enable", value: true, nixValue: false },
+            { key: "nightlight.nightTemp", value: 3800, nixValue: 4500 },
+            { key: "audio.overdrive", value: true, nixValue: false },
+            { key: "theme.fontScale", value: 1.1, nixValue: 1.0 }
+        ];
+        compare(SettingsModel.countCategoryOverrides(overrides, "display"), 2);
+        compare(SettingsModel.countCategoryOverrides(overrides, "audio"), 1);
+        compare(SettingsModel.countCategoryOverrides(overrides, "appearance"), 1);
+        compare(SettingsModel.countCategoryOverrides(overrides, "network"), 0);
+
+        const set = SettingsModel.buildOverrideKeySet(overrides);
+        verify(!!set["display.extraDim.enable"]);
+        verify(!!set["theme.fontScale"]);
+        verify(!set["notifications.dnd"]);
+    }
+
+    function test_searchFilteringJapaneseEnglishOverriddenAndGating() {
+        const allItems = SettingsModel.filterItems("", false, {}, true, { isMineral: false });
+        verify(allItems.length > 20);
+
+        // No dead density or light mode entries in catalog
+        for (let i = 0; i < allItems.length; i++) {
+            verify(allItems[i].configKey !== "theme.density", "Unwired theme.density must not appear in SettingsModel");
+            verify(allItems[i].configKey !== "theme.mode", "Light/Dark theme.mode must not appear in SettingsModel");
+        }
+
+        // Japanese keyword search
+        const jaHits = SettingsModel.filterItems("夜間", false, {}, true, { isMineral: true });
+        verify(jaHits.length >= 2);
+        verify(jaHits.some(function(item) { return item.id === "nightlight.enabled"; }));
+
+        // English keyword search
+        const enHits = SettingsModel.filterItems("overdrive", false, {}, false, { isMineral: true });
+        compare(enHits.length, 1);
+        compare(enHits[0].id, "audio.overdrive");
+
+        // Multi-token search
+        const multiHits = SettingsModel.filterItems("tailscale vpn", false, {}, false, { isMineral: true });
+        compare(multiHits.length, 1);
+        compare(multiHits[0].categoryId, "network");
+
+        // onlyOverridden filter
+        const ovSet = SettingsModel.buildOverrideKeySet([
+            { key: "audio.overdrive" },
+            { key: "theme.reducedMotion" }
+        ]);
+        const ovHits = SettingsModel.filterItems("", true, ovSet, true, { isMineral: true });
+        compare(ovHits.length, 2);
+        verify(ovHits[0].overridden && ovHits[1].overridden);
+
+        const ovFiltered = SettingsModel.filterItems("モーション", true, ovSet, true, { isMineral: true });
+        compare(ovFiltered.length, 1);
+        compare(ovFiltered[0].id, "theme.reducedMotion");
+
+        // tabletOnly gating
+        const tabletYes = SettingsModel.filterItems("osk", false, {}, true, { isMineral: true });
+        compare(tabletYes.length, 1);
+        const tabletNo = SettingsModel.filterItems("osk", false, {}, false, { isMineral: true });
+        compare(tabletNo.length, 0);
+
+        // legacyOnly gating in Architectural Mineral
+        const mineralLegacy = SettingsModel.filterItems("surfaceOpacity", false, {}, true, { isMineral: true });
+        compare(mineralLegacy.length, 0);
+        const nonMineralLegacy = SettingsModel.filterItems("surfaceOpacity", false, {}, true, { isMineral: false });
+        compare(nonMineralLegacy.length, 1);
+    }
+
+    function test_formatValue() {
+        compare(SettingsModel.formatValue(undefined), "既定値");
+        compare(SettingsModel.formatValue(null), "既定値");
+        compare(SettingsModel.formatValue(true), "ON");
+        compare(SettingsModel.formatValue(false), "OFF");
+        compare(SettingsModel.formatValue(1.1), "1.1");
+        compare(SettingsModel.formatValue([]), "既定 (空)");
+        compare(SettingsModel.formatValue(["a", "b"]), "2 件");
+        compare(SettingsModel.formatValue("mineral"), "mineral");
+    }
+}

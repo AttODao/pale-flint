@@ -1,0 +1,11 @@
+SettingSection 1.0 SettingSection.qml
+SettingRow 1.0 SettingRow.qml
+SettingToggle 1.0 SettingToggle.qml
+SettingsView 1.0 SettingsView.qml
+DisplayPage 1.0 DisplayPage.qml
+AudioNotificationsPage 1.0 AudioNotificationsPage.qml
+NetworkPage 1.0 NetworkPage.qml
+AppearancePage 1.0 AppearancePage.qml
+ShellLayoutPage 1.0 ShellLayoutPage.qml
+TabletWindowingPage 1.0 TabletWindowingPage.qml
+SystemPowerPage 1.0 SystemPowerPage.qml

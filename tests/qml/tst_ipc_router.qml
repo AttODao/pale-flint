@@ -24,6 +24,8 @@ Item {
     SignalSpy { id: profileSpy; target: router; signalName: "profileSetRequested" }
     SignalSpy { id: tabletModeSpy; target: router; signalName: "tabletModeRequested" }
     SignalSpy { id: panelToggleSpy; target: router; signalName: "panelToggleRequested" }
+    SignalSpy { id: panelOpenSpy; target: router; signalName: "panelOpenRequested" }
+    SignalSpy { id: settingsActionSpy; target: router; signalName: "settingsActionRequested" }
     SignalSpy { id: sessionActionSpy; target: router; signalName: "sessionActionRequested" }
     SignalSpy { id: noteSpy; target: router; signalName: "noteActionRequested" }
     SignalSpy { id: navSpy; target: router; signalName: "navActionRequested" }
@@ -54,6 +56,8 @@ Item {
             profileSpy.clear();
             tabletModeSpy.clear();
             panelToggleSpy.clear();
+            panelOpenSpy.clear();
+            settingsActionSpy.clear();
             sessionActionSpy.clear();
             noteSpy.clear();
             navSpy.clear();
@@ -180,6 +184,45 @@ Item {
             compare(router.dispatch("power", "unknown", []), false);
             compare(router.dispatch("lock", "unknown", []), false);
             compare(router.dispatch("sleep", "unknown", []), false);
+        }
+
+        function test_settingsTargetAndPanelAlias() {
+            verify(router.dispatch("settings", "open", []));
+            verify(router.dispatch("settings", "open", ["network"]));
+            verify(router.dispatch("settings", "toggle", []));
+            verify(router.dispatch("settings", "toggle", ["appearance"]));
+            verify(router.dispatch("settings", "close", []));
+            compare(settingsActionSpy.count, 5);
+            compare(settingsActionSpy.signalArguments[0][0], "open");
+            compare(settingsActionSpy.signalArguments[0][1], "");
+            compare(settingsActionSpy.signalArguments[1][0], "open");
+            compare(settingsActionSpy.signalArguments[1][1], "network");
+            compare(settingsActionSpy.signalArguments[2][0], "toggle");
+            compare(settingsActionSpy.signalArguments[2][1], "");
+            compare(settingsActionSpy.signalArguments[3][0], "toggle");
+            compare(settingsActionSpy.signalArguments[3][1], "appearance");
+            compare(settingsActionSpy.signalArguments[4][0], "close");
+            compare(settingsActionSpy.signalArguments[4][1], "");
+
+            compare(router.dispatch("settings", "invalid", []), false);
+
+            router.settingsOpen("display");
+            router.settingsToggle("audio");
+            router.settingsClose();
+            compare(settingsActionSpy.count, 8);
+            compare(settingsActionSpy.signalArguments[5][0], "open");
+            compare(settingsActionSpy.signalArguments[5][1], "display");
+            compare(settingsActionSpy.signalArguments[6][0], "toggle");
+            compare(settingsActionSpy.signalArguments[6][1], "audio");
+            compare(settingsActionSpy.signalArguments[7][0], "close");
+
+            verify(router.dispatch("panel", "open", ["settings"]));
+            verify(router.dispatch("panel", "open", ["settings", "audio"]));
+            compare(panelOpenSpy.count, 2);
+            compare(panelOpenSpy.signalArguments[0][0], "settings");
+            compare(panelOpenSpy.signalArguments[0][1], "");
+            compare(panelOpenSpy.signalArguments[1][0], "settings");
+            compare(panelOpenSpy.signalArguments[1][1], "audio");
         }
 
         function test_singleSourceSideEffectsAndSkipGuardOpt() {

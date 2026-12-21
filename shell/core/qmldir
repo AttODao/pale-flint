@@ -59,3 +59,4 @@ DockReorderModel 1.0 DockReorderModel.js
 ChamferGeometry 1.0 ChamferGeometry.js
 NotificationWakeModel 1.0 NotificationWakeModel.js
 ConfigOverrideModel 1.0 ConfigOverrideModel.js
+SettingsModel 1.0 SettingsModel.js

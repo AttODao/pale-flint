@@ -163,6 +163,7 @@ Scope {
     signal appLaunched(string appId)
     signal appLaunchStarted(var appInfo)
     signal appResumed(string appId, string address)
+    signal settingsLaunchRequested(string page)
 
     onExtraDesktopDirsChanged: refreshExtraApps()
 
@@ -472,6 +473,13 @@ Scope {
 
         recordUsage(appId);
         recordRecent(appId);
+
+        const normalizedAppId = AppIdentity.stripDesktop(appId);
+        if (normalizedAppId === "cc.attodao.paleflint.settings") {
+            settingsLaunchRequested("");
+            appLaunched(appId);
+            return true;
+        }
 
         const scopeMode = (Config.shell && Config.shell.launchAppsAsSystemdServices)
             ? String(Config.shell.launchAppsAsSystemdServices)

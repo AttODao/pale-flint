@@ -1,0 +1,818 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import "../../core"
+import "../../core/SettingsModel.js" as SettingsModel
+import "../../components"
+
+// Decoupled, responsive Settings UI hostable inside FloatingWindow, OverlayPanelWindow,
+// or standalone test harnesses without window-layer coupling.
+Rectangle {
+    id: root
+
+    property var ctx: ({})
+    property string activeCategory: SettingsModel.DEFAULT_CATEGORY
+    property string highlightItemId: ""
+    property string searchQuery: ""
+    property bool onlyOverridden: false
+    property bool drilldownShowingDetail: false
+
+    signal categorySelected(string categoryId)
+    signal highlightCleared()
+    signal closeRequested()
+
+    color: Theme.flintBase
+    focus: true
+
+    property int _cfgRev: 0
+
+    Connections {
+        target: Config
+        function onReloaded() {
+            root._cfgRev++;
+        }
+    }
+
+    readonly property bool isTabletContext: Profile.isTablet || Profile.isTabletDevice
+    readonly property string paneMode: SettingsModel.resolvePaneMode(root.width)
+    readonly property var categories: SettingsModel.visibleCategories(root.isTabletContext)
+    readonly property var _overrideList: {
+        void root._cfgRev;
+        return Config.listSettingOverrides();
+    }
+    readonly property int totalOverrideCount: {
+        void root._cfgRev;
+        return Config.settingOverrideCount;
+    }
+    readonly property var _overrideKeySet: SettingsModel.buildOverrideKeySet(root._overrideList)
+    readonly property int activeCategoryOverrideCount: SettingsModel.countCategoryOverrides(
+        root._overrideList,
+        root.activeCategory
+    )
+    readonly property var activeCategoryMeta: SettingsModel.getCategory(root.activeCategory)
+    readonly property bool showSearchResults: root.searchQuery.trim().length > 0 || root.onlyOverridden
+    readonly property var searchResults: SettingsModel.filterItems(
+        root.searchQuery,
+        root.onlyOverridden,
+        root._overrideKeySet,
+        root.isTabletContext,
+        { isMineral: Theme.isMineral }
+    )
+    readonly property bool _showSidebar: root.paneMode === "sidebar"
+    readonly property bool _showRail: root.paneMode === "rail"
+    readonly property bool _isDrilldown: root.paneMode === "drilldown"
+    readonly property bool _showNavPane: root._showSidebar || root._showRail || (root._isDrilldown && !root.drilldownShowingDetail)
+    readonly property bool _showDetailPane: root._showSidebar || root._showRail || (root._isDrilldown && root.drilldownShowingDetail)
+
+    readonly property var _oskService: (root.ctx && root.ctx.oskAutoService) ? root.ctx.oskAutoService : null
+
+    function _syncSearchOskFocus() {
+        if (root._oskService) {
+            root._oskService.setShellInputFocused(!!(searchInput.activeFocus && root.visible), "settings-search");
+        }
+    }
+
+    function _selectCategory(catId, fromUser) {
+        const normalized = SettingsModel.isValidCategory(catId) ? String(catId).trim().toLowerCase() : SettingsModel.DEFAULT_CATEGORY;
+        root.activeCategory = normalized;
+        root.drilldownShowingDetail = true;
+        if (fromUser) {
+            root.searchQuery = "";
+            searchInput.text = "";
+            root.onlyOverridden = false;
+            root.highlightItemId = "";
+            root.highlightCleared();
+            root.categorySelected(normalized);
+        }
+        detailFlick.contentY = 0;
+    }
+
+    function _jumpToResult(item) {
+        if (!item) return;
+        root.searchQuery = "";
+        searchInput.text = "";
+        root.onlyOverridden = false;
+        root.activeCategory = item.categoryId;
+        root.highlightItemId = item.id;
+        root.drilldownShowingDetail = true;
+        root.categorySelected(item.categoryId);
+        detailFlick.contentY = 0;
+    }
+
+    function _resetActiveCategory() {
+        const prefixes = SettingsModel.categoryPrefixes(root.activeCategory);
+        for (let i = 0; i < prefixes.length; i++) {
+            Config.clearStatePrefix(String(prefixes[i]));
+        }
+    }
+
+    function focusSearch() {
+        if (root._isDrilldown && root.drilldownShowingDetail) {
+            // Search input stays visible in top toolbar across all modes.
+        }
+        searchInput.forceActiveFocus();
+        searchInput.selectAll();
+    }
+
+    onVisibleChanged: {
+        if (!visible) {
+            root._syncSearchOskFocus();
+        }
+    }
+
+    onActiveCategoryChanged: {
+        if (root._isDrilldown) {
+            root.drilldownShowingDetail = true;
+        }
+    }
+
+    Keys.onPressed: function(event) {
+        if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_F) {
+            root.focusSearch();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Slash && !searchInput.activeFocus) {
+            root.focusSearch();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Escape) {
+            if (searchInput.text.length > 0 || root.onlyOverridden) {
+                searchInput.text = "";
+                root.searchQuery = "";
+                root.onlyOverridden = false;
+                event.accepted = true;
+            } else if (root._isDrilldown && root.drilldownShowingDetail) {
+                root.drilldownShowingDetail = false;
+                event.accepted = true;
+            }
+        }
+    }
+
+    // ==================== TOP TOOLBAR ====================
+    Rectangle {
+        id: topBar
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: toolbarCol.implicitHeight + 16
+        color: Theme.flintWell
+        radius: 0
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 1
+            color: Theme.hairlineOuter
+        }
+
+        Column {
+            id: toolbarCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 8
+            spacing: 8
+
+            // Primary header + search input row
+            Row {
+                width: parent.width
+                spacing: 8
+
+                Item {
+                    id: backBtnWrap
+                    objectName: "settingsBackBtn"
+                    visible: root._isDrilldown && root.drilldownShowingDetail && !root.showSearchResults
+                    width: visible ? Math.max(Profile.isTablet ? 76 : 64, backLabel.implicitWidth + 20) : 0
+                    height: Profile.isTablet ? 48 : 34
+
+                    ChamferSurface {
+                        anchors.fill: parent
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: backTap.pressed ? Theme.surfacePress : Theme.flintPlate
+                        borderColor: Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
+
+                        Text {
+                            id: backLabel
+                            anchors.centerIn: parent
+                            text: "‹ 設定"
+                            color: Theme.chalkText
+                            font.family: Theme.fontSans
+                            font.pixelSize: Theme.px(13)
+                            font.weight: Font.DemiBold
+                        }
+                    }
+
+                    TapHandler {
+                        id: backTap
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: {
+                            root.drilldownShowingDetail = false;
+                            root.highlightItemId = "";
+                            root.highlightCleared();
+                        }
+                    }
+                }
+
+                // Search input well (Ctrl+F or / to focus)
+                RecessedWell {
+                    id: searchWell
+                    width: Math.max(120, parent.width - (backBtnWrap.visible ? (backBtnWrap.width + 8) : 0))
+                    height: Profile.isTablet ? 48 : 34
+                    fillColor: Theme.flintBase
+                    topBorderColor: searchInput.activeFocus ? Theme.sparkAmber : Theme.wellBorder
+                    bottomBorderColor: searchInput.activeFocus ? Theme.sparkAmber : Theme.wellCatchlight
+
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "󰍉"
+                        color: searchInput.activeFocus ? Theme.sparkAmber : Theme.flintTextMuted
+                        font.family: Theme.fontMono
+                        font.pixelSize: 15
+                    }
+
+                    TextInput {
+                        id: searchInput
+                        objectName: "settingsSearchInput"
+                        anchors.left: parent.left
+                        anchors.leftMargin: 32
+                        anchors.right: clearSearchBtn.visible ? clearSearchBtn.left : parent.right
+                        anchors.rightMargin: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: Theme.chalkText
+                        selectionColor: Theme.sparkAmber
+                        selectedTextColor: Theme.inkOnChalk
+                        font.family: Theme.fontSans
+                        font.pixelSize: Theme.px(13)
+                        clip: true
+                        onTextChanged: root.searchQuery = text
+                        onActiveFocusChanged: root._syncSearchOskFocus()
+
+                        Text {
+                            anchors.fill: parent
+                            verticalAlignment: Text.AlignVCenter
+                            visible: searchInput.text.length === 0
+                            text: root._isDrilldown ? "設定を検索..." : "設定を検索... (Ctrl+F / /)"
+                            color: Theme.flintTextMuted
+                            font.family: Theme.fontSans
+                            font.pixelSize: Theme.px(12)
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    Item {
+                        id: clearSearchBtn
+                        visible: searchInput.text.length > 0
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Profile.isTablet ? 48 : 30
+                        height: parent.height
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰅖"
+                            color: Theme.flintTextMuted
+                            font.family: Theme.fontMono
+                            font.pixelSize: 14
+                        }
+
+                        TapHandler {
+                            gesturePolicy: TapHandler.ReleaseWithinBounds
+                            onTapped: {
+                                searchInput.text = "";
+                                root.searchQuery = "";
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Secondary filter & per-page reset toolbar
+            Flow {
+                width: parent.width
+                spacing: 8
+
+                Item {
+                    id: overrideFilterWrap
+                    objectName: "settingsOverrideFilterBtn"
+                    implicitWidth: overrideFilterBadge.implicitWidth
+                    implicitHeight: Profile.isTablet ? 48 : 28
+                    width: implicitWidth
+                    height: implicitHeight
+
+                    InlayBadge {
+                        id: overrideFilterBadge
+                        anchors.centerIn: parent
+                        text: "変更済みのみ (" + root.totalOverrideCount + ")"
+                        uppercase: false
+                        active: root.onlyOverridden
+                        showCornerNotch: root.onlyOverridden
+                        chamferSize: Theme.chamferSm
+                        fontPixelSize: Theme.px(11)
+                        horizontalPadding: 10
+                        verticalPadding: Profile.isTablet ? 10 : 4
+                        inactiveFillColor: Theme.flintPlate
+                        inactiveTextColor: root.totalOverrideCount > 0 ? Theme.sparkAmber : Theme.flintTextMuted
+                        activeFillColor: Theme.chalkSurface
+                        activeTextColor: Theme.inkOnChalk
+                        borderColor: root.onlyOverridden
+                            ? Theme.chalkSurface
+                            : (root.totalOverrideCount > 0 ? Theme.sparkDim : Theme.hairlineOuter)
+                    }
+
+                    TapHandler {
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: root.onlyOverridden = !root.onlyOverridden
+                    }
+                }
+
+                Item {
+                    id: pageResetWrap
+                    objectName: "settingsPageResetBtn"
+                    visible: !root.showSearchResults && (!root._isDrilldown || root.drilldownShowingDetail)
+                    implicitWidth: pageResetBadge.implicitWidth
+                    implicitHeight: Profile.isTablet ? 48 : 28
+                    width: implicitWidth
+                    height: implicitHeight
+                    opacity: root.activeCategoryOverrideCount > 0 ? 1.0 : 0.45
+
+                    InlayBadge {
+                        id: pageResetBadge
+                        anchors.centerIn: parent
+                        text: "↺ このページをNix既定値に戻す"
+                            + (root.activeCategoryOverrideCount > 0 ? " (" + root.activeCategoryOverrideCount + ")" : "")
+                        uppercase: false
+                        active: false
+                        showCornerNotch: false
+                        chamferSize: Theme.chamferSm
+                        fontPixelSize: Theme.px(11)
+                        horizontalPadding: 10
+                        verticalPadding: Profile.isTablet ? 10 : 4
+                        inactiveFillColor: pageResetTap.pressed ? Theme.surfacePress : Theme.flintPlate
+                        inactiveTextColor: root.activeCategoryOverrideCount > 0 ? Theme.sparkAmber : Theme.flintTextMuted
+                        borderColor: root.activeCategoryOverrideCount > 0 ? Theme.sparkDim : Theme.hairlineOuter
+                    }
+
+                    TapHandler {
+                        id: pageResetTap
+                        enabled: root.activeCategoryOverrideCount > 0
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: root._resetActiveCategory()
+                    }
+                }
+            }
+        }
+    }
+
+    // ==================== BODY AREA ====================
+    Item {
+        id: bodyArea
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: topBar.bottom
+        anchors.bottom: parent.bottom
+
+        // Navigation pane: 210px sidebar (>=720), 56px icon rail (520-719), or full-width drill-down (<520)
+        RecessedWell {
+            id: navPane
+            objectName: "settingsNavPane"
+            visible: root._showNavPane && !root.showSearchResults
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: root._showSidebar ? 210 : (root._showRail ? 56 : parent.width)
+            fillColor: Theme.flintWell
+            topBorderColor: Theme.wellBorder
+            bottomBorderColor: Theme.wellBorder
+
+            Rectangle {
+                visible: root._showSidebar || root._showRail
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: 1
+                color: Theme.hairlineOuter
+            }
+
+            Flickable {
+                anchors.fill: parent
+                anchors.margins: root._showRail ? 4 : 8
+                contentHeight: navCol.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.DragAndOvershootBounds
+                boundsMovement: Flickable.FollowBoundsBehavior
+                flickDeceleration: Theme.flickDeceleration
+                maximumFlickVelocity: Theme.flickMaxVelocity
+                rebound: Transition {
+                    NumberAnimation {
+                        properties: "x,y"
+                        duration: Theme.elasticReboundMs
+                        easing.type: Easing.OutQuint
+                    }
+                }
+
+                Column {
+                    id: navCol
+                    width: parent.width
+                    spacing: root._showRail ? 4 : 6
+
+                    Repeater {
+                        model: root.categories
+
+                        delegate: ChamferSurface {
+                            id: catItem
+                            required property var modelData
+                            readonly property bool selected: !root._isDrilldown && root.activeCategory === modelData.id
+                            readonly property int ovCount: SettingsModel.countCategoryOverrides(root._overrideList, modelData.id)
+
+                            objectName: "settingsNavItem_" + modelData.id
+                            width: navCol.width
+                            height: root._isDrilldown
+                                ? (Profile.isTablet ? 64 : 56)
+                                : (Profile.isTablet ? 48 : 42)
+                            chamferTL: false
+                            chamferTR: true
+                            chamferBL: false
+                            chamferBR: false
+                            chamferSize: Theme.chamferSm
+                            fillColor: catItem.selected
+                                ? Theme.chalkSurface
+                                : (catTap.pressed ? Theme.surfacePress : (root._isDrilldown ? Theme.flintPlate : "transparent"))
+                            borderColor: catItem.selected
+                                ? Theme.chalkSurface
+                                : (root._isDrilldown ? Theme.hairlineOuter : "transparent")
+                            borderWidth: Theme.borderWidth
+                            cornerNotch: catItem.selected
+                            sparkColor: Theme.sparkAmber
+
+                            Row {
+                                anchors.left: parent.left
+                                anchors.leftMargin: root._showRail ? 0 : 12
+                                anchors.right: parent.right
+                                anchors.rightMargin: root._showRail ? 0 : 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 10
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: root._showRail ? parent.width : 20
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: String(catItem.modelData.icon || "")
+                                    color: catItem.selected ? Theme.inkOnChalk : Theme.chalkText
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 16
+                                }
+
+                                Column {
+                                    visible: !root._showRail
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.max(40, parent.width - 30 - (catItem.ovCount > 0 ? 28 : 0) - (root._isDrilldown ? 18 : 0))
+                                    spacing: 2
+
+                                    Text {
+                                        width: parent.width
+                                        text: String(catItem.modelData.shortTitle || catItem.modelData.title)
+                                        color: catItem.selected ? Theme.inkOnChalk : Theme.chalkText
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: Theme.px(13)
+                                        font.weight: Font.DemiBold
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Text {
+                                        visible: root._isDrilldown
+                                        width: parent.width
+                                        text: String(catItem.modelData.subtitle || "")
+                                        color: Theme.flintTextMuted
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: Theme.px(11)
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: !root._showRail && catItem.ovCount > 0
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 6
+                                    height: 6
+                                    radius: 0
+                                    color: catItem.selected ? Theme.inkOnChalk : Theme.sparkAmber
+                                }
+
+                                Text {
+                                    visible: root._isDrilldown
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "›"
+                                    color: Theme.flintTextMuted
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 18
+                                }
+                            }
+
+                            Rectangle {
+                                visible: root._showRail && catItem.ovCount > 0
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 5
+                                width: 6
+                                height: 6
+                                radius: 0
+                                color: catItem.selected ? Theme.inkOnChalk : Theme.sparkAmber
+                            }
+
+                            TapHandler {
+                                id: catTap
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                onTapped: root._selectCategory(catItem.modelData.id, true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Detail pane (category pages or live search/override results)
+        Flickable {
+            id: detailFlick
+            objectName: "settingsDetailFlick"
+            visible: root._showDetailPane || root.showSearchResults
+            anchors.left: (root.showSearchResults || root._isDrilldown) ? parent.left : navPane.right
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            contentWidth: width
+            contentHeight: detailWrapper.implicitHeight + 32
+            clip: true
+            boundsBehavior: Flickable.DragAndOvershootBounds
+            boundsMovement: Flickable.FollowBoundsBehavior
+            flickDeceleration: Theme.flickDeceleration
+            maximumFlickVelocity: Theme.flickMaxVelocity
+            rebound: Transition {
+                NumberAnimation {
+                    properties: "x,y"
+                    duration: Theme.elasticReboundMs
+                    easing.type: Easing.OutQuint
+                }
+            }
+
+            Item {
+                id: detailWrapper
+                width: detailFlick.width
+                implicitHeight: detailInner.implicitHeight
+
+                Column {
+                    id: detailInner
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(Math.max(0, detailFlick.width - 28), 640)
+                    y: 16
+                    spacing: 14
+
+                    // Search / Override filter results list
+                    Column {
+                        visible: root.showSearchResults
+                        width: parent.width
+                        spacing: 8
+
+                        Text {
+                            width: parent.width
+                            text: root.onlyOverridden && root.searchQuery.trim().length === 0
+                                ? ("OVERRIDES // " + root.searchResults.length + " 件")
+                                : ("SEARCH RESULTS // " + root.searchResults.length + " 件")
+                            color: Theme.flintTextMuted
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.px(10)
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 0.8
+                        }
+
+                        Text {
+                            visible: root.searchResults.length === 0
+                            width: parent.width
+                            text: root.onlyOverridden
+                                ? "変更済みの設定項目はありません (すべて Nix 既定値)"
+                                : "一致する設定項目が見つかりません"
+                            color: Theme.flintTextMuted
+                            font.family: Theme.fontSans
+                            font.pixelSize: Theme.px(13)
+                            wrapMode: Text.Wrap
+                        }
+
+                        Repeater {
+                            model: root.showSearchResults ? root.searchResults : []
+
+                            delegate: ChamferSurface {
+                                id: resultRow
+                                required property var modelData
+                                width: detailInner.width
+                                implicitHeight: Math.max(Profile.isTablet ? 56 : 48, resCol.implicitHeight + 16)
+                                height: implicitHeight
+                                chamferTL: false
+                                chamferTR: true
+                                chamferBL: false
+                                chamferBR: false
+                                chamferSize: Theme.chamferSm
+                                fillColor: resTap.pressed ? Theme.surfacePress : Theme.flintPlate
+                                borderColor: resultRow.modelData.overridden ? Theme.sparkDim : Theme.hairlineOuter
+                                borderWidth: Theme.borderWidth
+                                cornerNotch: resultRow.modelData.overridden
+                                sparkColor: Theme.sparkAmber
+
+                                Column {
+                                    id: resCol
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 12
+                                    anchors.right: resChevron.left
+                                    anchors.rightMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 2
+
+                                    Flow {
+                                        width: parent.width
+                                        spacing: 6
+
+                                        Text {
+                                            text: String(resultRow.modelData.label || "")
+                                            color: Theme.chalkText
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: Theme.px(13)
+                                            font.weight: Font.DemiBold
+                                        }
+
+                                        InlayBadge {
+                                            text: String(resultRow.modelData.categoryTitle || "")
+                                            uppercase: false
+                                            chamferSize: Theme.chamferSm
+                                            fontPixelSize: Theme.px(9)
+                                            horizontalPadding: 6
+                                            verticalPadding: 1
+                                            inactiveFillColor: Theme.flintWell
+                                            inactiveTextColor: Theme.flintTextMuted
+                                            borderColor: Theme.hairlineInner
+                                        }
+
+                                        InlayBadge {
+                                            visible: !!resultRow.modelData.overridden
+                                            text: "OVERRIDE"
+                                            active: true
+                                            showCornerNotch: false
+                                            chamferSize: Theme.chamferSm
+                                            fontPixelSize: Theme.px(9)
+                                            horizontalPadding: 6
+                                            verticalPadding: 1
+                                            activeFillColor: Theme.flintWell
+                                            activeTextColor: Theme.sparkAmber
+                                            borderColor: Theme.sparkAmber
+                                        }
+                                    }
+
+                                    Text {
+                                        width: parent.width
+                                        text: String(resultRow.modelData.description || "")
+                                        color: Theme.flintTextMuted
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: Theme.px(11)
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                Text {
+                                    id: resChevron
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "›"
+                                    color: Theme.flintTextMuted
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 18
+                                }
+
+                                TapHandler {
+                                    id: resTap
+                                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                                    onTapped: root._jumpToResult(resultRow.modelData)
+                                }
+                            }
+                        }
+                    }
+
+                    // Active page header & content
+                    Column {
+                        visible: !root.showSearchResults
+                        width: parent.width
+                        spacing: 14
+
+                        Column {
+                            width: parent.width
+                            spacing: 4
+
+                            Row {
+                                spacing: 8
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: String(root.activeCategoryMeta.icon || "")
+                                    color: Theme.sparkAmber
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 18
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: String(root.activeCategoryMeta.title || "")
+                                    color: Theme.chalkText
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: Theme.px(18)
+                                    font.weight: Font.Bold
+                                }
+                            }
+
+                            Text {
+                                width: parent.width
+                                text: String(root.activeCategoryMeta.subtitle || "")
+                                color: Theme.flintTextMuted
+                                font.family: Theme.fontSans
+                                font.pixelSize: Theme.px(12)
+                                wrapMode: Text.Wrap
+                            }
+                        }
+
+                        Loader {
+                            id: pageLoader
+                            width: parent.width
+                            sourceComponent: {
+                                switch (root.activeCategory) {
+                                case "display": return displayPageComp;
+                                case "audio": return audioPageComp;
+                                case "network": return networkPageComp;
+                                case "appearance": return appearancePageComp;
+                                case "shell": return shellPageComp;
+                                case "tablet": return tabletPageComp;
+                                case "system": return systemPageComp;
+                                default: return displayPageComp;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: displayPageComp
+        DisplayPage {
+            ctx: root.ctx
+            highlightItemId: root.highlightItemId
+        }
+    }
+
+    Component {
+        id: audioPageComp
+        AudioNotificationsPage {
+            ctx: root.ctx
+            highlightItemId: root.highlightItemId
+        }
+    }
+
+    Component {
+        id: networkPageComp
+        NetworkPage {
+            ctx: root.ctx
+            highlightItemId: root.highlightItemId
+        }
+    }
+
+    Component {
+        id: appearancePageComp
+        AppearancePage {
+            ctx: root.ctx
+            highlightItemId: root.highlightItemId
+        }
+    }
+
+    Component {
+        id: shellPageComp
+        ShellLayoutPage {
+            ctx: root.ctx
+        }
+    }
+
+    Component {
+        id: tabletPageComp
+        TabletWindowingPage {
+            ctx: root.ctx
+        }
+    }
+
+    Component {
+        id: systemPageComp
+        SystemPowerPage {
+            ctx: root.ctx
+        }
+    }
+}

@@ -1,3 +1,4 @@
+//@ pragma AppId cc.attodao.PaleFlint.Settings
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -316,7 +317,7 @@ ShellRoot {
                 && !launcher.active
                 && !quickSettingsShade.active
                 && !quickNotePanel.active
-                && !settingsPanel.active)
+                && !settingsWindow.active)
     }
 
     SlideOverService {
@@ -429,6 +430,9 @@ ShellRoot {
         function onAppLaunchStarted(appInfo) {
             appLaunchOverlay.showLaunch(appInfo);
         }
+        function onSettingsLaunchRequested(page) {
+            settingsWindow.open(page || "");
+        }
     }
 
     readonly property var _overlayRegistry: ({
@@ -490,13 +494,6 @@ ShellRoot {
             guardKey: "",
             openFn: function(_tab) { windowSwitcher.handleAction("hold"); },
             closeFn: function() { windowSwitcher.close(); }
-        },
-        "settings": {
-            item: settingsPanel,
-            defaultTab: "",
-            guardKey: "",
-            openFn: function(_tab) { settingsPanel.open(); },
-            closeFn: function() { settingsPanel.close(); }
         },
         "session": {
             item: sessionMenu,
@@ -567,6 +564,12 @@ ShellRoot {
     }
 
     function openOverlay(name, tab, skipGameModeGuard) {
+        if (name === "settings") {
+            root.dispatchDockAction("hide");
+            root.closeAllOverlays("");
+            settingsWindow.open(tab || "");
+            return true;
+        }
         const entry = root._overlayEntry(name);
         if (!entry) return false;
         if (!skipGameModeGuard && entry.guardKey && !gameModeSvc.checkEdgeGesture(entry.guardKey)) return false;
@@ -581,6 +584,10 @@ ShellRoot {
             root.closeAllOverlays("");
             return;
         }
+        if (name === "settings") {
+            settingsWindow.close();
+            return;
+        }
         const entry = root._overlayEntry(name);
         if (entry) entry.closeFn();
     }
@@ -589,6 +596,14 @@ ShellRoot {
         const skipGuard = !!skipGameModeGuard;
         if (name === "droidloom") {
             droidloomSvc.toggle();
+            return;
+        }
+        if (name === "settings") {
+            if (!settingsWindow.active) {
+                root.dispatchDockAction("hide");
+                root.closeAllOverlays("");
+            }
+            settingsWindow.toggle("");
             return;
         }
         const entry = root._overlayEntry(name);
@@ -657,6 +672,16 @@ ShellRoot {
 
         onPanelCloseRequested: function(name) {
             root.closeOverlay(name);
+        }
+
+        onSettingsActionRequested: function(action, page) {
+            if (action === "open") {
+                settingsWindow.open(page || "");
+            } else if (action === "close") {
+                settingsWindow.close();
+            } else if (action === "toggle") {
+                settingsWindow.toggle(page || "");
+            }
         }
 
         onLauncherOpenRequested: function(mode) {
@@ -908,7 +933,6 @@ ShellRoot {
         || clipboardPanel.active
         || recentsOverview.active
         || windowSwitcher.active
-        || settingsPanel.active
         || sessionMenu.active
         || attosJobsPanel.active
         || tailscalePopup.active
@@ -1376,8 +1400,14 @@ ShellRoot {
         recordingActive: recorderSvc.recording
         onSessionLockRequested: ipcRouter.sessionLock()
         onSessionMenuRequested: ipcRouter.panelOpen("session", "")
-        onSettingsRequested: ipcRouter.panelOpen("settings", "")
-        onOpenSettingsPageRequested: function(_pageId) { root.openOverlay("settings", "", true); }
+        onSettingsRequested: {
+            controlCenter.close();
+            settingsWindow.open("");
+        }
+        onOpenSettingsPageRequested: function(pageId) {
+            controlCenter.close();
+            settingsWindow.open(pageId || "");
+        }
         onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
         onClipboardRequested: ipcRouter.panelOpen("clipboard", "")
         onRecorderToggleRequested: ipcRouter.recorderActionRequested("toggle")
@@ -1433,8 +1463,14 @@ ShellRoot {
         onClipboardRequested: ipcRouter.panelOpen("clipboard", "")
         onQuickNoteRequested: ipcRouter.panelToggle("quick-note")
         onRecorderToggleRequested: ipcRouter.recorderActionRequested("toggle")
-        onSettingsRequested: ipcRouter.panelOpen("settings", "")
-        onOpenSettingsPageRequested: function(_pageId) { root.openOverlay("settings", "", true); }
+        onSettingsRequested: {
+            quickSettingsShade.close();
+            settingsWindow.open("");
+        }
+        onOpenSettingsPageRequested: function(pageId) {
+            quickSettingsShade.close();
+            settingsWindow.open(pageId || "");
+        }
         onSessionLockRequested: ipcRouter.sessionLock()
         onSessionMenuRequested: ipcRouter.panelOpen("session", "")
     }
@@ -1452,13 +1488,32 @@ ShellRoot {
         appRegistry: appRegistrySvc
     }
 
-    SettingsPanel {
-        id: settingsPanel
-        notificationService: notificationSvc
-        oskAutoService: oskAutoSvc
-        displayModeService: displayModeSvc
-        chargeLimitService: chargeLimitSvc
+    SettingsWindow {
+        id: settingsWindow
+        audioService: audioSvc
+        brightnessService: brightnessSvc
         extraDimOverlay: extraDimSvc
+        nightlightService: nightlightSvc
+        displayModeService: displayModeSvc
+        networkService: networkSvc
+        bluetoothService: bluetoothSvc
+        tailscaleService: tailscaleSvc
+        powerService: powerSvc
+        chargeLimitService: chargeLimitSvc
+        idleService: idleSvc
+        sensorService: sensorSvc
+        oskAutoService: oskAutoSvc
+        gameModeService: gameModeSvc
+        recorderService: recorderSvc
+        screenshotService: screenshotSvc
+        caldavService: calDavSvc
+        customTileService: customTileSvc
+        dockController: homeDockCtrl
+        notificationService: notificationSvc
+        appRegistry: appRegistrySvc
+        tabletWindowService: tabletWindowSvc
+        slideOverService: slideOverSvc
+        compositorAdapter: CompositorAdapter
     }
 
     // ==================== WAVE 5 SURFACES ====================
