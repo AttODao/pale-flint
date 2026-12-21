@@ -232,6 +232,9 @@ TestCase {
 
         const scrollableFiles = [
             "../../shell/components/BluetoothDrawer.qml",
+            "../../shell/components/ConnectivitySubView.qml",
+            "../../shell/components/IpadosControlCenterGrid.qml",
+            "../../shell/components/TailscaleDrawer.qml",
             "../../shell/components/WifiDrawer.qml",
             "../../shell/surfaces/AttosJobsPanel.qml",
             "../../shell/surfaces/ClipboardPanel.qml",
@@ -579,6 +582,8 @@ TestCase {
             "../../shell/components/WifiDrawer.qml",
             "../../shell/components/BluetoothDrawer.qml",
             "../../shell/components/ConnectivityDrawers.qml",
+            "../../shell/components/ConnectivitySubView.qml",
+            "../../shell/components/TailscaleDrawer.qml",
             "../../shell/surfaces/NotificationShade.qml",
             "../../shell/surfaces/NotificationToasts.qml",
             "../../shell/surfaces/CalendarPopover.qml",
@@ -906,5 +911,51 @@ TestCase {
         const switcherSrc = _readRelativeFile("../../shell/surfaces/WindowSwitcher.qml");
         verify(recentsSrc.indexOf("if (src && src.wayland !== undefined) return src.wayland || null;") >= 0);
         verify(switcherSrc.indexOf("if (src && src.wayland !== undefined) return src.wayland || null;") >= 0);
+    }
+
+    function test_waveS2QuickSettingsUxInvariants() {
+        const qsModelSrc = _readRelativeFile("../../shell/core/QuickSettingsLayoutModel.js");
+        verify(qsModelSrc.indexOf("themeMode") < 0, "QuickSettingsLayoutModel.js must remove themeMode");
+        verify(qsModelSrc.indexOf("\"dnd\"") >= 0);
+        verify(qsModelSrc.indexOf("\"caffeine\"") >= 0);
+        verify(qsModelSrc.indexOf("\"powerProfile\"") >= 0);
+
+        const ipadosSrc = _readRelativeFile("../../shell/components/IpadosControlCenterGrid.qml");
+        verify(ipadosSrc.indexOf("ipadosThemeModeTile") < 0, "Static ipadosThemeModeTile must be removed");
+        verify(ipadosSrc.indexOf("DARK") < 0 && ipadosSrc.indexOf("MINERAL") < 0, "Static DARK // MINERAL banner must be removed");
+        verify(ipadosSrc.indexOf("QuickSettingsLayoutModel") >= 0);
+        verify(ipadosSrc.indexOf("customTileService") >= 0);
+        verify(ipadosSrc.indexOf("Flickable.HorizontalFlick") >= 0);
+        verify(ipadosSrc.indexOf("Flickable.StopAtBounds") < 0);
+
+        const ccSrc = _readRelativeFile("../../shell/surfaces/ControlCenter.qml");
+        verify(ccSrc.indexOf("ConnectivitySubView {") >= 0);
+        verify(ccSrc.indexOf("ConnectivityDrawers {") < 0);
+        verify(ccSrc.indexOf("property var sysmonService: null") >= 0);
+        verify(ccSrc.indexOf("property var attosJobsService: null") >= 0);
+        verify(ccSrc.indexOf("property var idleService: null") >= 0);
+        verify(ccSrc.indexOf("property var mprisService: null") >= 0);
+        verify(ccSrc.indexOf("Flickable.StopAtBounds") < 0);
+
+        const qsSrc = _readRelativeFile("../../shell/surfaces/QuickSettingsShade.qml");
+        verify(qsSrc.indexOf("ConnectivitySubView {") >= 0);
+        verify(qsSrc.indexOf("ConnectivityDrawers {") < 0);
+        verify(qsSrc.indexOf("z: -1") < 0, "QuickSettingsShade must replace z: -1 MouseArea swipe hack");
+        verify(qsSrc.indexOf("DragHandler {") >= 0 && qsSrc.indexOf("yAxis.enabled: false") >= 0 && qsSrc.indexOf("dragThreshold: 28") >= 0);
+        verify(qsSrc.indexOf("Flickable.StopAtBounds") < 0);
+
+        const nsSrc = _readRelativeFile("../../shell/surfaces/NotificationShade.qml");
+        verify(nsSrc.indexOf("z: -1") < 0, "NotificationShade must replace z: -1 MouseArea swipe hack");
+        verify(nsSrc.indexOf("DragHandler {") >= 0 && nsSrc.indexOf("yAxis.enabled: false") >= 0 && nsSrc.indexOf("dragThreshold: 28") >= 0);
+        verify(nsSrc.indexOf("Flickable.StopAtBounds") < 0);
+
+        const tileSrc = _readRelativeFile("../../shell/components/ToggleTile.qml");
+        verify(tileSrc.indexOf("signal longPressed()") >= 0);
+
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.indexOf("sysmonService: sysmonSvc") >= 0);
+        verify(shellSrc.indexOf("attosJobsService: attosJobsSvc") >= 0);
+        verify(shellSrc.indexOf("controlCenter.active && controlCenter.activeTab === \"system\"") >= 0);
+        verify(shellSrc.indexOf("onOpenSettingsPageRequested:") >= 0);
     }
 }

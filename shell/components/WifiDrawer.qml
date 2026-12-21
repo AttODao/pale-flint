@@ -14,6 +14,9 @@ Surface {
     property var oskAutoService: null
     property string passwordPromptSsid: ""
     property bool showPassword: false
+    property bool showHeader: true
+    property bool fillHeight: false
+    property int listMaxHeight: Profile.isTablet ? 260 : 220
 
     signal scanRequested()
     signal connectRequested(string ssid, string password)
@@ -69,7 +72,17 @@ Surface {
 
     elevation: "tonal"
     radius: Theme.chamferMd
-    implicitHeight: drawerCol.implicitHeight + 20
+    implicitHeight: topFixedCol.implicitHeight
+        + (topFixedCol.implicitHeight > 0 ? 8 : 0)
+        + Math.min(root.listMaxHeight, netListCol.implicitHeight)
+        + (root.entries.length === 0 ? (emptyText.implicitHeight + 8) : 0)
+        + 20
+
+    function clearPasswordPrompt() {
+        pwInput.text = "";
+        root.passwordPromptSsid = "";
+        root.showPassword = false;
+    }
 
     function _submitPassword() {
         const ssid = root.passwordPromptSsid;
@@ -112,282 +125,291 @@ Surface {
         root.connectRequested(ssid, "");
     }
 
-    Column {
+    Item {
         id: drawerCol
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
+        anchors.fill: parent
         anchors.margins: 10
-        spacing: 8
 
-        // Header + Scan button
-        Item {
-            width: parent.width
-            height: Profile.isTablet ? 48 : 36
+        // Sticky top region inside Wi-Fi view (header, errors, and OSK-safe top WPA password prompt).
+        Column {
+            id: topFixedCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            spacing: 8
 
-            Text {
-                anchors.left: parent.left
-                anchors.leftMargin: 4
-                anchors.verticalCenter: parent.verticalCenter
-                text: "WI-FI"
-                color: Theme.chalkText
-                font.family: Theme.fontMono
-                font.pixelSize: Theme.px(11)
-                font.weight: Font.Bold
-                font.letterSpacing: 0.8
+            // Header + Scan button
+            Item {
+                visible: root.showHeader
+                width: parent.width
+                height: Profile.isTablet ? 48 : 36
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "WI-FI"
+                    color: Theme.chalkText
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.px(11)
+                    font.weight: Font.Bold
+                    font.letterSpacing: 0.8
+                }
+
+                ChamferSurface {
+                    id: scanBtn
+                    objectName: "wifiScanBtn"
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: Profile.isTablet ? 48 : 30
+                    width: Math.max(Profile.isTablet ? 88 : 64, scanLabel.implicitWidth + 24)
+                    chamferTL: false
+                    chamferTR: true
+                    chamferBL: false
+                    chamferBR: false
+                    chamferSize: Theme.chamferSm
+                    fillColor: scanTap.pressed
+                        ? Theme.surfacePress
+                        : ((!Profile.isTablet && scanHover.hovered) ? Theme.surfaceHigh : Theme.flintWell)
+                    borderColor: Theme.hairlineOuter
+                    borderWidth: Theme.borderWidth
+
+                    Text {
+                        id: scanLabel
+                        anchors.centerIn: parent
+                        text: root.scanning ? "スキャン中..." : "スキャン"
+                        color: Theme.chalkText
+                        font.family: Theme.fontSans
+                        font.pixelSize: Theme.px(12)
+                        font.weight: Font.Medium
+                    }
+
+                    HoverHandler {
+                        id: scanHover
+                        enabled: !Profile.isTablet
+                    }
+
+                    TapHandler {
+                        id: scanTap
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: {
+                            if (root.networkService) {
+                                root.networkService.scan();
+                            }
+                            root.scanRequested();
+                        }
+                    }
+                }
             }
 
+            // Status / Error banner
+            Text {
+                visible: root.errorText.length > 0
+                width: parent.width
+                text: root.errorText
+                color: Theme.danger
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.px(12)
+                wrapMode: Text.WordWrap
+            }
+
+            Text {
+                visible: root.connectingSsid.length > 0 && root.errorText.length === 0
+                width: parent.width
+                text: root.connectingSsid + " に接続中..."
+                color: Theme.inkMuted
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.px(12)
+                elide: Text.ElideRight
+            }
+
+            // Inline WPA password prompt (pinned at top above futaba OSK zone)
             ChamferSurface {
-                id: scanBtn
-                objectName: "wifiScanBtn"
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                height: Profile.isTablet ? 40 : 30
-                width: Math.max(Profile.isTablet ? 78 : 64, scanLabel.implicitWidth + 24)
+                id: pwBox
+                objectName: "wifiPasswordBox"
+                visible: root.passwordPromptSsid.length > 0
+                width: parent.width
+                implicitHeight: pwCol.implicitHeight + 16
                 chamferTL: false
                 chamferTR: true
                 chamferBL: false
                 chamferBR: false
                 chamferSize: Theme.chamferSm
-                fillColor: scanTap.pressed
-                    ? Theme.surfacePress
-                    : ((!Profile.isTablet && scanHover.hovered) ? Theme.surfaceHigh : Theme.flintWell)
+                fillColor: Theme.flintBase
                 borderColor: Theme.hairlineOuter
                 borderWidth: Theme.borderWidth
 
-                Text {
-                    id: scanLabel
-                    anchors.centerIn: parent
-                    text: root.scanning ? "スキャン中..." : "スキャン"
-                    color: Theme.chalkText
-                    font.family: Theme.fontSans
-                    font.pixelSize: Theme.px(12)
-                    font.weight: Font.Medium
-                }
-
-                HoverHandler {
-                    id: scanHover
-                    enabled: !Profile.isTablet
-                }
-
-                TapHandler {
-                    id: scanTap
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: {
-                        if (root.networkService) {
-                            root.networkService.scan();
-                        }
-                        root.scanRequested();
-                    }
-                }
-            }
-        }
-
-        // Status / Error banner
-        Text {
-            visible: root.errorText.length > 0
-            width: parent.width
-            text: root.errorText
-            color: Theme.danger
-            font.family: Theme.fontSans
-            font.pixelSize: Theme.px(12)
-            wrapMode: Text.WordWrap
-        }
-
-        Text {
-            visible: root.connectingSsid.length > 0 && root.errorText.length === 0
-            width: parent.width
-            text: root.connectingSsid + " に接続中..."
-            color: Theme.inkMuted
-            font.family: Theme.fontSans
-            font.pixelSize: Theme.px(12)
-            elide: Text.ElideRight
-        }
-
-        // Inline WPA password prompt
-        ChamferSurface {
-            id: pwBox
-            objectName: "wifiPasswordBox"
-            visible: root.passwordPromptSsid.length > 0
-            width: parent.width
-            implicitHeight: pwCol.implicitHeight + 16
-            chamferTL: false
-            chamferTR: true
-            chamferBL: false
-            chamferBR: false
-            chamferSize: Theme.chamferSm
-            fillColor: Theme.flintBase
-            borderColor: Theme.hairlineOuter
-            borderWidth: Theme.borderWidth
-
-            Column {
-                id: pwCol
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 8
-                spacing: 8
-
-                Text {
-                    width: parent.width
-                    text: root.passwordPromptSsid + " のパスワード"
-                    color: Theme.chalkText
-                    font.family: Theme.fontSans
-                    font.pixelSize: Theme.px(12)
-                    font.weight: Font.Medium
-                    elide: Text.ElideRight
-                }
-
-                Row {
-                    width: parent.width
-                    spacing: 6
-
-                    RecessedWell {
-                        width: parent.width - showPwBtn.width - 6
-                        height: Profile.isTablet ? 48 : 38
-                        fillColor: Theme.flintWell
-                        topBorderColor: pwInput.activeFocus ? Theme.sparkAmber : Theme.wellBorder
-                        bottomBorderColor: pwInput.activeFocus ? Theme.sparkAmber : Theme.wellCatchlight
-
-                        TextInput {
-                            id: pwInput
-                            objectName: "wifiPasswordInput"
-                            anchors.fill: parent
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 10
-                            verticalAlignment: TextInput.AlignVCenter
-                            color: Theme.chalkText
-                            font.family: Theme.fontSans
-                            font.pixelSize: Theme.px(13)
-                            echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
-                            onActiveFocusChanged: root._syncInputFocus()
-                            onAccepted: root._submitPassword()
-                            Keys.onEscapePressed: {
-                                pwInput.text = "";
-                                root.passwordPromptSsid = "";
-                                root.showPassword = false;
-                            }
-                        }
-
-                        Text {
-                            visible: pwInput.text.length === 0
-                            anchors.left: parent.left
-                            anchors.leftMargin: 10
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "WPA パスワード"
-                            color: Theme.flintTextMuted
-                            font.family: Theme.fontSans
-                            font.pixelSize: Theme.px(12)
-                        }
-                    }
-
-                    ChamferSurface {
-                        id: showPwBtn
-                        objectName: "wifiShowPwBtn"
-                        width: Profile.isTablet ? 48 : 38
-                        height: Profile.isTablet ? 48 : 38
-                        chamferTL: false
-                        chamferTR: true
-                        chamferBL: false
-                        chamferBR: false
-                        chamferSize: Theme.chamferSm
-                        fillColor: showPwTap.pressed ? Theme.surfacePress : Theme.flintPlate
-                        borderColor: Theme.hairlineOuter
-                        borderWidth: Theme.borderWidth
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: root.showPassword ? "󰈉" : "󰈈"
-                            color: Theme.chalkText
-                            font.family: Theme.fontMono
-                            font.pixelSize: 16
-                        }
-
-                        TapHandler {
-                            id: showPwTap
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: root.showPassword = !root.showPassword
-                        }
-                    }
-                }
-
-                Row {
+                Column {
+                    id: pwCol
+                    anchors.left: parent.left
                     anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 8
                     spacing: 8
 
-                    ChamferSurface {
-                        id: cancelPwBtn
-                        objectName: "wifiCancelPwBtn"
-                        height: Profile.isTablet ? 44 : 34
-                        width: 84
-                        chamferTL: false
-                        chamferTR: true
-                        chamferBL: false
-                        chamferBR: false
-                        chamferSize: Theme.chamferSm
-                        fillColor: cancelPwTap.pressed ? Theme.surfacePress : Theme.flintPlate
-                        borderColor: Theme.hairlineOuter
-                        borderWidth: Theme.borderWidth
+                    Text {
+                        width: parent.width
+                        text: root.passwordPromptSsid + " のパスワード"
+                        color: Theme.chalkText
+                        font.family: Theme.fontSans
+                        font.pixelSize: Theme.px(12)
+                        font.weight: Font.Medium
+                        elide: Text.ElideRight
+                    }
 
-                        Text {
-                            anchors.centerIn: parent
-                            text: "キャンセル"
-                            color: Theme.chalkText
-                            font.family: Theme.fontSans
-                            font.pixelSize: Theme.px(12)
+                    Row {
+                        width: parent.width
+                        spacing: 6
+
+                        RecessedWell {
+                            width: parent.width - showPwBtn.width - 6
+                            height: Profile.isTablet ? 48 : 38
+                            fillColor: Theme.flintWell
+                            topBorderColor: pwInput.activeFocus ? Theme.sparkAmber : Theme.wellBorder
+                            bottomBorderColor: pwInput.activeFocus ? Theme.sparkAmber : Theme.wellCatchlight
+
+                            TextInput {
+                                id: pwInput
+                                objectName: "wifiPasswordInput"
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                verticalAlignment: TextInput.AlignVCenter
+                                color: Theme.chalkText
+                                font.family: Theme.fontSans
+                                font.pixelSize: Theme.px(13)
+                                echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
+                                onActiveFocusChanged: root._syncInputFocus()
+                                onAccepted: root._submitPassword()
+                                Keys.onEscapePressed: function(event) {
+                                    root.clearPasswordPrompt();
+                                    event.accepted = true;
+                                }
+                            }
+
+                            Text {
+                                visible: pwInput.text.length === 0
+                                anchors.left: parent.left
+                                anchors.leftMargin: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "WPA パスワード"
+                                color: Theme.flintTextMuted
+                                font.family: Theme.fontSans
+                                font.pixelSize: Theme.px(12)
+                            }
                         }
 
-                        TapHandler {
-                            id: cancelPwTap
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: {
-                                pwInput.text = "";
-                                root.passwordPromptSsid = "";
-                                root.showPassword = false;
+                        ChamferSurface {
+                            id: showPwBtn
+                            objectName: "wifiShowPwBtn"
+                            width: Profile.isTablet ? 48 : 38
+                            height: Profile.isTablet ? 48 : 38
+                            chamferTL: false
+                            chamferTR: true
+                            chamferBL: false
+                            chamferBR: false
+                            chamferSize: Theme.chamferSm
+                            fillColor: showPwTap.pressed ? Theme.surfacePress : Theme.flintPlate
+                            borderColor: Theme.hairlineOuter
+                            borderWidth: Theme.borderWidth
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: root.showPassword ? "󰈉" : "󰈈"
+                                color: Theme.chalkText
+                                font.family: Theme.fontMono
+                                font.pixelSize: 16
+                            }
+
+                            TapHandler {
+                                id: showPwTap
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                onTapped: root.showPassword = !root.showPassword
                             }
                         }
                     }
 
-                    ChamferSurface {
-                        id: connectBtn
-                        objectName: "wifiConnectBtn"
-                        height: Profile.isTablet ? 44 : 34
-                        width: 84
-                        chamferTL: false
-                        chamferTR: true
-                        chamferBL: false
-                        chamferBR: false
-                        chamferSize: Theme.chamferSm
-                        fillColor: connectTap.pressed ? Theme.chalkText : Theme.chalkSurface
-                        borderColor: Theme.chalkSurface
-                        borderWidth: Theme.borderWidth
-                        cornerNotch: true
-                        sparkColor: Theme.sparkAmber
+                    Row {
+                        anchors.right: parent.right
+                        spacing: 8
 
-                        Text {
-                            anchors.centerIn: parent
-                            text: "接続"
-                            color: Theme.inkOnChalk
-                            font.family: Theme.fontSans
-                            font.pixelSize: Theme.px(12)
-                            font.weight: Font.DemiBold
+                        ChamferSurface {
+                            id: cancelPwBtn
+                            objectName: "wifiCancelPwBtn"
+                            height: Profile.isTablet ? 48 : 34
+                            width: 88
+                            chamferTL: false
+                            chamferTR: true
+                            chamferBL: false
+                            chamferBR: false
+                            chamferSize: Theme.chamferSm
+                            fillColor: cancelPwTap.pressed ? Theme.surfacePress : Theme.flintPlate
+                            borderColor: Theme.hairlineOuter
+                            borderWidth: Theme.borderWidth
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "キャンセル"
+                                color: Theme.chalkText
+                                font.family: Theme.fontSans
+                                font.pixelSize: Theme.px(12)
+                            }
+
+                            TapHandler {
+                                id: cancelPwTap
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                onTapped: root.clearPasswordPrompt()
+                            }
                         }
 
-                        TapHandler {
-                            id: connectTap
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: root._submitPassword()
+                        ChamferSurface {
+                            id: connectBtn
+                            objectName: "wifiConnectBtn"
+                            height: Profile.isTablet ? 48 : 34
+                            width: 88
+                            chamferTL: false
+                            chamferTR: true
+                            chamferBL: false
+                            chamferBR: false
+                            chamferSize: Theme.chamferSm
+                            fillColor: connectTap.pressed ? Theme.chalkText : Theme.chalkSurface
+                            borderColor: Theme.chalkSurface
+                            borderWidth: Theme.borderWidth
+                            cornerNotch: true
+                            sparkColor: Theme.sparkAmber
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "接続"
+                                color: Theme.inkOnChalk
+                                font.family: Theme.fontSans
+                                font.pixelSize: Theme.px(12)
+                                font.weight: Font.DemiBold
+                            }
+
+                            TapHandler {
+                                id: connectTap
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                onTapped: root._submitPassword()
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Scrollable network list
+        // Scrollable network list (single Flickable in sub-view mode)
         Flickable {
             id: netFlick
-            width: parent.width
-            height: Math.min(Profile.isTablet ? 260 : 220, netListCol.implicitHeight)
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: topFixedCol.bottom
+            anchors.topMargin: topFixedCol.height > 0 ? 8 : 0
+            height: root.entries.length === 0
+                ? 0
+                : (root.fillHeight
+                    ? Math.max(48, parent.height - (topFixedCol.height + (topFixedCol.height > 0 ? 8 : 0)))
+                    : Math.min(root.listMaxHeight, netListCol.implicitHeight))
             contentHeight: netListCol.implicitHeight
             clip: true
             boundsBehavior: Flickable.DragAndOvershootBounds
@@ -581,7 +603,7 @@ Surface {
                                 ChamferSurface {
                                     id: disconnectBtn
                                     objectName: "wifiDisconnectBtn_" + netCard.index
-                                    height: Profile.isTablet ? 44 : 32
+                                    height: Profile.isTablet ? 48 : 32
                                     width: Math.max(88, Math.floor((netCardCol.width - 28) / 2))
                                     chamferTL: false
                                     chamferTR: true
@@ -616,7 +638,7 @@ Surface {
                                 ChamferSurface {
                                     id: forgetActiveBtn
                                     objectName: "wifiForgetBtn_" + netCard.index
-                                    height: Profile.isTablet ? 44 : 32
+                                    height: Profile.isTablet ? 48 : 32
                                     width: Math.max(88, Math.floor((netCardCol.width - 28) / 2))
                                     chamferTL: false
                                     chamferTR: true
@@ -655,6 +677,11 @@ Surface {
         }
 
         Text {
+            id: emptyText
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: netFlick.bottom
+            anchors.topMargin: 8
             visible: root.entries.length === 0
             text: root.scanning ? "ネットワークを検索中..." : "Wi-Fi ネットワークが見つかりません"
             color: Theme.inkMuted

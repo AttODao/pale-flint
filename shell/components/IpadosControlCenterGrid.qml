@@ -2,28 +2,39 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../core"
+import "../core/AudioMixerModel.js" as MixerModel
+import "../core/ListUtil.js" as ListUtil
+import "../core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
+import "../compositor"
 
-// Architectural Mineral 1-screen no-scroll modular Control Center grid sized cleanly for
+// Architectural Mineral 1-screen modular Control Center grid sized cleanly for
 // both 1600x1068 landscape and 1068x1600 portrait inside QuickSettingsShade.
 // - Row 1: 2x2 Connectivity module + MPRIS Media card
-// - Row 2: 2x2 square quick tiles (dark-only mineral indicator) + Brightness/Volume ChannelSliders & mixer toggle
-// - Row 3: Compact chamfered icon tile strip
+// - Row 2: 2x2 square quick tiles (data-driven slot 2) + Brightness/Volume ChannelSliders & mute/mixer controls
+// - Row 3: Data-driven overflow-safe horizontal elastic tile strip (Config.quickSettings.tiles + hiddenTiles + customTileService)
 Item {
     id: root
 
+    property var tiles: []
     property var audioService: null
     property var brightnessService: null
     property var networkService: null
     property var bluetoothService: null
     property var notificationService: null
     property var mprisService: null
+    property var customTileService: null
+    property var idleService: null
+    property var powerService: null
     property var sensorService: null
+    property var convergenceService: null
     property var droidloomService: null
     property var gameModeService: null
+    property var oskAutoService: null
     property var displayModeService: null
     property var chargeLimitService: null
     property var extraDimOverlay: null
     property bool tailscaleConnected: false
+    property bool recordingActive: false
     property bool mixerExpanded: false
 
     signal closeRequested()
@@ -31,13 +42,15 @@ Item {
     signal droidloomRequested()
     signal clipboardRequested()
     signal quickNoteRequested()
+    signal recorderToggleRequested()
     signal mixerToggleRequested()
     signal expandDrawerRequested(string drawer)
+    signal openSettingsPageRequested(string pageId)
 
     readonly property int moduleGap: 12
     readonly property int colWidth: Math.max(150, Math.floor((width - moduleGap) / 2))
     readonly property int rightColWidth: Math.max(150, width - colWidth - moduleGap)
-    readonly property int mixerBtnWidth: 38
+    readonly property int mixerBtnWidth: Profile.isTablet ? 48 : 40
     readonly property int sliderGap: 8
     readonly property int sliderWidth: Math.max(52, Math.min(68, Math.floor((rightColWidth - mixerBtnWidth - sliderGap * 2) / 2)))
 
@@ -46,14 +59,459 @@ Item {
     readonly property bool dndEnabled: !!(notificationService && notificationService.dnd)
     readonly property bool rotationLocked: sensorService ? sensorService.rotationLocked : Profile.rotationLocked
     readonly property bool nightlightEnabled: !!(Config.nightlight && Config.nightlight.enabled)
+    readonly property bool threeButtonNav: Profile.navBarMode === "buttons"
+    readonly property bool convergenceAuto: convergenceService ? convergenceService.autoSwitchEnabled : Profile.autoSwitchEnabled
     readonly property bool gameModeActive: !!(gameModeService && gameModeService.active)
     readonly property bool extraDimEnabled: !!(extraDimOverlay && extraDimOverlay.dimEnabled)
     readonly property bool droidloomRunning: !!(droidloomService && droidloomService.running)
+    readonly property bool recorderEnabled: !Config.integrations || !Config.integrations.recorder || Config.integrations.recorder.enabled !== false
     readonly property bool quickNoteEnabled: !Config.integrations || !Config.integrations.quickNote || Config.integrations.quickNote.enable !== false
     readonly property bool refreshRateVisible: !!(displayModeService && displayModeService.available && displayModeService.availableRates && displayModeService.availableRates.length > 1)
     readonly property bool chargeLimitVisible: !!(chargeLimitService && chargeLimitService.supported)
     readonly property bool hasMediaPlayer: !!(mprisService && mprisService.hasPlayer)
-    readonly property int streamCount: (audioService && audioService.appStreams) ? audioService.appStreams.length : 0
+    readonly property int streamCount: (audioService && ListUtil.isListLike(audioService.appStreams)) ? audioService.appStreams.length : 0
+
+    readonly property real _brightnessVal: root.brightnessService ? Math.max(0, Math.min(1, Number(root.brightnessService.brightness))) : 0.7
+    readonly property real _maxVolume: (root.audioService && typeof root.audioService.maxVolume === "number" && root.audioService.maxVolume > 0)
+        ? MixerModel.clampVolume(root.audioService.maxVolume, 1.5)
+        : 1.0
+    readonly property bool _overdriveActive: root._maxVolume > 1.01
+    readonly property real _volumeVal: root.audioService ? MixerModel.clampVolume(root.audioService.volume, root._maxVolume) : 0.5
+    readonly property bool _volumeOver100: !root._audioMuted && root._volumeVal > 1.005
+    readonly property bool _audioMuted: !!(root.audioService && root.audioService.muted)
+
+    readonly property bool _hasConfiguredTiles: {
+        const cfg = (Config.quickSettings && ListUtil.isListLike(Config.quickSettings.tiles))
+            ? ListUtil.toArray(Config.quickSettings.tiles)
+            : [];
+        return cfg.length > 0;
+    }
+
+    readonly property var _effectiveTiles: {
+        const passed = ListUtil.isListLike(root.tiles) ? ListUtil.toArray(root.tiles) : [];
+        let base = passed;
+        if (base.length === 0) {
+            const cfgTiles = (Config.quickSettings && ListUtil.isListLike(Config.quickSettings.tiles))
+                ? ListUtil.toArray(Config.quickSettings.tiles)
+                : [];
+            const customMap = (Config.quickSettings && Config.quickSettings.customTiles)
+                ? Config.quickSettings.customTiles
+                : ({});
+            const hidden = (Config.quickSettings && ListUtil.isListLike(Config.quickSettings.hiddenTiles))
+                ? ListUtil.toArray(Config.quickSettings.hiddenTiles)
+                : [];
+            base = QuickSettingsLayoutModel.resolveTileOrder(
+                cfgTiles,
+                customMap,
+                hidden,
+                QuickSettingsLayoutModel.DEFAULT_TABLET_TILES
+            );
+        }
+        const out = [];
+        for (let i = 0; i < base.length; i++) {
+            const entry = base[i];
+            if (!entry) continue;
+            if (!entry.isCustom) {
+                const tid = String(entry.id || "");
+                if (tid === "recorder" && !root.recorderEnabled) continue;
+                if (tid === "quickNote" && !root.quickNoteEnabled) continue;
+                if (tid === "refreshRate" && !root.refreshRateVisible) continue;
+                if (tid === "chargeLimit" && !root.chargeLimitVisible) continue;
+                if (tid === "powerProfile" && root.powerService === null) continue;
+            }
+            out.push(entry);
+        }
+        return out;
+    }
+
+    readonly property var _slotInfo: QuickSettingsLayoutModel.resolveIpadosSlots(
+        root._effectiveTiles,
+        !root._hasConfiguredTiles
+    )
+    readonly property var slot2Tile: root._slotInfo.slot2
+    readonly property var stripTiles: root._slotInfo.stripTiles
+
+    function _tileMeta(entry) {
+        if (!entry) {
+            return {
+                visible: false,
+                icon: "󰒓",
+                title: "",
+                shortLabel: "",
+                checked: false,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: null,
+                pageId: ""
+            };
+        }
+        if (entry.isCustom) {
+            const cName = String(entry.customName || "");
+            const spec = root.customTileService ? root.customTileService.tileSpec(cName) : null;
+            const st = root.customTileService ? root.customTileService.tileState(cName) : null;
+            return {
+                visible: true,
+                icon: (spec && spec.icon) ? String(spec.icon) : "󰒓",
+                title: (spec && spec.label) ? String(spec.label) : cName,
+                shortLabel: (spec && spec.label) ? String(spec.label) : cName,
+                checked: !!(st && st.active),
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() { if (root.customTileService) root.customTileService.toggleTile(cName); },
+                pageId: ""
+            };
+        }
+
+        const id = String(entry.id || "");
+        const label = QuickSettingsLayoutModel.tileLabel(id);
+        const pageId = QuickSettingsLayoutModel.settingsPageForTile(id);
+        switch (id) {
+        case "wifi":
+            return {
+                visible: true,
+                icon: root.networkService ? root.networkService.iconText : "󰤨",
+                title: "Wi-Fi",
+                shortLabel: "Wi-Fi",
+                checked: root.wifiEnabled,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() { if (root.networkService) root.networkService.setWifiEnabled(!root.wifiEnabled); },
+                pageId: pageId
+            };
+        case "bluetooth":
+            return {
+                visible: true,
+                icon: root.bluetoothService ? root.bluetoothService.iconText : "󰂯",
+                title: "Bluetooth",
+                shortLabel: "BT",
+                checked: root.btEnabled,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() { if (root.bluetoothService) root.bluetoothService.setEnabled(!root.btEnabled); },
+                pageId: pageId
+            };
+        case "tailscale":
+            return {
+                visible: true,
+                icon: "󰖂",
+                title: "Tailscale",
+                shortLabel: "VPN",
+                checked: root.tailscaleConnected,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() { root.tailscaleRequested(); },
+                pageId: pageId
+            };
+        case "dnd":
+            return {
+                visible: true,
+                icon: root.dndEnabled ? "󰂛" : "󰂚",
+                title: label,
+                shortLabel: "おやすみ",
+                checked: root.dndEnabled,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() {
+                    const next = !root.dndEnabled;
+                    if (root.notificationService) root.notificationService.setDnd(next);
+                    else Config.setStateValue("notifications.dnd", next);
+                },
+                pageId: pageId
+            };
+        case "rotationLock":
+            return {
+                visible: true,
+                icon: root.rotationLocked ? "󰌾" : "󰑓",
+                title: label,
+                shortLabel: root.rotationLocked ? "ロック中" : "回転",
+                checked: root.rotationLocked,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() {
+                    const next = !root.rotationLocked;
+                    if (root.sensorService) root.sensorService.setRotationLocked(next);
+                    else Config.setStateValue("tablet.autoRotate", !next);
+                },
+                pageId: pageId
+            };
+        case "nightlight":
+            return {
+                visible: true,
+                icon: "󰖔",
+                title: label,
+                shortLabel: "ナイト",
+                checked: root.nightlightEnabled,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() { Config.setStateValue("nightlight.enabled", !root.nightlightEnabled); },
+                pageId: pageId
+            };
+        case "windowed":
+            return {
+                visible: true,
+                icon: "󰕮",
+                title: label,
+                shortLabel: "ウィンドウ",
+                checked: Profile.isTabletWindowed,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() { Profile.setTabletDisplayMode(Profile.isTabletWindowed ? "fullscreen" : "windowed"); },
+                pageId: pageId
+            };
+        case "gameMode":
+            return {
+                visible: true,
+                icon: "󰊗",
+                title: label,
+                shortLabel: "ゲーム",
+                checked: root.gameModeActive,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() {
+                    if (root.gameModeService) root.gameModeService.toggle();
+                    else Config.setStateValue("tablet.gameModeManual", !(Config.tablet && Config.tablet.gameModeManual));
+                },
+                pageId: pageId
+            };
+        case "extraDim":
+            return {
+                visible: true,
+                icon: "󰃞",
+                title: label,
+                shortLabel: "減光",
+                checked: root.extraDimEnabled,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() { if (root.extraDimOverlay) root.extraDimOverlay.toggle(); },
+                pageId: pageId
+            };
+        case "quickNote":
+            return {
+                visible: root.quickNoteEnabled,
+                icon: "󰎚",
+                title: label,
+                shortLabel: "メモ",
+                checked: false,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() {
+                    root.closeRequested();
+                    root.quickNoteRequested();
+                },
+                pageId: pageId
+            };
+        case "droidloom":
+            return {
+                visible: true,
+                icon: "󰀲",
+                title: label,
+                shortLabel: "Droidloom",
+                checked: root.droidloomRunning,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() {
+                    if (root.droidloomService) root.droidloomService.toggle();
+                    else root.droidloomRequested();
+                },
+                pageId: pageId
+            };
+        case "clipboard":
+            return {
+                visible: true,
+                icon: "󰅌",
+                title: label,
+                shortLabel: "履歴",
+                checked: false,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() {
+                    root.closeRequested();
+                    root.clipboardRequested();
+                },
+                pageId: pageId
+            };
+        case "refreshRate":
+            return {
+                visible: root.refreshRateVisible,
+                icon: "󰍹",
+                title: (root.displayModeService && root.displayModeService.currentHz > 0)
+                    ? (root.displayModeService.currentHz + " Hz")
+                    : label,
+                shortLabel: (root.displayModeService && root.displayModeService.currentHz > 0)
+                    ? (root.displayModeService.currentHz + "Hz")
+                    : "Hz",
+                checked: !!(root.displayModeService && root.displayModeService.currentHz >= 90),
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() { if (root.displayModeService) root.displayModeService.cycleRefreshRate(); },
+                pageId: pageId
+            };
+        case "chargeLimit":
+            return {
+                visible: root.chargeLimitVisible,
+                icon: "󰂄",
+                title: label,
+                shortLabel: "充電上限",
+                checked: !!(root.chargeLimitService && root.chargeLimitService.enabled),
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() { if (root.chargeLimitService) root.chargeLimitService.toggle(); },
+                pageId: pageId
+            };
+        case "convergence":
+            return {
+                visible: true,
+                icon: "󰍹",
+                title: label,
+                shortLabel: root.convergenceAuto ? "自動接続" : "手動",
+                checked: root.convergenceAuto,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() {
+                    const next = !root.convergenceAuto;
+                    if (root.convergenceService) root.convergenceService.setAutoSwitch(next);
+                    else Config.setStateValue("convergence.autoSwitch", next);
+                },
+                pageId: pageId
+            };
+        case "navBarMode":
+            return {
+                visible: true,
+                icon: "󰍜",
+                title: label,
+                shortLabel: root.threeButtonNav ? "3ボタン" : "ジェスチャー",
+                checked: root.threeButtonNav,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() { Profile.setNavBarMode(root.threeButtonNav ? "gestures" : "buttons"); },
+                pageId: pageId
+            };
+        case "osk":
+            return {
+                visible: true,
+                icon: "󰌌",
+                title: label,
+                shortLabel: "OSK",
+                checked: false,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() {
+                    root.closeRequested();
+                    CompositorAdapter.oskCommand("toggle");
+                },
+                pageId: pageId
+            };
+        case "autoOsk": {
+            const enabled = root.oskAutoService
+                ? root.oskAutoService.autoShowEnabled
+                : (!Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false);
+            return {
+                visible: true,
+                icon: "󰌌",
+                title: label,
+                shortLabel: "自動OSK",
+                checked: enabled,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() {
+                    const next = !enabled;
+                    if (root.oskAutoService) root.oskAutoService.setAutoShow(next);
+                    else Config.setStateValue("tablet.osk.autoShow", next);
+                },
+                pageId: pageId
+            };
+        }
+        case "recorder":
+            return {
+                visible: root.recorderEnabled,
+                icon: "󰑋",
+                title: label,
+                shortLabel: root.recordingActive ? "録画中" : "録画",
+                checked: root.recordingActive,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() {
+                    root.closeRequested();
+                    root.recorderToggleRequested();
+                },
+                pageId: pageId
+            };
+        case "caffeine": {
+            const active = !!(root.idleService && root.idleService.inhibited);
+            return {
+                visible: true,
+                icon: active ? "󰅶" : "󰛊",
+                title: label,
+                shortLabel: active ? "抑止中" : "スリープ抑止",
+                checked: active,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: function() {
+                    if (root.idleService) root.idleService.setInhibited(!active);
+                },
+                pageId: pageId
+            };
+        }
+        case "powerProfile": {
+            const svc = root.powerService;
+            const rawKey = svc
+                ? (svc.powerProfileKey !== undefined ? svc.powerProfileKey : svc.powerProfile)
+                : 1;
+            const idx = QuickSettingsLayoutModel.powerProfileIndex(rawKey);
+            const profLabel = QuickSettingsLayoutModel.powerProfileLabelJa(rawKey);
+            const steps = (svc && svc.hasPerformanceProfile === false) ? 2 : 3;
+            return {
+                visible: svc !== null,
+                icon: idx === 0 ? "󰌪" : (idx === 2 ? "󰓅" : "󰾅"),
+                title: label,
+                shortLabel: profLabel,
+                checked: idx === 2,
+                stateSteps: steps,
+                stateIndex: Math.min(steps - 1, idx),
+                stateAccentColor: idx === 0 ? Theme.ok : (idx === 2 ? Theme.sparkAmber : Theme.chalkText),
+                onToggle: function() {
+                    if (root.powerService) root.powerService.cyclePowerProfile();
+                },
+                pageId: pageId
+            };
+        }
+        default:
+            return {
+                visible: false,
+                icon: "󰒓",
+                title: label,
+                shortLabel: label,
+                checked: false,
+                stateSteps: 0,
+                stateIndex: -1,
+                stateAccentColor: Theme.sparkAmber,
+                onToggle: null,
+                pageId: pageId
+            };
+        }
+    }
 
     implicitWidth: 392
     implicitHeight: gridCol.implicitHeight
@@ -71,6 +529,7 @@ Item {
 
         signal toggled()
         signal expanded()
+        signal longPressed()
 
         height: 62
 
@@ -82,7 +541,10 @@ Item {
             anchors.right: cell.expandable ? expandZone.left : parent.right
             hoverEnabled: false
             onClicked: cell.toggled()
-            onPressAndHold: if (cell.expandable) cell.expanded()
+            onPressAndHold: {
+                if (cell.expandable) cell.expanded();
+                else cell.longPressed();
+            }
         }
 
         Column {
@@ -123,12 +585,12 @@ Item {
                 height: 14
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
-                text: String(cell.labelText || "").toUpperCase()
+                text: String(cell.labelText || "")
                 color: cell.checked ? Theme.chalkText : Theme.flintTextMuted
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.px(10)
                 font.weight: Font.DemiBold
-                font.letterSpacing: 0.6
+                font.letterSpacing: 0.4
                 elide: Text.ElideRight
             }
         }
@@ -166,8 +628,14 @@ Item {
         property string iconText: ""
         property string labelText: ""
         property bool checked: false
+        property int stateSteps: 0
+        property int stateIndex: -1
+        property color stateAccentColor: Theme.sparkAmber
 
         signal tapped()
+        signal longPressed()
+
+        readonly property bool _hasMultiState: sqTile.stateSteps > 1 && sqTile.stateIndex >= 0
 
         chamferTL: false
         chamferTR: true
@@ -179,8 +647,8 @@ Item {
             : (sqTile.checked ? Theme.chalkSurface : Theme.flintPlate)
         borderColor: sqTile.checked ? Theme.chalkSurface : Theme.hairlineOuter
         borderWidth: Theme.borderWidth
-        cornerNotch: sqTile.checked
-        sparkColor: Theme.sparkAmber
+        cornerNotch: sqTile.checked || (sqTile._hasMultiState && sqTile.stateIndex >= sqTile.stateSteps - 1)
+        sparkColor: sqTile.stateAccentColor
 
         Column {
             anchors.centerIn: parent
@@ -189,7 +657,9 @@ Item {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: sqTile.iconText
-                color: sqTile.checked ? Theme.inkOnChalk : Theme.chalkText
+                color: sqTile.checked
+                    ? Theme.inkOnChalk
+                    : (sqTile._hasMultiState ? sqTile.stateAccentColor : Theme.chalkText)
                 font.family: Theme.fontMono
                 font.pixelSize: 20
             }
@@ -198,13 +668,33 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(implicitWidth, sqTile.width - 10)
                 horizontalAlignment: Text.AlignHCenter
-                text: String(sqTile.labelText || "").toUpperCase()
+                text: String(sqTile.labelText || "")
                 color: sqTile.checked ? Theme.inkOnChalk : Theme.flintTextMuted
-                font.family: Theme.fontMono
+                font.family: Theme.fontSans
                 font.pixelSize: Theme.px(10)
                 font.weight: Font.DemiBold
-                font.letterSpacing: 0.6
                 elide: Text.ElideRight
+            }
+
+            Row {
+                visible: sqTile._hasMultiState
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 3
+
+                Repeater {
+                    model: sqTile._hasMultiState ? sqTile.stateSteps : 0
+
+                    Rectangle {
+                        required property int index
+                        readonly property bool lit: index <= sqTile.stateIndex
+                        width: 10
+                        height: 3
+                        radius: 0
+                        color: lit
+                            ? (sqTile.checked ? Theme.inkOnChalk : sqTile.stateAccentColor)
+                            : Theme.hairlineInner
+                    }
+                }
             }
         }
 
@@ -212,6 +702,7 @@ Item {
             id: sqTap
             gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: sqTile.tapped()
+            onLongPressed: sqTile.longPressed()
         }
     }
 
@@ -221,11 +712,17 @@ Item {
         property string iconText: ""
         property string accessibleLabel: ""
         property bool checked: false
+        property int stateSteps: 0
+        property int stateIndex: -1
+        property color stateAccentColor: Theme.sparkAmber
 
         signal tapped()
+        signal longPressed()
 
-        width: 44
-        height: 44
+        readonly property bool _hasMultiState: stripBtn.stateSteps > 1 && stripBtn.stateIndex >= 0
+
+        width: 48
+        height: 48
         chamferTL: false
         chamferTR: true
         chamferBL: false
@@ -236,24 +733,51 @@ Item {
             : (stripBtn.checked ? Theme.chalkSurface : Theme.flintWell)
         borderColor: stripBtn.checked ? Theme.chalkSurface : Theme.hairlineOuter
         borderWidth: Theme.borderWidth
-        cornerNotch: stripBtn.checked
-        sparkColor: Theme.sparkAmber
+        cornerNotch: stripBtn.checked || (stripBtn._hasMultiState && stripBtn.stateIndex >= stripBtn.stateSteps - 1)
+        sparkColor: stripBtn.stateAccentColor
 
         Accessible.role: Accessible.Button
         Accessible.name: stripBtn.accessibleLabel
 
         Text {
             anchors.centerIn: parent
+            anchors.verticalCenterOffset: stripBtn._hasMultiState ? -3 : 0
             text: stripBtn.iconText
-            color: stripBtn.checked ? Theme.inkOnChalk : Theme.chalkText
+            color: stripBtn.checked
+                ? Theme.inkOnChalk
+                : (stripBtn._hasMultiState ? stripBtn.stateAccentColor : Theme.chalkText)
             font.family: Theme.fontMono
             font.pixelSize: 18
+        }
+
+        Row {
+            visible: stripBtn._hasMultiState
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 5
+            spacing: 2
+
+            Repeater {
+                model: stripBtn._hasMultiState ? stripBtn.stateSteps : 0
+
+                Rectangle {
+                    required property int index
+                    readonly property bool lit: index <= stripBtn.stateIndex
+                    width: 8
+                    height: 3
+                    radius: 0
+                    color: lit
+                        ? (stripBtn.checked ? Theme.inkOnChalk : stripBtn.stateAccentColor)
+                        : Theme.hairlineInner
+                }
+            }
         }
 
         TapHandler {
             id: stripTap
             gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: stripBtn.tapped()
+            onLongPressed: stripBtn.longPressed()
         }
     }
 
@@ -334,6 +858,7 @@ Item {
                         checked: root.tailscaleConnected
                         expandable: false
                         onToggled: root.tailscaleRequested()
+                        onLongPressed: root.openSettingsPageRequested("network")
                     }
 
                     ConnectivityCell {
@@ -342,7 +867,7 @@ Item {
                         iconObjectName: "ipadosDndIcon"
                         toggleObjectName: "ipadosDndBtn"
                         iconText: root.dndEnabled ? "󰂛" : "󰂚"
-                        labelText: "DND"
+                        labelText: "おやすみ"
                         checked: root.dndEnabled
                         expandable: false
                         onToggled: {
@@ -350,6 +875,7 @@ Item {
                             if (root.notificationService) root.notificationService.setDnd(next);
                             else Config.setStateValue("notifications.dnd", next);
                         }
+                        onLongPressed: root.openSettingsPageRequested("audio")
                     }
                 }
             }
@@ -420,8 +946,8 @@ Item {
                                 text: root.hasMediaPlayer
                                     ? ((root.mprisService && root.mprisService.trackTitle && String(root.mprisService.trackTitle).length > 0)
                                         ? String(root.mprisService.trackTitle)
-                                        : ((root.mprisService && root.mprisService.identity) ? String(root.mprisService.identity) : "Now Playing"))
-                                    : "NO MEDIA"
+                                        : ((root.mprisService && root.mprisService.identity) ? String(root.mprisService.identity) : "再生中"))
+                                    : "メディアなし"
                                 color: root.hasMediaPlayer ? Theme.chalkText : Theme.flintTextMuted
                                 font.family: Theme.fontSans
                                 font.pixelSize: Theme.px(13)
@@ -433,11 +959,10 @@ Item {
                                 width: parent.width
                                 text: root.hasMediaPlayer && root.mprisService
                                     ? String(root.mprisService.trackArtist || root.mprisService.trackAlbum || "")
-                                    : "IDLE"
+                                    : "待機中"
                                 color: Theme.flintTextMuted
-                                font.family: Theme.fontMono
+                                font.family: Theme.fontSans
                                 font.pixelSize: Theme.px(10)
-                                font.letterSpacing: 0.6
                                 elide: Text.ElideRight
                             }
                         }
@@ -450,17 +975,17 @@ Item {
 
                     Row {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 8
+                        spacing: 6
 
                         IconButton {
                             objectName: "ipadosMediaPrev"
                             iconText: "󰒮"
                             variant: "tonal"
-                            buttonSize: 40
+                            buttonSize: Profile.isTablet ? 48 : 40
                             radius: Theme.chamferSm
                             enabled: root.hasMediaPlayer
                             opacity: root.hasMediaPlayer ? 1.0 : 0.45
-                            accessibleLabel: "Previous track"
+                            accessibleLabel: "前の曲"
                             onClicked: if (root.mprisService) root.mprisService.previous()
                         }
 
@@ -468,11 +993,11 @@ Item {
                             objectName: "ipadosMediaPlayPause"
                             iconText: (root.mprisService && root.mprisService.isPlaying) ? "󰏤" : "󰐊"
                             variant: root.hasMediaPlayer ? "accent" : "tonal"
-                            buttonSize: 40
+                            buttonSize: Profile.isTablet ? 48 : 40
                             radius: Theme.chamferSm
                             enabled: root.hasMediaPlayer
                             opacity: root.hasMediaPlayer ? 1.0 : 0.45
-                            accessibleLabel: "Play or pause"
+                            accessibleLabel: "再生 / 一時停止"
                             onClicked: if (root.mprisService) root.mprisService.togglePlaying()
                         }
 
@@ -480,11 +1005,11 @@ Item {
                             objectName: "ipadosMediaNext"
                             iconText: "󰒭"
                             variant: "tonal"
-                            buttonSize: 40
+                            buttonSize: Profile.isTablet ? 48 : 40
                             radius: Theme.chamferSm
                             enabled: root.hasMediaPlayer
                             opacity: root.hasMediaPlayer ? 1.0 : 0.45
-                            accessibleLabel: "Next track"
+                            accessibleLabel: "次の曲"
                             onClicked: if (root.mprisService) root.mprisService.next()
                         }
                     }
@@ -492,7 +1017,7 @@ Item {
             }
         }
 
-        // Row 2: 2x2 Square Quick Tiles + Brightness/Volume ChannelSliders & Mixer button
+        // Row 2: 2x2 Square Quick Tiles (with dynamic actionable slot 2) + Brightness/Volume Sliders & Mute/Mixer
         Row {
             width: parent.width
             spacing: root.moduleGap
@@ -508,19 +1033,21 @@ Item {
 
                 readonly property int tileW: Math.max(60, Math.floor((width - columnSpacing) / 2))
                 readonly property int tileH: Math.max(60, Math.floor((height - rowSpacing) / 2))
+                readonly property var slot2Meta: root._tileMeta(root.slot2Tile)
 
                 SquareTile {
                     objectName: "ipadosRotationLockTile"
                     width: parent.tileW
                     height: parent.tileH
                     iconText: root.rotationLocked ? "󰌾" : "󰑓"
-                    labelText: root.rotationLocked ? "Locked" : "Rotate"
+                    labelText: root.rotationLocked ? "ロック中" : "回転"
                     checked: root.rotationLocked
                     onTapped: {
                         const next = !root.rotationLocked;
                         if (root.sensorService) root.sensorService.setRotationLocked(next);
                         else Config.setStateValue("tablet.autoRotate", !next);
                     }
+                    onLongPressed: root.openSettingsPageRequested("tablet")
                 }
 
                 SquareTile {
@@ -528,49 +1055,33 @@ Item {
                     width: parent.tileW
                     height: parent.tileH
                     iconText: "󰖔"
-                    labelText: "Night"
+                    labelText: "ナイト"
                     checked: root.nightlightEnabled
                     onTapped: Config.setStateValue("nightlight.enabled", !root.nightlightEnabled)
+                    onLongPressed: root.openSettingsPageRequested("display")
                 }
 
-                // Dark-only mineral indicator (Light/Dark toggle removed).
-                RecessedWell {
-                    objectName: "ipadosThemeModeTile"
+                SquareTile {
+                    id: slot2Square
+                    objectName: "ipadosSlot2Tile"
                     width: parent.tileW
                     height: parent.tileH
-                    chamferTR: true
-                    chamferSize: Theme.chamferMd
-                    fillColor: Theme.flintWell
-
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: 4
-
-                        Rectangle {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: 6
-                            height: 6
-                            radius: 0
-                            color: Theme.sparkAmber
+                    iconText: String(squareGrid.slot2Meta.icon || "󰒓")
+                    labelText: String(squareGrid.slot2Meta.shortLabel || squareGrid.slot2Meta.title || "")
+                    checked: !!squareGrid.slot2Meta.checked
+                    stateSteps: Number(squareGrid.slot2Meta.stateSteps || 0)
+                    stateIndex: Number(squareGrid.slot2Meta.stateIndex !== undefined ? squareGrid.slot2Meta.stateIndex : -1)
+                    stateAccentColor: squareGrid.slot2Meta.stateAccentColor || Theme.sparkAmber
+                    Accessible.role: Accessible.Button
+                    Accessible.name: String(squareGrid.slot2Meta.title || "")
+                    onTapped: {
+                        if (squareGrid.slot2Meta && typeof squareGrid.slot2Meta.onToggle === "function") {
+                            squareGrid.slot2Meta.onToggle();
                         }
-
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: "DARK"
-                            color: Theme.chalkText
-                            font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(10)
-                            font.weight: Font.Bold
-                            font.letterSpacing: 0.8
-                        }
-
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: "MINERAL"
-                            color: Theme.flintTextMuted
-                            font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(9)
-                            font.letterSpacing: 0.6
+                    }
+                    onLongPressed: {
+                        if (squareGrid.slot2Meta && squareGrid.slot2Meta.pageId) {
+                            root.openSettingsPageRequested(squareGrid.slot2Meta.pageId);
                         }
                     }
                 }
@@ -580,9 +1091,10 @@ Item {
                     width: parent.tileW
                     height: parent.tileH
                     iconText: "󰕮"
-                    labelText: "Window"
+                    labelText: "ウィンドウ"
                     checked: Profile.isTabletWindowed
                     onTapped: Profile.setTabletDisplayMode(Profile.isTabletWindowed ? "fullscreen" : "windowed")
+                    onLongPressed: root.openSettingsPageRequested("tablet")
                 }
             }
 
@@ -593,36 +1105,142 @@ Item {
                 height: 152
                 spacing: root.sliderGap
 
-                ChannelSlider {
-                    id: brightnessSlider
-                    objectName: "ipadosBrightnessSlider"
-                    orientation: Qt.Vertical
+                // Brightness vertical slider + readout base
+                Column {
                     width: root.sliderWidth
                     height: 152
-                    cornerChamfer: Theme.chamferMd
-                    iconText: "󰃠"
-                    interactive: root.brightnessService !== null
-                    value: root.brightnessService ? root.brightnessService.brightness : 0.7
-                    onMoved: function(v) {
-                        if (root.brightnessService) root.brightnessService.setBrightness(v);
+                    spacing: 4
+
+                    ChannelSlider {
+                        id: brightnessSlider
+                        objectName: "ipadosBrightnessSlider"
+                        orientation: Qt.Vertical
+                        width: root.sliderWidth
+                        height: 100
+                        cornerChamfer: Theme.chamferMd
+                        interactive: root.brightnessService !== null
+                        value: root._brightnessVal
+                        onMoved: function(v) {
+                            if (root.brightnessService) root.brightnessService.setBrightness(v);
+                        }
+                    }
+
+                    ChamferSurface {
+                        width: root.sliderWidth
+                        height: 48
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: Theme.flintWell
+                        borderColor: Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
+
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 1
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "󰃠"
+                                color: Theme.sparkAmber
+                                font.family: Theme.fontMono
+                                font.pixelSize: 15
+                            }
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: Math.round(root._brightnessVal * 100) + "%"
+                                color: Theme.chalkText
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.px(10)
+                                font.features: ({ "tnum": 1 })
+                            }
+                        }
                     }
                 }
 
-                ChannelSlider {
-                    id: volumeSlider
-                    objectName: "ipadosVolumeSlider"
-                    orientation: Qt.Vertical
+                // Volume vertical slider (with overdrive 100% notch) + dedicated >=48px mute button
+                Column {
                     width: root.sliderWidth
                     height: 152
-                    cornerChamfer: Theme.chamferMd
-                    iconText: (root.audioService && root.audioService.muted) ? "󰝟" : "󰕾"
-                    interactive: root.audioService !== null
-                    value: root.audioService ? root.audioService.volume : 0.5
-                    onMoved: function(v) {
-                        if (root.audioService) root.audioService.setVolume(v);
+                    spacing: 4
+
+                    ChannelSlider {
+                        id: volumeSlider
+                        objectName: "ipadosVolumeSlider"
+                        orientation: Qt.Vertical
+                        width: root.sliderWidth
+                        height: 100
+                        cornerChamfer: Theme.chamferMd
+                        from: 0.0
+                        to: root._maxVolume
+                        value: root._volumeVal
+                        markerRatio: root._overdriveActive ? (1.0 / root._maxVolume) : -1.0
+                        mutedStyle: root._audioMuted
+                        interactive: root.audioService !== null
+                        onMoved: function(v) {
+                            if (root.audioService) root.audioService.setVolume(v);
+                        }
+                    }
+
+                    ChamferSurface {
+                        id: volumeMuteBtn
+                        objectName: "ipadosVolumeMuteBtn"
+                        width: root.sliderWidth
+                        height: 48
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: volMuteTap.pressed
+                            ? Theme.surfacePress
+                            : (root._audioMuted ? Theme.dangerBg : Theme.flintPlate)
+                        borderColor: root._audioMuted ? Theme.dangerOxide : Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
+
+                        Accessible.role: Accessible.Button
+                        Accessible.name: root._audioMuted ? "ミュート解除" : "ミュート"
+
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 1
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: root._audioMuted ? "󰝟" : "󰕾"
+                                color: root._audioMuted
+                                    ? Theme.dangerOxide
+                                    : (root._volumeOver100 ? Theme.sparkAmber : Theme.chalkText)
+                                font.family: Theme.fontMono
+                                font.pixelSize: 15
+                            }
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: root._audioMuted
+                                    ? "ミュート"
+                                    : MixerModel.formatPercentWithCap(root._volumeVal, root._maxVolume)
+                                color: root._audioMuted
+                                    ? Theme.dangerOxide
+                                    : (root._volumeOver100 ? Theme.sparkAmber : Theme.chalkText)
+                                font.family: root._audioMuted ? Theme.fontSans : Theme.fontMono
+                                font.pixelSize: Theme.px(root._audioMuted ? 9 : 10)
+                                font.features: ({ "tnum": 1 })
+                            }
+                        }
+
+                        TapHandler {
+                            id: volMuteTap
+                            gesturePolicy: TapHandler.ReleaseWithinBounds
+                            onTapped: if (root.audioService) root.audioService.toggleMute()
+                        }
                     }
                 }
 
+                // Mixer toggle (tap: inline mixer; long-press: audio sub-view)
                 ChamferSurface {
                     id: mixerToggleBtn
                     objectName: "ipadosMixerToggleBtn"
@@ -640,6 +1258,9 @@ Item {
                     borderWidth: Theme.borderWidth
                     cornerNotch: root.mixerExpanded
                     sparkColor: Theme.sparkAmber
+
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "オーディオミキサー"
 
                     Column {
                         anchors.centerIn: parent
@@ -684,16 +1305,18 @@ Item {
                         id: mixerTap
                         gesturePolicy: TapHandler.ReleaseWithinBounds
                         onTapped: root.mixerToggleRequested()
+                        onLongPressed: root.expandDrawerRequested("audio")
                     }
                 }
             }
         }
 
-        // Row 3: Compact Icon Tile Strip
+        // Row 3: Data-driven overflow-safe horizontal elastic tile strip (48x48 cells)
         ChamferSurface {
             objectName: "ipadosTileStrip"
+            visible: root.stripTiles.length > 0
             width: parent.width
-            height: 58
+            height: 60
             chamferTL: false
             chamferTR: true
             chamferBL: false
@@ -703,77 +1326,64 @@ Item {
             borderColor: Theme.hairlineOuter
             borderWidth: Theme.borderWidth
 
-            Row {
-                anchors.centerIn: parent
-                spacing: 8
-
-                StripIconButton {
-                    objectName: "ipadosStripGameMode"
-                    iconText: "󰊗"
-                    accessibleLabel: "Game Mode"
-                    checked: root.gameModeActive
-                    onTapped: {
-                        if (root.gameModeService) root.gameModeService.toggle();
-                        else Config.setStateValue("tablet.gameModeManual", !(Config.tablet && Config.tablet.gameModeManual));
+            Flickable {
+                id: stripFlick
+                objectName: "ipadosStripFlick"
+                anchors.fill: parent
+                anchors.leftMargin: 6
+                anchors.rightMargin: 6
+                clip: true
+                flickableDirection: Flickable.HorizontalFlick
+                contentWidth: Math.max(width, stripRow.implicitWidth)
+                contentHeight: height
+                boundsBehavior: Flickable.DragAndOvershootBounds
+                boundsMovement: Flickable.FollowBoundsBehavior
+                flickDeceleration: Theme.flickDeceleration
+                maximumFlickVelocity: Theme.flickMaxVelocity
+                rebound: Transition {
+                    NumberAnimation {
+                        properties: "x,y"
+                        duration: Theme.elasticReboundMs
+                        easing.type: Easing.OutQuint
                     }
                 }
 
-                StripIconButton {
-                    objectName: "ipadosStripExtraDim"
-                    iconText: "󰃞"
-                    accessibleLabel: "Extra Dim"
-                    checked: root.extraDimEnabled
-                    onTapped: if (root.extraDimOverlay) root.extraDimOverlay.toggle()
-                }
+                Row {
+                    id: stripRow
+                    x: Math.max(0, Math.round((stripFlick.width - implicitWidth) / 2))
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
 
-                StripIconButton {
-                    objectName: "ipadosStripQuickNote"
-                    visible: root.quickNoteEnabled
-                    iconText: "󰎚"
-                    accessibleLabel: "Quick Note"
-                    onTapped: {
-                        root.closeRequested();
-                        root.quickNoteRequested();
+                    Repeater {
+                        model: root.stripTiles
+
+                        delegate: StripIconButton {
+                            required property var modelData
+                            readonly property string tileId: String(modelData.id || "")
+                            readonly property var meta: root._tileMeta(modelData)
+
+                            objectName: modelData.isCustom
+                                ? ("ipadosStrip_custom_" + String(modelData.customName || ""))
+                                : ("ipadosStrip_" + tileId)
+                            visible: !!meta.visible
+                            iconText: String(meta.icon || "󰒓")
+                            accessibleLabel: String(meta.title || tileId)
+                            checked: !!meta.checked
+                            stateSteps: Number(meta.stateSteps || 0)
+                            stateIndex: Number(meta.stateIndex !== undefined ? meta.stateIndex : -1)
+                            stateAccentColor: meta.stateAccentColor || Theme.sparkAmber
+                            onTapped: {
+                                if (meta && typeof meta.onToggle === "function") {
+                                    meta.onToggle();
+                                }
+                            }
+                            onLongPressed: {
+                                if (meta && meta.pageId) {
+                                    root.openSettingsPageRequested(meta.pageId);
+                                }
+                            }
+                        }
                     }
-                }
-
-                StripIconButton {
-                    objectName: "ipadosStripDroidloom"
-                    iconText: "󰀲"
-                    accessibleLabel: "Droidloom"
-                    checked: root.droidloomRunning
-                    onTapped: {
-                        if (root.droidloomService) root.droidloomService.toggle();
-                        else root.droidloomRequested();
-                    }
-                }
-
-                StripIconButton {
-                    objectName: "ipadosStripClipboard"
-                    iconText: "󰅌"
-                    accessibleLabel: "Clipboard"
-                    onTapped: {
-                        root.closeRequested();
-                        root.clipboardRequested();
-                    }
-                }
-
-                StripIconButton {
-                    objectName: "ipadosStripRefreshRate"
-                    visible: root.refreshRateVisible
-                    iconText: "󰍹"
-                    accessibleLabel: "Refresh Rate"
-                    checked: !!(root.displayModeService && root.displayModeService.currentHz >= 90)
-                    onTapped: if (root.displayModeService) root.displayModeService.cycleRefreshRate()
-                }
-
-                StripIconButton {
-                    objectName: "ipadosStripChargeLimit"
-                    visible: root.chargeLimitVisible
-                    iconText: "󰂄"
-                    accessibleLabel: "Charge Limit"
-                    checked: !!(root.chargeLimitService && root.chargeLimitService.enabled)
-                    onTapped: if (root.chargeLimitService) root.chargeLimitService.toggle()
                 }
             }
         }

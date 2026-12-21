@@ -31,6 +31,12 @@ Item {
         signalName: "expandClicked"
     }
 
+    SignalSpy {
+        id: longPressSpy
+        target: tile
+        signalName: "longPressed"
+    }
+
     TestCase {
         name: "ToggleTileTests"
         when: windowShown
@@ -53,8 +59,12 @@ Item {
             tile.checked = false;
             tile.autoToggle = true;
             tile.hasExpand = true;
+            tile.stateSteps = 0;
+            tile.stateIndex = -1;
+            tile.focusHighlight = false;
             toggledSpy.clear();
             expandSpy.clear();
+            longPressSpy.clear();
             wait(10);
             waitForItemPolished(tile);
         }
@@ -109,6 +119,29 @@ Item {
             compare(tile._fillColor.toString(), "#25292e");
             tile.checked = true;
             compare(tile._fillColor.toString(), "#e6e5e0");
+        }
+
+        function test_long_press_emits_signal_and_multistate_bars() {
+            const mainArea = _findByObjectName(tile, "toggleTileMain");
+            const bars = _findByObjectName(tile, "toggleTileStateBars");
+            verify(mainArea !== null);
+            verify(bars !== null);
+            compare(bars.visible, false);
+
+            tile.stateSteps = 3;
+            tile.stateIndex = 1;
+            wait(10);
+            compare(bars.visible, true);
+
+            tile.focusHighlight = true;
+            compare(tile._showFocusRing, true);
+
+            mousePress(mainArea);
+            tryVerify(function() { return longPressSpy.count === 1; }, 1500);
+            mouseRelease(mainArea);
+            wait(10);
+            compare(longPressSpy.count, 1);
+            compare(toggledSpy.count, 0);
         }
     }
 }

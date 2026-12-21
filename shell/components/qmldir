@@ -15,6 +15,8 @@ WifiDrawer 1.0 WifiDrawer.qml
 BluetoothDrawer 1.0 BluetoothDrawer.qml
 QuickSlidersAndMixer 1.0 QuickSlidersAndMixer.qml
 ConnectivityDrawers 1.0 ConnectivityDrawers.qml
+ConnectivitySubView 1.0 ConnectivitySubView.qml
+TailscaleDrawer 1.0 TailscaleDrawer.qml
 PeripheralBatteryStrip 1.0 PeripheralBatteryStrip.qml
 ShadeFooterBar 1.0 ShadeFooterBar.qml
 AuthScreenScaffold 1.0 AuthScreenScaffold.qml

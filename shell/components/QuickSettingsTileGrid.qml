@@ -14,6 +14,8 @@ Grid {
     property var networkService: null
     property var bluetoothService: null
     property var notificationService: null
+    property var idleService: null
+    property var powerService: null
     property var customTileService: null
     property var sensorService: null
     property var convergenceService: null
@@ -27,6 +29,7 @@ Grid {
     property bool tailscaleConnected: false
     property bool recordingActive: false
     property bool showWifiBluetoothExpand: false
+    property bool keyboardFocusable: false
 
     signal closeRequested()
     signal tailscaleRequested()
@@ -35,6 +38,7 @@ Grid {
     signal quickNoteRequested()
     signal recorderToggleRequested()
     signal expandDrawerRequested(string drawer)
+    signal openSettingsPageRequested(string pageId)
 
     columns: 2
     columnSpacing: 10
@@ -50,9 +54,10 @@ Grid {
 
     readonly property var _tileDescriptors: ({
         wifi: function() {
+            const rawStatus = (grid.networkService && grid.networkService.statusText) ? String(grid.networkService.statusText) : "";
             return {
                 icon: grid.networkService ? grid.networkService.iconText : "󰤨",
-                subtitle: (grid.networkService && grid.networkService.statusText) ? String(grid.networkService.statusText) : "Off",
+                subtitle: QuickSettingsLayoutModel.networkSubtitleJa(rawStatus),
                 checked: grid.networkService ? grid.networkService.wifiEnabled : false,
                 hasExpand: grid.showWifiBluetoothExpand,
                 onToggle: function(next) { if (grid.networkService) grid.networkService.setWifiEnabled(next); },
@@ -60,9 +65,10 @@ Grid {
             };
         },
         bluetooth: function() {
+            const rawStatus = (grid.bluetoothService && grid.bluetoothService.statusText) ? String(grid.bluetoothService.statusText) : "";
             return {
                 icon: grid.bluetoothService ? grid.bluetoothService.iconText : "󰂯",
-                subtitle: (grid.bluetoothService && grid.bluetoothService.statusText) ? String(grid.bluetoothService.statusText) : "Off",
+                subtitle: QuickSettingsLayoutModel.bluetoothSubtitleJa(rawStatus),
                 checked: grid.bluetoothService ? grid.bluetoothService.enabled : false,
                 hasExpand: grid.showWifiBluetoothExpand,
                 onToggle: function(next) { if (grid.bluetoothService) grid.bluetoothService.setEnabled(next); },
@@ -72,7 +78,7 @@ Grid {
         tailscale: function() {
             return {
                 icon: "󰖂",
-                subtitle: grid.tailscaleConnected ? "Connected" : "VPN",
+                subtitle: grid.tailscaleConnected ? "接続済み" : "未接続",
                 checked: grid.tailscaleConnected,
                 hasExpand: true,
                 onToggle: function() { grid.tailscaleRequested(); },
@@ -84,7 +90,7 @@ Grid {
                 icon: "󰖔",
                 subtitle: grid.nightlightEnabled
                     ? (((Config.nightlight && Config.nightlight.nightTemp) ? Config.nightlight.nightTemp : 4500) + "K")
-                    : "Off",
+                    : "オフ",
                 checked: grid.nightlightEnabled,
                 onToggle: function(next) { Config.setStateValue("nightlight.enabled", next); }
             };
@@ -92,7 +98,7 @@ Grid {
         rotationLock: function() {
             return {
                 icon: grid.rotationLocked ? "󰌾" : "󰑓",
-                subtitle: grid.rotationLocked ? "Locked" : "Auto",
+                subtitle: grid.rotationLocked ? "ロック中" : "自動回転",
                 checked: grid.rotationLocked,
                 onToggle: function(next) {
                     if (grid.sensorService) grid.sensorService.setRotationLocked(next);
@@ -103,7 +109,7 @@ Grid {
         navBarMode: function() {
             return {
                 icon: "󰍜",
-                subtitle: grid.threeButtonNav ? "Buttons" : "Gestures",
+                subtitle: grid.threeButtonNav ? "ボタン" : "ジェスチャー",
                 checked: grid.threeButtonNav,
                 onToggle: function(next) { Profile.setNavBarMode(next ? "buttons" : "gestures"); }
             };
@@ -111,7 +117,7 @@ Grid {
         osk: function() {
             return {
                 icon: "󰌌",
-                subtitle: "Keyboard",
+                subtitle: "キーボード",
                 checked: false,
                 onToggle: function() {
                     grid.closeRequested();
@@ -122,7 +128,7 @@ Grid {
         droidloom: function() {
             return {
                 icon: "󰀲",
-                subtitle: grid.droidloomRunning ? "Running" : "Stopped",
+                subtitle: grid.droidloomRunning ? "実行中" : "停止",
                 checked: grid.droidloomRunning,
                 hasExpand: true,
                 onToggle: function() {
@@ -135,7 +141,7 @@ Grid {
         convergence: function() {
             return {
                 icon: "󰍹",
-                subtitle: grid.convergenceAuto ? "Auto" : "Manual",
+                subtitle: grid.convergenceAuto ? "自動" : "手動",
                 checked: grid.convergenceAuto,
                 onToggle: function(next) {
                     if (grid.convergenceService) grid.convergenceService.setAutoSwitch(next);
@@ -146,7 +152,7 @@ Grid {
         windowed: function() {
             return {
                 icon: "󰕮",
-                subtitle: Profile.isTabletWindowed ? "ON" : "OFF",
+                subtitle: Profile.isTabletWindowed ? "オン" : "オフ",
                 checked: Profile.isTabletWindowed,
                 onToggle: function() {
                     Profile.setTabletDisplayMode(Profile.isTabletWindowed ? "fullscreen" : "windowed");
@@ -157,8 +163,8 @@ Grid {
             return {
                 icon: "󰊗",
                 subtitle: (grid.gameModeService && grid.gameModeService.active)
-                    ? (grid.gameModeService.manualActive ? "ON" : "Auto")
-                    : "OFF",
+                    ? (grid.gameModeService.manualActive ? "オン" : "自動")
+                    : "オフ",
                 checked: !!(grid.gameModeService && grid.gameModeService.active),
                 onToggle: function() {
                     if (grid.gameModeService) grid.gameModeService.toggle();
@@ -172,7 +178,7 @@ Grid {
                 : (!Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false);
             return {
                 icon: "󰌌",
-                subtitle: enabled ? "ON" : "OFF",
+                subtitle: enabled ? "オン" : "オフ",
                 checked: enabled,
                 onToggle: function(next) {
                     if (grid.oskAutoService) grid.oskAutoService.setAutoShow(next);
@@ -207,7 +213,7 @@ Grid {
             return {
                 visible: !Config.integrations || !Config.integrations.quickNote || Config.integrations.quickNote.enable !== false,
                 icon: "󰎚",
-                subtitle: "Scratchpad",
+                subtitle: "メモ",
                 checked: false,
                 onToggle: function() {
                     grid.closeRequested();
@@ -219,7 +225,7 @@ Grid {
             const ov = grid.extraDimOverlay;
             return {
                 icon: "󰃞",
-                subtitle: (ov && ov.dimEnabled) ? (Math.round(ov.dimIntensity * 100) + "%") : "Off",
+                subtitle: (ov && ov.dimEnabled) ? (Math.round(ov.dimIntensity * 100) + "%") : "オフ",
                 checked: !!(ov && ov.dimEnabled),
                 onToggle: function() { if (grid.extraDimOverlay) grid.extraDimOverlay.toggle(); }
             };
@@ -228,7 +234,7 @@ Grid {
             const isDnd = !!(grid.notificationService && grid.notificationService.dnd);
             return {
                 icon: isDnd ? "󰂛" : "󰂚",
-                subtitle: isDnd ? "On" : "Off",
+                subtitle: isDnd ? "オン" : "オフ",
                 checked: isDnd,
                 onToggle: function(next) {
                     if (grid.notificationService) grid.notificationService.setDnd(next);
@@ -236,10 +242,44 @@ Grid {
                 }
             };
         },
+        caffeine: function() {
+            const active = !!(grid.idleService && grid.idleService.inhibited);
+            return {
+                icon: active ? "󰅶" : "󰛊",
+                subtitle: active ? "スリープ抑止中" : "オフ",
+                checked: active,
+                onToggle: function(next) {
+                    if (grid.idleService) grid.idleService.setInhibited(next);
+                }
+            };
+        },
+        powerProfile: function() {
+            const svc = grid.powerService;
+            const rawKey = svc
+                ? (svc.powerProfileKey !== undefined ? svc.powerProfileKey : svc.powerProfile)
+                : 1;
+            const idx = QuickSettingsLayoutModel.powerProfileIndex(rawKey);
+            const label = QuickSettingsLayoutModel.powerProfileLabelJa(rawKey);
+            const steps = (svc && svc.hasPerformanceProfile === false) ? 2 : 3;
+            const icon = idx === 0 ? "󰌪" : (idx === 2 ? "󰓅" : "󰾅");
+            const accent = idx === 0 ? Theme.ok : (idx === 2 ? Theme.sparkAmber : Theme.chalkText);
+            return {
+                visible: svc !== null,
+                icon: icon,
+                subtitle: label + " (" + (idx + 1) + "/" + steps + ")",
+                checked: idx === 2,
+                stateSteps: steps,
+                stateIndex: Math.min(steps - 1, idx),
+                stateAccentColor: accent,
+                onToggle: function() {
+                    if (grid.powerService) grid.powerService.cyclePowerProfile();
+                }
+            };
+        },
         clipboard: function() {
             return {
                 icon: "󰅌",
-                subtitle: "History",
+                subtitle: "履歴",
                 checked: false,
                 onToggle: function() {
                     grid.closeRequested();
@@ -251,22 +291,12 @@ Grid {
             return {
                 visible: grid.recorderEnabled,
                 icon: "󰑋",
-                subtitle: grid.recordingActive ? "Recording" : "Ready",
+                subtitle: grid.recordingActive ? "録画中" : "待機",
                 checked: grid.recordingActive,
                 onToggle: function() {
                     grid.closeRequested();
                     grid.recorderToggleRequested();
                 }
-            };
-        },
-        themeMode: function() {
-            return {
-                visible: false,
-                icon: "󰖔",
-                title: "Mineral Dark",
-                subtitle: "Dark Only",
-                checked: false,
-                onToggle: null
             };
         }
     })
@@ -280,6 +310,9 @@ Grid {
             subtitle: "",
             checked: false,
             hasExpand: false,
+            stateSteps: 0,
+            stateIndex: -1,
+            stateAccentColor: Theme.sparkAmber,
             onToggle: null,
             onExpand: null
         };
@@ -309,6 +342,7 @@ Grid {
 
             width: grid.tileWidth
             autoToggle: false
+            activeFocusOnTab: grid.keyboardFocusable && visible
             visible: isCustom ? true : !!meta.visible
             iconText: isCustom
                 ? ((customSpec && customSpec.icon) ? String(customSpec.icon) : "󰒓")
@@ -317,12 +351,15 @@ Grid {
                 ? ((customSpec && customSpec.label) ? String(customSpec.label) : customName)
                 : String(meta.title)
             subtitle: isCustom
-                ? (customState ? String(customState.subtitle || "Off") : "Off")
+                ? (customState ? String(customState.subtitle || "オフ") : "オフ")
                 : String(meta.subtitle)
             checked: isCustom
                 ? !!(customState && customState.active)
                 : !!meta.checked
             hasExpand: isCustom ? false : !!meta.hasExpand
+            stateSteps: isCustom ? 0 : Number(meta.stateSteps || 0)
+            stateIndex: isCustom ? -1 : Number(meta.stateIndex !== undefined ? meta.stateIndex : -1)
+            stateAccentColor: isCustom ? Theme.sparkAmber : (meta.stateAccentColor || Theme.sparkAmber)
 
             onToggled: function(next) {
                 if (isCustom) {
@@ -336,6 +373,11 @@ Grid {
             onExpandClicked: {
                 if (!isCustom && meta && typeof meta.onExpand === "function") {
                     meta.onExpand();
+                }
+            }
+            onLongPressed: {
+                if (!isCustom) {
+                    grid.openSettingsPageRequested(QuickSettingsLayoutModel.settingsPageForTile(tileId));
                 }
             }
         }

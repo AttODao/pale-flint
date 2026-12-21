@@ -7,7 +7,8 @@ import "../core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
 import "../components"
 
 // Tablet Right Split Shade: Architectural Mineral ChamferSurface over solid Theme.scrim (zero blur).
-// Swipe left or tap header toggle to switch smoothly to NotificationShade.
+// Swipe left on header DragHandler or tap header toggle to switch smoothly to NotificationShade.
+// Supports in-card drill-down sub-views (wifi | bluetooth | audio | tailscale).
 OverlayPanelWindow {
     id: root
 
@@ -18,6 +19,8 @@ OverlayPanelWindow {
     property var powerService: null
     property var notificationService: null
     property var mprisService: null
+    property var idleService: null
+    property var tailscaleService: null
     property var customTileService: null
     property var sensorService: null
     property var convergenceService: null
@@ -31,7 +34,7 @@ OverlayPanelWindow {
     property bool recordingActive: false
 
     property bool mixerExpanded: false
-    property string expandedDrawer: "" // "" | "wifi" | "bluetooth"
+    property string activeSubView: "" // "" | "wifi" | "bluetooth" | "audio" | "tailscale"
     property real _swipeStartX: 0
 
     signal switchToNotifications()
@@ -41,6 +44,7 @@ OverlayPanelWindow {
     signal quickNoteRequested()
     signal recorderToggleRequested()
     signal settingsRequested()
+    signal openSettingsPageRequested(string pageId)
     signal sessionLockRequested()
     signal sessionMenuRequested()
 
@@ -56,30 +60,37 @@ OverlayPanelWindow {
     readonly property var resolvedTiles: QuickSettingsLayoutModel.resolveTileOrder(
         (Config.quickSettings && ListUtil.isListLike(Config.quickSettings.tiles)) ? ListUtil.toArray(Config.quickSettings.tiles) : [],
         (Config.quickSettings && Config.quickSettings.customTiles) ? Config.quickSettings.customTiles : ({}),
-        []
+        (Config.quickSettings && ListUtil.isListLike(Config.quickSettings.hiddenTiles)) ? ListUtil.toArray(Config.quickSettings.hiddenTiles) : [],
+        QuickSettingsLayoutModel.DEFAULT_TABLET_TILES
     )
 
-    function _toggleDrawer(drawer) {
-        const prev = expandedDrawer;
-        const next = (prev === drawer) ? "" : drawer;
+    function _openSubView(view) {
+        const prev = activeSubView;
+        const next = String(view || "");
         if (prev === "bluetooth" && next !== "bluetooth" && bluetoothService) {
             bluetoothService.stopDiscovery();
         }
-        expandedDrawer = next;
+        activeSubView = next;
         if (next === "wifi" && networkService) {
             networkService.scan();
         } else if (next === "bluetooth" && bluetoothService) {
             bluetoothService.startDiscovery();
+        } else if (next === "tailscale" && tailscaleService) {
+            tailscaleService.refresh(false);
         }
+    }
+
+    function _closeSubView() {
+        if (activeSubView === "bluetooth" && bluetoothService) {
+            bluetoothService.stopDiscovery();
+        }
+        activeSubView = "";
     }
 
     function open() { active = true; }
     function close() {
-        if (expandedDrawer === "bluetooth" && bluetoothService) {
-            bluetoothService.stopDiscovery();
-        }
+        _closeSubView();
         active = false;
-        expandedDrawer = "";
         mixerExpanded = false;
     }
     function toggle() {
@@ -94,7 +105,9 @@ OverlayPanelWindow {
         anchors.topMargin: 48
         anchors.rightMargin: 16
         width: Math.min(parent.width - 32, 432)
-        height: Math.min(parent.height - 64 - Profile.navBarHeight, contentCol.implicitHeight + 40)
+        height: root.activeSubView.length > 0
+            ? Math.min(parent.height - 64 - Profile.navBarHeight, Math.max(380, subView.implicitHeight + 40))
+            : Math.min(parent.height - 64 - Profile.navBarHeight, contentCol.implicitHeight + 40)
         chamferTL: false
         chamferTR: true
         chamferBL: true
@@ -135,22 +148,13 @@ OverlayPanelWindow {
             }
         }
 
-        // Horizontal swipe left switches smoothly to NotificationShade
-        MouseArea {
-            anchors.fill: parent
-            z: -1
-            onPressed: function(mouse) { root._swipeStartX = mouse.x; }
-            onReleased: function(mouse) {
-                if (root._swipeStartX - mouse.x > 72) {
-                    root.close();
-                    root.switchToNotifications();
-                }
-            }
-        }
-
         Flickable {
+            id: mainFlick
             anchors.fill: parent
             anchors.margins: 20
+            enabled: root.activeSubView.length === 0
+            visible: root.activeSubView.length === 0 || opacity > 0.01
+            opacity: root.activeSubView.length === 0 ? 1.0 : 0.0
             contentHeight: contentCol.implicitHeight
             clip: true
             boundsBehavior: Flickable.DragAndOvershootBounds
@@ -165,15 +169,47 @@ OverlayPanelWindow {
                 }
             }
 
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.panelTransitionMs
+                    easing.type: Easing.OutCubic
+                }
+            }
+
             Column {
                 id: contentCol
                 width: parent.width
                 spacing: 14
 
-                // Header
+                // Header with horizontal DragHandler to swipe left to NotificationShade (non-slider zone)
                 Item {
+                    id: shadeHeader
+                    objectName: "quickSettingsHeader"
                     width: parent.width
-                    height: 44
+                    height: Profile.isTablet ? 48 : 44
+
+                    DragHandler {
+                        id: shadeSwipeDrag
+                        objectName: "quickSettingsShadeSwipeDrag"
+                        target: null
+                        enabled: root.active && root.activeSubView.length === 0
+                        xAxis.enabled: true
+                        yAxis.enabled: false
+                        dragThreshold: 28
+                        acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
+
+                        onActiveChanged: {
+                            if (active) {
+                                root._swipeStartX = centroid.pressPosition.x;
+                            } else {
+                                if (root._swipeStartX - centroid.position.x > 72) {
+                                    root.close();
+                                    root.switchToNotifications();
+                                }
+                                root._swipeStartX = 0;
+                            }
+                        }
+                    }
 
                     Text {
                         anchors.left: parent.left
@@ -192,8 +228,8 @@ OverlayPanelWindow {
                         iconText: "󰂚"
                         variant: "tonal"
                         radius: Theme.chamferSm
-                        buttonSize: 40
-                        accessibleLabel: "Switch to Notifications"
+                        buttonSize: Profile.isTablet ? 48 : 40
+                        accessibleLabel: "通知に切り替え"
                         onClicked: {
                             root.close();
                             root.switchToNotifications();
@@ -206,39 +242,53 @@ OverlayPanelWindow {
                     objectName: "ipadosControlCenterGrid"
                     visible: root.resolvedLayout === "ipados"
                     width: parent.width
+                    tiles: root.resolvedTiles
                     audioService: root.audioService
                     brightnessService: root.brightnessService
                     networkService: root.networkService
                     bluetoothService: root.bluetoothService
                     notificationService: root.notificationService
                     mprisService: root.mprisService
+                    customTileService: root.customTileService
+                    idleService: root.idleService
+                    powerService: root.powerService
                     sensorService: root.sensorService
+                    convergenceService: root.convergenceService
                     droidloomService: root.droidloomService
                     gameModeService: root.gameModeService
+                    oskAutoService: root.oskAutoService
                     displayModeService: root.displayModeService
                     chargeLimitService: root.chargeLimitService
                     extraDimOverlay: root.extraDimOverlay
                     tailscaleConnected: root.tailscaleConnected
+                    recordingActive: root.recordingActive
                     mixerExpanded: root.mixerExpanded
                     onCloseRequested: root.close()
-                    onTailscaleRequested: root.tailscaleRequested()
+                    onTailscaleRequested: root._openSubView("tailscale")
                     onDroidloomRequested: root.droidloomRequested()
                     onClipboardRequested: root.clipboardRequested()
                     onQuickNoteRequested: root.quickNoteRequested()
+                    onRecorderToggleRequested: root.recorderToggleRequested()
                     onMixerToggleRequested: root.mixerExpanded = !root.mixerExpanded
-                    onExpandDrawerRequested: function(drawer) { root._toggleDrawer(drawer); }
+                    onExpandDrawerRequested: function(drawer) { root._openSubView(drawer); }
+                    onOpenSettingsPageRequested: function(pageId) {
+                        root.close();
+                        root.openSettingsPageRequested(pageId);
+                    }
                 }
 
                 QuickSlidersAndMixer {
                     visible: root.resolvedLayout === "material" || root.mixerExpanded
                     showSliders: root.resolvedLayout === "material"
+                    showAudioDetailsLink: true
                     width: parent.width
                     audioService: root.audioService
                     brightnessService: root.brightnessService
                     mixerExpanded: root.mixerExpanded
-                    mixerButtonWidth: 44
+                    mixerButtonWidth: Profile.isTablet ? 48 : 44
                     sliderSpacing: 14
                     onMixerToggleRequested: root.mixerExpanded = !root.mixerExpanded
+                    onAudioSubViewRequested: root._openSubView("audio")
                 }
 
                 QuickSettingsTileGrid {
@@ -249,6 +299,8 @@ OverlayPanelWindow {
                     networkService: root.networkService
                     bluetoothService: root.bluetoothService
                     notificationService: root.notificationService
+                    idleService: root.idleService
+                    powerService: root.powerService
                     customTileService: root.customTileService
                     sensorService: root.sensorService
                     convergenceService: root.convergenceService
@@ -262,20 +314,16 @@ OverlayPanelWindow {
                     recordingActive: root.recordingActive
                     showWifiBluetoothExpand: true
                     onCloseRequested: root.close()
-                    onTailscaleRequested: root.tailscaleRequested()
+                    onTailscaleRequested: root._openSubView("tailscale")
                     onDroidloomRequested: root.droidloomRequested()
                     onClipboardRequested: root.clipboardRequested()
                     onQuickNoteRequested: root.quickNoteRequested()
                     onRecorderToggleRequested: root.recorderToggleRequested()
-                    onExpandDrawerRequested: function(drawer) { root._toggleDrawer(drawer); }
-                }
-
-                ConnectivityDrawers {
-                    width: parent.width
-                    expandedDrawer: root.expandedDrawer
-                    networkService: root.networkService
-                    bluetoothService: root.bluetoothService
-                    oskAutoService: root.oskAutoService
+                    onExpandDrawerRequested: function(drawer) { root._openSubView(drawer); }
+                    onOpenSettingsPageRequested: function(pageId) {
+                        root.close();
+                        root.openSettingsPageRequested(pageId);
+                    }
                 }
 
                 PeripheralBatteryStrip {
@@ -285,8 +333,8 @@ OverlayPanelWindow {
 
                 ShadeFooterBar {
                     width: parent.width
-                    buttonSize: 44
-                    barHeight: 44
+                    buttonSize: Profile.isTablet ? 48 : 38
+                    barHeight: Profile.isTablet ? 48 : 40
                     onClipboardRequested: {
                         root.close();
                         root.clipboardRequested();
@@ -303,6 +351,36 @@ OverlayPanelWindow {
                         root.close();
                         root.sessionMenuRequested();
                     }
+                }
+            }
+        }
+
+        // In-card drill-down sub-view (wifi | bluetooth | audio | tailscale)
+        ConnectivitySubView {
+            id: subView
+            objectName: "qsSubView"
+            anchors.fill: parent
+            anchors.margins: 20
+            enabled: root.activeSubView.length > 0
+            visible: root.activeSubView.length > 0 || opacity > 0.01
+            opacity: root.activeSubView.length > 0 ? 1.0 : 0.0
+            activeSubView: root.activeSubView
+            networkService: root.networkService
+            bluetoothService: root.bluetoothService
+            audioService: root.audioService
+            brightnessService: root.brightnessService
+            tailscaleService: root.tailscaleService
+            oskAutoService: root.oskAutoService
+            onBackRequested: root._closeSubView()
+            onOpenSettingsPageRequested: function(pageId) {
+                root.close();
+                root.openSettingsPageRequested(pageId);
+            }
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.panelTransitionMs
+                    easing.type: Easing.OutCubic
                 }
             }
         }

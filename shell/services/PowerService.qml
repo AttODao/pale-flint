@@ -29,6 +29,11 @@ Scope {
         if (powerProfile === PowerProfile.Performance) return "Performance";
         return "Balanced";
     }
+    readonly property string powerProfileKey: {
+        if (powerProfile === PowerProfile.PowerSaver) return "saver";
+        if (powerProfile === PowerProfile.Performance) return "performance";
+        return "balanced";
+    }
 
     readonly property string batteryIcon: {
         if (!hasBattery) return "󰚥";
@@ -42,6 +47,17 @@ Scope {
 
     function setPowerProfile(nextProfile) {
         PowerProfiles.profile = nextProfile;
+    }
+
+    function setPowerProfileByKey(key) {
+        const k = String(key || "").trim().toLowerCase();
+        if (k === "saver" || k === "power-saver" || k === "powersaver") {
+            PowerProfiles.profile = PowerProfile.PowerSaver;
+        } else if (k === "performance" && hasPerformanceProfile) {
+            PowerProfiles.profile = PowerProfile.Performance;
+        } else {
+            PowerProfiles.profile = PowerProfile.Balanced;
+        }
     }
 
     function cyclePowerProfile() {

@@ -24,6 +24,10 @@ Item {
     property bool showTicks: true
     property bool showCap: true
     property int cornerChamfer: 0
+    property real markerRatio: -1.0
+    property color fillColorOverride: "transparent"
+    property color capColorOverride: "transparent"
+    property bool mutedStyle: false
 
     signal moved(real nextValue)
 
@@ -96,7 +100,26 @@ Item {
                 ? Math.max(0, Math.round((parent.height - pad * 2) * root.animatedRatio))
                 : Math.max(0, parent.height - pad * 2)
             radius: 0
-            color: Theme.chalkSurface
+            color: root.mutedStyle
+                ? Theme.dangerBg
+                : (root.fillColorOverride.a > 0 ? root.fillColorOverride : Theme.chalkSurface)
+        }
+
+        // Optional threshold marker notch (e.g., 100% mark when audio overdrive is active).
+        Rectangle {
+            id: markerNotch
+            objectName: "channelSliderMarker"
+            visible: root.markerRatio > 0.0 && root.markerRatio < 1.0 && root.width > 8 && root.height > 8
+            color: Theme.sparkAmber
+            radius: 0
+            x: root.isVertical
+                ? 2
+                : Math.round(2 + Math.max(0, trackContainer.width - 4) * root.markerRatio - 1)
+            y: root.isVertical
+                ? Math.round(2 + Math.max(0, trackContainer.height - 4) * (1.0 - root.markerRatio) - 1)
+                : 2
+            width: root.isVertical ? Math.max(0, trackContainer.width - 4) : 2
+            height: root.isVertical ? 2 : Math.max(0, trackContainer.height - 4)
         }
 
         // 1px ruler tick marks along side edges.
@@ -159,7 +182,9 @@ Item {
             id: capLine
             objectName: "channelSliderCap"
             visible: root.showCap && root.width > 4 && root.height > 4
-            color: Theme.sparkAmber
+            color: root.mutedStyle
+                ? Theme.dangerOxide
+                : (root.capColorOverride.a > 0 ? root.capColorOverride : Theme.sparkAmber)
             radius: 0
             x: root.isVertical
                 ? 2

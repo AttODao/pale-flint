@@ -219,6 +219,7 @@ QtObject {
             quickSettings: {
                 layout: "auto",
                 tiles: [],
+                hiddenTiles: [],
                 customTiles: {}
             },
             launcher: {

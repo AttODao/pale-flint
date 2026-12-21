@@ -10,6 +10,9 @@ Surface {
     id: root
 
     property var bluetoothService: null
+    property bool showHeader: true
+    property bool fillHeight: false
+    property int listMaxHeight: Profile.isTablet ? 260 : 220
 
     signal scanToggled(bool discovering)
     signal pairConnectRequested(var device)
@@ -34,7 +37,12 @@ Surface {
 
     elevation: "tonal"
     radius: Theme.chamferMd
-    implicitHeight: drawerCol.implicitHeight + 20
+    implicitHeight: topFixedCol.implicitHeight
+        + (topFixedCol.implicitHeight > 0 ? 8 : 0)
+        + Math.min(root.listMaxHeight, btListCol.implicitHeight)
+        + (root.devices.length === 0 ? (emptyText.implicitHeight + 8) : 0)
+        + (unnamedWrap.visible ? (unnamedWrap.implicitHeight + 8) : 0)
+        + 20
 
     function _handleDeviceTap(dev) {
         if (!dev) return;
@@ -56,100 +64,114 @@ Surface {
         }
     }
 
-    Column {
+    Item {
         id: drawerCol
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
+        anchors.fill: parent
         anchors.margins: 10
-        spacing: 8
 
-        // Header + Scan/Stop button
-        Item {
-            width: parent.width
-            height: Profile.isTablet ? 48 : 36
+        Column {
+            id: topFixedCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            spacing: 8
 
-            Text {
-                anchors.left: parent.left
-                anchors.leftMargin: 4
-                anchors.verticalCenter: parent.verticalCenter
-                text: "BLUETOOTH"
-                color: Theme.chalkText
-                font.family: Theme.fontMono
-                font.pixelSize: Theme.px(11)
-                font.weight: Font.Bold
-                font.letterSpacing: 0.8
-            }
-
-            ChamferSurface {
-                id: scanBtn
-                objectName: "btScanBtn"
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                height: Profile.isTablet ? 40 : 30
-                width: Math.max(Profile.isTablet ? 78 : 64, scanLabel.implicitWidth + 24)
-                chamferTL: false
-                chamferTR: true
-                chamferBL: false
-                chamferBR: false
-                chamferSize: Theme.chamferSm
-                fillColor: scanTap.pressed
-                    ? Theme.surfacePress
-                    : (root.discovering ? Theme.chalkSurface : Theme.flintWell)
-                borderColor: root.discovering ? Theme.chalkSurface : Theme.hairlineOuter
-                borderWidth: Theme.borderWidth
-                cornerNotch: root.discovering
-                sparkColor: Theme.sparkAmber
+            // Header + Scan/Stop button
+            Item {
+                visible: root.showHeader
+                width: parent.width
+                height: Profile.isTablet ? 48 : 36
 
                 Text {
-                    id: scanLabel
-                    anchors.centerIn: parent
-                    text: root.discovering ? "停止" : "スキャン"
-                    color: root.discovering ? Theme.inkOnChalk : Theme.chalkText
-                    font.family: Theme.fontSans
-                    font.pixelSize: Theme.px(12)
-                    font.weight: Font.Medium
+                    anchors.left: parent.left
+                    anchors.leftMargin: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "BLUETOOTH"
+                    color: Theme.chalkText
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.px(11)
+                    font.weight: Font.Bold
+                    font.letterSpacing: 0.8
                 }
 
-                TapHandler {
-                    id: scanTap
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: {
-                        const next = !root.discovering;
-                        if (root.bluetoothService) {
-                            if (next) root.bluetoothService.startDiscovery();
-                            else root.bluetoothService.stopDiscovery();
+                ChamferSurface {
+                    id: scanBtn
+                    objectName: "btScanBtn"
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: Profile.isTablet ? 48 : 30
+                    width: Math.max(Profile.isTablet ? 88 : 64, scanLabel.implicitWidth + 24)
+                    chamferTL: false
+                    chamferTR: true
+                    chamferBL: false
+                    chamferBR: false
+                    chamferSize: Theme.chamferSm
+                    fillColor: scanTap.pressed
+                        ? Theme.surfacePress
+                        : (root.discovering ? Theme.chalkSurface : Theme.flintWell)
+                    borderColor: root.discovering ? Theme.chalkSurface : Theme.hairlineOuter
+                    borderWidth: Theme.borderWidth
+                    cornerNotch: root.discovering
+                    sparkColor: Theme.sparkAmber
+
+                    Text {
+                        id: scanLabel
+                        anchors.centerIn: parent
+                        text: root.discovering ? "停止" : "スキャン"
+                        color: root.discovering ? Theme.inkOnChalk : Theme.chalkText
+                        font.family: Theme.fontSans
+                        font.pixelSize: Theme.px(12)
+                        font.weight: Font.Medium
+                    }
+
+                    TapHandler {
+                        id: scanTap
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: {
+                            const next = !root.discovering;
+                            if (root.bluetoothService) {
+                                if (next) root.bluetoothService.startDiscovery();
+                                else root.bluetoothService.stopDiscovery();
+                            }
+                            root.scanToggled(next);
                         }
-                        root.scanToggled(next);
                     }
                 }
             }
+
+            Text {
+                visible: root.errorText.length > 0
+                width: parent.width
+                text: root.errorText
+                color: Theme.danger
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.px(12)
+                wrapMode: Text.WordWrap
+            }
+
+            Text {
+                visible: root.busyAddress.length > 0 && root.errorText.length === 0
+                width: parent.width
+                text: "処理中: " + root.busyAddress
+                color: Theme.inkMuted
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.px(12)
+                elide: Text.ElideRight
+            }
         }
 
-        Text {
-            visible: root.errorText.length > 0
-            width: parent.width
-            text: root.errorText
-            color: Theme.danger
-            font.family: Theme.fontSans
-            font.pixelSize: Theme.px(12)
-            wrapMode: Text.WordWrap
-        }
-
-        Text {
-            visible: root.busyAddress.length > 0 && root.errorText.length === 0
-            width: parent.width
-            text: "処理中: " + root.busyAddress
-            color: Theme.inkMuted
-            font.family: Theme.fontSans
-            font.pixelSize: Theme.px(12)
-            elide: Text.ElideRight
-        }
-
-        // Scrollable device list
+        // Scrollable device list (single Flickable in sub-view mode)
         Flickable {
-            width: parent.width
-            height: Math.min(Profile.isTablet ? 260 : 220, btListCol.implicitHeight)
+            id: btFlick
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: topFixedCol.bottom
+            anchors.topMargin: topFixedCol.height > 0 ? 8 : 0
+            height: root.devices.length === 0
+                ? 0
+                : (root.fillHeight
+                    ? Math.max(48, parent.height - (topFixedCol.height + (topFixedCol.height > 0 ? 8 : 0)) - (unnamedWrap.visible ? (unnamedWrap.height + 8) : 0))
+                    : Math.min(root.listMaxHeight, btListCol.implicitHeight))
             contentHeight: btListCol.implicitHeight
             clip: true
             boundsBehavior: Flickable.DragAndOvershootBounds
@@ -309,6 +331,11 @@ Surface {
         }
 
         Text {
+            id: emptyText
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: btFlick.bottom
+            anchors.topMargin: 8
             visible: root.devices.length === 0
             text: root.discovering ? "デバイスを検索中..." : "Bluetooth デバイスが見つかりません"
             color: Theme.inkMuted
@@ -317,15 +344,20 @@ Surface {
         }
 
         Item {
+            id: unnamedWrap
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: root.devices.length === 0 ? emptyText.bottom : btFlick.bottom
+            anchors.topMargin: 8
             visible: !!root.bluetoothService && (root.hiddenUnnamedCount > 0 || root.showUnnamedDevices)
-            width: parent.width
+            implicitHeight: unnamedToggleBtn.height
             height: unnamedToggleBtn.height
 
             ChamferSurface {
                 id: unnamedToggleBtn
                 objectName: "btToggleUnnamedBtn"
                 anchors.left: parent.left
-                height: Profile.isTablet ? 36 : 28
+                height: Profile.isTablet ? 48 : 30
                 width: Math.min(parent.width, unnamedToggleLabel.implicitWidth + 24)
                 chamferTL: false
                 chamferTR: true

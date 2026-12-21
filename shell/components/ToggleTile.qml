@@ -1,8 +1,11 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import "../core"
 
 // Architectural Mineral chamfered Quick Settings toggle tile (chamferTR: true).
 // OFF = flintPlate + muted label; ON = solid chalkSurface inlay + inkOnChalk + sparkAmber notch.
+// Supports optional 3-state progress indicator (stateSteps / stateIndex) and long-press deep-link.
 // Uses Qt6 TapHandler (ReleaseWithinBounds) + desktop-only HoverHandler.
 Item {
     id: root
@@ -13,14 +16,21 @@ Item {
     property bool checked: false
     property bool autoToggle: true
     property bool hasExpand: false
+    property int stateSteps: 0
+    property int stateIndex: -1
+    property color stateAccentColor: Theme.sparkAmber
+    property bool focusHighlight: false
 
     signal toggled(bool nextChecked)
     signal expandClicked()
+    signal longPressed()
 
     implicitWidth: 180
     implicitHeight: 56
 
     readonly property bool _pressed: mainTap.pressed || expandTap.pressed
+    readonly property bool _showFocusRing: root.activeFocus || root.focusHighlight
+    readonly property bool _hasMultiState: root.stateSteps > 1 && root.stateIndex >= 0
     readonly property color color: _fillColor
     readonly property color _fillColor: {
         if (checked) {
@@ -29,6 +39,27 @@ Item {
                 : Theme.chalkSurface;
         }
         return mainTap.pressed ? Theme.surfacePress : Theme.flintPlate;
+    }
+
+    function _triggerToggle() {
+        const next = !root.checked;
+        if (root.autoToggle) {
+            root.checked = next;
+        }
+        root.toggled(next);
+    }
+
+    Keys.onReturnPressed: function(event) {
+        root._triggerToggle();
+        event.accepted = true;
+    }
+    Keys.onEnterPressed: function(event) {
+        root._triggerToggle();
+        event.accepted = true;
+    }
+    Keys.onSpacePressed: function(event) {
+        root._triggerToggle();
+        event.accepted = true;
     }
 
     ChamferSurface {
@@ -41,10 +72,12 @@ Item {
         chamferBR: false
         chamferSize: Theme.chamferMd
         fillColor: root._fillColor
-        borderColor: root.checked ? Theme.chalkSurface : Theme.hairlineOuter
-        borderWidth: Theme.borderWidth
-        cornerNotch: root.checked
-        sparkColor: Theme.sparkAmber
+        borderColor: root._showFocusRing
+            ? Theme.sparkAmber
+            : (root.checked ? Theme.chalkSurface : Theme.hairlineOuter)
+        borderWidth: root._showFocusRing ? 2 : Theme.borderWidth
+        cornerNotch: root.checked || (root._hasMultiState && root.stateIndex >= root.stateSteps - 1)
+        sparkColor: root.stateAccentColor
 
         Behavior on y {
             NumberAnimation {
@@ -62,7 +95,9 @@ Item {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.iconText
-                color: root.checked ? Theme.inkOnChalk : Theme.chalkText
+                color: root.checked
+                    ? Theme.inkOnChalk
+                    : (root._hasMultiState ? root.stateAccentColor : Theme.chalkText)
                 font.family: Theme.fontMono
                 font.pixelSize: 18
             }
@@ -70,7 +105,7 @@ Item {
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(40, parent.width - 34)
-                spacing: 1
+                spacing: 2
 
                 Text {
                     width: parent.width
@@ -93,6 +128,30 @@ Item {
                     font.letterSpacing: 0.4
                     elide: Text.ElideRight
                 }
+
+                Row {
+                    objectName: "toggleTileStateBars"
+                    visible: root._hasMultiState
+                    spacing: 3
+                    topPadding: 1
+
+                    Repeater {
+                        model: root._hasMultiState ? root.stateSteps : 0
+
+                        Rectangle {
+                            required property int index
+                            readonly property bool lit: index <= root.stateIndex
+                            width: 12
+                            height: 3
+                            radius: 0
+                            color: lit
+                                ? (root.checked ? Theme.inkOnChalk : root.stateAccentColor)
+                                : (root.checked
+                                    ? Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.24)
+                                    : Theme.hairlineInner)
+                        }
+                    }
+                }
             }
         }
 
@@ -112,13 +171,8 @@ Item {
             TapHandler {
                 id: mainTap
                 gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: {
-                    const next = !root.checked;
-                    if (root.autoToggle) {
-                        root.checked = next;
-                    }
-                    root.toggled(next);
-                }
+                onTapped: root._triggerToggle()
+                onLongPressed: root.longPressed()
             }
         }
 

@@ -212,7 +212,8 @@ ShellRoot {
 
     SysmonService {
         id: sysmonSvc
-        active: !Profile.isTablet && SysmonModel.isSysmonEnabledInBar(Config.bar)
+        active: (!Profile.isTablet && SysmonModel.isSysmonEnabledInBar(Config.bar))
+            || (controlCenter.active && controlCenter.activeTab === "system")
     }
 
     NotificationService {
@@ -1356,6 +1357,11 @@ ShellRoot {
         networkService: networkSvc
         bluetoothService: bluetoothSvc
         notificationService: notificationSvc
+        sysmonService: sysmonSvc
+        attosJobsService: attosJobsSvc
+        idleService: idleSvc
+        mprisService: mprisSvc
+        tailscaleService: tailscaleSvc
         sensorService: sensorSvc
         convergenceService: convergenceSvc
         droidloomService: droidloomSvc
@@ -1371,6 +1377,8 @@ ShellRoot {
         onSessionLockRequested: ipcRouter.sessionLock()
         onSessionMenuRequested: ipcRouter.panelOpen("session", "")
         onSettingsRequested: ipcRouter.panelOpen("settings", "")
+        onOpenSettingsPageRequested: function(_pageId) { root.openOverlay("settings", "", true); }
+        onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
         onClipboardRequested: ipcRouter.panelOpen("clipboard", "")
         onRecorderToggleRequested: ipcRouter.recorderActionRequested("toggle")
         onTailscaleRequested: ipcRouter.panelToggle("tailscale")
@@ -1406,6 +1414,8 @@ ShellRoot {
         powerService: powerSvc
         notificationService: notificationSvc
         mprisService: mprisSvc
+        idleService: idleSvc
+        tailscaleService: tailscaleSvc
         customTileService: customTileSvc
         sensorService: sensorSvc
         convergenceService: convergenceSvc
@@ -1424,6 +1434,7 @@ ShellRoot {
         onQuickNoteRequested: ipcRouter.panelToggle("quick-note")
         onRecorderToggleRequested: ipcRouter.recorderActionRequested("toggle")
         onSettingsRequested: ipcRouter.panelOpen("settings", "")
+        onOpenSettingsPageRequested: function(_pageId) { root.openOverlay("settings", "", true); }
         onSessionLockRequested: ipcRouter.sessionLock()
         onSessionMenuRequested: ipcRouter.panelOpen("session", "")
     }

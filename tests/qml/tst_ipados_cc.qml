@@ -12,10 +12,13 @@ Item {
     QtObject {
         id: mockAudio
         property real volume: 0.45
+        property real maxVolume: 1.5
         property bool muted: false
         property var appStreams: []
         property real lastVolume: -1
+        property int muteToggles: 0
         function setVolume(v) { lastVolume = v; volume = v; }
+        function toggleMute() { muted = !muted; muteToggles += 1; }
     }
 
     QtObject {
@@ -97,6 +100,41 @@ Item {
         function toggle() { enabled = !enabled; }
     }
 
+    QtObject {
+        id: mockIdle
+        property bool inhibited: false
+        function setInhibited(v) { inhibited = !!v; }
+    }
+
+    QtObject {
+        id: mockPower
+        property int powerProfile: 0
+        property string powerProfileKey: "saver"
+        property bool hasPerformanceProfile: true
+        property int cycleCount: 0
+        function cyclePowerProfile() {
+            cycleCount += 1;
+            powerProfile = (powerProfile + 1) % 3;
+            powerProfileKey = powerProfile === 0 ? "saver" : (powerProfile === 2 ? "performance" : "balanced");
+        }
+    }
+
+    QtObject {
+        id: mockCustomTile
+        property int toggleCount: 0
+        property string lastToggled: ""
+        function tileSpec(name) {
+            return { icon: "󰌾", label: "VPN-" + name };
+        }
+        function tileState(_name) {
+            return { active: toggleCount > 0, subtitle: toggleCount > 0 ? "オン" : "オフ", busy: false };
+        }
+        function toggleTile(name) {
+            toggleCount += 1;
+            lastToggled = String(name || "");
+        }
+    }
+
     VerticalPillSlider {
         id: slider
         x: 20
@@ -124,11 +162,26 @@ Item {
         bluetoothService: mockBt
         notificationService: mockNotif
         mprisService: mockMpris
+        customTileService: mockCustomTile
+        idleService: mockIdle
+        powerService: mockPower
         sensorService: mockSensor
         gameModeService: mockGameMode
         extraDimOverlay: mockExtraDim
         displayModeService: mockDisplayMode
         chargeLimitService: mockChargeLimit
+    }
+
+    SignalSpy {
+        id: recorderSpy
+        target: ccGrid
+        signalName: "recorderToggleRequested"
+    }
+
+    SignalSpy {
+        id: settingsPageSpy
+        target: ccGrid
+        signalName: "openSettingsPageRequested"
     }
 
     SignalSpy {
@@ -191,6 +244,19 @@ Item {
             mockExtraDim.dimEnabled = false;
             mockDisplayMode.currentHz = 60;
             mockChargeLimit.enabled = false;
+            mockAudio.volume = 0.45;
+            mockAudio.maxVolume = 1.5;
+            mockAudio.muted = false;
+            mockAudio.muteToggles = 0;
+            mockIdle.inhibited = false;
+            mockPower.powerProfile = 0;
+            mockPower.powerProfileKey = "saver";
+            mockPower.cycleCount = 0;
+            mockCustomTile.toggleCount = 0;
+            mockCustomTile.lastToggled = "";
+            recorderSpy.clear();
+            settingsPageSpy.clear();
+            ccGrid.tiles = [];
         }
 
         function test_layout_resolution_and_default_config() {
@@ -259,23 +325,27 @@ Item {
                 "ipadosMediaNext",
                 "ipadosRotationLockTile",
                 "ipadosNightlightTile",
-                "ipadosThemeModeTile",
+                "ipadosSlot2Tile",
                 "ipadosWindowedTile",
                 "ipadosBrightnessSlider",
                 "ipadosVolumeSlider",
+                "ipadosVolumeMuteBtn",
                 "ipadosMixerToggleBtn",
                 "ipadosTileStrip",
-                "ipadosStripGameMode",
-                "ipadosStripExtraDim",
-                "ipadosStripQuickNote",
-                "ipadosStripDroidloom",
-                "ipadosStripClipboard",
-                "ipadosStripRefreshRate",
-                "ipadosStripChargeLimit"
+                "ipadosStripFlick",
+                "ipadosStrip_gameMode",
+                "ipadosStrip_extraDim",
+                "ipadosStrip_quickNote",
+                "ipadosStrip_droidloom",
+                "ipadosStrip_clipboard",
+                "ipadosStrip_refreshRate",
+                "ipadosStrip_chargeLimit",
+                "ipadosStrip_caffeine"
             ];
             for (let i = 0; i < requiredNames.length; i++) {
                 verify(_findByObjectName(ccGrid, requiredNames[i]) !== null, "Missing " + requiredNames[i]);
             }
+            verify(_findByObjectName(ccGrid, "ipadosThemeModeTile") === null, "Static ipadosThemeModeTile placeholder must be removed");
 
             // Connectivity toggles & drawer expand signals.
             mouseClick(_findByObjectName(ccGrid, "ipadosWifiBtn"));
@@ -304,25 +374,79 @@ Item {
             compare(mockMpris.toggleCount, 1);
             compare(mockMpris.nextCount, 1);
 
-            // Quick tiles + mixer toggle + strip actions.
+            // Quick tiles + actionable slot2 (defaults to recorder) + mute/overdrive + mixer + strip actions.
             mouseClick(_findByObjectName(ccGrid, "ipadosRotationLockTile"));
             compare(mockSensor.rotationLocked, true);
+            mouseClick(_findByObjectName(ccGrid, "ipadosSlot2Tile"));
+            compare(recorderSpy.count, 1);
+
+            const volSlider = _findByObjectName(ccGrid, "ipadosVolumeSlider");
+            fuzzyCompare(volSlider.to, 1.5, 0.001);
+            fuzzyCompare(volSlider.markerRatio, 1.0 / 1.5, 0.001);
+            mouseClick(_findByObjectName(ccGrid, "ipadosVolumeMuteBtn"));
+            compare(mockAudio.muted, true);
+            fuzzyCompare(mockAudio.volume, 0.45, 0.001);
+
             mouseClick(_findByObjectName(ccGrid, "ipadosMixerToggleBtn"));
             compare(mixerSpy.count, 1);
-            mouseClick(_findByObjectName(ccGrid, "ipadosStripGameMode"));
-            compare(mockGameMode.active, true);
-            mouseClick(_findByObjectName(ccGrid, "ipadosStripExtraDim"));
+            const stripFlick = _findByObjectName(ccGrid, "ipadosStripFlick");
+            const gmBtn = _findByObjectName(ccGrid, "ipadosStrip_gameMode");
+            const gmPos = gmBtn.mapToItem(ccGrid, gmBtn.width / 2, gmBtn.height / 2);
+            mouseClick(gmBtn);
+            compare(
+                mockGameMode.active,
+                true,
+                "gameMode not toggled; gmPos=" + gmPos.x + "," + gmPos.y
+                    + " btn=" + gmBtn.x + "," + gmBtn.y + " " + gmBtn.width + "x" + gmBtn.height
+                    + " vis=" + gmBtn.visible + " contentX=" + stripFlick.contentX
+                    + " contentW=" + stripFlick.contentWidth + " flickW=" + stripFlick.width
+                    + " originX=" + stripFlick.originX
+            );
+            mouseClick(_findByObjectName(ccGrid, "ipadosStrip_extraDim"));
             compare(mockExtraDim.dimEnabled, true);
-            mouseClick(_findByObjectName(ccGrid, "ipadosStripRefreshRate"));
+            mouseClick(_findByObjectName(ccGrid, "ipadosStrip_refreshRate"));
             compare(mockDisplayMode.currentHz, 120);
-            mouseClick(_findByObjectName(ccGrid, "ipadosStripChargeLimit"));
+            mouseClick(_findByObjectName(ccGrid, "ipadosStrip_chargeLimit"));
             compare(mockChargeLimit.enabled, true);
 
-            // Dark-only mineral indicator must not toggle Theme.mode.
-            const prevMode = Theme.mode;
-            mouseClick(_findByObjectName(ccGrid, "ipadosThemeModeTile"));
-            compare(Theme.mode, prevMode);
-            compare(Theme.isDark, true);
+            // Scroll horizontal strip slightly to reach caffeine cleanly.
+            compare(stripFlick.flickableDirection, Flickable.HorizontalFlick);
+            compare(stripFlick.boundsBehavior, Flickable.DragAndOvershootBounds);
+            verify(stripFlick.contentWidth >= stripFlick.width);
+            stripFlick.contentX = Math.max(0, stripFlick.contentWidth - stripFlick.width);
+            wait(15);
+            waitForItemPolished(ccGrid);
+            mouseClick(_findByObjectName(ccGrid, "ipadosStrip_caffeine"));
+            compare(mockIdle.inhibited, true);
+        }
+
+        function test_dynamic_tiles_hidden_filter_custom_tile_and_power_profile() {
+            Config.loadConfigObject({
+                profile: "tablet",
+                theme: { reducedMotion: true },
+                quickSettings: {
+                    tiles: ["wifi", "bluetooth", "themeMode", "caffeine", "powerProfile", "extraDim", "custom:vpn"],
+                    hiddenTiles: ["extraDim"],
+                    customTiles: { vpn: { label: "VPN", icon: "󰌾" } }
+                }
+            });
+            wait(15);
+            waitForItemPolished(ccGrid);
+
+            compare(ccGrid.slot2Tile.id, "caffeine");
+            verify(_findByObjectName(ccGrid, "ipadosStrip_extraDim") === null);
+            verify(_findByObjectName(ccGrid, "ipadosStrip_caffeine") === null);
+            verify(_findByObjectName(ccGrid, "ipadosStrip_powerProfile") !== null);
+            verify(_findByObjectName(ccGrid, "ipadosStrip_custom_vpn") !== null);
+
+            mouseClick(_findByObjectName(ccGrid, "ipadosSlot2Tile"));
+            compare(mockIdle.inhibited, true);
+            mouseClick(_findByObjectName(ccGrid, "ipadosStrip_powerProfile"));
+            compare(mockPower.cycleCount, 1);
+            compare(mockPower.powerProfile, 1);
+            mouseClick(_findByObjectName(ccGrid, "ipadosStrip_custom_vpn"));
+            compare(mockCustomTile.toggleCount, 1);
+            compare(mockCustomTile.lastToggled, "vpn");
         }
 
         function test_connectivity_grid_axis_alignment() {

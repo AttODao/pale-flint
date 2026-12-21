@@ -42,7 +42,7 @@ Column {
                 circular: false
                 radius: Theme.chamferSm
                 buttonSize: root.buttonSize
-                accessibleLabel: "Clipboard"
+                accessibleLabel: "クリップボード"
                 onClicked: root.clipboardRequested()
             }
 
@@ -52,7 +52,7 @@ Column {
                 circular: false
                 radius: Theme.chamferSm
                 buttonSize: root.buttonSize
-                accessibleLabel: "Settings"
+                accessibleLabel: "設定"
                 onClicked: root.settingsRequested()
             }
         }
@@ -69,7 +69,7 @@ Column {
                 circular: false
                 radius: Theme.chamferSm
                 buttonSize: root.buttonSize
-                accessibleLabel: "Lock"
+                accessibleLabel: "ロック"
                 onClicked: root.sessionLockRequested()
             }
 
@@ -79,7 +79,7 @@ Column {
                 circular: false
                 radius: Theme.chamferSm
                 buttonSize: root.buttonSize
-                accessibleLabel: "Power"
+                accessibleLabel: "電源"
                 onClicked: root.sessionMenuRequested()
             }
         }

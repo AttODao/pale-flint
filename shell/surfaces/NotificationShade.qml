@@ -111,19 +111,6 @@ OverlayPanelWindow {
             }
         }
 
-        // Horizontal swipe right switches smoothly to QuickSettingsShade
-        MouseArea {
-            anchors.fill: parent
-            z: -1
-            onPressed: function(mouse) { root._swipeStartX = mouse.x; }
-            onReleased: function(mouse) {
-                if (mouse.x - root._swipeStartX > 72) {
-                    root.close();
-                    root.switchToQuickSettings();
-                }
-            }
-        }
-
         Flickable {
             anchors.fill: parent
             anchors.margins: 20
@@ -146,10 +133,35 @@ OverlayPanelWindow {
                 width: parent.width
                 spacing: 14
 
-                // Header: Title + DND + Clear All + Switch to QS
+                // Header: Title + DND + Clear All + Switch to QS (with horizontal DragHandler swipe)
                 Item {
+                    id: shadeHeader
+                    objectName: "notificationShadeHeader"
                     width: parent.width
-                    height: 44
+                    height: Profile.isTablet ? 48 : 44
+
+                    DragHandler {
+                        id: shadeSwipeDrag
+                        objectName: "notificationShadeSwipeDrag"
+                        target: null
+                        enabled: root.active
+                        xAxis.enabled: true
+                        yAxis.enabled: false
+                        dragThreshold: 28
+                        acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
+
+                        onActiveChanged: {
+                            if (active) {
+                                root._swipeStartX = centroid.pressPosition.x;
+                            } else {
+                                if (centroid.position.x - root._swipeStartX > 72) {
+                                    root.close();
+                                    root.switchToQuickSettings();
+                                }
+                                root._swipeStartX = 0;
+                            }
+                        }
+                    }
 
                     Text {
                         anchors.left: parent.left
@@ -171,8 +183,8 @@ OverlayPanelWindow {
                             iconText: (root.notificationService && root.notificationService.dnd) ? "󰂛" : "󰂚"
                             variant: (root.notificationService && root.notificationService.dnd) ? "accent" : "tonal"
                             radius: Theme.chamferSm
-                            buttonSize: 40
-                            accessibleLabel: "Toggle Do Not Disturb"
+                            buttonSize: Profile.isTablet ? 48 : 40
+                            accessibleLabel: "おやすみモード切替"
                             onClicked: {
                                 if (root.notificationService) root.notificationService.toggleDnd();
                             }
@@ -182,8 +194,8 @@ OverlayPanelWindow {
                             iconText: "󰩺"
                             variant: "tonal"
                             radius: Theme.chamferSm
-                            buttonSize: 40
-                            accessibleLabel: "Clear all notifications"
+                            buttonSize: Profile.isTablet ? 48 : 40
+                            accessibleLabel: "通知をすべて消去"
                             onClicked: {
                                 if (root.notificationService) root.notificationService.clearAll();
                             }
@@ -193,8 +205,8 @@ OverlayPanelWindow {
                             iconText: "󰒓"
                             variant: "tonal"
                             radius: Theme.chamferSm
-                            buttonSize: 40
-                            accessibleLabel: "Switch to Quick Settings"
+                            buttonSize: Profile.isTablet ? 48 : 40
+                            accessibleLabel: "クイック設定に切り替え"
                             onClicked: {
                                 root.close();
                                 root.switchToQuickSettings();
@@ -288,7 +300,7 @@ OverlayPanelWindow {
                                 variant: "ghost"
                                 radius: Theme.chamferSm
                                 buttonSize: 38
-                                accessibleLabel: "Previous track"
+                                accessibleLabel: "前の曲"
                                 onClicked: {
                                     if (root.mprisService) root.mprisService.previous();
                                 }
@@ -299,7 +311,7 @@ OverlayPanelWindow {
                                 variant: "accent"
                                 radius: Theme.chamferSm
                                 buttonSize: 38
-                                accessibleLabel: "Play or pause"
+                                accessibleLabel: "再生 / 一時停止"
                                 onClicked: {
                                     if (root.mprisService) root.mprisService.togglePlaying();
                                 }
@@ -310,7 +322,7 @@ OverlayPanelWindow {
                                 variant: "ghost"
                                 radius: Theme.chamferSm
                                 buttonSize: 38
-                                accessibleLabel: "Next track"
+                                accessibleLabel: "次の曲"
                                 onClicked: {
                                     if (root.mprisService) root.mprisService.next();
                                 }
@@ -498,7 +510,7 @@ OverlayPanelWindow {
                                 variant: "ghost"
                                 radius: Theme.chamferSm
                                 buttonSize: 34
-                                accessibleLabel: "Dismiss notification"
+                                accessibleLabel: "通知を閉じる"
                                 onClicked: {
                                     if (root.notificationService && cardRoot.notifData) {
                                         root.notificationService.dismissNotification(cardRoot.notifData.id);
@@ -712,7 +724,7 @@ OverlayPanelWindow {
                         horizontalAlignment: Text.AlignHCenter
                         topPadding: 18
                         bottomPadding: 18
-                        text: "No notifications"
+                        text: "通知はありません"
                         color: Theme.flintTextMuted
                         font.family: Theme.fontMono
                         font.pixelSize: Theme.px(12)
