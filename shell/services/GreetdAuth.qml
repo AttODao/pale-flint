@@ -106,6 +106,9 @@ QtObject {
 
     function appendChar(ch) {
         authState = AuthState.appendChar(authState, ch);
+        if (AuthState.shouldAutoSubmit(authState)) {
+            submit();
+        }
     }
 
     function backspace() {

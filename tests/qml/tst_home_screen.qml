@@ -67,6 +67,11 @@ Item {
             waitForItemPolished(homeContent);
         }
 
+        function cleanup() {
+            root.width = 1280;
+            root.height = 800;
+        }
+
         function test_contentHidesBehindAppsWithFadeAndZoom() {
             const wrap = _findByObjectName(homeContent, "homeWrap");
             const drawerSection = _findByObjectName(homeContent, "homeDrawerSection");
@@ -308,6 +313,65 @@ Item {
 
             const iconSrc = _readRelativeFile("../../shell/components/AppIcon.qml");
             verify(iconSrc.indexOf("Theme.badgeStyle === \"accent\" ? Theme.accent : Theme.danger") >= 0);
+        }
+
+        function test_homeMediaCardControlsBottomClearance() {
+            Config.loadConfigObject({
+                profile: "tablet",
+                theme: { reducedMotion: true }
+            });
+
+            // Tablet landscape 1600x1068
+            root.width = 1600;
+            root.height = 1068;
+            wait(40);
+            waitForItemPolished(homeContent);
+
+            const mediaCard = _findByObjectName(homeContent, "homeMediaCard");
+            const landControls = _findByObjectName(homeContent, "homeMediaControls");
+            const compactControls = _findByObjectName(homeContent, "homeMediaCompactControls");
+            verify(mediaCard !== null);
+            verify(landControls !== null);
+            verify(compactControls !== null);
+            compare(mediaCard.visible, true);
+            compare(landControls.visible, true);
+            compare(mediaCard.height, 160);
+
+            const bottom1600 = landControls.mapToItem(mediaCard, 0, landControls.height).y;
+            verify(mediaCard.height - bottom1600 >= 20,
+                   "1600x1068 media controls bottom clearance too small: " + (mediaCard.height - bottom1600));
+
+            // Tablet landscape 1280x800 (Repeater recreates delegates when layout recomputes)
+            root.width = 1280;
+            root.height = 800;
+            wait(40);
+            waitForItemPolished(homeContent);
+            const mediaCard1280 = _findByObjectName(homeContent, "homeMediaCard");
+            const landControls1280 = _findByObjectName(homeContent, "homeMediaControls");
+            verify(mediaCard1280 !== null);
+            verify(landControls1280 !== null);
+            compare(mediaCard1280.height, 160);
+            compare(landControls1280.visible, true);
+
+            const bottom1280 = landControls1280.mapToItem(mediaCard1280, 0, landControls1280.height).y;
+            verify(mediaCard1280.height - bottom1280 >= 20,
+                   "1280x800 media controls bottom clearance too small: " + (mediaCard1280.height - bottom1280));
+
+            // Tablet portrait 1068x1600
+            root.width = 1068;
+            root.height = 1600;
+            wait(40);
+            waitForItemPolished(homeContent);
+            const mediaCardPort = _findByObjectName(homeContent, "homeMediaCard");
+            const compactControlsPort = _findByObjectName(homeContent, "homeMediaCompactControls");
+            verify(mediaCardPort !== null);
+            verify(compactControlsPort !== null);
+            compare(mediaCardPort.height, 96);
+            compare(compactControlsPort.visible, true);
+
+            const bottomPort = compactControlsPort.mapToItem(mediaCardPort, 0, compactControlsPort.height).y;
+            verify(mediaCardPort.height - bottomPort >= 20,
+                   "1068x1600 compact media controls bottom clearance too small: " + (mediaCardPort.height - bottomPort));
         }
     }
 }

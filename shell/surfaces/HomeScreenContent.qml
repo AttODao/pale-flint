@@ -820,6 +820,7 @@ Item {
 
                     // MPRIS Media Player card (vertical in landscape, compact horizontal spanning 2 cols in portrait)
                     ChamferSurface {
+                        objectName: wSlot.modelData.id === "mpris" ? "homeMediaCard" : ""
                         visible: wSlot.modelData.id === "mpris"
                         anchors.fill: parent
                         chamferSize: Theme.chamferLg
@@ -924,6 +925,7 @@ Item {
 
                             Row {
                                 id: compactCtrls
+                                objectName: wSlot.modelData.id === "mpris" ? "homeMediaCompactControls" : ""
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 6
@@ -958,12 +960,15 @@ Item {
                         Column {
                             visible: !parent.compact
                             anchors.fill: parent
-                            anchors.margins: 18
-                            spacing: 10
+                            anchors.leftMargin: 18
+                            anchors.rightMargin: 18
+                            anchors.topMargin: 16
+                            anchors.bottomMargin: 18
+                            spacing: 6
 
                             Item {
                                 width: parent.width
-                                height: 16
+                                height: 14
 
                                 Text {
                                     anchors.left: parent.left
@@ -993,8 +998,8 @@ Item {
                                 spacing: 12
 
                                 RecessedWell {
-                                    width: 44
-                                    height: 44
+                                    width: 40
+                                    height: 40
                                     chamferTL: true
                                     chamferTR: true
                                     chamferBL: true
@@ -1025,7 +1030,7 @@ Item {
 
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: Math.max(60, parent.width - 56)
+                                    width: Math.max(60, parent.width - 52)
                                     spacing: 2
 
                                     Text {
@@ -1066,6 +1071,7 @@ Item {
                             }
 
                             Row {
+                                objectName: wSlot.modelData.id === "mpris" ? "homeMediaControls" : ""
                                 spacing: 6
 
                                 IconButton {

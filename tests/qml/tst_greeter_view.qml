@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../../shell/core"
+import "../../shell/services"
 import "../../shell/surfaces"
 
 Item {
@@ -43,6 +44,20 @@ Item {
             submitCount = submitCount + 1;
             inputText = "";
         }
+    }
+
+    GreetdAuth {
+        id: realGreetdAuth
+        mockMode: true
+        stateFile: ""
+        username: "attodao"
+        selectedSession: ({ name: "Hyprland (pale-flint)" })
+    }
+
+    SignalSpy {
+        id: realLaunchedSpy
+        target: realGreetdAuth
+        signalName: "sessionLaunched"
     }
 
     GreeterView {
@@ -111,10 +126,16 @@ Item {
         mockAuth.errorMessage = "";
         mockAuth.submitCount = 0;
         sessionSelectedSpy.clear();
+        realLaunchedSpy.clear();
+        view.greetdAuth = mockAuth;
         view.isPrimary = true;
         view.width = 1600;
         view.height = 1068;
         wait(10);
+    }
+
+    function cleanup() {
+        view.greetdAuth = mockAuth;
     }
 
     function test_keyboard_visibility_by_profile_mode_and_primary() {
@@ -234,6 +255,36 @@ Item {
         mouseClick(ttyChip);
         compare(sessionSelectedSpy.count, 1);
         compare(sessionSelectedSpy.signalArguments[0][0].name, "Shell (TTY)");
+    }
+
+    function test_greetd_mock_pin_auto_submits_on_sixth_digit() {
+        Config.loadConfigObject({ profile: "tablet" });
+        view.greetdAuth = realGreetdAuth;
+        realGreetdAuth.beginSession("attodao");
+        realLaunchedSpy.clear();
+        wait(20);
+        waitForItemPolished(view);
+
+        compare(realGreetdAuth.mode, "pin");
+        compare(_findByObjectName(view, "pinKey_go"), null);
+
+        const firstFive = ["1", "2", "3", "4", "5"];
+        for (let i = 0; i < firstFive.length; i++) {
+            const keyItem = _findByObjectName(view, "pinKey_" + firstFive[i]);
+            verify(keyItem !== null);
+            mouseClick(keyItem);
+        }
+        compare(realGreetdAuth.inputText, "12345");
+        compare(realGreetdAuth.busy, false);
+        compare(realLaunchedSpy.count, 0);
+
+        const key6 = _findByObjectName(view, "pinKey_6");
+        verify(key6 !== null);
+        mouseClick(key6);
+        compare(realLaunchedSpy.count, 1);
+        compare(realLaunchedSpy.signalArguments[0][0], "Hyprland (pale-flint)");
+        compare(realGreetdAuth.authState.authenticated, true);
+        compare(realGreetdAuth.inputText, "");
     }
     }
 }

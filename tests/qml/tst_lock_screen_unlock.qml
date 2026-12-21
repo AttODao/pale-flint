@@ -301,5 +301,49 @@ Item {
             lockScreen.unlock();
             compare(lockScreen.powerMenuOpen, false);
         }
+
+        function test_pin_auto_submits_on_sixth_digit() {
+            lockScreen.lock();
+            const surf = _createSurface(1280, 800);
+            const keypad = _findByObjectName(surf, "lockPinKeypad");
+            verify(keypad !== null);
+            compare(_findByObjectName(surf, "pinKey_go"), null);
+            compare(_findByObjectName(surf, "pinKeyVisual_go"), null);
+
+            let pamAuth = null;
+            for (let i = 0; i < lockScreen.data.length; i++) {
+                const obj = lockScreen.data[i];
+                if (obj && obj.authState !== undefined && typeof obj.appendChar === "function") {
+                    pamAuth = obj;
+                    break;
+                }
+            }
+            verify(pamAuth !== null, "Expected PamAuthService instance on LockScreen");
+
+            let busySeen = false;
+            const onBusy = function() {
+                if (pamAuth.busy) busySeen = true;
+            };
+            pamAuth.busyChanged.connect(onBusy);
+            try {
+                const digits = ["1", "2", "3", "4", "5"];
+                for (let j = 0; j < digits.length; j++) {
+                    const keyItem = _findByObjectName(surf, "pinKey_" + digits[j]);
+                    verify(keyItem !== null);
+                    mouseClick(keyItem);
+                }
+                compare(keypad.inputText, "12345");
+                compare(pamAuth.busy, false);
+                compare(busySeen, false);
+
+                const key6 = _findByObjectName(surf, "pinKey_6");
+                verify(key6 !== null);
+                mouseClick(key6);
+                verify(busySeen, "Expected 6th digit to trigger auto-submit via PamAuthService");
+                compare(pamAuth.inputText, "");
+            } finally {
+                pamAuth.busyChanged.disconnect(onBusy);
+            }
+        }
     }
 }

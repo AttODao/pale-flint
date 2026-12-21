@@ -91,4 +91,30 @@ TestCase {
         }
         compare(pw.input.length, 24);
     }
+
+    function test_should_auto_submit() {
+        compare(AuthState.shouldAutoSubmit(null), false);
+        compare(AuthState.shouldAutoSubmit(undefined), false);
+
+        let pin = AuthState.createState({ mode: "pin", maxPinLength: 6 });
+        compare(AuthState.shouldAutoSubmit(pin), false);
+        const digits = ["1", "2", "3", "4", "5"];
+        for (let i = 0; i < digits.length; i++) {
+            pin = AuthState.appendChar(pin, digits[i]);
+            compare(AuthState.shouldAutoSubmit(pin), false);
+        }
+
+        pin = AuthState.appendChar(pin, "6");
+        compare(AuthState.shouldAutoSubmit(pin), true);
+
+        const busyPin = Object.assign({}, pin, { busy: true });
+        compare(AuthState.shouldAutoSubmit(busyPin), false);
+
+        const zeroMax = AuthState.createState({ mode: "pin", maxPinLength: 0 });
+        compare(AuthState.shouldAutoSubmit(zeroMax), false);
+
+        let pw = AuthState.createState({ mode: "password", maxPinLength: 6 });
+        pw = AuthState.setInput(pw, "1234567");
+        compare(AuthState.shouldAutoSubmit(pw), false);
+    }
 }

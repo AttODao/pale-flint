@@ -79,7 +79,7 @@ Column {
                 Rectangle {
                     required property int index
                     objectName: "pinDot"
-                    readonly property bool filled: index < root.inputText.length
+                    readonly property bool filled: (root.busy && root.keypadVisible) ? true : (index < root.inputText.length)
                     width: 10
                     height: 10
                     radius: 0
@@ -116,21 +116,22 @@ Column {
             rowSpacing: 0
 
             Repeater {
-                model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "del", "0", "go"]
+                model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"]
 
                 Item {
                     id: keyCell
                     required property string modelData
-                    readonly property bool isGo: modelData === "go"
+                    readonly property bool isEmpty: modelData === ""
                     readonly property bool isDel: modelData === "del"
-                    objectName: "pinKey_" + modelData
+                    objectName: keyCell.isEmpty ? "pinKey_empty" : ("pinKey_" + modelData)
 
                     width: root.cellWidth
                     height: root.cellHeight
 
                     ChamferSurface {
                         id: keyBtn
-                        objectName: "pinKeyVisual_" + keyCell.modelData
+                        objectName: keyCell.isEmpty ? "pinKeyVisual_empty" : ("pinKeyVisual_" + keyCell.modelData)
+                        visible: !keyCell.isEmpty
                         anchors.centerIn: parent
                         width: root.keySize
                         height: width
@@ -139,17 +140,15 @@ Column {
                         chamferBL: true
                         chamferBR: true
                         chamferSize: Theme.chamferSm
-                        cornerNotch: keyCell.isGo
                         sparkColor: root.errorState ? Theme.dangerOxide : Theme.sparkAmber
                         fillColor: {
                             if (keyTap.pressed) return Theme.chalkSurface;
-                            if (keyCell.isGo) return Theme.chalkSurface;
                             if (!Profile.isTablet && keyHover.hovered) return Theme.surfaceHigh;
                             return Theme.flintPlate;
                         }
                         borderColor: {
                             if (root.errorState) return Theme.dangerOxide;
-                            if (keyTap.pressed || keyCell.isGo) return Theme.chalkSurface;
+                            if (keyTap.pressed) return Theme.chalkSurface;
                             return Theme.hairlineOuter;
                         }
                         borderWidth: Theme.borderWidth
@@ -162,31 +161,29 @@ Column {
 
                         Text {
                             anchors.centerIn: parent
-                            text: keyCell.isDel ? "⌫" : (keyCell.isGo ? "✓" : keyCell.modelData)
-                            color: (keyTap.pressed || keyCell.isGo)
+                            text: keyCell.isDel ? "⌫" : keyCell.modelData
+                            color: keyTap.pressed
                                 ? Theme.inkOnChalk
                                 : ((root.errorState && keyCell.isDel) ? Theme.dangerOxide : Theme.chalkText)
                             font.family: Theme.fontMono
-                            font.pixelSize: keyCell.isDel || keyCell.isGo ? 20 : 22
-                            font.weight: keyCell.isGo ? Font.DemiBold : Font.Medium
+                            font.pixelSize: keyCell.isDel ? 20 : 22
+                            font.weight: Font.Medium
                             font.features: ({ "tnum": 1 })
                         }
                     }
 
                     HoverHandler {
                         id: keyHover
-                        enabled: !Profile.isTablet
+                        enabled: !Profile.isTablet && !keyCell.isEmpty
                     }
 
                     TapHandler {
                         id: keyTap
-                        enabled: !root.busy
+                        enabled: !root.busy && !keyCell.isEmpty
                         gesturePolicy: TapHandler.ReleaseWithinBounds
                         onTapped: {
                             if (keyCell.isDel) {
                                 root.backspacePressed();
-                            } else if (keyCell.isGo) {
-                                root.submitPressed();
                             } else {
                                 root.digitPressed(keyCell.modelData);
                             }

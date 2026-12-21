@@ -94,10 +94,26 @@ Item {
 
             const key5 = _findByObjectName(keypad, "pinKey_5");
             const key5Visual = _findByObjectName(keypad, "pinKeyVisual_5");
+            const keyEmpty = _findByObjectName(keypad, "pinKey_empty");
+            const keyEmptyVisual = _findByObjectName(keypad, "pinKeyVisual_empty");
+            const key0 = _findByObjectName(keypad, "pinKey_0");
+            const keyDel = _findByObjectName(keypad, "pinKey_del");
+            const keyGo = _findByObjectName(keypad, "pinKey_go");
             const keyGoVisual = _findByObjectName(keypad, "pinKeyVisual_go");
             verify(key5 !== null);
             verify(key5Visual !== null);
-            verify(keyGoVisual !== null);
+            verify(keyEmpty !== null);
+            verify(keyEmptyVisual !== null);
+            verify(key0 !== null);
+            verify(keyDel !== null);
+            compare(keyGo, null);
+            compare(keyGoVisual, null);
+            compare(keyEmptyVisual.visible, false);
+            compare(keyEmpty.x, 0);
+            compare(key0.x, keypad.cellWidth);
+            compare(keyDel.x, keypad.cellWidth * 2);
+            compare(key0.y, keyEmpty.y);
+            compare(keyDel.y, keyEmpty.y);
             compare(key5.width, 96);
             compare(key5.height, 88);
             compare(key5Visual.width, 76);
@@ -105,15 +121,11 @@ Item {
             compare(key5Visual.chamferSize, Theme.chamferSm);
             compare(key5Visual.chamferTL, true);
             compare(key5Visual.fillColor, Theme.flintPlate);
-            compare(keyGoVisual.cornerNotch, true);
-            compare(keyGoVisual.fillColor, Theme.chalkSurface);
-            compare(keyGoVisual.sparkColor, Theme.sparkAmber);
 
-            // Error state turns mineral border and submit notch to dangerOxide
+            // Error state turns mineral border to dangerOxide
             keypad.errorState = true;
             wait(10);
             compare(key5Visual.borderColor, Theme.dangerOxide);
-            compare(keyGoVisual.sparkColor, Theme.dangerOxide);
             keypad.errorState = false;
             wait(10);
 
@@ -128,6 +140,16 @@ Item {
             _collectByObjectName(keypad, "pinDot", dots);
             compare(dots.length, 6);
             compare(dots[0].radius, 0);
+
+            // While busy in PIN mode, all 6 dots stay lit even after inputText clears
+            keypad.inputText = "";
+            keypad.busy = true;
+            wait(10);
+            for (let d = 0; d < dots.length; d++) {
+                compare(dots[d].filled, true);
+            }
+            keypad.busy = false;
+            wait(10);
 
             // Password mode uses chamfered recessed input + 44x44 outer submit hitbox
             keypad.keypadVisible = false;
@@ -159,18 +181,20 @@ Item {
 
             const key5 = _findByObjectName(keypad, "pinKey_5");
             const key5Visual = _findByObjectName(keypad, "pinKeyVisual_5");
+            const keyEmpty = _findByObjectName(keypad, "pinKey_empty");
             const keyDel = _findByObjectName(keypad, "pinKey_del");
             const keyGo = _findByObjectName(keypad, "pinKey_go");
             const modeBtn = _findByObjectName(keypad, "pinModeToggle");
             verify(key5 !== null);
             verify(key5Visual !== null);
+            verify(keyEmpty !== null);
             verify(keyDel !== null);
-            verify(keyGo !== null);
+            compare(keyGo, null);
             verify(modeBtn !== null);
 
-            // Corner tap at (2, 2) is outside the centered visual circle yet still triggers digitPressed
+            // Corner tap at (2, 2) is outside the centered visual key yet still triggers digitPressed
             verify(2 < key5Visual.x && 2 < key5Visual.y,
-                   "Expected (2,2) outside visual circle bounds (" + key5Visual.x + "," + key5Visual.y + ")");
+                   "Expected (2,2) outside visual key bounds (" + key5Visual.x + "," + key5Visual.y + ")");
             mouseClick(key5, 2, 2);
             compare(digitSpy.count, 1);
             compare(digitSpy.signalArguments[0][0], "5");
@@ -178,31 +202,34 @@ Item {
             mouseClick(keyDel, 2, 2);
             compare(backspaceSpy.count, 1);
 
-            mouseClick(keyGo, 2, 2);
-            compare(submitSpy.count, 1);
+            // Bottom-left empty spacer emits zero signals on tap
+            mouseClick(keyEmpty, keyEmpty.width / 2, keyEmpty.height / 2);
+            compare(digitSpy.count, 1);
+            compare(backspaceSpy.count, 1);
+            compare(submitSpy.count, 0);
 
             // Outer padding edge of enlarged mode toggle pill triggers modeToggled
             mouseClick(modeBtn, 1, 1);
             compare(modeSpy.count, 1);
 
-            // Busy blocks digit/del/go/submit taps
+            // Busy blocks digit/del taps
             keypad.busy = true;
             wait(10);
             mouseClick(key5, 2, 2);
             mouseClick(keyDel, 2, 2);
-            mouseClick(keyGo, 2, 2);
+            mouseClick(keyEmpty, keyEmpty.width / 2, keyEmpty.height / 2);
             compare(digitSpy.count, 1);
             compare(backspaceSpy.count, 1);
-            compare(submitSpy.count, 1);
+            compare(submitSpy.count, 0);
 
-            // Password mode submit pill outer 44x44 corner (1, 1) outside 32px circle
+            // Password mode submit pill outer 44x44 corner (1, 1) outside 32px key
             keypad.busy = false;
             keypad.keypadVisible = false;
             waitForItemPolished(keypad);
             const submitPill = _findByObjectName(keypad, "pinSubmitPill");
             verify(submitPill !== null);
             mouseClick(submitPill, 1, 1);
-            compare(submitSpy.count, 2);
+            compare(submitSpy.count, 1);
         }
     }
 }

@@ -51,6 +51,12 @@ function appendChar(state, ch) {
     return next;
 }
 
+function shouldAutoSubmit(state) {
+    if (!state || state.busy || state.mode !== "pin") return false;
+    const maxLen = typeof state.maxPinLength === "number" ? state.maxPinLength : 6;
+    return maxLen > 0 && String(state.input || "").length >= maxLen;
+}
+
 function backspace(state) {
     const next = _clone(state);
     if (next.busy || next.input.length === 0) return next;
