@@ -40,6 +40,8 @@ Usage:
   pale-flint-ctl display hz <rate|cycle>
   pale-flint-ctl display extra-dim <on|off|toggle|set <0.10-0.75>>
   pale-flint-ctl power charge-limit <on|off|toggle|set <pct>>
+  pale-flint-ctl lock peek [seconds]
+  pale-flint-ctl sleep user-wake
   pale-flint-ctl tablet mode <fullscreen|windowed|toggle>
   pale-flint-ctl tablet game-mode <on|off|toggle>
   pale-flint-ctl workspace <focus <id>|next|prev>
@@ -164,6 +166,16 @@ case "${target}:${action}" in
     else
       qs_call power chargeLimit "$1" "$2"
     fi
+    ;;
+  lock:peek)
+    if [[ $# -eq 0 ]]; then
+      qs_call lock peek ""
+    else
+      qs_call lock peek "$1"
+    fi
+    ;;
+  sleep:user-wake)
+    action="userWake"
     ;;
 esac
 

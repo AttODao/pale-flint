@@ -27,6 +27,8 @@ Item {
     SignalSpy { id: sessionActionSpy; target: router; signalName: "sessionActionRequested" }
     SignalSpy { id: noteSpy; target: router; signalName: "noteActionRequested" }
     SignalSpy { id: navSpy; target: router; signalName: "navActionRequested" }
+    SignalSpy { id: lockPeekSpy; target: router; signalName: "lockPeekRequested" }
+    SignalSpy { id: userWakeSpy; target: router; signalName: "userWakeRequested" }
 
     TestCase {
         name: "IpcRouterDispatchTests"
@@ -53,6 +55,8 @@ Item {
             sessionActionSpy.clear();
             noteSpy.clear();
             navSpy.clear();
+            lockPeekSpy.clear();
+            userWakeSpy.clear();
             observedSkipGuard = false;
         }
 
@@ -137,8 +141,20 @@ Item {
             compare(navSpy.count, 1);
             compare(navSpy.signalArguments[0][0], "back");
 
+            verify(router.dispatch("lock", "peek", []));
+            verify(router.dispatch("lock", "peek", ["8"]));
+            compare(lockPeekSpy.count, 2);
+            compare(lockPeekSpy.signalArguments[0][0], 0);
+            compare(lockPeekSpy.signalArguments[1][0], 8);
+
+            verify(router.dispatch("sleep", "user-wake", []));
+            verify(router.dispatch("sleep", "userWake", []));
+            compare(userWakeSpy.count, 2);
+
             compare(router.dispatch("nonexistent", "noop", []), false);
             compare(router.dispatch("power", "unknown", []), false);
+            compare(router.dispatch("lock", "unknown", []), false);
+            compare(router.dispatch("sleep", "unknown", []), false);
         }
 
         function test_singleSourceSideEffectsAndSkipGuardOpt() {
@@ -186,7 +202,7 @@ Item {
                 "monitors", "audio", "brightness", "media", "recorder",
                 "screenshot", "switcher", "osk", "profile", "theme",
                 "window", "tablet", "workspace", "slideover", "note",
-                "display", "power"
+                "display", "power", "lock", "sleep"
             ];
             const found = {};
             const kids = router.data;

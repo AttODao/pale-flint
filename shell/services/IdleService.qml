@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "../core"
+import "../core/NotificationWakeModel.js" as NotificationWakeModel
 import "../compositor"
 
 // Idle management using Quickshell.Wayland.IdleMonitor + IdleInhibitor:
@@ -15,6 +16,8 @@ Scope {
 
     property bool inhibited: false
     property bool locked: false
+    property bool isCharging: false
+    property bool notificationPeekActive: false
     property var inhibitorWindow: null
     property bool _configReady: Config.loaded
     property bool _rearming: false
@@ -44,9 +47,11 @@ Scope {
         return 0;
     }
     readonly property bool respectInhibitors: !(Config.idle && Config.idle.respectInhibitors === false)
+    readonly property bool suspendOnAc: !(Config.idle && Config.idle.suspendOnAc === false)
 
     signal lockRequested()
     signal dpmsChanged(bool on)
+    signal darkResumed(string reason)
 
     function toggleInhibit() {
         inhibited = !inhibited;
@@ -54,6 +59,32 @@ Scope {
 
     function setInhibited(val) {
         inhibited = !!val;
+    }
+
+    function markUserWake() {
+        userWakeProc.running = false;
+        userWakeProc.running = true;
+    }
+
+    function startNotificationPeek(seconds) {
+        const sec = Math.max(2, Math.min(30, Number(seconds) || 6));
+        root.notificationPeekActive = true;
+        CompositorAdapter.setMonitorPower("", true);
+        root.dpmsChanged(true);
+        notifyPeekTimer.interval = sec * 1000;
+        notifyPeekTimer.restart();
+    }
+
+    function cancelNotificationPeek(keepDisplayOn) {
+        notifyPeekTimer.stop();
+        root.notificationPeekActive = false;
+        if (keepDisplayOn) {
+            root.markUserWake();
+            root._rearmMonitors();
+        } else {
+            CompositorAdapter.setMonitorPower("", false);
+            root.dpmsChanged(false);
+        }
     }
 
     function _rearmMonitors() {
@@ -157,28 +188,45 @@ Scope {
                 root.lockRequested();
                 CompositorAdapter.setMonitorPower("", false);
                 root.dpmsChanged(false);
-                suspendProc.running = true;
+                if (root.suspendOnAc || !root.isCharging) {
+                    suspendProc.running = true;
+                }
             }
         }
     }
 
     function _handleSleepWatchLine(line) {
-        const raw = String(line || "").trim();
-        if (!raw) return;
-        try {
-            const obj = JSON.parse(raw);
-            if (!obj || typeof obj.sleeping !== "boolean") return;
-            sleepWatchDaemon.markHealthy("pale-flint: SleepWatch active");
-            if (obj.sleeping) {
-                onSleepProc.running = true;
-                root.dpmsChanged(false);
-            } else {
-                onResumeProc.running = true;
-                root.dpmsChanged(true);
-                root._rearmMonitors();
+        const ev = NotificationWakeModel.parseSleepWatchEvent(line);
+        if (!ev.valid) return;
+        sleepWatchDaemon.markHealthy("pale-flint: SleepWatch active");
+        if (ev.sleeping) {
+            notifyPeekTimer.stop();
+            root.notificationPeekActive = false;
+            onSleepProc.running = true;
+            root.dpmsChanged(false);
+        } else if (ev.dark) {
+            notifyPeekTimer.stop();
+            root.notificationPeekActive = false;
+            onResumeDarkProc.running = true;
+            root.darkResumed(ev.reason);
+        } else {
+            notifyPeekTimer.stop();
+            root.notificationPeekActive = false;
+            onResumeProc.running = true;
+            root.dpmsChanged(true);
+            root._rearmMonitors();
+        }
+    }
+
+    Timer {
+        id: notifyPeekTimer
+        objectName: "notifyPeekTimer"
+        interval: 6000
+        repeat: false
+        onTriggered: {
+            if (root.locked && root.notificationPeekActive) {
+                root.cancelNotificationPeek(false);
             }
-        } catch (e) {
-            // Ignore malformed lines.
         }
     }
 
@@ -202,6 +250,18 @@ Scope {
         id: onResumeProc
         objectName: "onResumeProc"
         command: ["pale-flint-power-toggle", "--on-resume"]
+    }
+
+    Process {
+        id: onResumeDarkProc
+        objectName: "onResumeDarkProc"
+        command: ["pale-flint-power-toggle", "--on-resume", "--dark"]
+    }
+
+    Process {
+        id: userWakeProc
+        objectName: "userWakeProc"
+        command: ["pale-flint-power-toggle", "--user-wake"]
     }
 
     Process {

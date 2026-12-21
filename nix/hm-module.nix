@@ -279,6 +279,20 @@ let
       };
     };
 
+    notifications = {
+      wakeScreenOnLock =
+        if cfg.notifications.wakeScreenOnLock == null then
+          cfg.profile == "tablet"
+        else
+          cfg.notifications.wakeScreenOnLock;
+      inherit (cfg.notifications) peekDurationSec chimeSoundPath;
+      chimeEnabled =
+        if cfg.notifications.chimeEnabled == null then
+          cfg.profile == "tablet"
+        else
+          cfg.notifications.chimeEnabled;
+    };
+
     idle = {
       lockAfterSec = if cfg.idle.lockAfterSec == null then 0 else cfg.idle.lockAfterSec;
       screenOffAfterSec = if cfg.idle.screenOffAfterSec == null then 0 else cfg.idle.screenOffAfterSec;
@@ -286,7 +300,12 @@ let
       lockSeconds = if cfg.idle.lockAfterSec == null then 0 else cfg.idle.lockAfterSec;
       dpmsSeconds = if cfg.idle.screenOffAfterSec == null then 0 else cfg.idle.screenOffAfterSec;
       suspendSeconds = if cfg.idle.suspendAfterSec == null then 0 else cfg.idle.suspendAfterSec;
-      inherit (cfg.idle) lockScreenOffAfterSec respectInhibitors;
+      inherit (cfg.idle)
+        lockScreenOffAfterSec
+        respectInhibitors
+        suspendOnAc
+        lidStatePath
+        ;
     };
 
     lockScreen = {

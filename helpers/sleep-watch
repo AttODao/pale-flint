@@ -2,8 +2,21 @@
 set -euo pipefail
 
 # Watch systemd-logind PrepareForSleep signals on the system D-Bus and emit
-# flushed JSON lines: {"sleeping":true} / {"sleeping":false}.
+# flushed JSON lines:
+#   {"sleeping":true}
+#   {"sleeping":false,"dark":true,"reason":"wowlan|rtc|dark"}
+#   {"sleeping":false,"dark":false,"reason":"user"}
 # Exits cleanly if dbus-monitor or the system bus is unavailable.
+
+wake_reason_file="${PALE_FLINT_WAKE_REASON_FILE:-/run/attopad-standby/wake-reason}"
+
+read_wake_reason() {
+  local raw=""
+  if [[ -r "$wake_reason_file" ]]; then
+    raw="$(tr -d '[:space:]' <"$wake_reason_file" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+  fi
+  printf '%s\n' "$raw"
+}
 
 if ! command -v dbus-monitor >/dev/null 2>&1; then
   printf 'pale-flint-sleep-watch: dbus-monitor not found\n' >&2
@@ -29,7 +42,15 @@ stdbuf -oL dbus-monitor --system \
         printf '{"sleeping":true}\n'
         in_signal=0
       elif printf '%s\n' "$line" | grep -qE '^[[:space:]]*boolean[[:space:]]+false([[:space:]]|$)'; then
-        printf '{"sleeping":false}\n'
+        reason="$(read_wake_reason)"
+        case "$reason" in
+          wowlan | rtc | dark)
+            printf '{"sleeping":false,"dark":true,"reason":"%s"}\n' "$reason"
+            ;;
+          *)
+            printf '{"sleeping":false,"dark":false,"reason":"user"}\n'
+            ;;
+        esac
         in_signal=0
       fi
     fi

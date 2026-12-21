@@ -33,6 +33,7 @@ QtObject {
     readonly property var monitors: mergedData.monitors || _defaultConfigTemplate.monitors
     readonly property var display: mergedData.display || _defaultConfigTemplate.display
     readonly property var dock: mergedData.dock || _defaultConfigTemplate.dock
+    readonly property var notifications: mergedData.notifications || _defaultConfigTemplate.notifications
     readonly property var idle: mergedData.idle || _defaultConfigTemplate.idle
     readonly property var nightlight: mergedData.nightlight || _defaultConfigTemplate.nightlight
     readonly property var lockScreen: mergedData.lockScreen || _defaultConfigTemplate.lockScreen
@@ -234,7 +235,11 @@ QtObject {
                 showAppLibraryButton: true
             },
             notifications: {
-                dnd: false
+                dnd: false,
+                wakeScreenOnLock: null,
+                peekDurationSec: 6,
+                chimeEnabled: null,
+                chimeSoundPath: ""
             },
             idle: {
                 lockSeconds: 600,
@@ -244,7 +249,9 @@ QtObject {
                 screenOffAfterSec: 660,
                 lockScreenOffAfterSec: null,
                 suspendAfterSec: 0,
-                respectInhibitors: true
+                respectInhibitors: true,
+                suspendOnAc: true,
+                lidStatePath: "/run/yupei-lid-sleep/state"
             },
             nightlight: {
                 enabled: false,

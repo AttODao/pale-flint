@@ -6,32 +6,49 @@ set -euo pipefail
 #
 # Usage:
 #   pale-flint-power-toggle --on-sleep
-#   pale-flint-power-toggle --on-resume
+#   pale-flint-power-toggle --on-resume [--dark]
 #   pale-flint-power-toggle --menu
 #   pale-flint-power-toggle --press [--menu|--wake]
-#   pale-flint-power-toggle --release [--lock] [--suspend]
-#   pale-flint-power-toggle [--lock] [--suspend]
+#   pale-flint-power-toggle --release [--lock] [--suspend] [--no-suspend-on-ac]
+#   pale-flint-power-toggle --lid-close [--lock] [--suspend] [--no-suspend-on-ac]
+#   pale-flint-power-toggle --lid-open
+#   pale-flint-power-toggle --notify-peek
+#   pale-flint-power-toggle --notify-peek-end
+#   pale-flint-power-toggle --user-wake
+#   pale-flint-power-toggle [--lock] [--suspend] [--no-suspend-on-ac]
 
 usage() {
   cat <<'EOF'
 Usage:
   pale-flint-power-toggle --on-sleep
-  pale-flint-power-toggle --on-resume
+  pale-flint-power-toggle --on-resume [--dark]
   pale-flint-power-toggle --menu
   pale-flint-power-toggle --press [--menu|--wake]
-  pale-flint-power-toggle --release [--lock] [--suspend]
-  pale-flint-power-toggle [--lock] [--suspend]
+  pale-flint-power-toggle --release [--lock] [--suspend] [--no-suspend-on-ac]
+  pale-flint-power-toggle --lid-close [--lock] [--suspend] [--no-suspend-on-ac]
+  pale-flint-power-toggle --lid-open
+  pale-flint-power-toggle --notify-peek
+  pale-flint-power-toggle --notify-peek-end
+  pale-flint-power-toggle --user-wake
+  pale-flint-power-toggle [--lock] [--suspend] [--no-suspend-on-ac]
 EOF
 }
 
 opt_on_sleep=0
 opt_on_resume=0
+opt_dark=0
 opt_menu=0
 opt_press=0
 opt_wake=0
 opt_release=0
 opt_lock=0
 opt_suspend=0
+opt_no_suspend_on_ac=0
+opt_lid_close=0
+opt_lid_open=0
+opt_notify_peek=0
+opt_notify_peek_end=0
+opt_user_wake=0
 
 while (($# > 0)); do
   case "$1" in
@@ -40,6 +57,9 @@ while (($# > 0)); do
       ;;
     --on-resume)
       opt_on_resume=1
+      ;;
+    --dark)
+      opt_dark=1
       ;;
     --menu)
       opt_menu=1
@@ -59,6 +79,24 @@ while (($# > 0)); do
     --suspend)
       opt_suspend=1
       ;;
+    --no-suspend-on-ac)
+      opt_no_suspend_on_ac=1
+      ;;
+    --lid-close)
+      opt_lid_close=1
+      ;;
+    --lid-open)
+      opt_lid_open=1
+      ;;
+    --notify-peek)
+      opt_notify_peek=1
+      ;;
+    --notify-peek-end)
+      opt_notify_peek_end=1
+      ;;
+    --user-wake)
+      opt_user_wake=1
+      ;;
     -h | --help)
       usage
       exit 0
@@ -74,22 +112,61 @@ done
 
 mode="legacy"
 if ((opt_on_sleep == 1)); then
-  if ((opt_on_resume + opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend > 0)); then
+  if ((opt_on_resume + opt_dark + opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac + opt_lid_close + opt_lid_open + opt_notify_peek + opt_notify_peek_end + opt_user_wake > 0)); then
     echo "pale-flint-power-toggle: --on-sleep cannot be combined with other options" >&2
     usage >&2
     exit 2
   fi
   mode="on-sleep"
 elif ((opt_on_resume == 1)); then
-  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend > 0)); then
-    echo "pale-flint-power-toggle: --on-resume cannot be combined with other options" >&2
+  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac + opt_lid_close + opt_lid_open + opt_notify_peek + opt_notify_peek_end + opt_user_wake > 0)); then
+    echo "pale-flint-power-toggle: --on-resume only accepts --dark" >&2
     usage >&2
     exit 2
   fi
   mode="on-resume"
+elif ((opt_dark == 1)); then
+  echo "pale-flint-power-toggle: --dark requires --on-resume" >&2
+  usage >&2
+  exit 2
+elif ((opt_user_wake == 1)); then
+  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac + opt_lid_close + opt_lid_open + opt_notify_peek + opt_notify_peek_end > 0)); then
+    echo "pale-flint-power-toggle: --user-wake cannot be combined with other options" >&2
+    usage >&2
+    exit 2
+  fi
+  mode="user-wake"
+elif ((opt_lid_open == 1)); then
+  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac + opt_lid_close + opt_notify_peek + opt_notify_peek_end > 0)); then
+    echo "pale-flint-power-toggle: --lid-open cannot be combined with other options" >&2
+    usage >&2
+    exit 2
+  fi
+  mode="lid-open"
+elif ((opt_lid_close == 1)); then
+  if ((opt_menu + opt_press + opt_wake + opt_release + opt_notify_peek + opt_notify_peek_end > 0)); then
+    echo "pale-flint-power-toggle: --lid-close only accepts --lock/--suspend/--no-suspend-on-ac" >&2
+    usage >&2
+    exit 2
+  fi
+  mode="lid-close"
+elif ((opt_notify_peek == 1)); then
+  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac + opt_notify_peek_end > 0)); then
+    echo "pale-flint-power-toggle: --notify-peek cannot be combined with other options" >&2
+    usage >&2
+    exit 2
+  fi
+  mode="notify-peek"
+elif ((opt_notify_peek_end == 1)); then
+  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac > 0)); then
+    echo "pale-flint-power-toggle: --notify-peek-end cannot be combined with other options" >&2
+    usage >&2
+    exit 2
+  fi
+  mode="notify-peek-end"
 elif ((opt_press == 1)); then
-  if ((opt_release + opt_lock + opt_suspend > 0)); then
-    echo "pale-flint-power-toggle: --press cannot be combined with --release/--lock/--suspend" >&2
+  if ((opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac > 0)); then
+    echo "pale-flint-power-toggle: --press cannot be combined with --release/--lock/--suspend/--no-suspend-on-ac" >&2
     usage >&2
     exit 2
   fi
@@ -107,8 +184,8 @@ elif ((opt_release == 1)); then
   fi
   mode="release"
 elif ((opt_menu == 1)); then
-  if ((opt_wake + opt_lock + opt_suspend > 0)); then
-    echo "pale-flint-power-toggle: --menu cannot be combined with --wake/--lock/--suspend" >&2
+  if ((opt_wake + opt_lock + opt_suspend + opt_no_suspend_on_ac > 0)); then
+    echo "pale-flint-power-toggle: --menu cannot be combined with --wake/--lock/--suspend/--no-suspend-on-ac" >&2
     usage >&2
     exit 2
   fi
@@ -119,12 +196,21 @@ elif ((opt_wake == 1)); then
   exit 2
 fi
 
+block_suspend_on_ac=0
+if ((opt_no_suspend_on_ac == 1)) || [[ "${PALE_FLINT_SUSPEND_ON_AC:-1}" == "0" ]]; then
+  block_suspend_on_ac=1
+fi
+
 runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"
 lock_file="${PALE_FLINT_POWER_LOCK_FILE:-$runtime_dir/pale-flint-power-toggle.lock}"
 stamp_file="${PALE_FLINT_POWER_STAMP_FILE:-$runtime_dir/pale-flint-power-resume-ts}"
+user_wake_file="${PALE_FLINT_USER_WAKE_FILE:-$runtime_dir/pale-flint-user-wake-ts}"
 state_file="${PALE_FLINT_POWER_STATE_FILE:-$runtime_dir/pale-flint-power-sleep-state}"
 hold_file="${PALE_FLINT_POWER_HOLD_FILE:-$runtime_dir/pale-flint-power-hold-state}"
 stats_dir="${PALE_FLINT_SUSPEND_STATS_DIR:-/sys/power/suspend_stats}"
+wake_reason_file="${PALE_FLINT_WAKE_REASON_FILE:-/run/attopad-standby/wake-reason}"
+lid_state_file="${PALE_FLINT_LID_STATE_FILE:-/run/yupei-lid-sleep/state}"
+power_supply_dir="${PALE_FLINT_POWER_SUPPLY_DIR:-/sys/class/power_supply}"
 boot_delta_cmd="${PALE_FLINT_BOOT_DELTA_MS_CMD:-}"
 
 debounce_sec="${PALE_FLINT_POWER_DEBOUNCE_SEC:-3}"
@@ -246,6 +332,51 @@ read_stamp_ms() {
 write_stamp_ms() {
   local ts="$1"
   atomic_write "$stamp_file" "$ts" || true
+}
+
+write_user_wake_ms() {
+  local ts="${1:-$(get_now_ms)}"
+  atomic_write "$user_wake_file" "$ts" || true
+}
+
+read_trimmed_lower() {
+  local path="$1"
+  local raw=""
+  if [[ -r "$path" ]]; then
+    raw="$(tr -d '[:space:]' <"$path" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+  fi
+  printf '%s\n' "$raw"
+}
+
+is_dark_wake_reason() {
+  local reason
+  reason="$(read_trimmed_lower "$wake_reason_file")"
+  case "$reason" in
+    wowlan | rtc | dark) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+is_lid_closed() {
+  [[ "$(read_trimmed_lower "$lid_state_file")" == "closed" ]]
+}
+
+is_ac_online() {
+  local entry ps_type ps_online
+  [[ -d "$power_supply_dir" ]] || return 1
+  for entry in "$power_supply_dir"/*; do
+    [[ -d "$entry" && -r "$entry/type" && -r "$entry/online" ]] || continue
+    ps_type="$(tr -d '[:space:]' <"$entry/type" 2>/dev/null || printf '')"
+    case "$ps_type" in
+      Mains | USB | USB_PD | USB_C)
+        ps_online="$(tr -d '[:space:]' <"$entry/online" 2>/dev/null || printf '')"
+        if [[ "$ps_online" == "1" ]]; then
+          return 0
+        fi
+        ;;
+    esac
+  done
+  return 1
 }
 
 state_pending=""
@@ -377,6 +508,7 @@ run_short_press_toggle_locked() {
     if is_kernel_resumed "$cur_success" "$cur_boot_delta"; then
       rm -f "$state_file" 2>/dev/null || true
       write_stamp_ms "$now_ms"
+      write_user_wake_ms "$now_ms"
       dpms_on
       lock_release
       exit 0
@@ -396,6 +528,7 @@ run_short_press_toggle_locked() {
       age_ms=$((now_ms - stamp_ms))
       if ((age_ms >= 0 && age_ms < debounce_ms)); then
         if ! monitors_any_on; then
+          write_user_wake_ms "$now_ms"
           dpms_on
         fi
         lock_release
@@ -414,6 +547,10 @@ run_short_press_toggle_locked() {
     fi
     dpms_off
     if ((opt_suspend == 1)); then
+      if ((block_suspend_on_ac == 1)) && is_ac_online; then
+        lock_release
+        exit 0
+      fi
       write_state_snapshot "$(get_now_ms)"
       lock_release
       if systemctl suspend; then
@@ -431,6 +568,7 @@ run_short_press_toggle_locked() {
     fi
     lock_release
   else
+    write_user_wake_ms "$now_ms"
     dpms_on
     lock_release
   fi
@@ -463,12 +601,81 @@ case "$mode" in
     fi
     rm -f "$state_file" 2>/dev/null || true
     write_stamp_ms "$(get_now_ms)"
+    if ((opt_dark == 1)) || is_dark_wake_reason; then
+      # Dark resume (WoWLAN/RTC/dark): never flash the panel on.
+      lock_release
+      exit 0
+    fi
     dpms_on
+    lock_release
+    ;;
+
+  user-wake)
+    lock_acquire
+    write_user_wake_ms "$(get_now_ms)"
+    lock_release
+    ;;
+
+  lid-close)
+    lock_acquire
+    if ((opt_lock == 1)); then
+      lock_release
+      pale-flint-ctl session lock || true
+      sleep 0.25
+      lock_acquire
+    fi
+    dpms_off
+    if ((opt_suspend == 1)); then
+      if ((block_suspend_on_ac == 1)) && is_ac_online; then
+        lock_release
+        exit 0
+      fi
+      write_state_snapshot "$(get_now_ms)"
+      lock_release
+      if systemctl suspend; then
+        exit 0
+      else
+        lock_acquire
+        rm -f "$state_file" 2>/dev/null || true
+        lock_release
+        sleep 0.3
+        dpms_off
+        exit 0
+      fi
+    fi
+    lock_release
+    ;;
+
+  lid-open)
+    lock_acquire
+    now_ms="$(get_now_ms)"
+    rm -f "$state_file" 2>/dev/null || true
+    write_stamp_ms "$now_ms"
+    write_user_wake_ms "$now_ms"
+    dpms_on
+    lock_release
+    ;;
+
+  notify-peek)
+    if is_lid_closed; then
+      exit 0
+    fi
+    lock_acquire
+    if ! monitors_any_on; then
+      dpms_on
+    fi
+    lock_release
+    ;;
+
+  notify-peek-end)
+    lock_acquire
+    dpms_off
     lock_release
     ;;
 
   menu)
     lock_acquire
+    write_user_wake_ms "$(get_now_ms)"
     dpms_on
     clear_completed_pending_sleep
     lock_release
@@ -500,6 +707,7 @@ case "$mode" in
     if [[ "$hold_token" == "$token" && "$hold_fired" == "0" ]]; then
       atomic_write "$hold_file" "token=${token} fired=1" || true
       clear_completed_pending_sleep
+      write_user_wake_ms "$(get_now_ms)"
       dpms_on
       lock_release
       if ((opt_menu == 1)); then

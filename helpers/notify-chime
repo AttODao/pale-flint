@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Play a gentle notification chime via PipeWire with 1.5s rate limiting.
+# Exits 0 silently when audio is disabled, sound file is missing, or pw-play
+# is unavailable.
+
+if [[ "${PALE_FLINT_NO_AUDIO:-0}" == "1" ]]; then
+  exit 0
+fi
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ $# -ge 1 && -n "${1:-}" ]]; then
+  sound="$1"
+else
+  sound="$(cd "$script_dir/.." && pwd)/share/pale-flint/notify-chime.wav"
+fi
+
+if [[ ! -f "$sound" || ! -r "$sound" ]]; then
+  exit 0
+fi
+
+if ! command -v pw-play >/dev/null 2>&1; then
+  exit 0
+fi
+
+stamp_file="${PALE_FLINT_CHIME_STAMP_FILE:-${XDG_RUNTIME_DIR:-/tmp}/pale-flint-chime-ts}"
+lock_file="${stamp_file}.lock"
+min_interval_ms=1500
+
+get_now_ms() {
+  local ts
+  ts="$(date +%s%3N 2>/dev/null || printf '')"
+  if [[ "$ts" =~ ^[0-9]+$ ]]; then
+    printf '%s\n' "$ts"
+  else
+    printf '%s000\n' "$(date +%s)"
+  fi
+}
+
+stamp_dir="$(dirname "$stamp_file")"
+mkdir -p "$stamp_dir" 2>/dev/null || true
+
+exec {lock_fd}>"$lock_file"
+flock "$lock_fd"
+
+now_ms="$(get_now_ms)"
+last_ms=""
+if [[ -r "$stamp_file" ]]; then
+  raw="$(tr -d '[:space:]' <"$stamp_file" 2>/dev/null || printf '')"
+  if [[ "$raw" =~ ^[0-9]+$ ]]; then
+    last_ms="$raw"
+  fi
+fi
+
+if [[ -n "$last_ms" ]]; then
+  age_ms=$((now_ms - last_ms))
+  if ((age_ms >= 0 && age_ms < min_interval_ms)); then
+    exec {lock_fd}>&-
+    exit 0
+  fi
+fi
+
+tmp="$(mktemp "$stamp_dir/.pale-flint-chime.XXXXXX" 2>/dev/null || printf '')"
+if [[ -n "$tmp" ]]; then
+  if printf '%s\n' "$now_ms" >"$tmp" 2>/dev/null; then
+    mv -f "$tmp" "$stamp_file" 2>/dev/null || rm -f "$tmp" 2>/dev/null || true
+  else
+    rm -f "$tmp" 2>/dev/null || true
+  fi
+fi
+
+exec {lock_fd}>&-
+
+pw-play --media-role=Notification --properties '{ application.name = "pale-flint-notify" }' "$sound" >/dev/null 2>&1 || true
+exit 0

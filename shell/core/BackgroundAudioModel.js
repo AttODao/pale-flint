@@ -12,7 +12,9 @@ var EXCLUDED_STREAM_NAMES = [
     "speech-dispatcher",
     "libcanberra",
     "droidloom volume",
-    "xdg-desktop-portal"
+    "xdg-desktop-portal",
+    "pale-flint-notify",
+    "pw-play"
 ];
 
 var EXCLUDED_STREAM_PREFIXES = [
@@ -32,7 +34,10 @@ function _normLower(val) {
     return String(val).trim().toLowerCase();
 }
 
-function isExcludedStream(nodeName, appName, binaryName) {
+function isExcludedStream(nodeName, appName, binaryName, mediaRole) {
+    if (_normLower(mediaRole) === "notification") {
+        return true;
+    }
     var candidates = [
         _normLower(nodeName),
         _normLower(appName),
@@ -126,7 +131,8 @@ function parsePwDump(jsonOrArray) {
         var nodeName = String(props["node.name"] || "");
         var appName = String(props["application.name"] || "");
         var binaryName = String(props["application.process.binary"] || "");
-        if (isExcludedStream(nodeName, appName, binaryName)) continue;
+        var mediaRole = String(props["media.role"] || "");
+        if (isExcludedStream(nodeName, appName, binaryName, mediaRole)) continue;
 
         var pid = _toPositiveInt(props["application.process.id"]);
         var muted = _extractMuted(obj, info);

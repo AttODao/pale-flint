@@ -57,3 +57,4 @@ SplitDividerModel 1.0 SplitDividerModel.js
 DockDragModel 1.0 DockDragModel.js
 DockReorderModel 1.0 DockReorderModel.js
 ChamferGeometry 1.0 ChamferGeometry.js
+NotificationWakeModel 1.0 NotificationWakeModel.js

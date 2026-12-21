@@ -663,6 +663,12 @@ in
           .tablet.gestures.edgeBottom == "dock" and
           .tablet.gestures.bottomRightCorner == "note" and
           .idle.lockScreenOffAfterSec == null and
+          .idle.suspendOnAc == true and
+          .idle.lidStatePath == "/run/yupei-lid-sleep/state" and
+          .notifications.wakeScreenOnLock == true and
+          .notifications.peekDurationSec == 6 and
+          .notifications.chimeEnabled == true and
+          .notifications.chimeSoundPath == "" and
           .shell.launchAppsAsSystemdServices == "auto"
         ' "$cfg" > /dev/null
 
@@ -871,6 +877,12 @@ in
           .quickSettings.layout == "auto" and
           .idle.lockScreenOffAfterSec == 30 and
           .idle.suspendAfterSec == 900 and
+          .idle.suspendOnAc == true and
+          .idle.lidStatePath == "/run/yupei-lid-sleep/state" and
+          .notifications.wakeScreenOnLock == false and
+          .notifications.peekDurationSec == 6 and
+          .notifications.chimeEnabled == false and
+          .notifications.chimeSoundPath == "" and
           .location.address == "Seoul" and
           .notifications.dnd == true
         ' "$cfg" > /dev/null
@@ -1140,14 +1152,18 @@ in
         export PALE_FLINT_POWER_STATE_FILE="$TMPDIR/state-$name"
         export PALE_FLINT_POWER_HOLD_FILE="$TMPDIR/hold-$name"
         export PALE_FLINT_POWER_STAMP_FILE="$TMPDIR/stamp-$name"
+        export PALE_FLINT_USER_WAKE_FILE="$TMPDIR/user-wake-$name"
+        export PALE_FLINT_WAKE_REASON_FILE="$TMPDIR/wake-reason-$name"
+        export PALE_FLINT_LID_STATE_FILE="$TMPDIR/lid-state-$name"
+        export PALE_FLINT_POWER_SUPPLY_DIR="$TMPDIR/ps-$name"
         export PALE_FLINT_SUSPEND_STATS_DIR="$TMPDIR/stats-$name"
         export MOCK_BOOT_DELTA_FILE="$TMPDIR/boot-delta-$name"
         export PALE_FLINT_BOOT_DELTA_MS_CMD="cat $MOCK_BOOT_DELTA_FILE"
-        mkdir -p "$PALE_FLINT_SUSPEND_STATS_DIR"
+        mkdir -p "$PALE_FLINT_SUSPEND_STATS_DIR" "$PALE_FLINT_POWER_SUPPLY_DIR"
         printf '10\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/success"
         printf '2\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/fail"
         printf '1000\n' > "$MOCK_BOOT_DELTA_FILE"
-        rm -f "$PALE_FLINT_POWER_STATE_FILE" "$PALE_FLINT_POWER_HOLD_FILE" "$PALE_FLINT_POWER_STAMP_FILE"
+        rm -f "$PALE_FLINT_POWER_STATE_FILE" "$PALE_FLINT_POWER_HOLD_FILE" "$PALE_FLINT_POWER_STAMP_FILE" "$PALE_FLINT_USER_WAKE_FILE" "$PALE_FLINT_WAKE_REASON_FILE" "$PALE_FLINT_LID_STATE_FILE"
         : > "$MOCK_LOG"
       }
 
@@ -1321,6 +1337,117 @@ in
       grep -qF -- "${pkg}/bin" "$bin"
       test -x "${pkg}/bin/pale-flint-ctl"
 
+      # 17. --on-resume --dark skips dpms_on, clears pending state, writes stamp, no user-wake
+      reset_case "resume-dark"
+      "$bin" --on-sleep
+      : > "$MOCK_LOG"
+      printf '11\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/success"
+      "$bin" --on-resume --dark
+      assert_log "on-resume-dark" ""
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+      test -f "$PALE_FLINT_POWER_STAMP_FILE"
+      test ! -e "$PALE_FLINT_USER_WAKE_FILE"
+
+      # 18. Auto-dark detection inside --on-resume for wowlan/rtc/dark; user still wakes
+      for reason in wowlan rtc dark; do
+        reset_case "autowake-$reason"
+        printf '  %s \n' "$reason" > "$PALE_FLINT_WAKE_REASON_FILE"
+        "$bin" --on-resume
+        assert_log "auto-dark-$reason" ""
+        test -f "$PALE_FLINT_POWER_STAMP_FILE"
+        test ! -e "$PALE_FLINT_USER_WAKE_FILE"
+      done
+      reset_case "autowake-user"
+      printf 'user\n' > "$PALE_FLINT_WAKE_REASON_FILE"
+      "$bin" --on-resume
+      assert_log "auto-wake-user" 'hyprctl dispatch hl.dsp.dpms({ action = "on" })'
+      test ! -e "$PALE_FLINT_USER_WAKE_FILE"
+
+      # 19. Stateful --lid-close locks, turns DPMS off, and suspends even while monitors already off
+      reset_case "lid-close-dark"
+      MOCK_DPMS_STATE=off MOCK_SUSPEND_RC=0 "$bin" --lid-close --lock --suspend
+      assert_log "lid-close-dark" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend')"
+      ! grep -q 'action = "on"' "$MOCK_LOG"
+      test -f "$PALE_FLINT_POWER_STATE_FILE"
+
+      # 20. --no-suspend-on-ac and PALE_FLINT_SUSPEND_ON_AC=0 skip suspend when AC online
+      reset_case "lid-close-ac-flag"
+      mkdir -p "$PALE_FLINT_POWER_SUPPLY_DIR/usb-pd"
+      printf 'USB_PD\n' > "$PALE_FLINT_POWER_SUPPLY_DIR/usb-pd/type"
+      printf '1\n' > "$PALE_FLINT_POWER_SUPPLY_DIR/usb-pd/online"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --lid-close --lock --suspend --no-suspend-on-ac
+      assert_log "lid-close-ac-flag" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })')"
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "lid-close-ac-env"
+      mkdir -p "$PALE_FLINT_POWER_SUPPLY_DIR/ac0"
+      printf 'Mains\n' > "$PALE_FLINT_POWER_SUPPLY_DIR/ac0/type"
+      printf '1\n' > "$PALE_FLINT_POWER_SUPPLY_DIR/ac0/online"
+      PALE_FLINT_SUSPEND_ON_AC=0 MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --release --lock --suspend
+      assert_log "release-ac-env" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })')"
+
+      reset_case "lid-close-ac-offline"
+      mkdir -p "$PALE_FLINT_POWER_SUPPLY_DIR/ac0"
+      printf 'Mains\n' > "$PALE_FLINT_POWER_SUPPLY_DIR/ac0/type"
+      printf '0\n' > "$PALE_FLINT_POWER_SUPPLY_DIR/ac0/online"
+      PALE_FLINT_SUSPEND_ON_AC=0 MOCK_DPMS_STATE=off MOCK_SUSPEND_RC=0 "$bin" --lid-close --lock --suspend
+      assert_log "lid-close-ac-offline" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend')"
+
+      # 21. --lid-open clears state, writes resume stamp + user-wake stamp, calls dpms_on
+      reset_case "lid-open"
+      "$bin" --on-sleep
+      : > "$MOCK_LOG"
+      "$bin" --lid-open
+      assert_log "lid-open" 'hyprctl dispatch hl.dsp.dpms({ action = "on" })'
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+      test -f "$PALE_FLINT_POWER_STAMP_FILE"
+      test -f "$PALE_FLINT_USER_WAKE_FILE"
+
+      # 22. --notify-peek respects lid state and never writes user-wake; --notify-peek-end turns DPMS off
+      reset_case "peek-closed"
+      printf 'closed\n' > "$PALE_FLINT_LID_STATE_FILE"
+      MOCK_DPMS_STATE=off "$bin" --notify-peek
+      assert_log "peek-closed" ""
+      test ! -e "$PALE_FLINT_USER_WAKE_FILE"
+
+      reset_case "peek-open-off"
+      printf 'open\n' > "$PALE_FLINT_LID_STATE_FILE"
+      MOCK_DPMS_STATE=off "$bin" --notify-peek
+      assert_log "peek-open-off" 'hyprctl dispatch hl.dsp.dpms({ action = "on" })'
+      test ! -e "$PALE_FLINT_USER_WAKE_FILE"
+
+      reset_case "peek-open-on"
+      printf 'open\n' > "$PALE_FLINT_LID_STATE_FILE"
+      MOCK_DPMS_STATE=on "$bin" --notify-peek
+      assert_log "peek-open-on" ""
+      test ! -e "$PALE_FLINT_USER_WAKE_FILE"
+
+      reset_case "peek-end"
+      "$bin" --notify-peek-end
+      assert_log "peek-end" 'hyprctl dispatch hl.dsp.dpms({ action = "off" })'
+
+      # 23. --user-wake and human wake paths write user-wake stamp
+      reset_case "user-wake"
+      "$bin" --user-wake
+      assert_log "user-wake" ""
+      test "$(cat "$PALE_FLINT_USER_WAKE_FILE")" -ge 1000000000000
+
+      reset_case "wake-release-user-wake"
+      MOCK_DPMS_STATE=off "$bin" --release --lock --suspend
+      test -f "$PALE_FLINT_USER_WAKE_FILE"
+      reset_case "wake-menu-user-wake"
+      "$bin" --menu
+      test -f "$PALE_FLINT_USER_WAKE_FILE"
+      reset_case "wake-press-user-wake"
+      PALE_FLINT_POWER_LONG_PRESS_MS=50 "$bin" --press --wake
+      test -f "$PALE_FLINT_USER_WAKE_FILE"
+
+      # 24. Reject invalid flag combinations
+      ! "$bin" --dark 2>/dev/null
+      ! "$bin" --on-resume --lock 2>/dev/null
+      ! "$bin" --lid-close --menu 2>/dev/null
+      ! "$bin" --notify-peek --notify-peek-end 2>/dev/null
+
       touch "$out"
     '';
 
@@ -1373,7 +1500,7 @@ in
 
         export MOCK_ARGS="$TMPDIR/dbus-args"
         actual="$(DBUS_SYSTEM_BUS_ADDRESS="unix:path=/tmp/mock-bus" PATH="$TMPDIR/mocks:$PATH" bash "${self}/helpers/sleep-watch")"
-        expected="$(printf '{"sleeping":true}\n{"sleeping":false}\n{"sleeping":true}')"
+        expected="$(printf '{"sleeping":true}\n{"sleeping":false,"dark":false,"reason":"user"}\n{"sleeping":true}')"
         if [ "$actual" != "$expected" ]; then
           echo "FAIL [sleep-watch]: expected:" >&2
           printf '%s\n' "$expected" >&2
@@ -1382,6 +1509,96 @@ in
           exit 1
         fi
         grep -qF -- "--system type='signal',interface='org.freedesktop.login1.Manager',member='PrepareForSleep'" "$MOCK_ARGS"
+
+        # 4. Wake-reason dark resume events (wowlan, rtc, dark, trimmed uppercase, unknown -> user)
+        for pair in "wowlan:true:wowlan" "rtc:true:rtc" "dark:true:dark" "  WoWLAN :true:wowlan" "powerbtn:false:user"; do
+          IFS=: read -r raw_val exp_dark exp_reason <<< "$pair"
+          printf '%s\n' "$raw_val" > "$TMPDIR/wake-reason"
+          actual="$(PALE_FLINT_WAKE_REASON_FILE="$TMPDIR/wake-reason" DBUS_SYSTEM_BUS_ADDRESS="unix:path=/tmp/mock-bus" PATH="$TMPDIR/mocks:$PATH" bash "${self}/helpers/sleep-watch")"
+          expected="$(printf '{"sleeping":true}\n{"sleeping":false,"dark":%s,"reason":"%s"}\n{"sleeping":true}' "$exp_dark" "$exp_reason")"
+          if [ "$actual" != "$expected" ]; then
+            echo "FAIL [sleep-watch:$raw_val]: expected:" >&2
+            printf '%s\n' "$expected" >&2
+            echo "actual:" >&2
+            printf '%s\n' "$actual" >&2
+            exit 1
+          fi
+        done
+
+        touch "$out"
+      '';
+
+  notify-chime =
+    let
+      pkg = self.packages.${system}.default;
+    in
+    pkgs.runCommand "pale-flint-notify-chime-test"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.coreutils
+          pkgs.gnugrep
+          pkgs.python3
+          pkgs.util-linux
+        ];
+      }
+      ''
+        set -euo pipefail
+        mkdir -p "$TMPDIR/mocks"
+        bin="${pkg}/bin/pale-flint-notify-chime"
+        wav="${pkg}/share/pale-flint/notify-chime.wav"
+        [ -x "$bin" ]
+        [ -f "$wav" ]
+        grep -qF -- "pipewire" "$bin"
+
+        # 1. Verify synthesized WAV header, format, duration (~320ms), and peak (~-10 dBFS)
+        python3 - "$wav" <<'PY'
+        import math, struct, sys, wave
+        with wave.open(sys.argv[1], "rb") as wf:
+            assert wf.getnchannels() == 2, f"channels={wf.getnchannels()}"
+            assert wf.getsampwidth() == 2, f"sampwidth={wf.getsampwidth()}"
+            assert wf.getframerate() == 48000, f"rate={wf.getframerate()}"
+            n = wf.getnframes()
+            assert 14000 <= n <= 16500, f"frames={n}"
+            raw = wf.readframes(n)
+        samples = struct.unpack(f"<{len(raw)//2}h", raw)
+        peak = max(abs(s) for s in samples)
+        dbfs = 20.0 * math.log10(peak / 32767.0)
+        assert -12.0 <= dbfs <= -8.0, f"peak={peak} dbfs={dbfs:.2f}"
+        PY
+
+        cat > "$TMPDIR/mocks/pw-play" <<'EOF'
+        #!/bin/sh
+        printf '%s\n' "$*" >> "$MOCK_PW_LOG"
+        exit 0
+        EOF
+        chmod 0755 "$TMPDIR/mocks/pw-play"
+
+        export MOCK_PW_LOG="$TMPDIR/pw.log"
+        export PALE_FLINT_CHIME_STAMP_FILE="$TMPDIR/chime-ts"
+        : > "$MOCK_PW_LOG"
+
+        # 2. PALE_FLINT_NO_AUDIO=1 is a clean no-op
+        PALE_FLINT_NO_AUDIO=1 PATH="$TMPDIR/mocks:$PATH" "$bin"
+        test ! -s "$MOCK_PW_LOG"
+
+        # 3. Missing custom sound file is a clean no-op
+        PATH="$TMPDIR/mocks:$PATH" "$bin" "$TMPDIR/missing.wav"
+        test ! -s "$MOCK_PW_LOG"
+
+        # 4. First chime invokes pw-play with Notification role and application.name
+        PATH="$TMPDIR/mocks:$PATH" "$bin"
+        test "$(wc -l < "$MOCK_PW_LOG")" -eq 1
+        grep -qF -- '--media-role=Notification --properties { application.name = "pale-flint-notify" } '"$wav" "$MOCK_PW_LOG"
+
+        # 5. Immediate second chime is rate-limited (< 1.5s)
+        PATH="$TMPDIR/mocks:$PATH" "$bin"
+        test "$(wc -l < "$MOCK_PW_LOG")" -eq 1
+
+        # 6. Backdating stamp by 2s allows next chime
+        printf '%s\n' "$(( $(date +%s%3N) - 2000 ))" > "$PALE_FLINT_CHIME_STAMP_FILE"
+        PATH="$TMPDIR/mocks:$PATH" "$bin"
+        test "$(wc -l < "$MOCK_PW_LOG")" -eq 2
 
         touch "$out"
       '';

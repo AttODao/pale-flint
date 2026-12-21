@@ -8,6 +8,7 @@ import "core/ExtraDimModel.js" as DimModel
 import "core/SysmonModel.js" as SysmonModel
 import "core/DisplayModeModel.js" as DisplayModeModel
 import "core/HomeWorkspaceModel.js" as HomeWorkspaceModel
+import "core/NotificationWakeModel.js" as NotificationWakeModel
 import "compositor"
 import "components"
 import "services"
@@ -39,6 +40,67 @@ ShellRoot {
 
     // MRU window address order for bottom gesture pill quick app switching.
     property var mruOrder: []
+    property var _pendingNotifRecords: []
+
+    function _effectiveLidStatePath() {
+        const raw = (Config.idle && Config.idle.lidStatePath) ? String(Config.idle.lidStatePath).trim() : "";
+        return raw.length > 0 ? raw : "/run/yupei-lid-sleep/state";
+    }
+
+    function _dispatchNotificationWake(record, isLidClosed) {
+        const notifCfg = Config.notifications || ({});
+        const wakeOnLock = (typeof notifCfg.wakeScreenOnLock === "boolean")
+            ? notifCfg.wakeScreenOnLock
+            : Profile.isTablet;
+        const chimeOn = (typeof notifCfg.chimeEnabled === "boolean")
+            ? notifCfg.chimeEnabled
+            : Profile.isTablet;
+        const peekSec = (typeof notifCfg.peekDurationSec === "number")
+            ? notifCfg.peekDurationSec
+            : 6;
+        const soundPath = notifCfg.chimeSoundPath ? String(notifCfg.chimeSoundPath).trim() : "";
+
+        const decision = NotificationWakeModel.shouldWakeForNotification(record, {
+            locked: lockScreen.locked,
+            dpmsOff: root.dpmsOff,
+            dnd: notificationSvc.dnd,
+            lidClosed: isLidClosed,
+            wakeScreenOnLock: wakeOnLock,
+            peekDurationSec: peekSec,
+            chimeEnabled: chimeOn,
+            gameModeActive: gameModeSvc.active
+        });
+
+        if (decision.playChime && !notifyChimeProc.running) {
+            notifyChimeProc.command = soundPath.length > 0
+                ? ["pale-flint-notify-chime", soundPath]
+                : ["pale-flint-notify-chime"];
+            notifyChimeProc.running = true;
+        }
+        if (decision.wakeScreen) {
+            lockScreen.prepareForNotificationPeek();
+            idleSvc.startNotificationPeek(decision.peekSeconds);
+        }
+    }
+
+    function _evaluatePendingNotifications(lidText) {
+        const lidClosed = NotificationWakeModel.isLidClosedText(lidText);
+        const queue = root._pendingNotifRecords.slice();
+        root._pendingNotifRecords = [];
+        for (let i = 0; i < queue.length; i++) {
+            root._dispatchNotificationWake(queue[i], lidClosed);
+        }
+    }
+
+    function _startLidStateRead() {
+        lidStateProc.command = [
+            "sh", "-c",
+            "cat \"$1\" 2>/dev/null || printf 'open\\n'",
+            "sh",
+            root._effectiveLidStatePath()
+        ];
+        lidStateProc.running = true;
+    }
 
     function _recordActiveMru() {
         const cur = CompositorAdapter.activeToplevel;
@@ -84,6 +146,22 @@ ShellRoot {
 
     Process {
         id: atomicWriteProc
+    }
+
+    Process {
+        id: lidStateProc
+        stdout: StdioCollector {
+            onStreamFinished: root._evaluatePendingNotifications(text)
+        }
+        onExited: function() {
+            if (root._pendingNotifRecords.length > 0 && !lidStateProc.running) {
+                root._startLidStateRead();
+            }
+        }
+    }
+
+    Process {
+        id: notifyChimeProc
     }
 
     FutabaSync {
@@ -134,6 +212,28 @@ ShellRoot {
     NotificationService {
         id: notificationSvc
         fullscreenSuppress: root.activeWindowTrueFullscreen || gameModeSvc.suppressToasts
+        onNotificationArrived: function(record) {
+            if (!record || record.transient || notificationSvc.dnd) return;
+            const notifCfg = Config.notifications || ({});
+            const wakeOnLock = (typeof notifCfg.wakeScreenOnLock === "boolean")
+                ? notifCfg.wakeScreenOnLock
+                : Profile.isTablet;
+            const chimeEnabled = (typeof notifCfg.chimeEnabled === "boolean")
+                ? notifCfg.chimeEnabled
+                : Profile.isTablet;
+            const needsWakeCheck = lockScreen.locked && root.dpmsOff && wakeOnLock;
+            if (!chimeEnabled && !needsWakeCheck) return;
+            if (needsWakeCheck) {
+                const q = root._pendingNotifRecords.slice();
+                q.push(record);
+                root._pendingNotifRecords = q;
+                if (!lidStateProc.running) {
+                    root._startLidStateRead();
+                }
+            } else {
+                root._dispatchNotificationWake(record, false);
+            }
+        }
     }
 
     PolkitService {
@@ -228,6 +328,7 @@ ShellRoot {
     IdleService {
         id: idleSvc
         locked: lockScreen.locked
+        isCharging: powerSvc.isCharging || powerSvc.isFullyCharged
         inhibitorWindow: statusBarVariants.instances.length > 0 ? statusBarVariants.instances[0] : null
         onLockRequested: lockScreen.lock()
         onDpmsChanged: function(on) {
@@ -712,6 +813,26 @@ ShellRoot {
             else if (action === "set") {
                 const pct = Number(arg);
                 if (!isNaN(pct)) chargeLimitSvc.setLimit(pct);
+            }
+        }
+
+        onLockPeekRequested: function(seconds) {
+            const notifCfg = Config.notifications || ({});
+            const fallbackSec = (typeof notifCfg.peekDurationSec === "number")
+                ? notifCfg.peekDurationSec
+                : 6;
+            const sec = seconds > 0 ? seconds : fallbackSec;
+            if (lockScreen.locked) {
+                lockScreen.prepareForNotificationPeek();
+                idleSvc.startNotificationPeek(sec);
+            }
+        }
+
+        onUserWakeRequested: {
+            if (idleSvc.notificationPeekActive) {
+                idleSvc.cancelNotificationPeek(true);
+            } else {
+                idleSvc.markUserWake();
             }
         }
     }
@@ -1251,5 +1372,12 @@ ShellRoot {
         mprisService: mprisSvc
         notificationService: notificationSvc
         onLockReleased: root.dpmsOff = false
+        onUserInteracted: {
+            if (idleSvc.notificationPeekActive) {
+                idleSvc.cancelNotificationPeek(true);
+            } else {
+                idleSvc.markUserWake();
+            }
+        }
     }
 }

@@ -39,6 +39,8 @@ Scope {
     signal displayExtraDimRequested(string action, string arg)
     signal powerChargeLimitRequested(string action, string arg)
     signal windowPreviewRequested(string zone)
+    signal lockPeekRequested(int seconds)
+    signal userWakeRequested()
 
     // Convert camelCase and mixed-case action names to canonical kebab-case so
     // CLI/IpcHandler calls (e.g. micMute) and gesture/config strings (mic-mute)
@@ -222,6 +224,24 @@ Scope {
                         a.length > 0 && a[0] ? String(a[0]) : "toggle",
                         a.length > 1 && a[1] !== undefined && a[1] !== null ? String(a[1]) : ""
                     );
+                    return true;
+                }
+                return false;
+            }
+            if (t === "lock") {
+                if (act === "peek" || !act) {
+                    const rawSec = (a.length > 0 && a[0] !== undefined && a[0] !== null && String(a[0]).trim() !== "")
+                        ? Number(a[0])
+                        : 0;
+                    const sec = (isFinite(rawSec) && rawSec > 0) ? Math.round(rawSec) : 0;
+                    root.lockPeekRequested(sec);
+                    return true;
+                }
+                return false;
+            }
+            if (t === "sleep") {
+                if (act === "user-wake") {
+                    root.userWakeRequested();
                     return true;
                 }
                 return false;
@@ -412,5 +432,15 @@ Scope {
     IpcHandler {
         target: "power"
         function chargeLimit(action: string, arg: string): void { root.dispatch("power", "chargeLimit", [action || "toggle", arg || ""]); }
+    }
+
+    IpcHandler {
+        target: "lock"
+        function peek(seconds: string): void { root.dispatch("lock", "peek", [seconds || ""]); }
+    }
+
+    IpcHandler {
+        target: "sleep"
+        function userWake(): void { root.dispatch("sleep", "userWake", []); }
     }
 }

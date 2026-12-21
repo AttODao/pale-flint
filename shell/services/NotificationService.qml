@@ -20,6 +20,8 @@ Scope {
     // Map numeric notification ID -> live Quickshell Notification object for action invocation / dismissal.
     property var _liveObjects: ({})
 
+    signal notificationArrived(var record)
+
     NotificationStore {
         id: store
     }
@@ -77,6 +79,8 @@ Scope {
                 delete nextLive[rec.id];
                 root._liveObjects = nextLive;
             });
+
+            root.notificationArrived(rec);
         }
     }
 

@@ -18,6 +18,7 @@
   bash,
   networkmanager,
   bluez,
+  pipewire,
   nerd-fonts,
   writeText,
 }:
@@ -151,6 +152,15 @@ let
       ];
     }
     {
+      name = "pale-flint-notify-chime";
+      src = "helpers/notify-chime";
+      extraWrapArgs = ''--suffix PATH : "${lib.makeBinPath [ pipewire ]}"'';
+      path = [
+        coreutils
+        util-linux
+      ];
+    }
+    {
       name = "pale-flint-power-toggle";
       src = "helpers/power-toggle";
       suffixOutBin = true;
@@ -233,6 +243,49 @@ stdenvNoCC.mkDerivation {
     mkdir -p "$out/share/pale-flint" "$out/bin"
     cp -r shell "$out/share/pale-flint/shell"
     install -m 0644 "${fontconfigFile}" "$out/share/pale-flint/fonts.conf"
+
+    "${python3}/bin/python3" - "$out/share/pale-flint/notify-chime.wav" <<'PY'
+    import math
+    import struct
+    import sys
+    import wave
+
+    out_path = sys.argv[1]
+    sample_rate = 48000
+    duration_s = 0.32
+    frames = int(sample_rate * duration_s)
+    peak_amp = 32767.0 * (10.0 ** (-10.0 / 20.0))
+    attack_s = 0.006
+    decay_s = 0.095
+    fade_out_frames = int(sample_rate * 0.015)
+
+    samples = []
+    max_raw = 0.0
+    for i in range(frames):
+        t = i / sample_rate
+        env = (1.0 - math.exp(-t / attack_s)) * math.exp(-t / decay_s)
+        if i >= frames - fade_out_frames:
+            env *= max(0.0, (frames - 1 - i) / max(1, fade_out_frames - 1))
+        val = env * (
+            0.62 * math.sin(2.0 * math.pi * 880.0 * t)
+            + 0.38 * math.sin(2.0 * math.pi * 1318.5 * t)
+        )
+        samples.append(val)
+        if abs(val) > max_raw:
+            max_raw = abs(val)
+
+    scale = peak_amp / max_raw if max_raw > 0.0 else 0.0
+    pcm = bytearray()
+    for val in samples:
+        s = max(-32767, min(32767, int(round(val * scale))))
+        pcm += struct.pack("<hh", s, s)
+
+    with wave.open(out_path, "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm)
+    PY
 
     ${lib.concatMapStringsSep "\n" mkHelper helpers}
     ${lib.concatMapStringsSep "\n" mkQsWrapper qsWrappers}

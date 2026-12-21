@@ -678,4 +678,71 @@ TestCase {
         verify(mockV6.length > 0, "docs/mock/pale-flint-v6.html must exist");
         verify(mockV2.length > 0, "docs/mock/pale-flint-v2.html must be retained");
     }
+
+    function test_waveP1DarkResumeAndNotificationWakeWiring() {
+        const modelJs = _readRelativeFile("../../shell/core/NotificationWakeModel.js");
+        verify(modelJs.length > 0, "NotificationWakeModel.js must exist");
+        verify(modelJs.indexOf("Array.isArray(") < 0, "NotificationWakeModel.js must not use Array.isArray");
+        verify(modelJs.indexOf("import Quickshell") < 0, "NotificationWakeModel.js must stay pure JS");
+
+        const notifSrc = _readRelativeFile("../../shell/services/NotificationService.qml");
+        verify(notifSrc.indexOf("signal notificationArrived(var record)") >= 0,
+               "NotificationService must declare notificationArrived");
+        verify(notifSrc.indexOf("root.notificationArrived(rec)") >= 0,
+               "NotificationService must emit notificationArrived");
+
+        const idleSrc = _readRelativeFile("../../shell/services/IdleService.qml");
+        verify(idleSrc.indexOf("NotificationWakeModel.parseSleepWatchEvent") >= 0,
+               "IdleService must parse sleep-watch events with NotificationWakeModel");
+        verify(idleSrc.indexOf("suspendOnAc") >= 0, "IdleService must support suspendOnAc");
+        verify(idleSrc.indexOf("property bool isCharging: false") >= 0, "IdleService must expose isCharging");
+        verify(idleSrc.indexOf("property bool notificationPeekActive: false") >= 0,
+               "IdleService must expose notificationPeekActive");
+        verify(idleSrc.indexOf("signal darkResumed(string reason)") >= 0, "IdleService must emit darkResumed");
+        verify(idleSrc.indexOf("onResumeDarkProc") >= 0, "IdleService must define onResumeDarkProc");
+        verify(idleSrc.indexOf("userWakeProc") >= 0, "IdleService must define userWakeProc");
+        verify(idleSrc.indexOf("notifyPeekTimer") >= 0, "IdleService must define notifyPeekTimer");
+        verify(idleSrc.indexOf("function startNotificationPeek(") >= 0,
+               "IdleService must define startNotificationPeek");
+        verify(idleSrc.indexOf("function cancelNotificationPeek(") >= 0,
+               "IdleService must define cancelNotificationPeek");
+
+        const lockSrc = _readRelativeFile("../../shell/surfaces/LockScreen.qml");
+        verify(lockSrc.indexOf("signal userInteracted()") >= 0, "LockScreen must declare userInteracted");
+        verify(lockSrc.indexOf("function prepareForNotificationPeek()") >= 0,
+               "LockScreen must define prepareForNotificationPeek");
+
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.indexOf("NotificationWakeModel.js") >= 0, "shell.qml must import NotificationWakeModel.js");
+        verify(shellSrc.indexOf("isCharging: powerSvc.isCharging || powerSvc.isFullyCharged") >= 0,
+               "shell.qml must bind isCharging on IdleService");
+        verify(shellSrc.indexOf("onNotificationArrived:") >= 0,
+               "shell.qml must handle notificationSvc.onNotificationArrived");
+        verify(shellSrc.indexOf("pale-flint-notify-chime") >= 0,
+               "shell.qml must invoke pale-flint-notify-chime");
+        verify(shellSrc.indexOf("onUserInteracted:") >= 0,
+               "shell.qml must handle lockScreen.onUserInteracted");
+        verify(shellSrc.indexOf("onLockPeekRequested:") >= 0,
+               "shell.qml must wire IpcRouter lockPeekRequested");
+        verify(shellSrc.indexOf("onUserWakeRequested:") >= 0,
+               "shell.qml must wire IpcRouter userWakeRequested");
+
+        const audioJs = _readRelativeFile("../../shell/core/BackgroundAudioModel.js");
+        verify(audioJs.indexOf("\"pale-flint-notify\"") >= 0,
+               "BackgroundAudioModel must exempt pale-flint-notify");
+        verify(audioJs.indexOf("\"pw-play\"") >= 0,
+               "BackgroundAudioModel must exempt pw-play");
+        verify(audioJs.indexOf("media.role") >= 0,
+               "BackgroundAudioModel must check media.role");
+
+        const cfgSrc = _readRelativeFile("../../shell/core/Config.qml");
+        verify(cfgSrc.indexOf("readonly property var notifications:") >= 0,
+               "Config.qml must expose notifications");
+        verify(cfgSrc.indexOf("wakeScreenOnLock:") >= 0, "Config.qml must define wakeScreenOnLock");
+        verify(cfgSrc.indexOf("peekDurationSec:") >= 0, "Config.qml must define peekDurationSec");
+        verify(cfgSrc.indexOf("chimeEnabled:") >= 0, "Config.qml must define chimeEnabled");
+        verify(cfgSrc.indexOf("chimeSoundPath:") >= 0, "Config.qml must define chimeSoundPath");
+        verify(cfgSrc.indexOf("suspendOnAc:") >= 0, "Config.qml must define idle.suspendOnAc");
+        verify(cfgSrc.indexOf("lidStatePath:") >= 0, "Config.qml must define idle.lidStatePath");
+    }
 }

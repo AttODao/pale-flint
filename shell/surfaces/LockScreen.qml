@@ -54,6 +54,7 @@ Scope {
 
     signal lockEngaged()
     signal lockReleased()
+    signal userInteracted()
 
     onTwoStageEnabledChanged: {
         if (!twoStageEnabled) {
@@ -91,7 +92,15 @@ Scope {
         return next;
     }
 
+    function prepareForNotificationPeek() {
+        if (locked && twoStageEnabled) {
+            stage = "cover";
+            authIdleTimer.stop();
+        }
+    }
+
     function revealAuth() {
+        root.userInteracted();
         return handleStageEvent("tap");
     }
 
@@ -100,13 +109,18 @@ Scope {
     }
 
     function _handleBeforeKey(event) {
+        const isModifier = event && (
+            event.key === Qt.Key_Shift
+            || event.key === Qt.Key_Control
+            || event.key === Qt.Key_Alt
+            || event.key === Qt.Key_Meta
+        );
+        if (!isModifier && event && event.key !== Qt.Key_Escape) {
+            root.userInteracted();
+        }
         if (!root.twoStageEnabled) return false;
         if (root.stage === "cover") {
-            if (event.key === Qt.Key_Shift
-                    || event.key === Qt.Key_Control
-                    || event.key === Qt.Key_Alt
-                    || event.key === Qt.Key_Meta
-                    || event.key === Qt.Key_Escape) {
+            if (isModifier || event.key === Qt.Key_Escape) {
                 return true;
             }
             root.handleStageEvent("keypress");
@@ -125,6 +139,7 @@ Scope {
 
     function togglePowerMenu() {
         if (!locked) return;
+        root.userInteracted();
         powerMenuOpen = !powerMenuOpen;
     }
 
@@ -151,6 +166,7 @@ Scope {
 
     function unlock() {
         if (!locked) return;
+        root.userInteracted();
         powerMenuOpen = false;
         authIdleTimer.stop();
         locked = false;
@@ -735,6 +751,7 @@ Scope {
                         onActiveChanged: {
                             if (!active) {
                                 if (dragDeltaY <= -LockScreenModel.UNLOCK_SWIPE_MIN_PX) {
+                                    root.userInteracted();
                                     root.handleStageEvent("swipe-up");
                                 }
                                 dragDeltaY = 0;

@@ -882,6 +882,32 @@ in
       };
     };
 
+    notifications = {
+      wakeScreenOnLock = lib.mkOption {
+        type = lib.types.nullOr lib.types.bool;
+        default = null;
+        description = "Briefly wake the lock screen (Stage-1 cover peek) on new notifications while locked with DPMS off (null defaults to true on tablet, false on desktop/laptop).";
+      };
+
+      peekDurationSec = lib.mkOption {
+        type = lib.types.ints.between 2 30;
+        default = 6;
+        description = "Seconds to keep the display lit during a lock-screen notification peek.";
+      };
+
+      chimeEnabled = lib.mkOption {
+        type = lib.types.nullOr lib.types.bool;
+        default = null;
+        description = "Play a notification chime via pale-flint-notify-chime when non-low notifications arrive (null defaults to true on tablet, false on desktop/laptop).";
+      };
+
+      chimeSoundPath = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Optional custom sound file path for notification chimes (empty uses bundled notify-chime.wav).";
+      };
+    };
+
     idle = {
       lockAfterSec = lib.mkOption {
         type = lib.types.nullOr lib.types.ints.positive;
@@ -912,6 +938,18 @@ in
         type = lib.types.bool;
         default = true;
         description = "Respect Wayland idle inhibitors (e.g. fullscreen video playback).";
+      };
+
+      suspendOnAc = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Allow automatic idle suspend while charging / on AC power.";
+      };
+
+      lidStatePath = lib.mkOption {
+        type = lib.types.str;
+        default = "/run/yupei-lid-sleep/state";
+        description = "Path to the stateful lid cover file (\"closed\" suppresses lock-screen notification wake).";
       };
     };
 
