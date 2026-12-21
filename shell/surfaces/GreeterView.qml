@@ -6,9 +6,9 @@ import "../core/ListUtil.js" as ListUtil
 import "../components"
 
 // Greeter surface backed by AuthScreenScaffold (shared with LockScreen).
-// - Neutral monochrome + subtle #211E55 horizon wash
+// - Matte Architectural Mineral chamfered backdrop (zero blur)
 // - Top status strip (host, output name / battery)
-// - Centered ClockHero + User auth card (avatar, username, PinKeypad/pill input, session chips)
+// - Centered ClockHero + User auth card (avatar, username, PinKeypad/password input, InlayBadge session chips)
 // - Bottom-right PowerActions (offset by Profile.navBarHeight)
 // - Multi-monitor aware: interactive card on isPrimary monitor, clean backdrop on secondary monitors.
 AuthScreenScaffold {
@@ -50,38 +50,44 @@ AuthScreenScaffold {
                 spacing: 8
 
                 Rectangle {
+                    objectName: "greeterStatusDot"
                     width: 8
                     height: 8
-                    radius: 4
+                    radius: 0
                     anchors.verticalCenter: parent.verticalCenter
-                    color: Theme.ok
+                    color: Theme.sparkAmber
                 }
 
                 Text {
-                    text: root.hostname
-                    color: Theme.inkMuted
-                    font.family: Theme.fontSans
-                    font.pixelSize: 13
-                    font.weight: Font.Medium
+                    text: String(root.hostname || "").toUpperCase()
+                    color: Theme.chalkText
+                    font.family: Theme.fontMono
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: 0.8
                 }
             }
 
             Text {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.statusHint.length > 0 ? root.statusHint : root.outputName
-                color: Theme.inkMuted
-                font.family: Theme.fontSans
-                font.pixelSize: 13
+                text: String(root.statusHint.length > 0 ? root.statusHint : root.outputName).toUpperCase()
+                color: Theme.flintTextMuted
+                font.family: Theme.fontMono
+                font.pixelSize: 12
+                font.letterSpacing: 0.6
             }
         }
     ]
 
     Surface {
+        objectName: "greeterAuthCard"
         width: 368
         height: cardCol.implicitHeight + 52
-        radius: 28
+        radius: Theme.chamferLg
+        color: Theme.flintBase
         elevation: "panel"
+        showTopHighlight: true
 
         Column {
             id: cardCol
@@ -94,15 +100,17 @@ AuthScreenScaffold {
                 avatarPath: root.avatarPath
                 username: root.greetdAuth ? root.greetdAuth.username : ""
                 avatarSize: 68
+                showCornerNotch: true
             }
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: root.greetdAuth ? root.greetdAuth.username : ""
-                color: Theme.inkHi
-                font.family: Theme.fontSans
-                font.pixelSize: 17
+                color: Theme.chalkText
+                font.family: Theme.fontMono
+                font.pixelSize: 16
                 font.weight: Font.DemiBold
+                font.letterSpacing: 0.8
             }
 
             PinKeypad {
@@ -111,6 +119,7 @@ AuthScreenScaffold {
                 keypadVisible: root.keypadVisible
                 passwordVisible: root.greetdAuth ? root.greetdAuth.responseVisible : false
                 busy: root.greetdAuth ? root.greetdAuth.busy : false
+                errorState: !!(root.greetdAuth && root.greetdAuth.errorMessage.length > 0)
                 placeholderText: (root.greetdAuth && root.greetdAuth.promptMessage)
                     ? root.greetdAuth.promptMessage
                     : "PIN / Password"
@@ -127,9 +136,9 @@ AuthScreenScaffold {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 text: root.greetdAuth ? root.greetdAuth.errorMessage : ""
-                color: Theme.danger
-                font.family: Theme.fontSans
-                font.pixelSize: 13
+                color: Theme.dangerOxide
+                font.family: Theme.fontMono
+                font.pixelSize: 12
                 font.weight: Font.Medium
             }
 
@@ -148,7 +157,7 @@ AuthScreenScaffold {
                     for (let i = 0; i < list.length; i++) {
                         const s = list[i];
                         const name = String(s && s.name ? s.name : "");
-                        const estW = Math.max(64, name.length * 7 + 28);
+                        const estW = Math.max(72, name.length * 8 + 28);
                         if (cur.length > 0 && curWidth + 6 + estW > maxRowWidth) {
                             rows.push(cur);
                             cur = [s];
@@ -174,41 +183,23 @@ AuthScreenScaffold {
                         Repeater {
                             model: chipRow.modelData
 
-                            delegate: Rectangle {
+                            delegate: InlayBadge {
                                 id: chip
                                 required property var modelData
                                 readonly property bool selected: !!(root.selectedSession && root.selectedSession.name === modelData.name)
-
+                                objectName: "greeterSessionChip"
+                                text: String(chip.modelData && chip.modelData.name ? chip.modelData.name : "")
+                                active: chip.selected
+                                clickable: true
+                                uppercase: true
+                                showCornerNotch: true
+                                chamferSize: Theme.chamferSm
+                                fontPixelSize: 11
+                                horizontalPadding: 12
+                                verticalPadding: 6
                                 height: 30
-                                width: Math.min(cardCol.width, chipLbl.implicitWidth + 24)
-                                radius: 15
-                                color: selected
-                                    ? Theme.accent
-                                    : (chipTap.pressed ? Theme.surfacePress : (chipHover.hovered ? Theme.surfaceHigh : Theme.surfaceTonal))
-
-                                Text {
-                                    id: chipLbl
-                                    anchors.centerIn: parent
-                                    width: Math.min(implicitWidth, parent.width - 16)
-                                    elide: Text.ElideRight
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: chip.modelData.name
-                                    color: chip.selected ? Theme.accentFg : Theme.inkMuted
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 12
-                                    font.weight: Font.Medium
-                                }
-
-                                HoverHandler {
-                                    id: chipHover
-                                    enabled: !Profile.isTablet
-                                }
-
-                                TapHandler {
-                                    id: chipTap
-                                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                                    onTapped: root.sessionSelected(chip.modelData)
-                                }
+                                maxWidth: cardCol.width
+                                onClicked: root.sessionSelected(chip.modelData)
                             }
                         }
                     }

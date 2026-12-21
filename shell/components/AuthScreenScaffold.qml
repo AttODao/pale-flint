@@ -4,9 +4,9 @@ import QtQuick
 import "../core"
 
 // Shared auth screen scaffold used by LockScreen and GreeterView.
-// Provides the monochrome horizon-wash backdrop, keyboard input forwarding,
-// ClockHero + vertical-offset math for TouchKeyboard, TouchKeyboard placement,
-// and bottom-right PowerActions placement.
+// Provides the matte Architectural Mineral chamfered backdrop (zero blur),
+// keyboard input forwarding, ClockHero + vertical-offset math for TouchKeyboard,
+// TouchKeyboard placement, and bottom-right PowerActions placement.
 Item {
     id: root
 
@@ -14,7 +14,7 @@ Item {
     property bool interactive: true
     property bool hideDefaultBackdrop: false
     property bool authContentVisible: true
-    property int authTransitionMs: Theme.motionEmphasized
+    property int authTransitionMs: Theme.panelTransitionMs
     property var beforeKeyHandler: null
     property bool pinMode: authController ? (authController.mode === "pin") : Profile.isTablet
     property int authSpacing: 24
@@ -69,12 +69,25 @@ Item {
     }
 
     Rectangle {
+        objectName: "authBackdropWell"
         anchors.fill: parent
         visible: !root.hideDefaultBackdrop
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Theme.canvas }
-            GradientStop { position: 0.65; color: Theme.canvas }
-            GradientStop { position: 1.0; color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.isLight ? 0.14 : 0.28) }
+        color: Theme.flintWell
+
+        ChamferSurface {
+            objectName: "authBackdropPlate"
+            anchors.fill: parent
+            anchors.margins: 8
+            chamferTL: true
+            chamferTR: true
+            chamferBL: true
+            chamferBR: true
+            chamferSize: Theme.chamferLg
+            fillColor: Theme.flintBase
+            borderColor: Theme.hairlineOuter
+            borderWidth: Theme.borderWidth
+            insetHairline: true
+            insetColor: Theme.hairlineInner
         }
     }
 
@@ -100,14 +113,14 @@ Item {
         Behavior on opacity {
             NumberAnimation {
                 duration: root.authTransitionMs
-                easing.type: Easing.OutQuint
+                easing.type: Easing.OutQuart
             }
         }
 
         Behavior on scale {
             NumberAnimation {
                 duration: root.authTransitionMs
-                easing.type: Easing.OutQuint
+                easing.type: Easing.OutQuart
             }
         }
 

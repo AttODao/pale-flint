@@ -68,6 +68,7 @@ Item {
             keypad.inputText = "";
             keypad.keypadVisible = true;
             keypad.busy = false;
+            keypad.errorState = false;
             digitSpy.clear();
             backspaceSpy.clear();
             submitSpy.clear();
@@ -93,13 +94,28 @@ Item {
 
             const key5 = _findByObjectName(keypad, "pinKey_5");
             const key5Visual = _findByObjectName(keypad, "pinKeyVisual_5");
+            const keyGoVisual = _findByObjectName(keypad, "pinKeyVisual_go");
             verify(key5 !== null);
             verify(key5Visual !== null);
+            verify(keyGoVisual !== null);
             compare(key5.width, 96);
             compare(key5.height, 88);
             compare(key5Visual.width, 76);
             compare(key5Visual.height, 76);
-            compare(key5Visual.radius, 38);
+            compare(key5Visual.chamferSize, Theme.chamferSm);
+            compare(key5Visual.chamferTL, true);
+            compare(key5Visual.fillColor, Theme.flintPlate);
+            compare(keyGoVisual.cornerNotch, true);
+            compare(keyGoVisual.fillColor, Theme.chalkSurface);
+            compare(keyGoVisual.sparkColor, Theme.sparkAmber);
+
+            // Error state turns mineral border and submit notch to dangerOxide
+            keypad.errorState = true;
+            wait(10);
+            compare(key5Visual.borderColor, Theme.dangerOxide);
+            compare(keyGoVisual.sparkColor, Theme.dangerOxide);
+            keypad.errorState = false;
+            wait(10);
 
             const modeBtn = _findByObjectName(keypad, "pinModeToggle");
             verify(modeBtn !== null);
@@ -111,17 +127,22 @@ Item {
             const dots = [];
             _collectByObjectName(keypad, "pinDot", dots);
             compare(dots.length, 6);
+            compare(dots[0].radius, 0);
 
-            // Password mode submit pill exposes 44x44 outer hitbox around 32px circle
+            // Password mode uses chamfered recessed input + 44x44 outer submit hitbox
             keypad.keypadVisible = false;
             wait(10);
             compare(keypad.width, 320);
+            const passBox = _findByObjectName(keypad, "pinPasswordBox");
+            verify(passBox !== null);
+            compare(passBox.chamferSize, Theme.chamferSm);
+            compare(passBox.fillColor, Theme.flintWell);
             const submitPill = _findByObjectName(keypad, "pinSubmitPill");
             verify(submitPill !== null);
             compare(submitPill.width, 44);
             compare(submitPill.height, 44);
 
-            // Desktop uses compact 82x76 cells with 68px visual circles (width 246)
+            // Desktop uses compact 82x76 cells with 68px chamfered keys (width 246)
             keypad.keypadVisible = true;
             Config.loadConfigObject({ profile: "desktop" });
             wait(10);

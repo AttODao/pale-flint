@@ -1,0 +1,1799 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pale-flint v6 UI Mock — Home Real Folder Tabs (Architectural Mineral)</title>
+<style>
+:root {
+  --ctrl-bg: #0D0F12;
+  --ctrl-surface: #181B20;
+  --ctrl-plate: #22262C;
+  --ctrl-border: #323842;
+  --ctrl-text: #EAE9E4;
+  --ctrl-muted: #8E959F;
+  --ctrl-chalk: #E6E5E0;
+  --ctrl-ink: #181A1D;
+  --ctrl-amber: #E0A35C;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--ctrl-bg);
+  color: var(--ctrl-text);
+  font-family: "Inter", "IBM Plex Sans", "Noto Sans CJK JP", system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 16px 24px;
+  gap: 10px;
+}
+
+/* ==================== OUTSIDE HARNESS CONTROLS ==================== */
+#controls {
+  width: 100%;
+  max-width: 1600px;
+  background: var(--ctrl-surface);
+  border: 1px solid var(--ctrl-border);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ctrl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ctrl-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+  margin-right: 2px;
+  border-right: 1px solid var(--ctrl-border);
+}
+.ctrl-grp:last-child { border-right: none; padding-right: 0; margin-right: 0; }
+.ctrl-lbl {
+  font-family: "JetBrains Mono", "IBM Plex Mono", "Inconsolata Nerd Font Mono", "Noto Sans Mono CJK JP", monospace;
+  font-size: 10px;
+  color: var(--ctrl-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-right: 4px;
+}
+.cbtn {
+  background: var(--ctrl-plate);
+  color: #D0D4DA;
+  border: 1px solid var(--ctrl-border);
+  border-radius: 0;
+  padding: 4px 9px;
+  font-family: "JetBrains Mono", "IBM Plex Mono", "Inconsolata Nerd Font Mono", "Noto Sans Mono CJK JP", monospace;
+  font-size: 11px;
+  cursor: pointer;
+}
+.cbtn:hover { background: #2D323A; color: #EAE9E4; }
+.cbtn.on {
+  background: var(--ctrl-chalk);
+  color: var(--ctrl-ink);
+  border-color: var(--ctrl-amber);
+  font-weight: 700;
+}
+.ctrl-note { font-size: 11px; color: var(--ctrl-muted); line-height: 1.5; }
+.ctrl-note code {
+  font-family: "JetBrains Mono", "IBM Plex Mono", "Inconsolata Nerd Font Mono", "Noto Sans Mono CJK JP", monospace;
+  font-size: 10.5px; color: #CBD0D6; background: #121418; padding: 1px 4px; border: 1px solid #2A2F37;
+}
+
+#wrap { width: 100%; display: flex; justify-content: center; align-items: flex-start; overflow: hidden; }
+
+/* ==================== ARCHITECTURAL MINERAL TOKENS (DARK ONLY) ==================== */
+#stage {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  border: 1px solid var(--hairline-outer);
+
+  --flint-base: #1E2125;
+  --flint-plate: #25292E;
+  --flint-well: #141619;
+  --flint-win: #181B1F;
+  --chalk-surface: #E6E5E0;
+  --chalk-text: #EAE9E4;
+  --flint-text-muted: #8E959F;
+  --ink-on-chalk: #181A1D;
+  --hairline-outer: #383E47;
+  --hairline-inner: #2D323A;
+  --well-border: #0C0E10;
+  --well-catchlight: #2B3038;
+  --spark-amber: #E0A35C;
+  --spark-dim: #5A462F;
+  --danger-oxide: #C85A4A;
+  --scrim: rgba(12, 14, 16, 0.48);
+
+  --bar-h: 34px;
+  --island-drop: 5px;
+  --nav-h: 0px;
+  --pop-top: 47px;
+
+  --font-sans: "Inter", "IBM Plex Sans", "Noto Sans CJK JP", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "IBM Plex Mono", "Inconsolata Nerd Font Mono", "Noto Sans Mono CJK JP", monospace;
+
+  --snap-fast: 80ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  font-family: var(--font-sans);
+  color: var(--chalk-text);
+  background: #111316;
+}
+
+#stage.tab-land { width: 1600px; height: 1068px; --bar-h: 40px; --island-drop: 6px; --pop-top: 52px; }
+#stage.tab-port { width: 1068px; height: 1600px; --bar-h: 40px; --island-drop: 6px; --pop-top: 52px; }
+#stage.desktop  { width: 1600px; height: 900px;  --bar-h: 34px; --island-drop: 5px; --pop-top: 47px; }
+#stage.laptop   { width: 1440px; height: 900px;  --bar-h: 34px; --island-drop: 5px; --pop-top: 47px; }
+#stage.has-nav3 { --nav-h: 52px; }
+#stage.is-slim  { --pop-top: 36px; }
+#stage.is-hide  { --pop-top: 16px; }
+#stage.is-peek  { --pop-top: 46px; }
+
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+.micro { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+.icon-svg { width: 16px; height: 16px; display: block; flex-shrink: 0; }
+.icon-svg.xs { width: 12px; height: 12px; }
+.icon-svg.sm { width: 14px; height: 14px; }
+.icon-svg.md { width: 18px; height: 18px; }
+.icon-svg.lg { width: 22px; height: 22px; }
+.icon-svg.xl { width: 26px; height: 26px; }
+
+/* ==================== MINERAL WALLPAPER ==================== */
+.wallpaper { position: absolute; inset: 0; background: #121418; pointer-events: none; z-index: 0; }
+.wallpaper svg { width: 100%; height: 100%; display: block; }
+
+/* ==================== CHAMFER SVG FRAME LAYERS ==================== */
+[data-cf] {
+  isolation: isolate;
+  background: transparent;
+  border: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.cf-bg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; display: block; }
+.cf-fg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; display: block; }
+
+/* ==================== CORE PRIMITIVES ==================== */
+.well {
+  background: var(--flint-well);
+  border-top: 1px solid var(--well-border);
+  border-left: 1px solid var(--well-border);
+  border-bottom: 1px solid var(--well-catchlight);
+  border-right: 1px solid #242931;
+}
+
+.inlay-badge {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 0 10px; height: 26px;
+  font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;
+  color: var(--chalk-text); cursor: pointer; white-space: nowrap; flex-shrink: 0;
+}
+.inlay-badge.active { color: var(--ink-on-chalk); }
+.inlay-badge:active { transform: translateY(1px); }
+.inlay-badge .cnt { opacity: 0.65; font-weight: 500; }
+
+.seg-meter { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.seg-blk { width: 4px; height: 10px; background: var(--hairline-inner); }
+.seg-blk.on { background: var(--chalk-surface); }
+.seg-blk.amber { background: var(--spark-amber); }
+.seg-blk.danger { background: var(--danger-oxide); }
+.seg-meter.lg .seg-blk { width: 8px; height: 14px; }
+.seg-meter.wide .seg-blk { flex: 1; height: 8px; width: auto; }
+.seg-meter.on-chalk .seg-blk { background: rgba(24, 26, 29, 0.22); }
+.seg-meter.on-chalk .seg-blk.on { background: var(--ink-on-chalk); }
+
+.spark-read { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0; }
+.spark-lbl { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em; color: var(--flint-text-muted); text-transform: uppercase; }
+.spark-val { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--chalk-text); font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; min-width: 28px; }
+.spark-cv { display: block; width: 28px; height: 12px; flex-shrink: 0; }
+
+.status-diamond { width: 6px; height: 6px; transform: rotate(45deg); background: var(--flint-text-muted); display: inline-block; flex-shrink: 0; }
+.status-diamond.on { background: var(--spark-amber); }
+
+.abtn {
+  border: none; background: transparent; color: inherit; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase;
+}
+.abtn:active { transform: translateY(1px); }
+
+.scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 40; }
+
+/* ==================== STATUS BAR: PC / TABLET WINDOWED (STEPPED ISLAND) ==================== */
+.sbar { position: absolute; top: 0; left: 0; right: 0; height: calc(var(--bar-h) + var(--island-drop) + 2px); z-index: 30; pointer-events: none; }
+.sbar-svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.sbar-row { position: relative; z-index: 2; height: var(--bar-h); padding: 0 10px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+#stage.tab-land .sbar-row, #stage.tab-port .sbar-row { padding: 0 14px; }
+.sbar-left, .sbar-right { display: flex; align-items: center; gap: 6px; min-width: 0; pointer-events: auto; }
+.sbar-right { justify-content: flex-end; }
+.sbar-launch { width: 26px; height: 24px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-on-chalk); cursor: pointer; flex-shrink: 0; }
+#stage.tab-land .sbar-launch, #stage.tab-port .sbar-launch { width: 32px; height: 28px; }
+.ws-tray { display: inline-flex; align-items: center; gap: 2px; padding: 2px; height: 24px; flex-shrink: 0; }
+#stage.tab-land .ws-tray, #stage.tab-port .ws-tray { height: 28px; }
+.ws-slot {
+  position: relative; min-width: 26px; height: 18px; padding: 0 5px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;
+  color: var(--flint-text-muted); cursor: pointer; border: 1px solid transparent;
+}
+#stage.tab-land .ws-slot, #stage.tab-port .ws-slot { min-width: 30px; height: 22px; font-size: 10.5px; }
+.ws-slot.occ { background: var(--flint-plate); color: var(--chalk-text); border-color: var(--hairline-inner); }
+.ws-slot.active { background: var(--chalk-surface); color: var(--ink-on-chalk); border-color: var(--chalk-surface); }
+.ws-slot.active::after { content: ""; position: absolute; left: 5px; right: 5px; bottom: 0; height: 2px; background: var(--spark-amber); }
+.sbar-win { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; min-width: 0; max-width: 260px; font-family: var(--font-mono); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sbar-win .sep { color: var(--spark-amber); }
+.sbar-win .ctx { color: var(--flint-text-muted); overflow: hidden; text-overflow: ellipsis; }
+#stage.tab-port .sbar-win, #stage.tab-port .sbar-sysmon { display: none; }
+
+.sbar-island { position: relative; height: calc(var(--bar-h) + var(--island-drop)); margin-top: var(--island-drop); padding: 0 14px; display: inline-flex; align-items: center; gap: 10px; pointer-events: auto; white-space: nowrap; }
+.sbar-clock { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+.sbar-clock .hhmm { font-size: 12.5px; font-weight: 700; color: var(--chalk-text); }
+.sbar-clock .pipe { color: var(--hairline-outer); }
+.sbar-clock .date { font-size: 10.5px; color: var(--flint-text-muted); letter-spacing: 0.06em; text-transform: uppercase; }
+.sbar-vdiv { width: 1px; height: 18px; background: var(--hairline-inner); flex-shrink: 0; }
+.media-mini { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 2px 2px 5px; min-width: 170px; }
+.media-art { width: 22px; height: 22px; background: #141619; border: 1px solid var(--hairline-outer); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.media-mini-title { font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
+.media-mini-btns { display: inline-flex; align-items: center; gap: 2px; font-family: var(--font-mono); font-size: 10px; }
+.mctrl { border: 1px solid transparent; background: transparent; color: var(--chalk-text); font-family: var(--font-mono); font-size: 10px; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.mctrl.play { color: var(--spark-amber); }
+.media-prog-track { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--spark-dim); }
+.media-prog-fill { position: relative; height: 2px; background: var(--spark-amber); }
+.media-prog-fill::after { content: ""; position: absolute; right: -1px; top: -1px; width: 3px; height: 4px; background: var(--spark-amber); }
+
+.sbar-sysmon { display: inline-flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; flex-shrink: 0; }
+.sys-sep { width: 1px; height: 12px; background: var(--hairline-inner); }
+.sbar-status { display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 7px; flex-shrink: 0; }
+.st-hit { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--chalk-text); font-family: var(--font-mono); font-size: 10px; font-weight: 700; }
+.st-hit.danger { color: var(--danger-oxide); }
+.st-notif-badge { min-width: 18px; height: 16px; padding: 0 4px; display: inline-flex; align-items: center; justify-content: center; background: var(--chalk-surface); color: var(--ink-on-chalk); font-family: var(--font-mono); font-size: 10px; font-weight: 700; cursor: pointer; }
+.sbar-cluster { display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 9px; cursor: pointer; flex-shrink: 0; }
+.batt-pct { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; }
+.bolt-amber { color: var(--spark-amber); display: inline-flex; align-items: center; }
+.sbar-ctrl { height: 24px; padding: 0 10px; display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--chalk-text); cursor: pointer; flex-shrink: 0; }
+.sbar-ctrl.active { color: var(--ink-on-chalk); }
+
+/* ==================== TABLET HOME BAR (TRANSPARENT 40px) ==================== */
+.sbar-home { position: absolute; top: 0; left: 0; right: 0; height: 40px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; z-index: 30; }
+.tbar-hit { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-family: var(--font-mono); font-size: 11.5px; color: var(--chalk-text); height: 28px; padding: 0 6px; }
+
+/* ==================== TABLET AUTO-HIDE / PEEK / SLIM ==================== */
+.top-edge-pull { position: absolute; top: 0; left: 0; right: 0; height: 14px; z-index: 31; cursor: s-resize; }
+.float-mt {
+  position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+  width: 52px; height: 18px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.14em;
+  color: var(--chalk-text); cursor: pointer; z-index: 33;
+}
+.float-mt.active { color: var(--ink-on-chalk); }
+
+.sbar-peek {
+  position: absolute; top: 0; left: 0; right: 0; height: 38px; padding: 0 20px;
+  background: var(--flint-base); border-bottom: 1px solid var(--hairline-outer);
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; z-index: 35;
+}
+.sbar-peek::after {
+  content: ""; position: absolute; bottom: -1px; left: 50%; transform: translateX(-50%);
+  width: 48px; height: 2px; background: var(--spark-amber);
+}
+.sbar-slim {
+  position: absolute; top: 0; left: 0; right: 0; height: 28px; padding: 0 20px;
+  background: var(--flint-base); border-bottom: 1px solid var(--hairline-outer);
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; z-index: 30;
+}
+.slim-left { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 11px; }
+.slim-right { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; font-family: var(--font-mono); font-size: 10.5px; }
+.slim-mt { height: 18px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.14em; color: var(--chalk-text); cursor: pointer; }
+.slim-mt.active { color: var(--ink-on-chalk); }
+.slim-btn { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; color: var(--chalk-text); cursor: pointer; }
+
+/* ==================== HOME SCREEN (WIDGETS + REAL TABBED A→Z DRAWER) ==================== */
+.home-wrap {
+  position: absolute;
+  top: 54px; left: 44px; right: 44px;
+  bottom: calc(96px + var(--nav-h));
+  display: flex; flex-direction: column; gap: 20px;
+}
+#stage.tab-port .home-wrap { left: 28px; right: 28px; bottom: calc(102px + var(--nav-h)); gap: 18px; }
+
+.home-widgets { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 18px; flex-shrink: 0; }
+#stage.tab-port .home-widgets { grid-template-columns: 1fr 1fr; }
+
+.wcard { height: 152px; padding: 16px 20px; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.wcard.chalk { color: var(--ink-on-chalk); cursor: pointer; }
+.wcard-kicker { display: flex; align-items: center; justify-content: space-between; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.wcard.chalk .wcard-kicker { color: #4A4D54; }
+.wcard.flint .wcard-kicker { color: var(--flint-text-muted); }
+.wcard-clock { font-family: var(--font-mono); font-size: 50px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+.wcard-sub { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 11px; color: #464950; }
+.ag-list { display: flex; flex-direction: column; gap: 7px; }
+.ag-row { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--chalk-text); }
+.ag-tick { width: 2px; height: 14px; background: var(--spark-amber); flex-shrink: 0; }
+.ag-tick.dim { background: #5A616C; }
+.ag-time { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; color: var(--flint-text-muted); min-width: 44px; }
+
+.w-media-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.w-album { width: 42px; height: 42px; background: var(--flint-well); border: 1px solid var(--hairline-outer); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.w-m-meta { flex: 1; min-width: 0; }
+.w-m-title { font-size: 14px; font-weight: 600; color: var(--chalk-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w-m-artist { font-family: var(--font-mono); font-size: 10.5px; color: var(--flint-text-muted); }
+.w-m-ctrls { display: inline-flex; align-items: center; gap: 6px; }
+.w-m-btn { width: 30px; height: 26px; display: inline-flex; align-items: center; justify-content: center; color: var(--chalk-text); font-family: var(--font-mono); font-size: 11px; cursor: pointer; }
+.w-m-btn.play { color: var(--ink-on-chalk); }
+#stage.tab-port .wcard.w-media { grid-column: 1 / span 2; height: 92px; flex-direction: row; align-items: center; gap: 16px; padding: 12px 20px; }
+#stage.tab-port .wcard.w-media .wcard-kicker { display: none; }
+#stage.tab-port .wcard.w-media .w-media-row { flex: 1; }
+
+/* Real physically connected Architectural Mineral folder tabs + drawer sheet */
+.drawer-section {
+  flex: 1; min-height: 0;
+  display: flex; flex-direction: column; gap: 0;
+}
+.tab-strip {
+  position: relative; z-index: 8;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+  margin-bottom: -1px;
+  flex-shrink: 0;
+}
+.cat-tabs {
+  display: flex; align-items: flex-end; gap: 3px;
+}
+.cat-tab {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  border: none;
+  appearance: none;
+  -webkit-appearance: none;
+  overflow: visible;
+  height: 30px;
+  padding: 0 13px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;
+  color: var(--flint-text-muted);
+  cursor: pointer; white-space: nowrap; flex-shrink: 0;
+}
+.cat-tab:hover { color: var(--chalk-text); }
+.cat-tab.active {
+  height: 35px;
+  padding: 0 15px;
+  color: var(--chalk-text);
+  font-weight: 700;
+}
+.tab-cnt {
+  font-size: 9.5px; font-weight: 700;
+  padding: 1px 4px;
+  color: #6E7580;
+  background: #1B1F24;
+  line-height: 1.2;
+}
+.cat-tab.active .tab-cnt {
+  background: var(--chalk-surface);
+  color: var(--ink-on-chalk);
+  padding: 1px 5px;
+}
+.tab-bg, .tab-fg {
+  position: absolute; left: 0; top: 0; pointer-events: none; display: block;
+}
+.tab-bg { z-index: -1; }
+.tab-fg { z-index: 5; }
+
+.sort-pill {
+  padding: 0 10px; height: 24px;
+  margin-bottom: 6px;
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+  letter-spacing: 0.08em; color: var(--flint-text-muted);
+  flex-shrink: 0;
+}
+.sort-pill strong { color: var(--spark-amber); }
+
+/* Connected drawer body: NO z-index / NO isolation so .app-tile.ctx-active escapes above .scrim */
+.drawer-body {
+  position: relative;
+  flex: 1; min-height: 0;
+  display: flex;
+  padding: 18px 14px 12px 18px;
+}
+.drawer-frame {
+  position: absolute; inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.drawer-scroll-wrap {
+  position: relative; flex: 1; min-height: 0; display: flex; gap: 12px;
+}
+.drawer-grid {
+  flex: 1; min-width: 0;
+  overflow-y: auto; scrollbar-width: none;
+  padding: 10px 4px 26px 4px;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  grid-auto-rows: min-content;
+  gap: 24px 18px;
+  align-content: start;
+}
+.drawer-grid::-webkit-scrollbar { display: none; }
+#stage.tab-port .drawer-grid { grid-template-columns: repeat(4, 1fr); gap: 26px 18px; }
+
+.drawer-rail {
+  position: relative; z-index: 1;
+  width: 6px; flex-shrink: 0; margin: 10px 0 14px;
+  background: var(--flint-well);
+  border: 1px solid var(--hairline-inner);
+}
+.drawer-thumb {
+  position: absolute; left: 0; right: 0; top: 0; height: 58%;
+  background: var(--chalk-surface);
+  border-top: 2px solid var(--spark-amber);
+}
+
+.app-tile {
+  position: relative; z-index: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  gap: 9px; cursor: pointer;
+}
+.app-tile.ctx-active { z-index: 54; }
+.app-tile:active { transform: scale(0.95); }
+.app-sq {
+  position: relative; width: 68px; height: 68px;
+  display: flex; align-items: center; justify-content: center;
+}
+#stage.tab-land .app-sq, #stage.tab-port .app-sq { width: 72px; height: 72px; }
+.app-sq-inner {
+  width: 48px; height: 48px;
+  display: flex; align-items: center; justify-content: center;
+}
+.app-lbl {
+  font-size: 12px; color: var(--chalk-text); text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 118px;
+}
+.android-micro {
+  position: absolute; right: 2px; bottom: 2px;
+  font-family: var(--font-mono); font-size: 7.5px; font-weight: 700; letter-spacing: 0.04em;
+  padding: 1px 2px; background: var(--flint-base); color: var(--flint-text-muted);
+  border: 1px solid var(--hairline-outer); line-height: 1;
+}
+
+/* ==================== IPADOS APP LONG-PRESS CONTEXT MENU ==================== */
+.app-ctx-menu {
+  position: absolute; width: 242px; padding: 8px;
+  z-index: 56; display: flex; flex-direction: column; gap: 4px;
+}
+.ctx-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px 8px;
+  border-bottom: 1px solid var(--hairline-inner);
+  margin-bottom: 2px;
+}
+.ctx-head-name { font-size: 12.5px; font-weight: 700; color: var(--chalk-text); flex: 1; }
+.ctx-tag { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.08em; color: var(--flint-text-muted); border: 1px solid var(--hairline-outer); padding: 1px 4px; }
+.ctx-item {
+  height: 38px; padding: 0 10px;
+  display: flex; align-items: center; gap: 10px;
+  font-size: 12.5px; font-weight: 500;
+  color: var(--chalk-text); cursor: pointer;
+}
+.ctx-item:hover { background: var(--flint-plate); }
+.ctx-sep { height: 1px; background: var(--hairline-inner); margin: 2px 0; }
+.ctx-item.danger { color: var(--danger-oxide); font-weight: 600; }
+
+/* ==================== DOCK (CUSTOMIZABLE + REORDER STATE) ==================== */
+.dock {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: calc(14px + var(--nav-h));
+  padding: 6px 10px 12px;
+  display: inline-flex; align-items: center; gap: 6px;
+  z-index: 25;
+}
+.dock.peek, .dock.reordering { z-index: 56; }
+.dock.peek { bottom: calc(18px + var(--nav-h)); }
+.dock-slot {
+  position: relative; width: 44px; height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; flex-shrink: 0;
+}
+#stage.tab-land .dock-slot, #stage.tab-port .dock-slot { width: 52px; height: 52px; }
+.dock-slot:hover { background: var(--flint-plate); }
+.dock-slot.launch { color: var(--ink-on-chalk); }
+.dock-slot.ghost {
+  background: var(--flint-well);
+  border: 1px dashed #4E5663;
+}
+.dock-slot.dimmed { opacity: 0.42; }
+.dock-diag { width: 12px; height: 34px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.dock-diag.dimmed { opacity: 0.42; }
+.dock-pip { position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%); width: 4px; height: 3px; background: var(--spark-amber); }
+.dock-pip.dim { background: var(--spark-dim); }
+
+/* Reorder drop indicator + lifted floating tile */
+.drop-insert {
+  position: relative; width: 2px; height: 50px;
+  background: var(--spark-amber); margin: 0 2px; flex-shrink: 0;
+}
+.drop-insert::before, .drop-insert::after {
+  content: ""; position: absolute; left: -2px; width: 6px; height: 2px; background: var(--spark-amber);
+}
+.drop-insert::before { top: 0; }
+.drop-insert::after { bottom: 0; }
+.dock-lifted {
+  position: absolute; bottom: calc(100% + 14px);
+  width: 58px; height: 58px;
+  display: flex; align-items: center; justify-content: center;
+  z-index: 58;
+}
+.dock-lifted .arr {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  font-family: var(--font-mono); font-size: 13px; font-weight: 700;
+  color: var(--spark-amber);
+}
+.dock-lifted .arr.l { left: -16px; }
+.dock-lifted .arr.r { right: -16px; }
+
+.dock-peek-actions { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(96px + var(--nav-h)); padding: 6px; display: inline-flex; gap: 6px; z-index: 56; }
+.dock-peek-btn { height: 36px; padding: 0 14px; display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; color: var(--chalk-text); cursor: pointer; }
+.dock-peek-btn.active { color: var(--ink-on-chalk); }
+
+/* ==================== NAVBAR ==================== */
+.nav-gesture { position: absolute; left: 50%; transform: translateX(-50%); bottom: 6px; width: 148px; height: 2px; background: var(--chalk-surface); z-index: 35; cursor: pointer; }
+.nav3 { position: absolute; left: 0; right: 0; bottom: 0; height: 52px; background: var(--flint-base); border-top: 1px solid var(--hairline-outer); display: flex; align-items: center; justify-content: center; gap: 54px; z-index: 35; }
+.nav3-btn { width: 56px; height: 36px; display: inline-flex; align-items: center; justify-content: center; color: var(--chalk-text); cursor: pointer; }
+.nav3-btn.active { color: var(--ink-on-chalk); }
+.nav3-right { position: absolute; right: 18px; display: inline-flex; gap: 8px; }
+
+/* ==================== WORKSPACE: TRUE EDGE-TO-EDGE FULL & SPLIT ==================== */
+.ws-edge { position: absolute; top: 0; left: 0; right: 0; bottom: var(--nav-h); display: flex; z-index: 10; background: var(--flint-well); }
+.ws-edge.below-slim { top: 28px; }
+.ws-edge.has-float-mt .edge-pane:first-child:not(:only-child) .edge-app-bar { padding-right: 44px; }
+.ws-edge.has-float-mt .edge-pane:last-child:not(:only-child) .edge-app-bar { padding-left: 44px; }
+#stage.desktop .ws-edge, #stage.laptop .ws-edge { top: 34px; bottom: 0; }
+
+.edge-pane { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--flint-well); }
+.edge-pane.focused::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--spark-amber); z-index: 3; }
+.edge-app-bar { height: 32px; padding: 0 16px; background: #181B20; border-bottom: 1px solid var(--hairline-inner); display: flex; align-items: center; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--flint-text-muted); flex-shrink: 0; }
+.edge-pane.focused .edge-app-bar { color: var(--chalk-text); }
+.edge-app-bar .sep { color: var(--spark-amber); margin: 0 5px; }
+.edge-body { flex: 1; padding: 18px 22px; font-family: var(--font-mono); font-size: 13px; line-height: 1.78; color: var(--chalk-text); overflow: hidden; }
+
+.edge-split-div { width: 6px; flex-shrink: 0; background: var(--flint-base); border-left: 1px solid var(--hairline-outer); border-right: 1px solid var(--hairline-outer); display: flex; align-items: center; justify-content: center; }
+#stage.desktop .edge-split-div, #stage.laptop .edge-split-div { width: 2px; border-left: none; border-right: none; background: var(--hairline-outer); }
+.edge-split-grip { width: 2px; height: 44px; background: var(--chalk-surface); display: flex; flex-direction: column; justify-content: space-between; }
+.edge-split-grip::before, .edge-split-grip::after { content: ""; width: 2px; height: 6px; background: var(--spark-amber); }
+#stage.desktop .edge-split-grip, #stage.laptop .edge-split-grip { display: none; }
+
+.slide-panel { position: absolute; right: 20px; top: 44px; bottom: calc(20px + var(--nav-h)); width: 390px; z-index: 18; display: flex; flex-direction: column; }
+
+.ws-freeform { position: absolute; top: calc(var(--bar-h) + var(--island-drop) + 8px); left: 14px; right: 34px; bottom: calc(92px + var(--nav-h)); z-index: 10; }
+.win { display: flex; flex-direction: column; overflow: hidden; min-width: 0; min-height: 0; flex: 1; }
+.win-hdr { height: 34px; padding: 0 12px; background: var(--flint-base); border-bottom: 1px solid var(--hairline-inner); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; flex-shrink: 0; }
+.win.focused .win-hdr { background: #21252A; }
+.win-title { display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-mono); font-size: 11px; color: var(--flint-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.win.focused .win-title { color: var(--chalk-text); }
+.win-title .sep { color: var(--spark-amber); }
+.mt-grip { font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: var(--chalk-text); background: var(--flint-well); border: 1px solid var(--hairline-outer); height: 20px; padding: 0 10px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.win.focused .mt-grip { border-color: var(--spark-amber); color: var(--spark-amber); }
+.win-acts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.win-act { width: 22px; height: 20px; border: 1px solid var(--hairline-inner); background: var(--flint-plate); color: var(--chalk-text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.win-body { flex: 1; background: var(--flint-well); padding: 16px 18px; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.75; color: var(--chalk-text); overflow: hidden; }
+.win.ff-back { position: absolute; left: 26px; top: 18px; width: 62%; height: 76%; }
+.win.ff-main { position: absolute; left: 220px; top: 68px; width: 58%; height: 76%; z-index: 4; }
+.win.ff-side { position: absolute; right: 20px; top: 170px; width: 320px; height: 340px; z-index: 3; }
+.stash-tab { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 24px; height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; z-index: 15; cursor: pointer; }
+.stash-bar { width: 2px; height: 44px; background: var(--spark-amber); }
+
+.cl { display: flex; gap: 14px; white-space: nowrap; }
+.cn { color: #545B66; min-width: 22px; text-align: right; }
+.ck { color: var(--spark-amber); }
+.cm { color: var(--flint-text-muted); }
+.cs { color: #C9C7BE; }
+.cur-blk { display: inline-block; width: 8px; height: 13px; background: var(--spark-amber); vertical-align: -2px; }
+.term-prompt { color: var(--spark-amber); font-weight: 700; }
+.msg-box { padding: 10px 12px; margin-bottom: 10px; font-family: var(--font-sans); font-size: 13px; line-height: 1.5; color: var(--chalk-text); }
+.msg-meta { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em; color: var(--flint-text-muted); margin-bottom: 4px; display: flex; justify-content: space-between; }
+
+/* ==================== MULTITASK MENU / CONTROL CENTER / FUTABA / SECONDARY ==================== */
+.mt-menu { position: absolute; width: 344px; padding: 14px; z-index: 55; display: flex; flex-direction: column; gap: 10px; }
+.mt-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mt-tile { height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; cursor: pointer; color: var(--chalk-text); font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.mt-tile.active { color: var(--ink-on-chalk); }
+.mt-ctx-row { display: flex; gap: 6px; }
+.mt-ctx-btn { flex: 1; height: 32px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; cursor: pointer; color: var(--chalk-text); }
+.mt-ctx-btn.danger { color: var(--danger-oxide); }
+
+.cc-panel { position: absolute; top: var(--pop-top); right: 14px; width: 468px; padding: 16px; z-index: 50; display: flex; flex-direction: column; gap: 12px; }
+.cc-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid var(--hairline-inner); }
+.cc-title { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.cc-row1, .cc-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cc-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.toggle-tile { height: 66px; padding: 8px 9px; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; color: #B4BAC4; }
+.toggle-tile.on { color: var(--ink-on-chalk); }
+.toggle-tile .tt-top { display: flex; align-items: center; justify-content: space-between; }
+.toggle-tile .tt-lbl { font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toggle-tile .tt-sub { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.04em; color: var(--flint-text-muted); }
+.toggle-tile.on .tt-sub { color: #464950; }
+.toggle-tile.compact { height: 48px; align-items: center; justify-content: center; gap: 4px; padding: 4px; }
+
+.cc-media { padding: 11px 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+.cc-media-top { display: flex; align-items: center; gap: 10px; }
+.cc-media-art { width: 44px; height: 44px; background: var(--flint-well); border: 1px solid var(--hairline-outer); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.cc-media-title { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; color: var(--chalk-text); }
+.cc-media-artist { font-family: var(--font-mono); font-size: 10px; color: var(--flint-text-muted); }
+.cc-media-ctrls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.cc-media-btn { height: 28px; display: flex; align-items: center; justify-content: center; background: var(--flint-plate); border: 1px solid var(--hairline-inner); color: var(--chalk-text); cursor: pointer; }
+.cc-media-btn.play { color: var(--ink-on-chalk); background: var(--chalk-surface); border-color: var(--chalk-surface); }
+
+.cc-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ch-slider-v { position: relative; height: 138px; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; cursor: ns-resize; touch-action: none; }
+.ch-ticks-v { position: absolute; left: 0; top: 8px; bottom: 8px; width: 6px; pointer-events: none; z-index: 3; display: flex; flex-direction: column; justify-content: space-between; }
+.ch-ticks-v span { display: block; width: 5px; height: 1px; background: #4E5663; }
+.ch-ticks-v span.maj { width: 9px; background: var(--flint-text-muted); }
+.ch-ticks-v.right { left: auto; right: 0; align-items: flex-end; }
+.ch-fill-v { position: relative; width: 100%; background: var(--chalk-surface); border-top: 2px solid var(--spark-amber); z-index: 1; }
+.ch-meta-v { position: absolute; inset: 0; z-index: 4; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 10px 6px; font-family: var(--font-mono); }
+.ch-val-v { font-size: 11px; font-weight: 700; color: var(--chalk-text); background: rgba(20, 22, 25, 0.85); padding: 1px 5px; }
+.ch-ico-v { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--ink-on-chalk); font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; }
+.ch-slider-h { position: relative; height: 36px; width: 100%; overflow: hidden; cursor: ew-resize; touch-action: none; display: flex; align-items: center; }
+.ch-fill-h { position: absolute; left: 0; top: 0; bottom: 0; background: var(--chalk-surface); border-right: 2px solid var(--spark-amber); z-index: 1; }
+.ch-ticks-h { position: absolute; left: 10px; right: 10px; bottom: 0; height: 5px; z-index: 3; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+.ch-ticks-h span { width: 1px; height: 4px; background: #4E5663; }
+.ch-ticks-h span.maj { height: 7px; background: var(--flint-text-muted); }
+.ch-meta-h { position: relative; z-index: 4; width: 100%; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; font-weight: 700; pointer-events: none; }
+.cc-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.periph-strip { padding: 8px 10px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.periph-item { display: flex; flex-direction: column; gap: 4px; }
+.periph-top { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 9.5px; color: var(--flint-text-muted); }
+.periph-top strong { color: var(--chalk-text); }
+.cc-footer { display: flex; align-items: center; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--hairline-inner); }
+.cc-foot-btns { display: inline-flex; gap: 6px; }
+.cc-foot-btn { height: 30px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; color: var(--chalk-text); font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; cursor: pointer; }
+
+.futaba-wrap { position: absolute; left: 22px; right: 22px; bottom: calc(10px + var(--nav-h)); display: flex; justify-content: space-between; gap: 120px; z-index: 58; }
+.futaba-half { width: 44%; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.fk-row { display: flex; gap: 5px; }
+.fk { flex: 1; height: 46px; display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 14px; font-weight: 700; color: var(--chalk-text); cursor: pointer; }
+.fk.sp { color: var(--ink-on-chalk); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+.fk.w15 { flex: 1.5; }
+.fk.w2 { flex: 2.2; }
+
+.shade-panel { position: absolute; top: var(--pop-top); right: 14px; width: 440px; padding: 16px; z-index: 50; display: flex; flex-direction: column; gap: 12px; }
+#stage.tab-land .shade-panel, #stage.tab-port .shade-panel { right: auto; left: 14px; }
+.cal-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-family: var(--font-mono); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.cal-wd { text-align: center; font-family: var(--font-mono); font-size: 9.5px; color: var(--flint-text-muted); padding: 3px 0; }
+.cal-cell { position: relative; height: 30px; display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 11px; color: var(--chalk-text); cursor: pointer; border: 1px solid transparent; }
+.cal-cell.out { color: #4A515B; }
+.cal-cell.today { border-color: var(--spark-amber); }
+.cal-cell.sel { background: var(--chalk-surface); color: var(--ink-on-chalk); font-weight: 700; }
+.cal-ev { position: absolute; bottom: 2px; width: 3px; height: 3px; background: var(--spark-amber); }
+.notif-card { padding: 10px 12px; display: flex; gap: 10px; align-items: flex-start; }
+.notif-ico { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; background: var(--flint-plate); border: 1px solid var(--hairline-outer); flex-shrink: 0; }
+.notif-meta { flex: 1; min-width: 0; }
+.notif-top { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 10px; color: var(--flint-text-muted); margin-bottom: 2px; }
+.notif-top strong { color: var(--chalk-text); }
+.notif-msg { font-size: 12.5px; color: var(--chalk-text); }
+
+.launcher { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); width: 600px; padding: 18px; z-index: 50; display: flex; flex-direction: column; gap: 12px; }
+#stage.tab-land .launcher, #stage.tab-port .launcher { top: 76px; }
+.search-in { height: 44px; padding: 0 14px; display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 14px; }
+.caret { width: 8px; height: 16px; background: var(--spark-amber); display: inline-block; }
+.mode-row { display: flex; gap: 6px; }
+.l-row { height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 12px; cursor: pointer; color: var(--chalk-text); }
+.l-row.sel { color: var(--ink-on-chalk); }
+.l-row-name { font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; flex: 1; }
+.l-row-tag { font-family: var(--font-mono); font-size: 10.5px; opacity: 0.7; }
+
+.recents-wrap { position: absolute; inset: 70px 48px calc(48px + var(--nav-h)); display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; align-items: center; z-index: 50; }
+.rcard { height: 360px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.rcard-hdr { display: flex; align-items: center; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; font-weight: 700; }
+.rcard-prev { flex: 1; padding: 14px; font-family: var(--font-mono); font-size: 11px; line-height: 1.6; color: var(--flint-text-muted); }
+.rcard-acts { display: flex; gap: 6px; }
+
+.auth-screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; z-index: 20; }
+.g-top { position: absolute; top: 0; left: 0; right: 0; height: 38px; padding: 0 20px; background: var(--flint-base); border-bottom: 1px solid var(--hairline-outer); display: flex; align-items: center; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; }
+.auth-clock-time { font-family: var(--font-mono); font-size: 86px; font-weight: 700; line-height: 1; text-align: center; }
+.auth-clock-date { font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--flint-text-muted); text-align: center; margin-top: 8px; }
+.auth-card { width: 390px; padding: 26px 24px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.auth-avatar { width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 22px; font-weight: 700; color: var(--ink-on-chalk); }
+.pin-pips { display: flex; gap: 10px; }
+.pin-pip { width: 12px; height: 12px; border: 1px solid var(--hairline-outer); background: var(--flint-well); }
+.pin-pip.on { background: var(--spark-amber); border-color: var(--spark-amber); }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 72px); gap: 8px; }
+.pin-k { height: 54px; display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 18px; font-weight: 700; color: var(--chalk-text); cursor: pointer; }
+.pin-k.go { color: var(--ink-on-chalk); }
+.sess-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.g-power { position: absolute; bottom: 24px; display: flex; gap: 8px; }
+.g-pwr-btn { height: 36px; padding: 0 14px; display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; cursor: pointer; color: var(--chalk-text); }
+.cover-summary { width: 420px; display: flex; flex-direction: column; gap: 10px; }
+
+.pop-panel { position: absolute; padding: 16px; z-index: 56; display: flex; flex-direction: column; gap: 10px; }
+.pop-modal { top: 50%; left: 50%; transform: translate(-50%, -50%); width: 420px; }
+.pop-cal { top: var(--pop-top); left: 50%; transform: translateX(-50%); width: 370px; }
+.pop-osd { bottom: calc(96px + var(--nav-h)); left: 50%; transform: translateX(-50%); width: 320px; padding: 12px 14px; }
+.job-row { padding: 10px 12px; display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 11px; }
+.hold-bar { padding: 9px 12px; background: var(--danger-oxide); color: #EAE9E4; font-family: var(--font-mono); font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; }
+.peer-row { height: 38px; padding: 0 12px; display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 11.5px; }
+.peer-ip { margin-left: auto; color: var(--flint-text-muted); }
+
+.spec-sheet { position: absolute; inset: 0; padding: 24px 30px; display: flex; flex-direction: column; gap: 16px; background: #131518; overflow: hidden; z-index: 20; }
+.spec-head { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 1px solid var(--hairline-outer); padding-bottom: 10px; }
+.spec-head h1 { font-family: var(--font-mono); font-size: 20px; letter-spacing: 0.08em; text-transform: uppercase; }
+.spec-head span { font-family: var(--font-mono); font-size: 11px; color: var(--spark-amber); letter-spacing: 0.08em; }
+.swatches { display: grid; grid-template-columns: repeat(13, 1fr); gap: 6px; }
+.swatch { display: flex; flex-direction: column; gap: 4px; }
+.sw-box { height: 36px; border: 1px solid var(--hairline-outer); }
+.sw-name { font-family: var(--font-mono); font-size: 9px; color: var(--chalk-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sw-hex { font-family: var(--font-mono); font-size: 9px; color: var(--flint-text-muted); }
+.spec-grid { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 14px; flex: 1; min-height: 0; }
+.spec-card { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.spec-sec-t { font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.1em; color: var(--spark-amber); text-transform: uppercase; border-bottom: 1px solid var(--hairline-inner); padding-bottom: 5px; }
+.spec-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+</style>
+</head>
+<body>
+
+<div id="controls">
+  <div class="ctrl-row" id="ctrl-bar"></div>
+  <div class="ctrl-note">
+    <b>pale-flint v6</b>: Home のカテゴリタブをアプリドロワー本体と一体化した <b>実タブ（45° 上端面取り・アクティブタブは下辺シームレス結合＋2px Amber 上端＋Pale Chalk 件数バッジ・非アクティブは #141619 で背面へ）</b> に変更。その他は <code>v5</code> を継承。<br>
+    実名（<code>dotfiles</code>）: <code>attopad</code> / <code>attodesk</code> / <code>attolap</code>・<code>attodao</code>・初期 Dock <code>foot / Files / yazi / Floorp / Hermes</code>。時刻・波形・予定・通知は<b>例示値</b>。
+  </div>
+</div>
+
+<div id="wrap"><div id="stage"></div></div>
+
+<script>
+const ICONS = {
+  flint: '<polygon points="12 2 21 8 18 21 6 21 3 8"/><polyline points="3 8 12 12 21 8"/><line x1="12" y1="12" x2="12" y2="21"/>',
+  grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
+  term: '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>',
+  folder: '<path d="M3 6h6l2 2h10v11H3z"/>',
+  code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+  spark: '<polygon points="12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9"/>',
+  book: '<path d="M5 3h14v18H5z"/><line x1="9" y1="3" x2="9" y2="21"/>',
+  globe: '<polygon points="8 3 16 3 21 8 21 16 16 21 8 21 3 16 3 8"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="12" y1="3" x2="12" y2="21"/>',
+  mail: '<rect x="3" y="5" width="18" height="14"/><polyline points="3 6 12 13 21 6"/>',
+  chat: '<polygon points="3 4 21 4 21 16 9 16 4 20 4 16 3 16"/>',
+  music: '<polyline points="9 18 9 5 20 3 20 16"/><rect x="4" y="16" width="5" height="4"/><rect x="15" y="14" width="5" height="4"/>',
+  game: '<rect x="2" y="7" width="20" height="10"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><rect x="15" y="10" width="2" height="2" fill="currentColor" stroke="none"/><rect x="18" y="12" width="2" height="2" fill="currentColor" stroke="none"/>',
+  play: '<polygon points="7 5 19 12 7 19" fill="currentColor" stroke="none"/>',
+  wifi: '<line x1="4" y1="19" x2="4" y2="15"/><line x1="9" y1="19" x2="9" y2="11"/><line x1="14" y1="19" x2="14" y2="7"/><line x1="19" y1="19" x2="19" y2="4"/>',
+  bt: '<polyline points="7 7 17 17 12 22 12 2 17 7 7 17"/>',
+  vol: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19"/><line x1="15" y1="9" x2="15" y2="15"/><line x1="19" y1="6" x2="19" y2="18"/>',
+  sun: '<polygon points="9 5 15 5 19 9 19 15 15 19 9 19 5 15 5 9"/><line x1="12" y1="2" x2="12" y2="3.5"/><line x1="12" y1="20.5" x2="12" y2="22"/><line x1="2" y1="12" x2="3.5" y2="12"/><line x1="20.5" y1="12" x2="22" y2="12"/>',
+  moon: '<polygon points="15 3 8 3 4 9 4 15 8 21 15 21 11 15 11 9"/>',
+  bell: '<polygon points="6 17 6 9 9 4 15 4 18 9 18 17 20 19 4 19"/><line x1="10" y1="21" x2="14" y2="21"/>',
+  bolt: '<polygon points="13 2 4 14 11 14 10 22 20 10 13 10" fill="currentColor" stroke="none"/>',
+  lock: '<rect x="5" y="11" width="14" height="10"/><polyline points="8 11 8 6 10 4 14 4 16 6 16 11"/>',
+  power: '<polyline points="8 6 4 10 4 16 8 20 16 20 20 16 20 10 16 6"/><line x1="12" y1="3" x2="12" y2="12"/>',
+  reboot: '<polyline points="21 5 21 10 16 10"/><polyline points="20 14 16 20 8 20 4 14 4 9 9 4 16 4 21 10"/>',
+  kbd: '<rect x="2" y="5" width="20" height="14"/><line x1="6" y1="9" x2="8" y2="9"/><line x1="11" y1="9" x2="13" y2="9"/><line x1="16" y1="9" x2="18" y2="9"/><line x1="6" y1="15" x2="18" y2="15"/>',
+  rotate: '<polyline points="4 12 4 5 11 5"/><polyline points="20 12 20 19 13 19"/><line x1="4" y1="5" x2="12" y2="12"/><line x1="20" y1="19" x2="12" y2="12"/>',
+  mic: '<rect x="9" y="3" width="6" height="11"/><polyline points="5 11 5 15 9 18 15 18 19 15 19 11"/><line x1="12" y1="18" x2="12" y2="22"/>',
+  server: '<rect x="3" y="4" width="18" height="6"/><rect x="3" y="14" width="18" height="6"/><line x1="6" y1="7" x2="9" y2="7"/><line x1="6" y1="17" x2="9" y2="17"/>',
+  rec: '<rect x="4" y="4" width="16" height="16"/><rect x="9" y="9" width="6" height="6" fill="currentColor" stroke="none"/>',
+  cal: '<rect x="3" y="5" width="18" height="16"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="6"/><line x1="16" y1="3" x2="16" y2="6"/>',
+  ctrl: '<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="14" y2="18"/>',
+  search: '<polygon points="6 4 14 4 17 7 17 15 14 18 6 18 3 15 3 7"/><line x1="16" y1="17" x2="21" y2="22"/>',
+  close: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  split: '<rect x="3" y="4" width="18" height="16"/><line x1="12" y1="4" x2="12" y2="20"/>',
+  slide: '<rect x="3" y="4" width="18" height="16"/><rect x="13" y="7" width="6" height="10" fill="currentColor" stroke="none" opacity="0.85"/>',
+  win: '<rect x="3" y="5" width="12" height="10"/><rect x="9" y="9" width="12" height="10" fill="currentColor" opacity="0.25"/><rect x="9" y="9" width="12" height="10"/>',
+  full: '<rect x="3" y="4" width="18" height="16"/>',
+  back: '<polyline points="15 18 9 12 15 6"/>',
+  home: '<polygon points="12 4 20 11 20 20 4 20 4 11"/>',
+  recents: '<rect x="5" y="5" width="14" height="14"/>',
+  chev: '<polyline points="9 18 15 12 9 6"/>',
+  chevl: '<polyline points="15 18 9 12 15 6"/>',
+  del: '<polygon points="21 5 8 5 3 12 8 19 21 19"/><line x1="17" y1="9" x2="11" y2="15"/><line x1="11" y1="9" x2="17" y2="15"/>',
+  check: '<polyline points="20 6 9 17 4 12"/>',
+  swap: '<polyline points="16 3 21 8 16 13"/><line x1="21" y1="8" x2="3" y2="8"/><polyline points="8 21 3 16 8 11"/><line x1="3" y1="16" x2="21" y2="16"/>',
+  stash: '<rect x="3" y="4" width="18" height="16"/><line x1="17" y1="4" x2="17" y2="20"/><line x1="19" y1="9" x2="19" y2="15"/>',
+  note: '<polygon points="4 4 20 4 20 15 15 20 4 20"/><line x1="15" y1="15" x2="20" y2="15"/><line x1="15" y1="15" x2="15" y2="20"/>',
+  clip: '<rect x="6" y="4" width="12" height="17"/><line x1="9" y1="4" x2="15" y2="4"/>',
+  settings: '<polygon points="9 3 15 3 21 9 21 15 15 21 9 21 3 15 3 9"/><rect x="9" y="9" width="6" height="6"/>',
+  dnd: '<rect x="3" y="10" width="18" height="4"/>',
+  hz: '<polyline points="3 12 7 12 9 6 12 18 15 9 17 12 21 12"/>',
+  dim: '<rect x="4" y="4" width="16" height="16"/><polygon points="4 20 20 4 20 20" fill="currentColor" stroke="none" opacity="0.5"/>',
+  droid: '<polygon points="7 8 17 8 19 10 19 18 5 18 5 10"/><line x1="9" y1="8" x2="7" y2="4"/><line x1="15" y1="8" x2="17" y2="4"/>',
+  pin: '<path d="M8 4h8v5l2 3v2H6v-2l2-3z"/><line x1="12" y1="14" x2="12" y2="21"/>',
+  trash: '<polyline points="4 7 20 7"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>'
+};
+
+function ico(name, cls = '', color = '') {
+  const style = color ? ` style="color:${color}"` : '';
+  return `<svg class="icon-svg ${cls}"${style} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter">${ICONS[name] || ICONS.grid}</svg>`;
+}
+
+const DEVS = {
+  'tab-land': { label: 'attopad 横', w: 1600, h: 1068, tablet: true,  barH: 40, drop: 6, host: 'attopad',  hasBatt: true  },
+  'tab-port': { label: 'attopad 縦', w: 1068, h: 1600, tablet: true,  barH: 40, drop: 6, host: 'attopad',  hasBatt: true  },
+  'desktop':  { label: 'attodesk',   w: 1600, h: 900,  tablet: false, barH: 34, drop: 5, host: 'attodesk', hasBatt: false },
+  'laptop':   { label: 'attolap',    w: 1440, h: 900,  tablet: false, barH: 34, drop: 5, host: 'attolap',  hasBatt: true  }
+};
+
+/* 18 Real Apps sorted strictly A→Z (辞書順), distinct brand colors inside chamfered mineral frames */
+const APP_CATALOG = [
+  { name: 'AAGL',         icon: 'game',   color: '#67A7E6', cats: ['games'],           android: false },
+  { name: 'Amazon Music', icon: 'music',  color: '#4BB8D6', cats: ['media'],           android: false },
+  { name: 'Arcaea',       icon: 'music',  color: '#B980E8', cats: ['games','android'], android: true  },
+  { name: 'Discord',      icon: 'chat',   color: '#7283F2', cats: ['net'],             android: false },
+  { name: 'Files',        icon: 'folder', color: '#5CAEE0', cats: ['dev'],             android: false },
+  { name: 'Floorp',       icon: 'globe',  color: '#4EA0EB', cats: ['net'],             android: false },
+  { name: 'foot',         icon: 'term',   color: '#62C48D', cats: ['dev'],             android: false },
+  { name: 'Hermes',       icon: 'spark',  color: '#7E90F5', cats: ['dev'],             android: false },
+  { name: 'HSR',          icon: 'game',   color: '#DFB45A', cats: ['games'],           android: false },
+  { name: 'Obsidian',     icon: 'book',   color: '#A27DE8', cats: ['dev'],             android: false },
+  { name: 'Pandora',      icon: 'game',   color: '#6CC68E', cats: ['games'],           android: false },
+  { name: 'Play Store',   icon: 'play',   color: '#59C996', cats: ['android'],         android: true  },
+  { name: 'Session',      icon: 'chat',   color: '#4CD89C', cats: ['net'],             android: false },
+  { name: 'Thunderbird',  icon: 'mail',   color: '#5D9EE2', cats: ['net'],             android: false },
+  { name: 'X',            icon: 'chat',   color: '#EAE9E4', cats: ['net','android'],   android: true  },
+  { name: 'yazi',         icon: 'folder', color: '#DCA44E', cats: ['dev'],             android: false },
+  { name: 'YouTube',      icon: 'play',   color: '#E25858', cats: ['media','android'], android: true  },
+  { name: 'Zed',          icon: 'code',   color: '#5EA8EA', cats: ['dev'],             android: false }
+].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+
+const APP_MAP = Object.fromEntries(APP_CATALOG.map(a => [a.name, a]));
+const CATS = [
+  { id: 'all', label: 'ALL' },
+  { id: 'dev', label: 'DEV' },
+  { id: 'net', label: 'NET' },
+  { id: 'media', label: 'MEDIA' },
+  { id: 'games', label: 'GAMES' },
+  { id: 'android', label: 'ANDROID' }
+];
+const RUNNING_STATE = { foot: 'active', Zed: 'active', Hermes: 'dim', Floorp: 'dim', 'Amazon Music': 'dim' };
+
+const S = {
+  dev: 'tab-land',
+  screen: 'home',
+  mode: 'split',
+  tbar: 'hide',      // tablet fullscreen top bar: 'hide' | 'peek' | 'slim'
+  cat: 'all',
+  ws: 1,
+  pop: '',
+  menuApp: 'Arcaea',
+  media: 1,
+  playing: 1,
+  nav: 'gesture',
+  hold: 0,
+  lockStage: 'auth',
+  lmode: 'apps',
+  calDay: 24,
+  gsess: 0,
+  bri: 72,
+  vol: 58,
+  dockPinned: ['foot', 'Files', 'yazi', 'Floorp', 'Hermes'], // exact hosts/attopad/desktop.nix
+  dockPinnedPC: ['foot', 'yazi', 'Zed', 'Hermes', 'Obsidian', 'Floorp', 'Thunderbird', 'Session', 'Discord'],
+  toggles: {
+    wifi: true, bt: true, tailscale: true, dnd: false,
+    rotate: false, night: true, windowed: true, osk: false,
+    game: false, dim: false, note: false, droid: true, clip: false, hz: true, chglim: true
+  }
+};
+
+const SPARK = {
+  cpu: [14,16,15,21,26,22,18,17,19,24,28,23,19,15,16,20,22,19,17,18,16,18],
+  mem: [46,46,47,47,48,48,49,49,48,48,49,50,51,50,49,48,48,48,49,48,48,48]
+};
+let cpuVal = 18;
+let memVal = 4.8;
+
+function loadHash() {
+  const h = location.hash.replace(/^#/, '');
+  if (!h) return;
+  for (const part of h.split('&')) {
+    const [k, v] = part.split('=');
+    if (!k) continue;
+    if (['media','playing','hold','ws','calDay','gsess','bri','vol'].includes(k)) {
+      const n = parseInt(v, 10); if (!Number.isNaN(n)) S[k] = n;
+    } else if (k in S && typeof S[k] === 'string') {
+      S[k] = decodeURIComponent(v || '');
+    }
+  }
+}
+
+function saveHash() {
+  const p = new URLSearchParams();
+  p.set('dev', S.dev);
+  p.set('screen', S.screen);
+  if (S.mode !== 'split') p.set('mode', S.mode);
+  if (S.tbar !== 'hide') p.set('tbar', S.tbar);
+  if (S.cat !== 'all') p.set('cat', S.cat);
+  if (S.ws !== 1) p.set('ws', String(S.ws));
+  if (S.pop) p.set('pop', S.pop);
+  if (S.pop === 'app-menu') p.set('menuApp', S.menuApp);
+  if (S.media !== 1) p.set('media', String(S.media));
+  if (S.nav !== 'gesture') p.set('nav', S.nav);
+  if (S.hold) p.set('hold', '1');
+  if (S.lockStage !== 'auth') p.set('lockStage', S.lockStage);
+  if (S.lmode !== 'apps') p.set('lmode', S.lmode);
+  if (S.calDay !== 24) p.set('calDay', String(S.calDay));
+  history.replaceState(null, '', '#' + p.toString());
+}
+
+const SESSIONS = ['Hyprland (pale-flint)', 'Hyprland (uwsm-managed)', 'Strata'];
+const WS_TITLES = {
+  1: { app: 'ZED', ctx: 'ChamferSurface.qml', icon: 'code' },
+  2: { app: 'FLOORP', ctx: 'docs.quickshell.org', icon: 'globe' },
+  3: { app: 'FOOT', ctx: 'attodao', icon: 'term' },
+  4: { app: 'IDLE', ctx: 'workspace 04', icon: 'flint' }
+};
+
+function isTabletEdgeState() {
+  return DEVS[S.dev].tablet && S.screen !== 'home' && S.mode !== 'windowed'
+    && !['lock','greeter','primitives'].includes(S.screen);
+}
+
+function segmentedMeter(count, ratio, cls = '', warnMode = '') {
+  const filled = Math.round(Math.max(0, Math.min(1, ratio)) * count);
+  let out = `<span class="seg-meter ${cls}">`;
+  for (let i = 0; i < count; i++) {
+    let c = '';
+    if (i < filled) c = warnMode === 'amber' ? 'amber' : warnMode === 'danger' ? 'danger' : 'on';
+    out += `<span class="seg-blk ${c}"></span>`;
+  }
+  return out + '</span>';
+}
+
+function albumArtSvg(size = 20) {
+  return `<svg class="art-geo" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="#8E959F" stroke-width="1">
+    <rect x="2" y="2" width="20" height="20" fill="#181B20" stroke="#383E47"/>
+    <polygon points="4 19 11 7 16 14 20 10 20 19" fill="#2A2F37" stroke="#E0A35C" stroke-width="0.9"/>
+    <rect x="5" y="5" width="3" height="3" fill="#E6E5E0" stroke="none"/>
+  </svg>`;
+}
+
+function mineralWallpaper() {
+  return `<div class="wallpaper"><svg viewBox="0 0 1600 1068" preserveAspectRatio="xMidYMid slice">
+    <rect width="1600" height="1068" fill="#111317"/>
+    <polygon points="0,0 740,0 510,540 0,680" fill="#15181D"/>
+    <polygon points="740,0 1600,0 1600,410 1080,620 510,540" fill="#14171C"/>
+    <polygon points="0,680 510,540 820,1068 0,1068" fill="#13161A"/>
+    <polygon points="510,540 1080,620 1360,1068 820,1068" fill="#181C22"/>
+    <polygon points="1080,620 1600,410 1600,1068 1360,1068" fill="#15181D"/>
+    <polyline points="0,680 510,540 1080,620 1600,410" fill="none" stroke="#252A32" stroke-width="1"/>
+    <line x1="740" y1="0" x2="510" y2="540" stroke="#22272F" stroke-width="1"/>
+    <line x1="510" y1="540" x2="820" y2="1068" stroke="#20242C" stroke-width="1"/>
+    <line x1="1080" y1="620" x2="1360" y2="1068" stroke="#252A32" stroke-width="1"/>
+    <polygon points="1080,620 1126,601 1140,655" fill="#1B1F26" stroke="#2B313B" stroke-width="1"/>
+    <line x1="1126" y1="601" x2="1180" y2="580" stroke="#E0A35C" stroke-opacity="0.28" stroke-width="1"/>
+  </svg></div>`;
+}
+
+function vSliderHtml(id, label, iconName, val) {
+  const ticks = Array.from({ length: 11 }, (_, i) => `<span class="${i % 5 === 0 ? 'maj' : ''}"></span>`).join('');
+  return `<div class="ch-slider-v well" data-slider="${id}" data-dir="v" data-val="${val}">
+    <div class="ch-ticks-v">${ticks}</div><div class="ch-ticks-v right">${ticks}</div>
+    <div class="ch-fill-v" style="height:${val}%"></div>
+    <div class="ch-meta-v"><span class="ch-val-v">${val}%</span><span class="ch-ico-v">${ico(iconName, 'sm')}<span>${label}</span></span></div>
+  </div>`;
+}
+function hSliderHtml(id, label, iconName, val) {
+  const ticks = Array.from({ length: 11 }, (_, i) => `<span class="${i % 5 === 0 ? 'maj' : ''}"></span>`).join('');
+  return `<div class="ch-slider-h well" data-slider="${id}" data-dir="h" data-val="${val}">
+    <div class="ch-fill-h" style="width:${val}%"></div><div class="ch-ticks-h">${ticks}</div>
+    <div class="ch-meta-h"><span style="display:inline-flex;align-items:center;gap:6px;color:var(--ink-on-chalk)">${ico(iconName, 'sm')}<span>${label}</span></span>
+    <span style="color:var(--chalk-text);background:rgba(20,22,25,0.82);padding:1px 5px">${val}%</span></div>
+  </div>`;
+}
+
+/* ==================== TOP BAR ==================== */
+function renderTopBar() {
+  const d = DEVS[S.dev];
+  // Tablet Home: transparent 40px bar
+  if (d.tablet && S.screen === 'home') {
+    return `
+      <div class="sbar-home">
+        <div class="tbar-hit" data-go="notif"><strong>12:34</strong><span style="color:var(--flint-text-muted)">12/21</span><span class="st-notif-badge">3</span></div>
+        <div style="display:inline-flex;align-items:center;gap:10px">
+          <button class="slim-btn" data-pop="futaba" data-cf="plate" data-c="4">${ico('kbd', 'xs')}<span>OSK</span></button>
+          <div class="tbar-hit" data-go="cc"><span class="status-diamond on"></span>${ico('wifi', 'xs')}${ico('bt', 'xs')}${segmentedMeter(5, 0.84)}<span>84%</span><span class="bolt-amber">${ico('bolt', 'xs')}</span></div>
+          <button class="sbar-ctrl" data-go="cc" data-cf="plate" data-c="5" data-corners="tr"><span>CTRL</span>${ico('ctrl', 'xs')}</button>
+        </div>
+      </div>`;
+  }
+
+  // Tablet FULL / SPLIT / SLIDE
+  if (isTabletEdgeState()) {
+    const mtOn = S.pop === 'multitask';
+    if (S.tbar === 'hide') {
+      return `
+        <div class="top-edge-pull" data-tbar="peek" title="Pull down to peek StatusBar"></div>
+        <button class="float-mt ${mtOn ? 'active' : ''}" data-pop="multitask"
+                data-cf="${mtOn ? 'chalk' : 'base'}" data-c="4" ${mtOn ? 'data-notch="1"' : ''}>&bull;&bull;&bull;</button>`;
+    }
+    if (S.tbar === 'peek') {
+      return `
+        <div class="sbar-peek">
+          <div class="slim-left"><span class="abtn" data-go="notif" style="gap:6px"><strong>12:34</strong><span style="color:var(--flint-text-muted)">12/21</span><span class="st-notif-badge">3</span></span></div>
+          <button class="slim-mt ${mtOn ? 'active' : ''}" data-pop="multitask" data-cf="${mtOn ? 'chalk' : 'plate'}" data-c="4" ${mtOn ? 'data-notch="1"' : ''}>&bull;&bull;&bull;</button>
+          <div class="slim-right">
+            <button class="slim-btn" data-pop="futaba" data-cf="plate" data-c="3">${ico('kbd', 'xs')}<span>OSK</span></button>
+            <span class="st-hit" data-go="cc" style="gap:6px"><span class="status-diamond on"></span>${ico('wifi', 'xs')}${ico('bt', 'xs')}${segmentedMeter(5, 0.84)}<span>84%</span><span class="bolt-amber">${ico('bolt', 'xs')}</span></span>
+            <button class="sbar-ctrl" data-go="cc" data-cf="plate" data-c="4" data-corners="tr"><span>CTRL</span>${ico('ctrl', 'xs')}</button>
+          </div>
+        </div>`;
+    }
+    return `
+      <div class="sbar-slim">
+        <div class="slim-left"><span class="abtn" data-go="notif" style="gap:6px"><strong>12:34</strong><span style="color:var(--flint-text-muted)">12/21</span><span class="st-notif-badge">3</span></span></div>
+        <button class="slim-mt ${mtOn ? 'active' : ''}" data-pop="multitask" data-cf="${mtOn ? 'chalk' : 'plate'}" data-c="4" ${mtOn ? 'data-notch="1"' : ''}>&bull;&bull;&bull;</button>
+        <div class="slim-right">
+          <button class="slim-btn" data-pop="futaba" data-cf="plate" data-c="3">${ico('kbd', 'xs')}<span>OSK</span></button>
+          <span class="st-hit" data-go="cc" style="gap:6px"><span class="status-diamond on"></span>${ico('wifi', 'xs')}${ico('bt', 'xs')}${segmentedMeter(5, 0.84)}<span>84%</span><span class="bolt-amber">${ico('bolt', 'xs')}</span></span>
+        </div>
+      </div>`;
+  }
+
+  // Desktop / Laptop & Tablet WINDOWED: Stepped Center Island bar
+  const isDesk = S.dev === 'desktop';
+  const modeLabel = S.mode === 'split' ? 'SPLIT' : S.mode === 'windowed' ? 'WINDOWED' : S.mode === 'slide' ? 'SLIDE' : 'FULL';
+  const modeActive = S.mode !== 'full';
+  const wt = WS_TITLES[S.ws] || WS_TITLES[1];
+  const wsSlots = [1,2,3,4].map(n => `<div class="ws-slot ${n === S.ws ? 'active' : (n <= 3 ? 'occ' : '')}" data-ws="${n}">0${n}</div>`).join('');
+  const mediaHtml = S.media ? `
+    <div class="sbar-vdiv"></div>
+    <div class="media-mini">
+      <div class="media-art">${albumArtSvg(20)}</div>
+      <div class="media-mini-title">AMBIENT_02</div>
+      <div class="media-mini-btns">
+        <button class="mctrl">&laquo;</button>
+        <button class="mctrl play" data-play="1">${S.playing ? '&#8214;' : '&#9654;'}</button>
+        <button class="mctrl">&raquo;</button>
+      </div>
+      <div class="media-prog-track"><div class="media-prog-fill" style="width:62%"></div></div>
+    </div>` : '';
+  const clusterRight = d.hasBatt
+    ? `${segmentedMeter(5, 0.84)}<span class="batt-pct">84%</span><span class="bolt-amber">${ico('bolt', 'xs')}</span>`
+    : `${ico('vol', 'xs')}${segmentedMeter(5, S.vol / 100)}<span class="batt-pct">${S.vol}%</span>`;
+
+  return `
+    <div class="sbar">
+      <div class="sbar-row">
+        <div class="sbar-left">
+          <button class="sbar-launch" data-go="launcher" data-cf="chalk" data-c="5" data-notch="1">${ico('flint', 'sm')}</button>
+          <div class="ws-tray well">${wsSlots}</div>
+          <button class="inlay-badge sbar-mode ${modeActive ? 'active' : ''}" data-pop="multitask" data-cf="${modeActive ? 'chalk' : 'plate'}" data-c="5" ${modeActive ? 'data-notch="1"' : ''}>${modeLabel}</button>
+          <div class="sbar-win well">${ico(wt.icon, 'xs')}<strong>${wt.app}</strong><span class="sep">//</span><span class="ctx">${S.ws === 3 ? 'attodao@' + d.host : wt.ctx}</span></div>
+        </div>
+        <div class="sbar-island">
+          <div class="sbar-clock" data-pop="calendar"><span class="hhmm">12:34</span><span class="pipe">|</span><span class="date">MON 21 DEC</span></div>
+          ${mediaHtml}
+        </div>
+        <div class="sbar-right">
+          <div class="sbar-sysmon well">
+            <div class="spark-read"><span class="spark-lbl">CPU</span><span class="spark-val" id="bar-cpu">${cpuVal}%</span><canvas class="spark-cv" data-spark="cpu" width="56" height="24"></canvas></div>
+            <span class="sys-sep"></span>
+            <div class="spark-read"><span class="spark-lbl">MEM</span><span class="spark-val" id="bar-mem">${memVal.toFixed(1)}G</span><canvas class="spark-cv" data-spark="mem" width="56" height="24"></canvas></div>
+          </div>
+          <div class="sbar-status well">
+            <span class="st-hit" data-pop="tailscale"><span class="status-diamond on"></span></span>
+            <span class="st-hit">${ico('mic', 'xs')}</span>
+            ${isDesk ? `<span class="st-hit ${S.hold ? 'danger' : ''}" data-pop="jobs">${ico('server', 'xs')}<span>2</span></span>` : ''}
+            <span class="st-notif-badge" data-go="notif">3</span>
+          </div>
+          <div class="sbar-cluster" data-go="cc" data-cf="plate" data-c="4">${ico('wifi', 'xs')}${ico('bt', 'xs')}${clusterRight}</div>
+          <button class="sbar-ctrl ${S.screen === 'cc' ? 'active' : ''}" data-go="${S.screen === 'cc' ? 'workspace' : 'cc'}" data-cf="${S.screen === 'cc' ? 'chalk' : 'plate'}" data-c="6" data-corners="tr" ${S.screen === 'cc' ? 'data-notch="1"' : ''}><span>CTRL</span>${ico('ctrl', 'xs')}</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ==================== CUSTOMIZABLE & REORDERABLE DOCK ==================== */
+function renderDock(isPeek = false) {
+  const isTab = DEVS[S.dev].tablet;
+  const isReorder = S.pop === 'dock-reorder';
+  const pinnedNames = isTab ? S.dockPinned : S.dockPinnedPC;
+  const pinnedSet = new Set(pinnedNames);
+  const recentCandidates = isTab ? ['Arcaea', 'Zed', 'Obsidian'] : ['Amazon Music', 'Pandora'];
+  const recentNames = recentCandidates.filter(n => !pinnedSet.has(n)).slice(0, 2);
+
+  const diag = (dim = false) => `<div class="dock-diag ${dim ? 'dimmed' : ''}"><svg width="10" height="32" viewBox="0 0 10 32"><line x1="9" y1="1" x2="1" y2="31" stroke="#383E47" stroke-width="1"/></svg></div>`;
+  const slotHtml = (name, idx, isPinned) => {
+    const app = APP_MAP[name]; if (!app) return '';
+    const run = RUNNING_STATE[name];
+    const isGhost = isReorder && isPinned && name === 'Floorp';
+    const dimCls = isReorder && !isPinned ? 'dimmed' : '';
+    const dropBefore = isReorder && isPinned && idx === 1 ? `<div class="drop-insert" id="drop-insert"></div>` : '';
+    return `${dropBefore}<div class="dock-slot ${isGhost ? 'ghost' : 'well'} ${dimCls}"
+        ${isPinned ? `data-dock-pin="${idx}"` : ''} data-app="${name}" data-go="workspace" title="${name}">
+      ${isGhost ? '' : ico(app.icon, isTab ? 'lg' : 'md', app.color)}
+      ${!isGhost && app.android ? '<span class="android-micro">AND</span>' : ''}
+      ${!isGhost && run ? `<span class="dock-pip ${run === 'dim' ? 'dim' : ''}"></span>` : ''}
+    </div>`;
+  };
+  const launchKey = `<div class="dock-slot launch ${isReorder ? 'dimmed' : ''}" data-go="launcher" data-cf="chalk" data-c="5" data-corners="tr" data-notch="1">${ico('grid', isTab ? 'md' : 'sm')}</div>`;
+  const liftedHtml = isReorder ? `
+    <div class="dock-lifted" id="dock-lifted" data-cf="plate" data-c="6" data-spark-top="1" data-notch="1">
+      <span class="arr l">&lsaquo;</span>
+      ${ico(APP_MAP.Floorp.icon, 'lg', APP_MAP.Floorp.color)}
+      <span class="arr r">&rsaquo;</span>
+    </div>` : '';
+
+  return `
+    <div class="dock ${isPeek ? 'peek' : ''} ${isReorder ? 'reordering' : ''}" id="dock-tray" data-cf="base" data-c="6" data-inset="1">
+      ${liftedHtml}
+      ${isTab
+        ? `${pinnedNames.map((n, i) => slotHtml(n, i, true)).join('')}${diag(isReorder)}${recentNames.map((n, i) => slotHtml(n, i, false)).join('')}${diag(isReorder)}${launchKey}`
+        : `${launchKey}${diag()}${pinnedNames.map((n, i) => slotHtml(n, i, true)).join('')}${diag()}${recentNames.map((n, i) => slotHtml(n, i, false)).join('')}`}
+    </div>`;
+}
+
+function renderNavBar() {
+  if (!DEVS[S.dev].tablet) return '';
+  if (S.nav === 'buttons') {
+    return `<div class="nav3">
+      <div class="nav3-btn" data-go="workspace" data-cf="plate" data-c="4">${ico('back', 'md')}</div>
+      <div class="nav3-btn ${S.screen === 'home' ? 'active' : ''}" data-go="home" data-cf="${S.screen === 'home' ? 'chalk' : 'plate'}" data-c="4" ${S.screen === 'home' ? 'data-notch="1"' : ''}>${ico('home', 'md')}</div>
+      <div class="nav3-btn ${S.screen === 'recents' ? 'active' : ''}" data-go="recents" data-cf="${S.screen === 'recents' ? 'chalk' : 'plate'}" data-c="4" ${S.screen === 'recents' ? 'data-notch="1"' : ''}>${ico('recents', 'md')}</div>
+      <div class="nav3-right">
+        <div class="nav3-btn" style="width:40px" data-pop="dock-peek" data-cf="plate" data-c="4">${ico('grid', 'sm')}</div>
+        <div class="nav3-btn" style="width:40px" data-pop="futaba" data-cf="plate" data-c="4">${ico('kbd', 'sm')}</div>
+      </div>
+    </div>`;
+  }
+  return `<div class="nav-gesture" data-pop="dock-peek" title="Dock Peek / Home"></div>`;
+}
+
+/* ==================== HOME SCREEN: WIDGETS + CATEGORY TABS + A→Z DRAWER ==================== */
+function renderHome() {
+  const isPort = S.dev === 'tab-port';
+  const filtered = S.cat === 'all' ? APP_CATALOG : APP_CATALOG.filter(a => a.cats.includes(S.cat));
+  const ctxOpen = S.pop === 'app-menu';
+  const thumbH = filtered.length > 12 ? 58 : (filtered.length > 6 ? 78 : 100);
+
+  return `
+    <div class="home-wrap">
+      <div class="home-widgets">
+        <div class="wcard chalk" data-pop="calendar" data-cf="chalk" data-c="10" data-inset="1" data-notch="1">
+          <div class="wcard-kicker"><span>CLOCK // ${DEVS[S.dev].host.toUpperCase()}</span>${ico('cal', 'xs')}</div>
+          <div><div class="wcard-clock">12:34</div><div class="wcard-sub" style="margin-top:6px"><span>12月21日 (月)</span><span>&middot;</span><span>Toyoake 9&deg;C</span></div></div>
+          <div class="wcard-sub" style="justify-content:space-between">
+            <span style="display:inline-flex;align-items:center;gap:6px"><span class="status-diamond on"></span><span>Tailscale</span></span>
+            <span style="display:inline-flex;align-items:center;gap:6px">${segmentedMeter(5, 0.84, 'on-chalk')}<strong>84%</strong></span>
+          </div>
+        </div>
+        <div class="wcard flint" data-pop="calendar" data-cf="base" data-c="10" data-inset="1">
+          <div class="wcard-kicker"><span>ATTODAO</span>${ico('cal', 'xs')}</div>
+          <div class="ag-list">
+            <div class="ag-row"><span class="ag-tick"></span><span class="ag-time">14:00</span><span>pale-flint モック確認</span></div>
+            <div class="ag-row"><span class="ag-tick dim"></span><span class="ag-time">18:30</span><span>NixOS 更新確認</span></div>
+            <div class="ag-row"><span class="ag-tick dim"></span><span class="ag-time">21:00</span><span>セッション整理</span></div>
+          </div>
+        </div>
+        <div class="wcard flint w-media" data-cf="base" data-c="10" data-inset="1">
+          <div class="wcard-kicker"><span>AMAZON MUSIC</span>${ico('music', 'xs')}</div>
+          <div class="w-media-row">
+            <div class="w-album">${albumArtSvg(36)}</div>
+            <div class="w-m-meta"><div class="w-m-title">Nightfall Suite</div><div class="w-m-artist">Indigo Chamber</div>
+              ${isPort ? `<div class="media-prog-track" style="position:relative;margin-top:8px"><div class="media-prog-fill" style="width:62%"></div></div>` : ''}
+            </div>
+          </div>
+          ${!isPort ? `<div class="media-prog-track" style="position:relative"><div class="media-prog-fill" style="width:62%"></div></div>` : ''}
+          <div class="w-m-ctrls">
+            <button class="w-m-btn" data-cf="plate" data-c="4">&laquo;</button>
+            <button class="w-m-btn play" data-play="1" data-cf="chalk" data-c="4" data-notch="1">${S.playing ? '&#8214;' : '&#9654;'}</button>
+            <button class="w-m-btn" data-cf="plate" data-c="4">&raquo;</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="tab-strip">
+          <div class="cat-tabs">
+            ${CATS.map(c => {
+              const cnt = c.id === 'all' ? APP_CATALOG.length : APP_CATALOG.filter(a => a.cats.includes(c.id)).length;
+              const on = S.cat === c.id;
+              return `<button class="cat-tab ${on ? 'active' : ''}" data-cat="${c.id}" data-tab="${on ? 'active' : 'idle'}">
+                <span>${c.label}</span><span class="tab-cnt">${cnt}</span>
+              </button>`;
+            }).join('')}
+          </div>
+          <div class="sort-pill well"><strong>A&rarr;Z</strong><span>//</span><span>${String(filtered.length).padStart(2, '0')}</span></div>
+        </div>
+
+        <div class="drawer-body">
+          <div class="drawer-frame" data-cf="base" data-c="8" data-corners="tr,bl,br" data-inset="0"></div>
+          <div class="drawer-scroll-wrap">
+            <div class="drawer-grid" id="drawer-grid">
+              ${filtered.map(a => {
+                const isCtx = ctxOpen && S.menuApp === a.name;
+                return `<div class="app-tile ${isCtx ? 'ctx-active' : ''}" data-app="${a.name}" data-go="workspace">
+                  <div class="app-sq" data-cf="plate" data-c="8" data-corners="tr" ${isCtx ? 'data-spark-top="1" data-notch="1"' : ''}>
+                    <div class="app-sq-inner well">${ico(a.icon, 'xl', a.color)}</div>
+                    ${a.android ? '<span class="android-micro">AND</span>' : ''}
+                  </div>
+                  <div class="app-lbl">${a.name}</div>
+                </div>`;
+              }).join('')}
+            </div>
+            <div class="drawer-rail"><div class="drawer-thumb" id="drawer-thumb" style="height:${thumbH}%"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    ${renderDock(false)}
+    ${renderNavBar()}`;
+}
+
+/* ==================== WORKSPACE ==================== */
+function zedCodeBody() {
+  return `
+    <div class="cl"><span class="cn">01</span><span><span class="ck">pragma</span> ComponentBehavior: Bound</span></div>
+    <div class="cl"><span class="cn">02</span><span><span class="ck">import</span> QtQuick</span></div>
+    <div class="cl"><span class="cn">03</span><span><span class="ck">import</span> QtQuick.Shapes</span></div>
+    <div class="cl"><span class="cn">04</span><span></span></div>
+    <div class="cl"><span class="cn">05</span><span class="cm">// Architectural Mineral surface primitive</span></div>
+    <div class="cl"><span class="cn">06</span><span>ChamferSurface {</span></div>
+    <div class="cl"><span class="cn">07</span><span>&nbsp;&nbsp;property color fillColor: Theme.flintBase</span></div>
+    <div class="cl"><span class="cn">08</span><span>&nbsp;&nbsp;property color borderColor: Theme.hairlineOuter</span></div>
+    <div class="cl"><span class="cn">09</span><span>&nbsp;&nbsp;property int chamferSize: ThemeTokens.chamferLg</span></div>
+    <div class="cl"><span class="cn">10</span><span>&nbsp;&nbsp;property bool topSparkActive: window.focused</span></div>
+    <div class="cl"><span class="cn">11</span><span>&nbsp;&nbsp;readonly property color spark: <span class="cs">"#E0A35C"</span><span class="cur-blk"></span></span></div>
+    <div class="cl"><span class="cn">12</span><span>}</span></div>`;
+}
+function footBody(host) {
+  return `
+    <div class="cl"><span class="term-prompt">attodao@${host}</span><span>$ git status -sb</span></div>
+    <div class="cl"><span class="cm">## main...origin/main</span></div>
+    <div class="cl"><span>&nbsp;</span></div>
+    <div class="cl"><span class="term-prompt">attodao@${host}</span><span>$ pale-flint-ctl status</span></div>
+    <div class="cl"><span>profile     = ${DEVS[S.dev].tablet ? 'tablet' : 'desktop'}</span></div>
+    <div class="cl"><span>topBar      = ${DEVS[S.dev].tablet ? S.tbar : 'always'}</span></div>
+    <div class="cl"><span>mode        = ${S.mode}</span></div>
+    <div class="cl"><span>blur        = false</span></div>
+    <div class="cl"><span>&nbsp;</span></div>
+    <div class="cl"><span class="term-prompt">attodao@${host}</span><span>$ heavy run -- nix flake check</span></div>
+    <div class="cl"><span style="color:var(--chalk-surface)">[OK]</span><span class="cm"> format &middot; qml-lint &middot; qml-tests</span></div>
+    <div class="cl"><span class="term-prompt">attodao@${host}</span><span>$ <span class="cur-blk"></span></span></div>`;
+}
+function renderWin(cls, app, ctx, icon, bodyHtml, focused) {
+  return `<div class="win ${cls} ${focused ? 'focused' : ''}" data-cf="win" data-c="10" ${focused ? 'data-spark-top="1"' : ''}>
+    <div class="win-hdr">
+      <div class="win-title">${ico(icon, 'xs')}<strong>${app}</strong><span class="sep">//</span><span>${ctx}</span></div>
+      <button class="mt-grip" data-pop="multitask">[&bull;&bull;&bull;]</button>
+      <div class="win-acts">
+        <button class="win-act" data-mode="split">${ico('split', 'xs')}</button>
+        <button class="win-act" data-mode="full">${ico('full', 'xs')}</button>
+        <button class="win-act" data-go="home">${ico('close', 'xs')}</button>
+      </div>
+    </div>
+    <div class="win-body">${bodyHtml}</div>
+  </div>`;
+}
+
+function renderWorkspace() {
+  const host = DEVS[S.dev].host;
+  const isTab = DEVS[S.dev].tablet;
+  const edgeCls = isTab
+    ? (S.tbar === 'slim' ? 'below-slim' : (S.tbar === 'hide' ? 'has-float-mt' : ''))
+    : '';
+
+  if (S.mode === 'full') {
+    return `<div class="ws-edge ${edgeCls}">
+      <div class="edge-pane focused">
+        <div class="edge-app-bar"><span><strong>ZED</strong><span class="sep">//</span>shell/components/ChamferSurface.qml</span><span class="micro">FULL</span></div>
+        <div class="edge-body">${zedCodeBody()}</div>
+      </div>
+    </div>${renderNavBar()}`;
+  }
+  if (S.mode === 'split') {
+    return `<div class="ws-edge ${edgeCls}">
+      <div class="edge-pane focused">
+        <div class="edge-app-bar"><span><strong>ZED</strong><span class="sep">//</span>shell/components/ChamferSurface.qml</span><span class="micro" style="color:var(--spark-amber)">FOCUSED</span></div>
+        <div class="edge-body">${zedCodeBody()}</div>
+      </div>
+      <div class="edge-split-div"><div class="edge-split-grip"></div></div>
+      <div class="edge-pane">
+        <div class="edge-app-bar"><span><strong>FOOT</strong><span class="sep">//</span>attodao@${host}</span><span class="micro">SPLIT 50:50</span></div>
+        <div class="edge-body">${footBody(host)}</div>
+      </div>
+    </div>${renderNavBar()}`;
+  }
+  if (S.mode === 'slide') {
+    return `<div class="ws-edge ${edgeCls}">
+      <div class="edge-pane">
+        <div class="edge-app-bar"><span><strong>ZED</strong><span class="sep">//</span>shell/components/ChamferSurface.qml</span><span class="micro">BACKGROUND</span></div>
+        <div class="edge-body">${zedCodeBody()}</div>
+      </div>
+    </div>
+    <div class="slide-panel">${renderWin('', 'HERMES', 'slide-over', 'spark',
+      `<div class="msg-box well"><div class="msg-meta"><span>HERMES</span><span>12:31</span></div>Auto-hide top bar preserved.</div>
+       <div class="msg-box well"><div class="msg-meta"><span>INPUT</span><span>NOW</span></div><span class="cur-blk"></span></div>`, true)}</div>
+    ${renderNavBar()}`;
+  }
+  return `<div class="ws-freeform">
+    ${renderWin('ff-back', 'FLOORP', 'docs.quickshell.org', 'globe', `<div class="cl"><span class="cm">// Windowed mode</span></div>`, false)}
+    ${renderWin('ff-side', 'HERMES', 'agent', 'spark', `<div class="msg-box well"><div class="msg-meta"><span>HERMES</span><span>12:31</span></div>Windowed mode keeps FreeformHeader + StashTab + Dock.</div>`, false)}
+    ${renderWin('ff-main', 'ZED', 'shell/components/ChamferSurface.qml', 'code', zedCodeBody(), true)}
+  </div>
+  <div class="stash-tab" data-pop="multitask" data-cf="base" data-c="6" data-corners="tl,bl"><div class="stash-bar"></div>${ico('chat', 'xs')}</div>
+  ${renderDock(false)}${renderNavBar()}`;
+}
+
+/* ==================== POPUPS ==================== */
+function renderAppContextMenu() {
+  const app = APP_MAP[S.menuApp] || APP_CATALOG[0];
+  const isPinned = S.dockPinned.includes(app.name);
+  return `
+    <div class="scrim" data-close="1" style="z-index:52"></div>
+    <div class="app-ctx-menu" id="app-ctx-menu" data-cf="base" data-c="8" data-inset="1">
+      <div class="ctx-head">
+        ${ico(app.icon, 'md', app.color)}
+        <span class="ctx-head-name">${app.name}</span>
+        <span class="ctx-tag">${app.android ? 'ANDROID' : 'LINUX'}</span>
+      </div>
+      <div class="ctx-item" data-mode="split" data-go="workspace">${ico('split', 'sm')}<span>Split View で開く</span></div>
+      <div class="ctx-item" data-mode="slide" data-go="workspace">${ico('slide', 'sm')}<span>Slide Over で開く</span></div>
+      <div class="ctx-item" data-mode="windowed" data-go="workspace">${ico('win', 'sm')}<span>フローティングで開く</span></div>
+      <div class="ctx-sep"></div>
+      <div class="ctx-item" data-pinapp="${app.name}">${ico('pin', 'sm')}<span>${isPinned ? 'Dock から外す' : 'Dock に配置'}</span></div>
+      ${app.android ? `<div class="ctx-sep"></div><div class="ctx-item danger" data-close="1">${ico('trash', 'sm')}<span>アンインストール</span></div>` : ''}
+    </div>`;
+}
+
+function renderMultitaskPopover() {
+  const modes = [['full','FULL','full'],['split','SPLIT','split'],['slide','SLIDE','slide'],['windowed','WINDOW','win']];
+  return `<div class="mt-menu" id="mt-menu" data-cf="base" data-c="6" data-inset="1">
+    <div class="mt-grid">${modes.map(([k, l, ic]) => {
+      const on = S.mode === k;
+      return `<div class="mt-tile ${on ? 'active' : ''}" data-mode="${k}" data-cf="${on ? 'chalk' : 'plate'}" data-c="5" data-corners="tr" ${on ? 'data-notch="1"' : ''}>${ico(ic, 'md')}<span>${l}</span></div>`;
+    }).join('')}</div>
+    <div class="mt-ctx-row">
+      ${S.mode === 'split' ? `<div class="mt-ctx-btn" data-close="1" data-cf="plate" data-c="4">${ico('swap', 'xs')}<span>SWAP</span></div><div class="mt-ctx-btn" data-close="1" data-cf="plate" data-c="4"><span>50 : 50</span></div>`
+        : `<div class="mt-ctx-btn" data-close="1" data-cf="plate" data-c="4">${ico('stash', 'xs')}<span>STASH</span></div>`}
+      <div class="mt-ctx-btn danger" data-go="home" data-cf="plate" data-c="4">${ico('close', 'xs')}<span>CLOSE</span></div>
+    </div>
+  </div>`;
+}
+
+function renderToggleTile(key, iconName, label, sub = '', compact = false) {
+  const on = !!S.toggles[key];
+  if (compact) return `<div class="toggle-tile compact ${on ? 'on' : ''}" data-tog="${key}" data-cf="${on ? 'chalk' : 'plate'}" data-c="5" data-corners="tr" ${on ? 'data-notch="1"' : ''}>${ico(iconName, 'sm')}<span class="tt-lbl">${label}</span></div>`;
+  return `<div class="toggle-tile ${on ? 'on' : ''}" data-tog="${key}" data-cf="${on ? 'chalk' : 'plate'}" data-c="6" data-corners="tr" ${on ? 'data-notch="1"' : ''}>
+    <div class="tt-top">${ico(iconName, 'sm')}<span class="tt-sub">${on ? 'ON' : 'OFF'}</span></div>
+    <div><div class="tt-lbl">${label}</div>${sub ? `<div class="tt-sub">${sub}</div>` : ''}</div>
+  </div>`;
+}
+
+function renderControlCenter() {
+  const isTab = DEVS[S.dev].tablet, host = DEVS[S.dev].host.toUpperCase();
+  return `${renderWorkspace()}<div class="scrim" data-go="workspace"></div>
+    <div class="cc-panel" data-cf="base" data-c="10" data-inset="1">
+      <div class="cc-head"><div class="cc-title">${ico('ctrl', 'sm')}<span>CONTROL CENTER // ${host}</span></div><button class="abtn" data-go="workspace" style="width:26px;height:24px" data-cf="plate" data-c="4">${ico('close', 'xs')}</button></div>
+      <div class="cc-row1">
+        <div class="cc-2x2">${renderToggleTile('wifi','wifi','WI-FI','AttO-5G')}${renderToggleTile('bt','bt','BT','XM5')}${renderToggleTile('tailscale','flint','TAILSCALE','ATTOFORT')}${renderToggleTile('dnd','dnd','DND','ALERTS')}</div>
+        <div class="cc-media" data-cf="plate" data-c="6" data-corners="tr">
+          <div class="cc-media-top"><div class="cc-media-art">${albumArtSvg(38)}</div><div style="min-width:0"><div class="cc-media-title">Nightfall Suite</div><div class="cc-media-artist">Indigo Chamber</div></div></div>
+          <div class="media-prog-track" style="position:relative;margin:2px 0"><div class="media-prog-fill" style="width:62%"></div></div>
+          <div class="cc-media-ctrls"><button class="cc-media-btn">&laquo;</button><button class="cc-media-btn play" data-play="1">${S.playing ? '&#8214;' : '&#9654;'}</button><button class="cc-media-btn">&raquo;</button></div>
+        </div>
+      </div>
+      <div class="cc-row2">
+        <div class="cc-2x2">${renderToggleTile('rotate','rotate','ROTATE','LOCK')}${renderToggleTile('night','moon','NIGHT','4500K')}${renderToggleTile('windowed','win','WINDOW','MODE')}${isTab ? renderToggleTile('osk','kbd','FUTABA','OSK') : renderToggleTile('game','rec','HEVC','REC')}</div>
+        <div class="cc-sliders">${vSliderHtml('bri','BRI','sun',S.bri)}${vSliderHtml('vol','VOL','vol',S.vol)}</div>
+      </div>
+      <div class="cc-strip">${renderToggleTile('game','game','GAME','',true)}${renderToggleTile('dim','dim','DIM','',true)}${renderToggleTile('note','note','NOTE','',true)}${renderToggleTile('droid','droid','DROID','',true)}${renderToggleTile('clip','clip','CLIP','',true)}${renderToggleTile('hz','hz','144HZ','',true)}${renderToggleTile('chglim','bolt','80%','',true)}</div>
+      <div class="periph-strip well">
+        <div class="periph-item"><div class="periph-top"><span>ATTOPAD</span><strong>84%</strong></div>${segmentedMeter(5,0.84,'wide')}</div>
+        <div class="periph-item"><div class="periph-top"><span>WF-1000XM5</span><strong>72%</strong></div>${segmentedMeter(5,0.72,'wide')}</div>
+        <div class="periph-item"><div class="periph-top"><span>KEYCHRON</span><strong>95%</strong></div>${segmentedMeter(5,0.95,'wide','amber')}</div>
+      </div>
+      <div class="cc-footer"><div class="cc-foot-btns">
+        <button class="cc-foot-btn" data-go="primitives" data-cf="plate" data-c="4">${ico('settings','xs')}<span>SPEC</span></button>
+        <button class="cc-foot-btn" data-go="lock" data-cf="plate" data-c="4">${ico('lock','xs')}<span>LOCK</span></button>
+        <button class="cc-foot-btn" data-go="greeter" data-cf="plate" data-c="4">${ico('power','xs')}<span>POWER</span></button>
+      </div><span class="micro" style="color:var(--flint-text-muted)">${host} // V5</span></div>
+    </div>`;
+}
+
+function calendarBodyHtml() {
+  const wds = ['SU','MO','TU','WE','TH','FR','SA'], evDays = new Set([21,24,28]);
+  let cells = wds.map(w => `<div class="cal-wd">${w}</div>`).join('') + `<div class="cal-cell out">29</div><div class="cal-cell out">30</div>`;
+  for (let d = 1; d <= 31; d++) cells += `<div class="cal-cell ${d===21?'today':''} ${d===S.calDay?'sel':''}" data-calday="${d}">${d}${evDays.has(d)?'<span class="cal-ev"></span>':''}</div>`;
+  cells += `<div class="cal-cell out">1</div><div class="cal-cell out">2</div>`;
+  return `<div><div class="cal-hdr"><strong style="font-size:12px;letter-spacing:0.08em">2026 // DEC</strong><div style="display:inline-flex;gap:4px"><button class="abtn" data-calday="21" style="height:22px;padding:0 7px" data-cf="plate" data-c="4">TODAY</button><button class="abtn" style="width:22px;height:22px" data-cf="plate" data-c="4">${ico('chevl','xs')}</button><button class="abtn" style="width:22px;height:22px" data-cf="plate" data-c="4">${ico('chev','xs')}</button></div></div>
+    <div class="cal-grid">${cells}</div><div style="height:1px;background:var(--hairline-inner);margin:10px 0"></div>
+    <div class="ag-list"><div class="ag-row"><span class="ag-tick"></span><span class="ag-time">14:00</span><span>pale-flint モック確認</span></div><div class="ag-row"><span class="ag-tick dim"></span><span class="ag-time">18:30</span><span>NixOS 更新確認</span></div></div></div>`;
+}
+function renderNotifShade() {
+  return `${renderWorkspace()}<div class="scrim" data-go="workspace"></div>
+    <div class="shade-panel" data-cf="base" data-c="10" data-inset="1">
+      <div class="cc-head"><div class="cc-title">${ico('bell','sm')}<span>NOTIFICATIONS // ATTODAO</span></div><button class="abtn" data-go="workspace" style="width:26px;height:24px" data-cf="plate" data-c="4">${ico('close','xs')}</button></div>
+      <div class="well" style="padding:12px">${calendarBodyHtml()}</div>
+      <div class="notif-card well"><div class="notif-ico">${ico('spark','sm')}</div><div class="notif-meta"><div class="notif-top"><strong>HERMES</strong><span>12:31</span></div><div class="notif-msg">CI green &middot; AttODao/dotfiles</div></div></div>
+      <div class="notif-card well"><div class="notif-ico">${ico('chat','sm')}</div><div class="notif-meta"><div class="notif-top"><strong>DISCORD [AND]</strong><span>12:14</span></div><div class="notif-msg">#dev: v5 mock review</div></div></div>
+      <div class="notif-card well"><div class="notif-ico">${ico('mail','sm')}</div><div class="notif-meta"><div class="notif-top"><strong>THUNDERBIRD</strong><span>11:48</span></div><div class="notif-msg">Forgejo: PR #42 merged</div></div></div>
+    </div>`;
+}
+function renderLauncher() {
+  const rows = S.lmode==='svc' ? [['attos-jobs-agent.service','ACTIVE','server',true],['tailscaled.service','ACTIVE','flint',false]]
+    : S.lmode==='calc' ? [['3200 / 2  =  1600','COPY','ctrl',true],['2136 / 2  =  1068','COPY','ctrl',false]]
+    : [['ZED','dev.zed.Zed','code',true],['HERMES','com.nousresearch.hermes','spark',false],['FLOORP','floorp','globe',false],['OBSIDIAN','md.obsidian.Obsidian','book',false],['FOOT','footclient','term',false]];
+  return `${renderWorkspace()}<div class="scrim" data-go="${DEVS[S.dev].tablet?'home':'workspace'}"></div>
+    <div class="launcher" data-cf="base" data-c="10" data-inset="1">
+      <div class="search-in well">${ico('search','sm')}<span>${S.lmode==='svc'?'/svc ':S.lmode==='calc'?'= 3200/2':'ZED'}</span><span class="caret"></span></div>
+      <div class="mode-row">${[['apps','APPS'],['emoji','/SYM'],['svc','/SVC'],['calc','CALC']].map(([k,l])=>`<button class="inlay-badge ${S.lmode===k?'active':''}" data-lmode="${k}" data-cf="${S.lmode===k?'chalk':'plate'}" data-c="4" ${S.lmode===k?'data-notch="1"':''}>${l}</button>`).join('')}</div>
+      <div style="display:flex;flex-direction:column;gap:5px">${rows.map(([n,t,ic,sel])=>`<div class="l-row ${sel?'sel':''}" data-go="workspace" data-cf="${sel?'chalk':'well'}" data-c="4" data-corners="tr" ${sel?'data-notch="1"':''}>${ico(ic,'sm')}<span class="l-row-name">${n}</span><span class="l-row-tag">${t}</span></div>`).join('')}</div>
+    </div>`;
+}
+function renderRecents() {
+  const cards = [['FLOORP','docs.quickshell.org','globe',false],['ZED','ChamferSurface.qml','code',true],['FOOT','attodao@'+DEVS[S.dev].host,'term',false]];
+  return `<div class="scrim" data-go="home"></div><div class="recents-wrap">${cards.map(([t,s,ic,f])=>`<div class="rcard" data-cf="base" data-c="10" ${f?'data-spark-top="1"':''}>
+    <div class="rcard-hdr"><span style="display:inline-flex;align-items:center;gap:6px">${ico(ic,'sm')}<span>${t} // ${s}</span></span><button class="win-act" data-go="home">${ico('close','xs')}</button></div>
+    <div class="rcard-prev well"><div>&gt; ${t}</div><div>&gt; ${s}</div><div style="margin-top:12px;height:6px;width:62%;background:#25292E"></div></div>
+    <div class="rcard-acts"><button class="mt-ctx-btn" data-go="workspace" data-mode="split" data-cf="plate" data-c="4">${ico('split','xs')}<span>SPLIT</span></button><button class="mt-ctx-btn" data-go="workspace" data-mode="full" data-cf="chalk" data-c="4" data-notch="1" style="color:var(--ink-on-chalk)">${ico('full','xs')}<span>FULL</span></button></div>
+  </div>`).join('')}</div>${renderNavBar()}`;
+}
+function renderAuth(isGreeter) {
+  const isTab = DEVS[S.dev].tablet, host = DEVS[S.dev].host.toUpperCase();
+  const keys = ['1','2','3','4','5','6','7','8','9','DEL','0','OK'];
+  if (!isGreeter && S.lockStage === 'cover') {
+    return `<div class="auth-screen"><div><div class="auth-clock-time">12:34</div><div class="auth-clock-date">MON 21 DEC // ${host}</div></div>
+      <div class="cover-summary"><div class="notif-card well"><div class="notif-ico">${ico('spark','sm')}</div><div class="notif-meta"><div class="notif-top"><strong>HERMES</strong><span>12:31</span></div><div class="notif-msg">CI green &middot; AttODao/dotfiles</div></div></div></div>
+      <div class="micro" style="position:absolute;bottom:24px;color:var(--flint-text-muted);cursor:pointer" data-lock="auth">SWIPE UP TO UNLOCK</div><div class="nav-gesture" data-lock="auth"></div></div>`;
+  }
+  return `<div class="auth-screen">${isGreeter?`<div class="g-top"><span style="display:inline-flex;align-items:center;gap:8px"><span class="status-diamond on"></span><span>${host} // ${isTab?'DSI-1':'DP-1'}</span></span><span style="display:inline-flex;align-items:center;gap:12px">${ico('wifi','xs')}${DEVS[S.dev].hasBatt?`${segmentedMeter(5,0.84)}<span>84%</span>`:'ETHERNET'}</span></div>`:''}
+    <div><div class="auth-clock-time" style="font-size:${isGreeter?56:64}px">12:34</div><div class="auth-clock-date">MON 21 DEC</div></div>
+    <div class="auth-card" data-cf="base" data-c="10" data-inset="1" data-spark-top="1">
+      <div class="auth-avatar" data-cf="chalk" data-c="6" data-corners="tr" data-notch="1">A</div>
+      <div class="mono" style="font-size:13px;font-weight:700;letter-spacing:0.1em">ATTO // attodao</div>
+      <div class="pin-pips"><span class="pin-pip on"></span><span class="pin-pip on"></span><span class="pin-pip on"></span><span class="pin-pip on"></span><span class="pin-pip"></span><span class="pin-pip"></span></div>
+      ${isTab?`<div class="pin-pad">${keys.map(k=>k==='OK'?`<div class="pin-k go" data-go="home" data-cf="chalk" data-c="5" data-notch="1">${ico('check','md')}</div>`:k==='DEL'?`<div class="pin-k" data-cf="plate" data-c="5">${ico('del','sm')}</div>`:`<div class="pin-k" data-cf="plate" data-c="5">${k}</div>`).join('')}</div>`
+      :`<div class="well" style="width:100%;height:40px;padding:0 12px;display:flex;align-items:center;justify-content:space-between"><span class="mono" style="font-size:11px;color:var(--flint-text-muted)">PIN / PASSKEY</span><button class="inlay-badge active" data-go="workspace" data-cf="chalk" data-c="4" data-notch="1" style="height:26px">ENTER</button></div>`}
+      ${isGreeter?`<div class="sess-row">${SESSIONS.map((sn,i)=>`<button class="inlay-badge ${S.gsess===i?'active':''}" data-gsess="${i}" data-cf="${S.gsess===i?'chalk':'plate'}" data-c="4" ${S.gsess===i?'data-notch="1"':''} style="font-size:9.5px">${sn}</button>`).join('')}</div>`:`<button class="abtn" data-lock="cover" style="color:var(--flint-text-muted)">CANCEL</button>`}
+    </div>
+    ${isGreeter?`<div class="g-power"><button class="g-pwr-btn" data-cf="plate" data-c="4">${ico('moon','xs')}<span>SUSPEND</span></button><button class="g-pwr-btn" data-cf="plate" data-c="4">${ico('reboot','xs')}<span>REBOOT</span></button><button class="g-pwr-btn" data-cf="plate" data-c="4">${ico('power','xs')}<span>POWEROFF</span></button></div>`:''}</div>`;
+}
+
+function renderPopup() {
+  if (!S.pop) return '';
+  if (S.pop === 'app-menu' && S.screen === 'home') return renderAppContextMenu();
+  if (S.pop === 'dock-reorder') return `<div class="scrim" data-close="1" style="background:rgba(12,14,16,0.28);z-index:24"></div>`;
+  if (S.pop === 'multitask') return `<div class="scrim" data-close="1" style="background:rgba(12,14,16,0.2)"></div>${renderMultitaskPopover()}`;
+  if (S.pop === 'dock-peek') return `<div class="scrim" data-close="1" style="background:rgba(12,14,16,0.22)"></div>
+    <div class="dock-peek-actions" data-cf="base" data-c="5" data-inset="1">
+      <button class="dock-peek-btn ${S.mode==='split'?'active':''}" data-mode="split" data-cf="${S.mode==='split'?'chalk':'plate'}" data-c="4" ${S.mode==='split'?'data-notch="1"':''}>${ico('split','xs')}<span>SPLIT</span></button>
+      <button class="dock-peek-btn ${S.mode==='full'?'active':''}" data-mode="full" data-cf="${S.mode==='full'?'chalk':'plate'}" data-c="4" ${S.mode==='full'?'data-notch="1"':''}>${ico('full','xs')}<span>FULL</span></button>
+    </div>${renderDock(true)}`;
+  if (S.pop === 'futaba') {
+    const L = [['q','w','e','r','t'],['a','s','d','f','g'],['Shift','z','x','c','v'],['?123','Space']];
+    const R = [['y','u','i','o','p'],['h','j','k','l','BS'],['b','n','m',',','.'],['SKK','Enter']];
+    const mk = rows => rows.map(r => `<div class="fk-row">${r.map(k => {
+      const sp = ['Shift','?123','BS','SKK','Enter'].includes(k), w = k==='Space'||k==='Enter'?'w2':k==='Shift'||k==='?123'?'w15':'';
+      return `<div class="fk ${sp?'sp':''} ${w}" data-cf="${sp?'chalk':'plate'}" data-c="4" ${sp?'data-corners="tr" data-notch="1"':''}>${k}</div>`;
+    }).join('')}</div>`).join('');
+    return `<div class="futaba-wrap"><div class="futaba-half" data-cf="base" data-c="6" data-inset="1">${mk(L)}</div><div class="futaba-half" data-cf="base" data-c="6" data-inset="1">${mk(R)}</div></div>`;
+  }
+  if (S.pop === 'calendar') return `<div class="scrim" data-close="1" style="background:rgba(12,14,16,0.25)"></div><div class="pop-panel pop-cal" data-cf="base" data-c="8" data-inset="1">${calendarBodyHtml()}</div>`;
+  if (S.pop === 'jobs') return `<div class="scrim" data-close="1"></div><div class="pop-panel pop-modal" data-cf="base" data-c="10" data-inset="1"><div class="cc-head"><div class="cc-title">${ico('server','sm')}<span>ATTOS-JOBS // ATTODESK</span></div><button class="abtn" data-close="1" style="width:26px;height:24px" data-cf="plate" data-c="4">${ico('close','xs')}</button></div>${S.hold?`<div class="hold-bar"><span>SHUTDOWN HOLD // 01:42</span><span>DELAY INHIBITOR</span></div>`:''}<div class="job-row well">${ico('code','xs')}<span style="flex:1">nix build .#pale-flint</span><span style="color:var(--flint-text-muted)">3.4G</span></div><div class="job-row well">${ico('term','xs')}<span style="flex:1">hermes SSH session</span><span style="color:var(--flint-text-muted)">14M</span></div></div>`;
+  if (S.pop === 'tailscale') return `<div class="scrim" data-close="1"></div><div class="pop-panel pop-modal" data-cf="base" data-c="10" data-inset="1"><div class="cc-head"><div class="cc-title">${ico('flint','sm')}<span>TAILSCALE MESH</span></div><button class="abtn" data-close="1" style="width:26px;height:24px" data-cf="plate" data-c="4">${ico('close','xs')}</button></div>${[['attofort (Exit Node)','100.64.0.1',true],['attodesk','100.64.0.2',false],['attolap','100.64.0.5',false],['attobox','10.250.0.2',false]].map(([h,ip,on])=>`<div class="peer-row" data-cf="${on?'chalk':'well'}" data-c="4" ${on?'data-notch="1"':''} style="${on?'color:var(--ink-on-chalk);font-weight:700':''}"><span class="status-diamond ${on?'on':''}"></span><span>${h}</span><span class="peer-ip" style="${on?'color:#464950':''}">${ip}</span></div>`).join('')}</div>`;
+  if (S.pop === 'osd') return `<div class="pop-panel pop-osd" data-cf="base" data-c="6" data-inset="1">${hSliderHtml('vol','VOLUME','vol',S.vol)}</div>`;
+  return '';
+}
+
+function renderPrimitives() {
+  const tokens = [['flintBase','#1E2125'],['flintPlate','#25292E'],['flintWell','#141619'],['chalkSurface','#E6E5E0'],['chalkText','#EAE9E4'],['flintTextMuted','#8E959F'],['inkOnChalk','#181A1D'],['hairlineOuter','#383E47'],['hairlineInner','#2D323A'],['wellBorder','#0C0E10'],['sparkAmber','#E0A35C'],['sparkDim','#5A462F'],['dangerOxide','#C85A4A']];
+  return `<div class="spec-sheet"><div class="spec-head"><h1>pale-flint // Architectural Mineral UI Primitives (Dark Only)</h1><span>NO BLUR &middot; NO PILLS &middot; 45&deg; CHAMFER &middot; COLORED APP ICONS IN MINERAL FRAMES</span></div>
+    <div class="swatches">${tokens.map(([n,h])=>`<div class="swatch"><div class="sw-box" style="background:${h}"></div><div class="sw-name">${n}</div><div class="sw-hex">${h}</div></div>`).join('')}</div>
+    <div class="spec-grid">
+      <div class="spec-card" data-cf="base" data-c="10" data-inset="1"><div class="spec-sec-t">01 // ChamferSurface</div><div class="spec-row"><div style="padding:14px 16px;font-family:var(--font-mono);font-size:11px" data-cf="plate" data-c="10" data-inset="1">chamferLg + inset</div><div style="padding:14px 16px;font-family:var(--font-mono);font-size:11px" data-cf="plate" data-c="6" data-spark-top="1">topSparkActive</div><div style="padding:14px 16px;font-family:var(--font-mono);font-size:11px;color:var(--ink-on-chalk)" data-cf="chalk" data-c="8" data-corners="tr" data-notch="1">chalk + notch</div></div><div class="spec-sec-t">02 // InlayBadge</div><div class="spec-row"><span class="inlay-badge" data-cf="plate" data-c="4">INACTIVE</span><span class="inlay-badge active" data-cf="chalk" data-c="4" data-notch="1">ALL 18</span><span class="inlay-badge active" data-cf="chalk" data-c="4">3</span></div></div>
+      <div class="spec-card" data-cf="base" data-c="10" data-inset="1"><div class="spec-sec-t">03 // SparklineReadout &amp; SegmentedMeter</div><div class="well" style="padding:10px 12px;display:flex;gap:14px;align-items:center"><div class="spark-read"><span class="spark-lbl">CPU</span><span class="spark-val">${cpuVal}%</span><canvas class="spark-cv" data-spark="cpu" width="56" height="24"></canvas></div><span class="sys-sep"></span><div class="spark-read"><span class="spark-lbl">MEM</span><span class="spark-val">${memVal.toFixed(1)}G</span><canvas class="spark-cv" data-spark="mem" width="56" height="24"></canvas></div></div><div class="spec-row" style="justify-content:space-between"><span class="micro">5-SEG 84%</span>${segmentedMeter(5,0.84,'lg')}</div><div class="spec-row" style="justify-content:space-between"><span class="micro">CRITICAL 20%</span>${segmentedMeter(5,0.20,'lg','danger')}</div></div>
+      <div class="spec-card" data-cf="base" data-c="10" data-inset="1"><div class="spec-sec-t">04 // ChannelSlider &amp; ToggleTile</div><div style="display:grid;grid-template-columns:78px 78px 1fr;gap:12px;align-items:end">${vSliderHtml('bri','BRI','sun',S.bri)}${vSliderHtml('vol','VOL','vol',S.vol)}<div style="display:flex;flex-direction:column;gap:10px">${hSliderHtml('bri','BRI','sun',S.bri)}${hSliderHtml('vol','VOL','vol',S.vol)}</div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="toggle-tile" data-cf="plate" data-c="6" data-corners="tr"><div class="tt-top">${ico('dnd','sm')}<span class="tt-sub">OFF</span></div><div class="tt-lbl">DND</div></div><div class="toggle-tile on" data-cf="chalk" data-c="6" data-corners="tr" data-notch="1"><div class="tt-top">${ico('wifi','sm')}<span class="tt-sub">ON</span></div><div class="tt-lbl">WI-FI</div></div></div></div>
+    </div></div>`;
+}
+
+/* ==================== SVG CHAMFER & POSITIONING ENGINE ==================== */
+const CF_FILLS = { base:'#1E2125', plate:'#25292E', well:'#141619', chalk:'#E6E5E0', win:'#181B1F', danger:'#C85A4A' };
+function chamferPolyPoints(w, h, c, corners, inset = 0) {
+  const has = k => corners.has(k);
+  const tl = has('tl')?c:0, tr = has('tr')?c:0, br = has('br')?c:0, bl = has('bl')?c:0;
+  const x0=inset, y0=inset, x1=w-inset, y1=h-inset, d=inset*0.414;
+  return [[x0+(tl?tl-d:0),y0],[x1-(tr?tr-d:0),y0],[x1,y0+(tr?tr-d:0)],[x1,y1-(br?br-d:0)],[x1-(br?br-d:0),y1],[x0+(bl?bl-d:0),y1],[x0,y1-(bl?bl-d:0)],[x0,y0+(tl?tl-d:0)]].map(([x,y])=>`${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+}
+function applyChamferFrames(root) {
+  const NS = 'http://www.w3.org/2000/svg';
+  root.querySelectorAll('[data-cf]').forEach(el => {
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    el.querySelectorAll(':scope > .cf-bg, :scope > .cf-fg').forEach(n => n.remove());
+    const w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight); if (w <= 2 || h <= 2) return;
+    const kind = el.dataset.cf, fill = CF_FILLS[kind] || kind, isChalk = kind === 'chalk';
+    const c = Math.max(0, Math.min(parseFloat(el.dataset.c || '6'), Math.floor(Math.min(w, h) / 2)));
+    const corners = new Set((el.dataset.corners || 'tl,tr,bl,br').split(',').map(s => s.trim()).filter(Boolean));
+    const hasNotch = el.dataset.notch === '1'; if (hasNotch) corners.add('tr');
+    const bgSvg = document.createElementNS(NS, 'svg'); bgSvg.setAttribute('class','cf-bg'); bgSvg.setAttribute('viewBox',`0 0 ${w} ${h}`); bgSvg.setAttribute('preserveAspectRatio','none');
+    bgSvg.innerHTML = `<polygon points="${chamferPolyPoints(w,h,c,corners,0)}" fill="${fill}"/>`; el.insertBefore(bgSvg, el.firstChild);
+    let fg = `<polygon points="${chamferPolyPoints(w,h,c,corners,0.5)}" fill="none" stroke="${isChalk?'#C7C6BF':'#383E47'}" stroke-width="1"/>`;
+    if (el.dataset.inset === '1' && w > 18 && h > 18) fg += `<polygon points="${chamferPolyPoints(w,h,c,corners,3.5)}" fill="none" stroke="${isChalk?'rgba(24,26,29,0.16)':'#2D323A'}" stroke-width="1"/>`;
+    if (el.dataset.sparkTop === '1') fg += `<line x1="${corners.has('tl')?c:0}" y1="1.2" x2="${w-(corners.has('tr')?c:0)}" y2="1.2" stroke="#E0A35C" stroke-width="2.4"/>`;
+    if (hasNotch && c >= 4) { const n = Math.max(4, c - 1); fg += `<polygon points="${(w-n).toFixed(1)},0.5 ${(w-0.5).toFixed(1)},0.5 ${(w-0.5).toFixed(1)},${n.toFixed(1)}" fill="#E0A35C"/>`; }
+    const fgSvg = document.createElementNS(NS, 'svg'); fgSvg.setAttribute('class','cf-fg'); fgSvg.setAttribute('viewBox',`0 0 ${w} ${h}`); fgSvg.setAttribute('preserveAspectRatio','none');
+    fgSvg.innerHTML = fg; el.appendChild(fgSvg);
+  });
+}
+function applyFolderTabs(root) {
+  const NS = 'http://www.w3.org/2000/svg';
+  root.querySelectorAll('.cat-tab[data-tab]').forEach(el => {
+    el.querySelectorAll(':scope > .tab-bg, :scope > .tab-fg').forEach(n => n.remove());
+    const w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight);
+    if (w <= 4 || h <= 4) return;
+    const isActive = el.dataset.tab === 'active';
+    const c = isActive ? 7 : 6;
+    const sh = isActive ? h + 2 : h;
+
+    const bg = document.createElementNS(NS, 'svg');
+    bg.setAttribute('class', 'tab-bg');
+    bg.setAttribute('viewBox', `0 0 ${w} ${sh}`);
+    bg.setAttribute('width', String(w));
+    bg.setAttribute('height', String(sh));
+    bg.innerHTML = `<polygon points="0,${sh} 0,${c} ${c},0 ${w - c},0 ${w},${c} ${w},${sh}" fill="${isActive ? '#1E2125' : '#141619'}"/>`;
+    el.insertBefore(bg, el.firstChild);
+
+    const fg = document.createElementNS(NS, 'svg');
+    fg.setAttribute('class', 'tab-fg');
+    fg.setAttribute('viewBox', `0 0 ${w} ${sh}`);
+    fg.setAttribute('width', String(w));
+    fg.setAttribute('height', String(sh));
+    if (isActive) {
+      fg.innerHTML = `
+        <polyline points="0.5,${sh} 0.5,${c} ${c},0.5 ${w - c},0.5 ${w - 0.5},${c} ${w - 0.5},${sh}" fill="none" stroke="#383E47" stroke-width="1"/>
+        <line x1="${c}" y1="1.2" x2="${w - c}" y2="1.2" stroke="#E0A35C" stroke-width="2.4"/>`;
+    } else {
+      fg.innerHTML = `
+        <polyline points="0.5,${h - 0.5} 0.5,${c} ${c},0.5 ${w - c},0.5 ${w - 0.5},${c} ${w - 0.5},${h - 0.5}" fill="none" stroke="#2D323A" stroke-width="1"/>
+        <line x1="0" y1="${h - 0.5}" x2="${w}" y2="${h - 0.5}" stroke="#383E47" stroke-width="1"/>`;
+    }
+    el.appendChild(fg);
+  });
+}
+
+function applyStatusBarFrame(stage) {
+  const sbar = stage.querySelector('.sbar'), island = stage.querySelector('.sbar-island'); if (!sbar || !island) return;
+  const old = sbar.querySelector('.sbar-svg'); if (old) old.remove();
+  const d = DEVS[S.dev], W = Math.round(sbar.offsetWidth), H = d.barH, D = d.drop, TH = H + D + 2;
+  const sR = sbar.getBoundingClientRect(), iR = island.getBoundingClientRect(), sc = sR.width / Math.max(1, W);
+  const x1 = Math.round((iR.left - sR.left) / sc), x2 = Math.round((iR.right - sR.left) / sc);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class','sbar-svg'); svg.setAttribute('viewBox',`0 0 ${W} ${TH}`);
+  svg.innerHTML = `<polygon points="0,0 ${W},0 ${W},${H} ${x2+D},${H} ${x2},${H+D} ${x1},${H+D} ${x1-D},${H} 0,${H}" fill="#1E2125"/>
+    <polyline points="${x1-D+3},${H-2.5} ${x1+1},${H+D-2.5} ${x2-1},${H+D-2.5} ${x2+D-3},${H-2.5}" fill="none" stroke="#2D323A" stroke-width="1"/>
+    <polyline points="0,${H+0.5} ${x1-D},${H+0.5} ${x1},${H+D+0.5} ${x2},${H+D+0.5} ${x2+D},${H+0.5} ${W},${H+0.5}" fill="none" stroke="#383E47" stroke-width="1"/>
+    <line x1="${x1+6}" y1="${H+D-0.5}" x2="${x2-6}" y2="${H+D-0.5}" stroke="#E0A35C" stroke-opacity="0.35" stroke-width="1"/>`;
+  sbar.insertBefore(svg, sbar.firstChild);
+}
+function positionAnchoredPopovers(stage) {
+  const stR = stage.getBoundingClientRect(), sc = stR.width / Math.max(1, stage.offsetWidth);
+  const mt = stage.querySelector('#mt-menu');
+  if (mt) {
+    const a = stage.querySelector('.float-mt') || stage.querySelector('.slim-mt') || stage.querySelector('.win.focused .mt-grip') || stage.querySelector('.sbar-mode');
+    if (a) {
+      const aR = a.getBoundingClientRect(), mw = mt.offsetWidth;
+      mt.style.left = `${Math.max(12, Math.min(stage.offsetWidth - mw - 12, Math.round((aR.left + aR.width/2 - stR.left)/sc - mw/2)))}px`;
+      mt.style.top = `${Math.round((aR.bottom - stR.top)/sc + 6)}px`;
+    }
+  }
+  const am = stage.querySelector('#app-ctx-menu');
+  if (am) {
+    const tile = stage.querySelector(`.app-tile[data-app="${CSS.escape(S.menuApp)}"] .app-sq`);
+    if (tile) {
+      const tR = tile.getBoundingClientRect();
+      const tx = (tR.left - stR.left)/sc, ty = (tR.top - stR.top)/sc, tw = tR.width/sc;
+      const mw = am.offsetWidth, mh = am.offsetHeight;
+      let left = tx + tw + 14;
+      if (left + mw > stage.offsetWidth - 20) left = tx - mw - 14;
+      let top = ty;
+      const maxBottom = stage.offsetHeight - 108 - (DEVS[S.dev].tablet && S.nav === 'buttons' ? 52 : 0);
+      if (top + mh > maxBottom) top = Math.max(48, maxBottom - mh);
+      am.style.left = `${Math.round(left)}px`;
+      am.style.top = `${Math.round(top)}px`;
+    }
+  }
+  const lifted = stage.querySelector('#dock-lifted'), ins = stage.querySelector('#drop-insert'), tray = stage.querySelector('#dock-tray');
+  if (lifted && ins && tray) {
+    const trR = tray.getBoundingClientRect(), iR = ins.getBoundingClientRect();
+    const cx = (iR.left + iR.width/2 - trR.left)/sc;
+    lifted.style.left = `${Math.round(cx - lifted.offsetWidth/2)}px`;
+  }
+}
+function drawSparklines(root = document) {
+  root.querySelectorAll('canvas[data-spark]').forEach(cv => {
+    const key = cv.dataset.spark, arr = SPARK[key] || SPARK.cpu, ctx = cv.getContext('2d'); if (!ctx) return;
+    const w = cv.width, h = cv.height; ctx.clearRect(0,0,w,h);
+    ctx.strokeStyle='#5A462F'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(0,h-2); ctx.lineTo(w,h-2); ctx.stroke();
+    const max = key==='mem'?100:50, step = w/Math.max(1,arr.length-1);
+    ctx.strokeStyle='#E0A35C'; ctx.lineWidth=2.2; ctx.lineJoin='miter'; ctx.beginPath();
+    arr.forEach((v,i)=>{ const x=i*step, y=h-3-Math.max(0.05,Math.min(0.95,v/max))*(h-6); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); }); ctx.stroke();
+  });
+}
+
+/* ==================== CONTROLS & RENDER ==================== */
+function renderControls() {
+  const bar = document.getElementById('ctrl-bar');
+  const screens = [['home','Home'],['workspace','Apps'],['cc','CC'],['notif','Notif/Cal'],['launcher','Launcher'],['recents','Recents'],['lock','Lock'],['greeter','Greeter'],['primitives','Primitives']];
+  const modes = [['full','FULL'],['split','SPLIT'],['slide','SLIDE'],['windowed','WINDOWED']];
+  const tbars = [['hide','Auto-Hide'],['peek','Peek'],['slim','Slim']];
+  const pops = [['app-menu-and','Menu(AND)'],['app-menu-lin','Menu(Linux)'],['dock-reorder','Dock並べ替え'],['multitask','Multitask'],['dock-peek','Dock Peek'],['futaba','futaba'],['calendar','Cal'],['jobs','Jobs'],['tailscale','TS'],['osd','OSD']];
+
+  bar.innerHTML = `
+    <div class="ctrl-grp"><span class="ctrl-lbl">Device</span>${Object.entries(DEVS).map(([k,d])=>`<button class="cbtn ${S.dev===k?'on':''}" data-cdev="${k}">${d.label}</button>`).join('')}</div>
+    <div class="ctrl-grp"><span class="ctrl-lbl">Screen</span>${screens.map(([k,l])=>`<button class="cbtn ${S.screen===k?'on':''}" data-cscr="${k}">${l}</button>`).join('')}</div>
+    <div class="ctrl-grp"><span class="ctrl-lbl">Mode</span>${modes.map(([k,l])=>`<button class="cbtn ${S.mode===k?'on':''}" data-cmode="${k}">${l}</button>`).join('')}</div>
+    <div class="ctrl-grp"><span class="ctrl-lbl">TopBar</span>${tbars.map(([k,l])=>`<button class="cbtn ${S.tbar===k?'on':''}" data-ctbar="${k}">${l}</button>`).join('')}</div>
+    <div class="ctrl-grp"><span class="ctrl-lbl">Popup</span>${pops.map(([k,l])=>`<button class="cbtn ${(S.pop===k || (k==='app-menu-and'&&S.pop==='app-menu'&&S.menuApp==='Arcaea') || (k==='app-menu-lin'&&S.pop==='app-menu'&&S.menuApp==='Zed'))?'on':''}" data-cpop="${k}">${l}</button>`).join('')}</div>
+    <div class="ctrl-grp">
+      <button class="cbtn ${S.nav==='buttons'?'on':''}" data-cnav="1">Nav: ${S.nav==='buttons'?'3-Btn':'Gesture'}</button>
+      <button class="cbtn ${S.hold?'on':''}" data-chold="1">Hold</button>
+    </div>`;
+}
+
+function fitStage() {
+  const wrap = document.getElementById('wrap'), st = document.getElementById('stage');
+  st.style.zoom = String(Math.min(1, (wrap.clientWidth || (window.innerWidth - 32)) / DEVS[S.dev].w));
+}
+
+function bindDrawerScroll() {
+  const grid = document.getElementById('drawer-grid'), thumb = document.getElementById('drawer-thumb');
+  if (!grid || !thumb) return;
+  const sync = () => {
+    const max = Math.max(0, grid.scrollHeight - grid.clientHeight);
+    if (max <= 1) { thumb.style.height = '100%'; thumb.style.top = '0%'; return; }
+    const ratio = grid.clientHeight / grid.scrollHeight;
+    const hPct = Math.max(20, Math.round(ratio * 100));
+    const topPct = Math.round((grid.scrollTop / max) * (100 - hPct));
+    thumb.style.height = `${hPct}%`; thumb.style.top = `${topPct}%`;
+  };
+  grid.addEventListener('scroll', sync);
+}
+
+function render() {
+  saveHash();
+  renderControls();
+  const st = document.getElementById('stage');
+  const hasNav3 = DEVS[S.dev].tablet && S.nav === 'buttons';
+  const edge = isTabletEdgeState();
+  const barCls = edge ? (S.tbar === 'hide' ? 'is-hide' : S.tbar === 'peek' ? 'is-peek' : 'is-slim') : '';
+  st.className = `${S.dev} ${hasNav3 ? 'has-nav3' : ''} ${barCls}`;
+  const hideBar = ['lock','greeter','primitives'].includes(S.screen);
+
+  let body = '';
+  if (S.screen === 'home') body = renderHome();
+  else if (S.screen === 'workspace') body = renderWorkspace();
+  else if (S.screen === 'cc') body = renderControlCenter();
+  else if (S.screen === 'notif') body = renderNotifShade();
+  else if (S.screen === 'launcher') body = renderLauncher();
+  else if (S.screen === 'recents') body = renderRecents();
+  else if (S.screen === 'lock') body = renderAuth(false);
+  else if (S.screen === 'greeter') body = renderAuth(true);
+  else if (S.screen === 'primitives') body = renderPrimitives();
+
+  st.innerHTML = `${mineralWallpaper()}${hideBar ? '' : renderTopBar()}${body}${renderPopup()}`;
+  fitStage();
+  applyChamferFrames(st);
+  applyFolderTabs(st);
+  applyStatusBarFrame(st);
+  positionAnchoredPopovers(st);
+  drawSparklines(st);
+  bindDrawerScroll();
+}
+
+/* ==================== EVENTS ==================== */
+document.getElementById('controls').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.cdev) { S.dev = b.dataset.cdev; S.pop = ''; }
+  else if (b.dataset.cscr) { S.screen = b.dataset.cscr; S.pop = ''; }
+  else if (b.dataset.cmode) { S.mode = b.dataset.cmode; S.screen = 'workspace'; S.pop = ''; }
+  else if (b.dataset.ctbar) { S.tbar = b.dataset.ctbar; if (S.screen === 'home') S.screen = 'workspace'; }
+  else if (b.dataset.cpop) {
+    const k = b.dataset.cpop;
+    if (k === 'app-menu-and') { S.screen = 'home'; S.cat = 'all'; S.menuApp = 'Arcaea'; S.pop = S.pop === 'app-menu' && S.menuApp === 'Arcaea' ? '' : 'app-menu'; }
+    else if (k === 'app-menu-lin') { S.screen = 'home'; S.cat = 'all'; S.menuApp = 'Zed'; S.pop = S.pop === 'app-menu' && S.menuApp === 'Zed' ? '' : 'app-menu'; }
+    else if (k === 'dock-reorder') { S.screen = 'home'; S.pop = S.pop === 'dock-reorder' ? '' : 'dock-reorder'; }
+    else S.pop = S.pop === k ? '' : k;
+  }
+  else if (b.dataset.cnav) { S.nav = S.nav === 'gesture' ? 'buttons' : 'gesture'; }
+  else if (b.dataset.chold) { S.hold = S.hold ? 0 : 1; if (S.hold) S.pop = 'jobs'; }
+  render();
+});
+
+document.getElementById('stage').addEventListener('click', e => {
+  if (e.target.closest('[data-slider]')) return;
+  const t = e.target.closest('[data-close],[data-tbar],[data-pinapp],[data-cat],[data-go],[data-pop],[data-mode],[data-ws],[data-play],[data-tog],[data-lmode],[data-calday],[data-gsess],[data-lock]');
+  if (!t) return;
+  if (t.dataset.close) { S.pop = ''; }
+  else if (t.dataset.tbar) { S.tbar = t.dataset.tbar; }
+  else if (t.dataset.pinapp) {
+    const name = t.dataset.pinapp, idx = S.dockPinned.indexOf(name);
+    if (idx >= 0) S.dockPinned.splice(idx, 1); else S.dockPinned.push(name);
+    S.pop = '';
+  }
+  else if (t.dataset.cat) { S.cat = t.dataset.cat; S.pop = ''; }
+  else if (t.dataset.mode && t.dataset.go) { S.mode = t.dataset.mode; S.screen = t.dataset.go; S.pop = ''; }
+  else if (t.dataset.go) { S.screen = t.dataset.go; S.pop = ''; }
+  else if (t.dataset.mode) { S.mode = t.dataset.mode; S.screen = 'workspace'; S.pop = ''; }
+  else if (t.dataset.pop) { S.pop = S.pop === t.dataset.pop ? '' : t.dataset.pop; }
+  else if (t.dataset.ws) { S.ws = parseInt(t.dataset.ws, 10); }
+  else if (t.dataset.play) { S.playing = S.playing ? 0 : 1; }
+  else if (t.dataset.tog) { S.toggles[t.dataset.tog] = !S.toggles[t.dataset.tog]; }
+  else if (t.dataset.lmode) { S.lmode = t.dataset.lmode; }
+  else if (t.dataset.calday) { S.calDay = parseInt(t.dataset.calday, 10); }
+  else if (t.dataset.gsess) { S.gsess = parseInt(t.dataset.gsess, 10); }
+  else if (t.dataset.lock) { S.lockStage = t.dataset.lock; }
+  render();
+});
+
+// Right-click or 350ms long-press on Home drawer app tile opens iPadOS menu
+let holdTimer = null;
+document.getElementById('stage').addEventListener('contextmenu', e => {
+  const tile = e.target.closest('.drawer-grid .app-tile');
+  if (!tile) return;
+  e.preventDefault();
+  S.menuApp = tile.dataset.app; S.pop = 'app-menu'; render();
+});
+document.getElementById('stage').addEventListener('pointerdown', e => {
+  const s = e.target.closest('[data-slider]');
+  if (s) { dragSlider = s; s.setPointerCapture(e.pointerId); updateSliderFromEvent(e); return; }
+  const tile = e.target.closest('.drawer-grid .app-tile');
+  if (tile) {
+    holdTimer = setTimeout(() => { S.menuApp = tile.dataset.app; S.pop = 'app-menu'; render(); }, 350);
+  }
+  const pin = e.target.closest('[data-dock-pin]');
+  if (pin && DEVS[S.dev].tablet) {
+    dockDragFrom = parseInt(pin.dataset.dockPin, 10);
+  }
+});
+document.getElementById('stage').addEventListener('pointerup', e => {
+  if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+  dragSlider = null;
+  if (dockDragFrom >= 0) {
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-dock-pin]');
+    if (over) {
+      const to = parseInt(over.dataset.dockPin, 10);
+      if (to !== dockDragFrom) {
+        const [moved] = S.dockPinned.splice(dockDragFrom, 1);
+        S.dockPinned.splice(to, 0, moved);
+        render();
+      }
+    }
+    dockDragFrom = -1;
+  }
+});
+let dragSlider = null, dockDragFrom = -1;
+function updateSliderFromEvent(ev) {
+  if (!dragSlider) return;
+  const r = dragSlider.getBoundingClientRect(), dir = dragSlider.dataset.dir, k = dragSlider.dataset.slider;
+  const val = Math.round(Math.max(0, Math.min(1, dir==='v' ? 1-(ev.clientY-r.top)/Math.max(1,r.height) : (ev.clientX-r.left)/Math.max(1,r.width))) * 100);
+  S[k] = val;
+  if (dir==='v') { const f=dragSlider.querySelector('.ch-fill-v'), l=dragSlider.querySelector('.ch-val-v'); if(f) f.style.height=`${val}%`; if(l) l.textContent=`${val}%`; }
+  else { const f=dragSlider.querySelector('.ch-fill-h'), sp=dragSlider.querySelectorAll('.ch-meta-h > span'); if(f) f.style.width=`${val}%`; if(sp[1]) sp[1].textContent=`${val}%`; }
+}
+document.getElementById('stage').addEventListener('pointermove', e => { if (dragSlider) updateSliderFromEvent(e); });
+
+setInterval(() => {
+  const nextC = Math.max(8, Math.min(42, Math.round(SPARK.cpu[SPARK.cpu.length-1] + (Math.random()-0.5)*8)));
+  SPARK.cpu.push(nextC); SPARK.cpu.shift(); cpuVal = nextC;
+  const nextM = Math.max(40, Math.min(62, Math.round(SPARK.mem[SPARK.mem.length-1] + (Math.random()-0.5)*3)));
+  SPARK.mem.push(nextM); SPARK.mem.shift(); memVal = nextM / 10;
+  const bc=document.getElementById('bar-cpu'), bm=document.getElementById('bar-mem');
+  if (bc) bc.textContent=`${cpuVal}%`; if (bm) bm.textContent=`${memVal.toFixed(1)}G`;
+  drawSparklines();
+}, 900);
+
+window.addEventListener('resize', () => { fitStage(); const st=document.getElementById('stage'); applyChamferFrames(st); applyFolderTabs(st); applyStatusBarFrame(st); positionAnchoredPopovers(st); });
+window.addEventListener('hashchange', () => { loadHash(); render(); });
+loadHash();
+render();
+</script>
+</body>
+</html>

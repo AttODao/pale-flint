@@ -4,7 +4,7 @@ import QtQuick
 import "../core"
 import "../core/DateFormat.js" as DateFormat
 
-// Lightweight 88px tabular hero clock + Japanese date (12月18日 (金))
+// Architectural Mineral tabular mono hero clock + uppercase date with 1px rule
 // shared by LockScreen and GreeterView.
 Column {
     id: root
@@ -14,10 +14,13 @@ Column {
     property int timePixelSize: 88
     property bool liveClock: true
     property bool dateAbove: false
-    property color timeColor: Theme.inkHi
-    property color dateColor: Theme.inkMuted
+    property color timeColor: Theme.chalkText
+    property color dateColor: Theme.flintTextMuted
 
-    spacing: dateAbove ? 4 : 8
+    readonly property string displayDateText: String(dateText || "").toUpperCase()
+    readonly property int ruleWidth: Math.max(96, Math.min(240, clockTimeLabel.implicitWidth))
+
+    spacing: dateAbove ? 6 : 8
 
     function updateNow() {
         const now = new Date();
@@ -42,33 +45,56 @@ Column {
         objectName: "clockDateAbove"
         visible: root.dateAbove
         anchors.horizontalCenter: parent.horizontalCenter
-        text: root.dateText
+        text: root.displayDateText
         color: root.dateColor
-        font.family: Theme.fontSans
-        font.pixelSize: 18
+        font.family: Theme.fontMono
+        font.pixelSize: 14
         font.weight: Font.Medium
+        font.letterSpacing: 0.8
+        font.features: ({ "tnum": 1 })
+    }
+
+    Rectangle {
+        objectName: "clockRuleAbove"
+        visible: root.dateAbove && root.displayDateText.length > 0
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: root.ruleWidth
+        height: Theme.borderWidth
+        color: Theme.hairlineInner
     }
 
     Text {
+        id: clockTimeLabel
         objectName: "clockTime"
         anchors.horizontalCenter: parent.horizontalCenter
         text: root.timeText
         color: root.timeColor
-        font.family: Theme.fontSans
-        font.pixelSize: root.timePixelSize
-        font.weight: Font.ExtraLight
-        font.letterSpacing: -3.5
+        font.family: Theme.fontMono
+        font.pixelSize: Math.round(root.timePixelSize)
+        font.weight: Font.Light
+        font.letterSpacing: -2
         font.features: ({ "tnum": 1 })
+    }
+
+    Rectangle {
+        objectName: "clockRuleBelow"
+        visible: !root.dateAbove && root.displayDateText.length > 0
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: root.ruleWidth
+        height: Theme.borderWidth
+        color: Theme.hairlineInner
     }
 
     Text {
         objectName: "clockDateBelow"
         visible: !root.dateAbove
         anchors.horizontalCenter: parent.horizontalCenter
-        text: root.dateText
+        text: root.displayDateText
         color: root.dateColor
-        font.family: Theme.fontSans
-        font.pixelSize: 16
-        font.weight: Font.Normal
+        font.family: Theme.fontMono
+        font.pixelSize: 13
+        font.weight: Font.Medium
+        font.letterSpacing: 0.8
+        font.features: ({ "tnum": 1 })
     }
 }

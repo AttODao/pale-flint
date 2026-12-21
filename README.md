@@ -4,7 +4,7 @@ A unified, touch-first Wayland desktop shell and `greetd` login greeter built on
 
 ## Design System
 
-`pale-flint` pairs **pure neutral monochrome surfaces** (`#0E0E10` / `#18181B` / `#222226` dark; `#ECECF0` / `#FAFAFC` / `#EDEDF1` light) with a deep indigo accent (**`#211E55`**), drawing visual grammar from GNOME 48 (Adwaita), Android 15 Material 3 / Pixel Tablet, and iPadOS / macOS.
+`pale-flint` uses the **Architectural Mineral** dark-only design language: solid matte Flint surfaces (`#1E2125` base / `#25292E` plate / `#141619` recessed well), crisp 45° chamfered plates rendered via `QtQuick.Shapes`, Pale Chalk active inlays (`#E6E5E0` with `#181A1D` ink), single-pixel hairlines, and surgical Warm Spark Amber focus/status notches (`#E0A35C`). Original colored app icons are preserved inside chamfered frames, `futaba` OSK colors sync automatically, and light-mode UI toggles are omitted (`architectural-mineral` is dark-only; legacy `monochrome` / `monochrome-indigo` and `everforest` presets remain available via Nix/JSON configuration).
 
 - **Adaptive profiles**: `tablet`, `laptop`, and `desktop`, with hardware keyboard/pointer convergence auto-switch.
 - **Touch-first**: ≥48 logical px touch targets on tablet, scrim/swipe/timer overlay dismissal (never pointer-hover auto-hide), maximized-by-default tablet windows, and toggleable 52 px exclusive 3-button navigation bar.
@@ -15,7 +15,7 @@ A unified, touch-first Wayland desktop shell and `greetd` login greeter built on
 
 | Output | Description |
 |---|---|
-| `packages.<sys>.default` | Wrapped `pale-flint` shell, `pale-flint-ctl`, and all Nix-wrapped runtime helpers (`caldav-fetch`, `clipboard-daemon`, `recorder-run`, `screenshot-run`, `sensor-watch`). |
+| `packages.<sys>.default` | Wrapped `pale-flint` shell, `pale-flint-ctl`, and all Nix-wrapped runtime helpers (`caldav-fetch`, `clipboard-daemon`, `droidloom-uninstall`, `recorder-run`, `screenshot-run`, `sensor-watch`, etc.). |
 | `packages.<sys>.greeter` | Minimal Hyprland-hosted `pale-flint-greeter` launcher for `greetd` with multi-monitor output selection, scale, cursor, touch, and clean exit on `Greetd.launch()`. |
 | `packages.<sys>.session` | Wayland session entry `share/wayland-sessions/pale-flint.desktop` (`Name=Hyprland (pale-flint)`) with `passthru.providedSessions = [ "pale-flint" ]`. |
 | `homeManagerModules.default` | Full typed `programs.pale-flint` module generating `~/.config/pale-flint/config.json`, custom palettes, systemd user unit, and optional `~/.config/pale-flint/hyprland.lua`. |
@@ -46,9 +46,8 @@ A unified, touch-first Wayland desktop shell and `greetd` login greeter built on
     defaultUser = "attodao";
     defaultSession = "Hyprland (pale-flint)";
     theme = {
-      palette = "monochrome-indigo";
+      palette = "architectural-mineral"; # Default dark-only palette (monochrome-indigo / everforest also supported)
       mode = "dark";
-      colorOverrides.accent = "#211E55";
     };
     cursor = {
       theme = "Adwaita";
@@ -78,12 +77,11 @@ A unified, touch-first Wayland desktop shell and `greetd` login greeter built on
     };
 
     theme = {
-      palette = "monochrome-indigo";
+      palette = "architectural-mineral"; # Dark-only default; syncs futaba OSK colors
       mode = "dark";
       style = "soft-glass";
       blur = false;                   # Recommended on Turnip GPU tablets
       syncFutaba = true;
-      colorOverrides.accent = "#211E55";
     };
 
     wallpaper.mode = "builtin";       # Use "external" to coexist with external wallpaper daemons
@@ -161,16 +159,17 @@ A unified, touch-first Wayland desktop shell and `greetd` login greeter built on
 shell/
 ├── shell.qml          # User session ShellRoot
 ├── greeter.qml        # Standalone greetd login greeter ShellRoot
-├── core/              # Config, Profile, Theme, ThemePalettes.js, FutabaSync, Geometry.js, IpcRouter, SessionDiscovery.js, ...
+├── core/              # Config, Profile, Theme, ThemePalettes.js, ThemeTokens.js, MotionTokens.js, ChamferGeometry.js, BarLayoutModel.js, DockReorderModel.js, HomeDrawerModel.js, FutabaSync, Geometry.js, IpcRouter, SessionDiscovery.js, ...
 ├── compositor/        # CompositorAdapter, HyprlandAdapter, MockAdapter
-├── components/        # Surface, IconButton, PillSlider, ToggleTile, PopupScrim, AppIcon, ClockHero, PinKeypad, PowerActions
-├── services/          # Audio, Brightness, Mpris, Power, Notifications, Polkit, Pam, Greetd, Idle, Nightlight, AttosJobs, CalDav, Tailscale, Recorder, Screenshot, Droidloom, ...
+├── components/        # ChamferSurface, RecessedWell, InlayBadge, SparklineReadout, SegmentedMeter, ChannelSlider, MediaMiniCluster, Surface, IconButton, ToggleTile, PopupScrim, AppIcon, AuthScreenScaffold, ClockHero, PinKeypad, PowerActions, UserAvatar, TouchKeyboard
+├── services/          # Audio, Brightness, Mpris, Power, Notifications, Polkit, Pam, Greetd, Idle, Nightlight, AttosJobs, CalDav, Tailscale, Recorder, Screenshot, Droidloom, DockController, ...
 └── surfaces/          # StatusBar, Dock, NavBar, HomeScreen, Launcher, ControlCenter, CalendarPopover, Shades, Recents, WindowSwitcher, LockScreen, GreeterView, SettingsPanel, ...
 bin/
 └── pale-flint-ctl     # CLI wrapper forwarding IPC commands to `qs -c pale-flint ipc call`
 helpers/
 ├── caldav-fetch       # Runtime CalDAV fetcher (reads passwordFile, zero secret logging)
 ├── clipboard-daemon   # Wayland clipboard history watcher
+├── droidloom-uninstall # Unix socket uninstall helper for Droidloom apps (schema unverified on live daemon)
 ├── recorder-run       # gpu-screen-recorder wrapper
 ├── screenshot-run     # grim/slurp screenshot wrapper
 └── sensor-watch       # steinerd / iio-sensor-proxy orientation watcher
@@ -215,7 +214,8 @@ nix eval .#packages.aarch64-linux.default.drvPath
 
 - [Product Specification](docs/spec.md)
 - [Architecture & Design System](docs/design.md)
-- [Approved Interactive UI Mock (v2)](docs/mock/pale-flint-v2.html)
+- [Approved Interactive UI Mock (v6)](docs/mock/pale-flint-v6.html)
+- [Historical Interactive UI Mock (v2)](docs/mock/pale-flint-v2.html)
 
 ## License
 

@@ -24,10 +24,13 @@ Item {
     property int horizontalPadding: 8
     property int verticalPadding: 3
     property bool clickable: false
+    property real maxWidth: 0
 
     signal clicked()
 
-    implicitWidth: badgeText.implicitWidth + horizontalPadding * 2
+    implicitWidth: root.maxWidth > 0
+        ? Math.min(root.maxWidth, badgeText.implicitWidth + horizontalPadding * 2)
+        : (badgeText.implicitWidth + horizontalPadding * 2)
     implicitHeight: Math.max(18, badgeText.implicitHeight + verticalPadding * 2)
 
     readonly property color resolvedFillColor: root.active
@@ -62,6 +65,11 @@ Item {
             id: badgeText
             objectName: "inlayBadgeText"
             anchors.centerIn: parent
+            width: root.maxWidth > 0
+                ? Math.min(implicitWidth, Math.max(0, root.maxWidth - root.horizontalPadding * 2))
+                : implicitWidth
+            horizontalAlignment: Text.AlignHCenter
+            elide: root.maxWidth > 0 ? Text.ElideRight : Text.ElideNone
             text: root.displayText
             color: root.resolvedTextColor
             font.family: Theme.fontMono

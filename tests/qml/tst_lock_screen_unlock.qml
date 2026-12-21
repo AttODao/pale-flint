@@ -248,6 +248,12 @@ Item {
             verify(overlay !== null && scrim !== null && card !== null);
             verify(suspendBtn !== null && rebootBtn !== null && poweroffBtn !== null);
             verify(powerProc !== null);
+            compare(card.radius, Theme.chamferLg);
+            compare(poweroffBtn.variant, "danger");
+            const authCard = _findByObjectName(surf, "lockAuthCard");
+            verify(authCard !== null);
+            compare(authCard.radius, Theme.chamferLg);
+            compare(authCard.color, Theme.flintBase);
 
             compare(overlay.visible, false);
             lockScreen.togglePowerMenu();

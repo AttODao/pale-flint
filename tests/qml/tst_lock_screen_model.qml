@@ -98,4 +98,12 @@ TestCase {
         compare(res.items[1].isAndroid, true);
         compare(res.items[2].appName, "App3");
     }
+
+    function test_twoStageHelpersPreserveDefaults() {
+        compare(LockScreenModel.initialStage(true, true), "cover");
+        compare(LockScreenModel.initialStage(true, false), "auth");
+        compare(LockScreenModel.initialStage(false, true), "auth");
+        compare(LockScreenModel.nextStageOnEvent("cover", "swipe-up", true, true), "auth");
+        compare(LockScreenModel.nextStageOnEvent("auth", "cancel", true, true), "cover");
+    }
 }

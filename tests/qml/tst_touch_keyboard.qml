@@ -313,5 +313,36 @@ Item {
         compare(keySpy.count, 2);
         compare(keySpy.signalArguments[1][0], "1");
     }
+
+    function test_mineral_futaba_key_styling() {
+        Config.loadConfigObject({ profile: "tablet" });
+        kb.width = 760;
+        kb.visible = true;
+        kb.resetLayer();
+        wait(20);
+
+        const tray = _findByObjectName(kb, "kbTray");
+        verify(tray !== null);
+        compare(tray.color, Theme.flintBase);
+        compare(tray.radius, Theme.chamferLg);
+
+        const rows = [];
+        _collectByObjectName(kb, "kbRow", rows);
+        compare(rows.length, 4);
+
+        const qCap = _findByObjectName(_findKeyButtonByLabel(rows, "q"), "kbKeyCap");
+        const symCap = _findByObjectName(_findKeyButtonByLabel(rows, "?123"), "kbKeyCap");
+        const submitCap = _findByObjectName(_findKeyButtonByLabel(rows, "✓"), "kbKeyCap");
+        verify(qCap !== null && symCap !== null && submitCap !== null);
+
+        compare(qCap.chamferSize, Theme.chamferSm);
+        compare(qCap.fillColor, Theme.flintPlate);
+        compare(qCap.cornerNotch, false);
+
+        compare(symCap.fillColor, Theme.chalkSurface);
+        compare(submitCap.fillColor, Theme.chalkSurface);
+        compare(submitCap.cornerNotch, true);
+        compare(submitCap.sparkColor, Theme.sparkAmber);
+    }
     }
 }

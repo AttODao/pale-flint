@@ -264,7 +264,7 @@ ShellRoot {
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.namespace: "pale-flint-greeter"
             WlrLayershell.keyboardFocus: isPrimaryScreen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-            color: Theme.canvas
+            color: Theme.flintWell
 
             readonly property bool isPrimaryScreen: {
                 const list = ListUtil.toArray(Quickshell.screens);

@@ -127,8 +127,8 @@ in
     theme = {
       palette = lib.mkOption {
         type = lib.types.str;
-        default = "monochrome-indigo";
-        description = "Theme palette name for the greeter.";
+        default = "architectural-mineral";
+        description = "Theme palette name for the greeter (default: architectural-mineral [dark-only]; monochrome-indigo maps to monochrome).";
       };
 
       mode = lib.mkOption {

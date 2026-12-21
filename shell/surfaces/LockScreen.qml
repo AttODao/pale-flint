@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -12,7 +11,7 @@ import "../components"
 import "../services"
 
 // Wayland ext-session-lock-v1 lock screen with login-pin PAM support.
-// Adapts between tactile PinKeypad (tablet) and compact monochrome pill input (PC).
+// Adapts between tactile chamfered PinKeypad (tablet) and mineral password input (PC).
 Scope {
     id: root
 
@@ -26,7 +25,8 @@ Scope {
     readonly property string avatarPath: (Config.lockScreen && Config.lockScreen.avatarPath)
         ? String(Config.lockScreen.avatarPath)
         : ""
-    readonly property bool useBlurredDesktop: !!(Config.lockScreen && Config.lockScreen.blurredDesktop === true)
+    readonly property bool useBlurredDesktop: !Theme.isMineral
+        && !!(Config.lockScreen && Config.lockScreen.blurredDesktop === true)
         && Profile.blurEnabled
         && !Profile.isTablet
     readonly property string wallpaperPath: (Config.wallpaper && Config.wallpaper.mode === "builtin" && Config.wallpaper.path)
@@ -196,7 +196,7 @@ Scope {
         surface: Component {
             WlSessionLockSurface {
                 id: lockSurface
-                color: Theme.canvas
+                color: Theme.flintWell
 
                 AuthScreenScaffold {
                     id: lockRootItem
@@ -215,22 +215,13 @@ Scope {
                             anchors.fill: parent
                             captureSource: root.useBlurredDesktop ? lockSurface.screen : null
                             live: false
-                            visible: false
-                        },
-
-                        MultiEffect {
-                            anchors.fill: parent
-                            source: desktopSnapshot
-                            blurEnabled: true
-                            blur: 0.72
-                            blurMax: 48
                             visible: root.useBlurredDesktop
                         },
 
                         Rectangle {
                             anchors.fill: parent
                             visible: root.useBlurredDesktop
-                            color: Qt.rgba(14 / 255, 14 / 255, 16 / 255, 0.55)
+                            color: Theme.scrim
                         },
 
                         Image {
@@ -247,11 +238,7 @@ Scope {
                             objectName: "lockWallpaperScrim"
                             anchors.fill: parent
                             visible: root.useWallpaperBackdrop && !root.useBlurredDesktop
-                            gradient: Gradient {
-                                GradientStop { position: 0.0; color: Qt.rgba(14 / 255, 14 / 255, 16 / 255, 0.30) }
-                                GradientStop { position: 0.5; color: Qt.rgba(14 / 255, 14 / 255, 16 / 255, 0.44) }
-                                GradientStop { position: 1.0; color: Qt.rgba(14 / 255, 14 / 255, 16 / 255, 0.62) }
-                            }
+                            color: Theme.scrim
                         }
                     ]
 
@@ -268,8 +255,10 @@ Scope {
                                 objectName: "lockAuthCard"
                                 width: 368
                                 height: cardCol.implicitHeight + 52
-                                radius: 28
+                                radius: Theme.chamferLg
+                                color: Theme.flintBase
                                 elevation: "panel"
+                                showTopHighlight: true
 
                                 Column {
                                     id: cardCol
@@ -283,15 +272,17 @@ Scope {
                                         username: pamAuth.username
                                         homeDir: Quickshell.env("HOME") || Config.homeDir
                                         avatarSize: 68
+                                        showCornerNotch: true
                                     }
 
                                     Text {
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         text: pamAuth.username
-                                        color: Theme.inkHi
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 17
+                                        color: Theme.chalkText
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 16
                                         font.weight: Font.DemiBold
+                                        font.letterSpacing: 0.8
                                     }
 
                                     PinKeypad {
@@ -301,6 +292,7 @@ Scope {
                                         keypadVisible: pamAuth.mode === "pin"
                                         passwordVisible: pamAuth.responseVisible
                                         busy: pamAuth.busy
+                                        errorState: pamAuth.errorMessage.length > 0
                                         placeholderText: pamAuth.promptMessage || "PIN / Password"
                                         onDigitPressed: function(d) { root.resetAuthIdleTimer(); pamAuth.appendChar(d); }
                                         onBackspacePressed: { root.resetAuthIdleTimer(); pamAuth.backspace(); }
@@ -315,9 +307,9 @@ Scope {
                                         horizontalAlignment: Text.AlignHCenter
                                         wrapMode: Text.WordWrap
                                         text: pamAuth.errorMessage
-                                        color: Theme.danger
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 13
+                                        color: Theme.dangerOxide
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 12
                                         font.weight: Font.Medium
                                     }
 
@@ -327,8 +319,8 @@ Scope {
                                         horizontalAlignment: Text.AlignHCenter
                                         wrapMode: Text.WordWrap
                                         text: pamAuth.infoMessage
-                                        color: Theme.inkMuted
-                                        font.family: Theme.fontSans
+                                        color: Theme.flintTextMuted
+                                        font.family: Theme.fontMono
                                         font.pixelSize: 12
                                     }
                                 }
@@ -348,8 +340,10 @@ Scope {
                                     width: parent.width
                                     implicitHeight: lockMediaCol.implicitHeight + 28
                                     height: lockMediaCol.implicitHeight + 28
-                                    radius: Theme.radiusLg
+                                    radius: Theme.chamferLg
+                                    color: Theme.flintBase
                                     elevation: "panel"
+                                    showTopHighlight: true
 
                                     Column {
                                         id: lockMediaCol
@@ -363,15 +357,23 @@ Scope {
                                             width: parent.width
                                             spacing: 12
 
-                                            Rectangle {
+                                            ChamferSurface {
                                                 width: 44
                                                 height: 44
-                                                radius: 12
-                                                color: Theme.accent
-                                                clip: true
+                                                chamferTL: true
+                                                chamferTR: true
+                                                chamferBL: true
+                                                chamferBR: true
+                                                chamferSize: Theme.chamferSm
+                                                fillColor: Theme.flintWell
+                                                borderColor: Theme.hairlineOuter
+                                                borderWidth: Theme.borderWidth
+                                                cornerNotch: true
+                                                sparkColor: Theme.sparkAmber
 
                                                 Image {
                                                     anchors.fill: parent
+                                                    anchors.margins: 3
                                                     source: (root.mprisService && root.mprisService.trackArtUrl) ? String(root.mprisService.trackArtUrl) : ""
                                                     fillMode: Image.PreserveAspectCrop
                                                     asynchronous: true
@@ -382,7 +384,7 @@ Scope {
                                                     anchors.centerIn: parent
                                                     visible: !(root.mprisService && root.mprisService.trackArtUrl && String(root.mprisService.trackArtUrl).length > 0)
                                                     text: "󰎈"
-                                                    color: Theme.accentFg
+                                                    color: Theme.chalkText
                                                     font.family: Theme.fontMono
                                                     font.pixelSize: 18
                                                 }
@@ -398,7 +400,7 @@ Scope {
                                                     text: (root.mprisService && root.mprisService.trackTitle && String(root.mprisService.trackTitle).length > 0)
                                                         ? String(root.mprisService.trackTitle)
                                                         : ((root.mprisService && root.mprisService.identity) ? String(root.mprisService.identity) : "Now Playing")
-                                                    color: Theme.inkHi
+                                                    color: Theme.chalkText
                                                     font.family: Theme.fontSans
                                                     font.pixelSize: 14
                                                     font.weight: Font.DemiBold
@@ -411,7 +413,7 @@ Scope {
                                                     text: root.mprisService
                                                         ? String(root.mprisService.trackArtist || root.mprisService.trackAlbum || "")
                                                         : ""
-                                                    color: Theme.inkMuted
+                                                    color: Theme.flintTextMuted
                                                     font.family: Theme.fontSans
                                                     font.pixelSize: 12
                                                     elide: Text.ElideRight
@@ -460,8 +462,10 @@ Scope {
                                     width: parent.width
                                     implicitHeight: lockNotifCol.implicitHeight + 24
                                     height: lockNotifCol.implicitHeight + 24
-                                    radius: Theme.radiusLg
+                                    radius: Theme.chamferLg
+                                    color: Theme.flintBase
                                     elevation: "panel"
+                                    showTopHighlight: true
 
                                     Column {
                                         id: lockNotifCol
@@ -483,54 +487,49 @@ Scope {
                                                 Text {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: "󰂚"
-                                                    color: Theme.inkMuted
+                                                    color: Theme.flintTextMuted
                                                     font.family: Theme.fontMono
                                                     font.pixelSize: 13
                                                 }
 
                                                 Text {
                                                     anchors.verticalCenter: parent.verticalCenter
-                                                    text: "Notifications"
-                                                    color: Theme.inkMuted
-                                                    font.family: Theme.fontSans
-                                                    font.pixelSize: 12
-                                                    font.weight: Font.DemiBold
-                                                }
-                                            }
-
-                                            Rectangle {
-                                                anchors.right: parent.right
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                width: Math.max(22, notifCountLabel.implicitWidth + 10)
-                                                height: 18
-                                                radius: 9
-                                                color: Theme.accent
-
-                                                Text {
-                                                    id: notifCountLabel
-                                                    anchors.centerIn: parent
-                                                    text: String(root.notificationSummary.totalCount)
-                                                    color: Theme.accentFg
+                                                    text: "NOTIFICATIONS"
+                                                    color: Theme.flintTextMuted
                                                     font.family: Theme.fontMono
                                                     font.pixelSize: 11
                                                     font.weight: Font.DemiBold
+                                                    font.letterSpacing: 0.8
                                                 }
+                                            }
+
+                                            InlayBadge {
+                                                anchors.right: parent.right
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: String(root.notificationSummary.totalCount)
+                                                active: true
+                                                showCornerNotch: false
+                                                fontPixelSize: 10
+                                                horizontalPadding: 6
+                                                verticalPadding: 2
                                             }
                                         }
 
                                         Repeater {
                                             model: root.notificationSummary.items
 
-                                            delegate: Rectangle {
+                                            delegate: RecessedWell {
                                                 id: lockNotifRow
                                                 required property var modelData
                                                 width: lockNotifCol.width
                                                 implicitHeight: lockNotifRowCol.implicitHeight + 14
                                                 height: lockNotifRowCol.implicitHeight + 14
-                                                radius: Theme.radiusSm
-                                                color: Theme.surfaceTonal
-                                                border.width: 1
-                                                border.color: Theme.hairline
+                                                chamferTL: true
+                                                chamferTR: true
+                                                chamferBL: true
+                                                chamferBR: true
+                                                chamferSize: Theme.chamferSm
+                                                fillColor: Theme.flintWell
 
                                                 Column {
                                                     id: lockNotifRowCol
@@ -557,7 +556,7 @@ Scope {
                                                                 visible: root.showAndroidBadge && !!lockNotifRow.modelData.isAndroid
                                                                 anchors.verticalCenter: parent.verticalCenter
                                                                 text: "󰀲"
-                                                                color: Theme.inkMuted
+                                                                color: Theme.sparkAmber
                                                                 font.family: Theme.fontMono
                                                                 font.pixelSize: 12
                                                             }
@@ -566,7 +565,7 @@ Scope {
                                                                 anchors.verticalCenter: parent.verticalCenter
                                                                 width: parent.width - ((root.showAndroidBadge && lockNotifRow.modelData.isAndroid) ? 17 : 0)
                                                                 text: String(lockNotifRow.modelData.appName || "Notification")
-                                                                color: Theme.inkHi
+                                                                color: Theme.chalkText
                                                                 font.family: Theme.fontSans
                                                                 font.pixelSize: 12
                                                                 font.weight: Font.DemiBold
@@ -579,16 +578,17 @@ Scope {
                                                             anchors.right: parent.right
                                                             anchors.verticalCenter: parent.verticalCenter
                                                             text: String(lockNotifRow.modelData.timestampText || "")
-                                                            color: Theme.inkMuted
+                                                            color: Theme.flintTextMuted
                                                             font.family: Theme.fontMono
                                                             font.pixelSize: 11
+                                                            font.features: ({ "tnum": 1 })
                                                         }
                                                     }
 
                                                     Text {
                                                         width: parent.width
                                                         text: String(lockNotifRow.modelData.summary || "Notification")
-                                                        color: root.hideNotificationContent ? Theme.inkMuted : Theme.ink
+                                                        color: root.hideNotificationContent ? Theme.flintTextMuted : Theme.chalkText
                                                         font.family: Theme.fontSans
                                                         font.pixelSize: 12
                                                         elide: Text.ElideRight
@@ -598,7 +598,7 @@ Scope {
                                                         visible: !root.hideNotificationContent && String(lockNotifRow.modelData.body || "").length > 0
                                                         width: parent.width
                                                         text: String(lockNotifRow.modelData.body || "")
-                                                        color: Theme.inkMuted
+                                                        color: Theme.flintTextMuted
                                                         font.family: Theme.fontSans
                                                         font.pixelSize: 11
                                                         elide: Text.ElideRight
@@ -611,11 +611,13 @@ Scope {
                                             visible: root.notificationSummary.overflowCount > 0
                                             width: parent.width
                                             horizontalAlignment: Text.AlignRight
-                                            text: "+" + root.notificationSummary.overflowCount + " more"
-                                            color: Theme.inkMuted
-                                            font.family: Theme.fontSans
-                                            font.pixelSize: 11
+                                            text: "+" + root.notificationSummary.overflowCount + " MORE"
+                                            color: Theme.flintTextMuted
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 10
                                             font.weight: Font.Medium
+                                            font.letterSpacing: 0.8
+                                            font.features: ({ "tnum": 1 })
                                         }
                                     }
                                 }
@@ -661,23 +663,29 @@ Scope {
                     height: 48
                     width: Math.max(112, cancelLbl.implicitWidth + 36)
 
-                    Rectangle {
+                    ChamferSurface {
                         anchors.centerIn: parent
                         width: parent.width
                         height: 38
-                        radius: 19
-                        color: cancelTap.pressed ? Theme.surfacePress : Theme.surfaceTonal
-                        border.width: 1
-                        border.color: Theme.hairline
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: cancelTap.pressed ? Theme.chalkSurface : Theme.flintPlate
+                        borderColor: cancelTap.pressed ? Theme.chalkSurface : Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
+                        transform: Translate { y: cancelTap.pressed ? 1 : 0 }
 
                         Text {
                             id: cancelLbl
                             anchors.centerIn: parent
                             text: "キャンセル"
-                            color: root.useWallpaperBackdrop ? "#F5F5F7" : Theme.ink
-                            font.family: Theme.fontSans
-                            font.pixelSize: 13
+                            color: cancelTap.pressed ? Theme.inkOnChalk : Theme.chalkText
+                            font.family: Theme.fontMono
+                            font.pixelSize: 12
                             font.weight: Font.Medium
+                            font.letterSpacing: 0.8
                         }
                     }
 
@@ -699,8 +707,8 @@ Scope {
 
                     Behavior on opacity {
                         NumberAnimation {
-                            duration: Theme.motionEmphasized
-                            easing.type: Easing.OutQuint
+                            duration: Theme.panelTransitionMs
+                            easing.type: Easing.OutQuart
                         }
                     }
 
@@ -709,8 +717,8 @@ Scope {
 
                         Behavior on y {
                             NumberAnimation {
-                                duration: Theme.motionEmphasized
-                                easing.type: Easing.OutQuint
+                                duration: Theme.panelTransitionMs
+                                easing.type: Easing.OutQuart
                             }
                         }
                     }
@@ -749,8 +757,8 @@ Scope {
                         anchors.topMargin: Math.round(parent.height * 0.12)
                         dateAbove: true
                         timePixelSize: lockSurface.height >= 900 ? 112 : 96
-                        timeColor: root.useWallpaperBackdrop ? "#F5F5F7" : Theme.inkHi
-                        dateColor: root.useWallpaperBackdrop ? Qt.rgba(245 / 255, 245 / 255, 247 / 255, 0.85) : Theme.inkMuted
+                        timeColor: Theme.chalkText
+                        dateColor: Theme.flintTextMuted
                     }
 
                     Column {
@@ -769,8 +777,10 @@ Scope {
                             width: parent.width
                             implicitHeight: coverNotifCol.implicitHeight + 24
                             height: coverNotifCol.implicitHeight + 24
-                            radius: Theme.radiusLg
+                            radius: Theme.chamferLg
+                            color: Theme.flintBase
                             elevation: "panel"
+                            showTopHighlight: true
 
                             Column {
                                 id: coverNotifCol
@@ -792,54 +802,49 @@ Scope {
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
                                             text: "󰂚"
-                                            color: Theme.inkMuted
+                                            color: Theme.flintTextMuted
                                             font.family: Theme.fontMono
                                             font.pixelSize: 13
                                         }
 
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
-                                            text: "Notifications"
-                                            color: Theme.inkMuted
-                                            font.family: Theme.fontSans
-                                            font.pixelSize: 12
-                                            font.weight: Font.DemiBold
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        anchors.right: parent.right
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: Math.max(22, coverNotifCountLabel.implicitWidth + 10)
-                                        height: 18
-                                        radius: 9
-                                        color: Theme.accent
-
-                                        Text {
-                                            id: coverNotifCountLabel
-                                            anchors.centerIn: parent
-                                            text: String(root.notificationSummary.totalCount)
-                                            color: Theme.accentFg
+                                            text: "NOTIFICATIONS"
+                                            color: Theme.flintTextMuted
                                             font.family: Theme.fontMono
                                             font.pixelSize: 11
                                             font.weight: Font.DemiBold
+                                            font.letterSpacing: 0.8
                                         }
+                                    }
+
+                                    InlayBadge {
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: String(root.notificationSummary.totalCount)
+                                        active: true
+                                        showCornerNotch: false
+                                        fontPixelSize: 10
+                                        horizontalPadding: 6
+                                        verticalPadding: 2
                                     }
                                 }
 
                                 Repeater {
                                     model: root.notificationSummary.items
 
-                                    delegate: Rectangle {
+                                    delegate: RecessedWell {
                                         id: coverNotifRow
                                         required property var modelData
                                         width: coverNotifCol.width
                                         implicitHeight: coverNotifRowCol.implicitHeight + 14
                                         height: coverNotifRowCol.implicitHeight + 14
-                                        radius: Theme.radiusSm
-                                        color: Theme.surfaceTonal
-                                        border.width: 1
-                                        border.color: Theme.hairline
+                                        chamferTL: true
+                                        chamferTR: true
+                                        chamferBL: true
+                                        chamferBR: true
+                                        chamferSize: Theme.chamferSm
+                                        fillColor: Theme.flintWell
 
                                         Column {
                                             id: coverNotifRowCol
@@ -866,7 +871,7 @@ Scope {
                                                         visible: root.showAndroidBadge && !!coverNotifRow.modelData.isAndroid
                                                         anchors.verticalCenter: parent.verticalCenter
                                                         text: "󰀲"
-                                                        color: Theme.inkMuted
+                                                        color: Theme.sparkAmber
                                                         font.family: Theme.fontMono
                                                         font.pixelSize: 12
                                                     }
@@ -875,7 +880,7 @@ Scope {
                                                         anchors.verticalCenter: parent.verticalCenter
                                                         width: parent.width - ((root.showAndroidBadge && coverNotifRow.modelData.isAndroid) ? 17 : 0)
                                                         text: String(coverNotifRow.modelData.appName || "Notification")
-                                                        color: Theme.inkHi
+                                                        color: Theme.chalkText
                                                         font.family: Theme.fontSans
                                                         font.pixelSize: 12
                                                         font.weight: Font.DemiBold
@@ -888,16 +893,17 @@ Scope {
                                                     anchors.right: parent.right
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: String(coverNotifRow.modelData.timestampText || "")
-                                                    color: Theme.inkMuted
+                                                    color: Theme.flintTextMuted
                                                     font.family: Theme.fontMono
                                                     font.pixelSize: 11
+                                                    font.features: ({ "tnum": 1 })
                                                 }
                                             }
 
                                             Text {
                                                 width: parent.width
                                                 text: String(coverNotifRow.modelData.summary || "Notification")
-                                                color: root.hideNotificationContent ? Theme.inkMuted : Theme.ink
+                                                color: root.hideNotificationContent ? Theme.flintTextMuted : Theme.chalkText
                                                 font.family: Theme.fontSans
                                                 font.pixelSize: 12
                                                 elide: Text.ElideRight
@@ -910,11 +916,13 @@ Scope {
                                     visible: root.notificationSummary.overflowCount > 0
                                     width: parent.width
                                     horizontalAlignment: Text.AlignRight
-                                    text: "+" + root.notificationSummary.overflowCount + " more"
-                                    color: Theme.inkMuted
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 11
+                                    text: "+" + root.notificationSummary.overflowCount + " MORE"
+                                    color: Theme.flintTextMuted
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
                                     font.weight: Font.Medium
+                                    font.letterSpacing: 0.8
+                                    font.features: ({ "tnum": 1 })
                                 }
                             }
                         }
@@ -925,8 +933,10 @@ Scope {
                             width: parent.width
                             implicitHeight: coverMediaCol.implicitHeight + 24
                             height: coverMediaCol.implicitHeight + 24
-                            radius: Theme.radiusLg
+                            radius: Theme.chamferLg
+                            color: Theme.flintBase
                             elevation: "panel"
+                            showTopHighlight: true
 
                             MouseArea {
                                 anchors.fill: parent
@@ -944,15 +954,23 @@ Scope {
                                     width: parent.width
                                     spacing: 12
 
-                                    Rectangle {
+                                    ChamferSurface {
                                         width: 44
                                         height: 44
-                                        radius: 12
-                                        color: Theme.accent
-                                        clip: true
+                                        chamferTL: true
+                                        chamferTR: true
+                                        chamferBL: true
+                                        chamferBR: true
+                                        chamferSize: Theme.chamferSm
+                                        fillColor: Theme.flintWell
+                                        borderColor: Theme.hairlineOuter
+                                        borderWidth: Theme.borderWidth
+                                        cornerNotch: true
+                                        sparkColor: Theme.sparkAmber
 
                                         Image {
                                             anchors.fill: parent
+                                            anchors.margins: 3
                                             source: (root.mprisService && root.mprisService.trackArtUrl) ? String(root.mprisService.trackArtUrl) : ""
                                             fillMode: Image.PreserveAspectCrop
                                             asynchronous: true
@@ -963,7 +981,7 @@ Scope {
                                             anchors.centerIn: parent
                                             visible: !(root.mprisService && root.mprisService.trackArtUrl && String(root.mprisService.trackArtUrl).length > 0)
                                             text: "󰎈"
-                                            color: Theme.accentFg
+                                            color: Theme.chalkText
                                             font.family: Theme.fontMono
                                             font.pixelSize: 18
                                         }
@@ -979,7 +997,7 @@ Scope {
                                             text: (root.mprisService && root.mprisService.trackTitle && String(root.mprisService.trackTitle).length > 0)
                                                 ? String(root.mprisService.trackTitle)
                                                 : ((root.mprisService && root.mprisService.identity) ? String(root.mprisService.identity) : "Now Playing")
-                                            color: Theme.inkHi
+                                            color: Theme.chalkText
                                             font.family: Theme.fontSans
                                             font.pixelSize: 14
                                             font.weight: Font.DemiBold
@@ -992,7 +1010,7 @@ Scope {
                                             text: root.mprisService
                                                 ? String(root.mprisService.trackArtist || root.mprisService.trackAlbum || "")
                                                 : ""
-                                            color: Theme.inkMuted
+                                            color: Theme.flintTextMuted
                                             font.family: Theme.fontSans
                                             font.pixelSize: 12
                                             elide: Text.ElideRight
@@ -1046,19 +1064,21 @@ Scope {
                             objectName: "lockSwipeHintLabel"
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "上にスワイプしてロック解除"
-                            color: root.useWallpaperBackdrop ? Qt.rgba(245 / 255, 245 / 255, 247 / 255, 0.85) : Theme.inkMuted
-                            font.family: Theme.fontSans
-                            font.pixelSize: 13
+                            color: Theme.flintTextMuted
+                            font.family: Theme.fontMono
+                            font.pixelSize: 12
                             font.weight: Font.Medium
+                            font.letterSpacing: 0.8
                         }
 
                         Rectangle {
                             objectName: "lockCoverHomePill"
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: 136
-                            height: 5
-                            radius: 2.5
-                            color: root.useWallpaperBackdrop ? Qt.rgba(255, 255, 255, 0.72) : Theme.inkMuted
+                            height: 4
+                            radius: 0
+                            color: Theme.chalkSurface
+                            opacity: 0.72
                         }
                     }
                 }
@@ -1104,8 +1124,9 @@ Scope {
                         anchors.centerIn: parent
                         implicitWidth: lockPowerActionsRow.implicitWidth + 36
                         implicitHeight: lockPowerActionsRow.implicitHeight + 32
-                        radius: Theme.radiusLg
+                        radius: Theme.chamferLg
                         elevation: "high"
+                        showTopHighlight: true
 
                         MouseArea {
                             anchors.fill: parent
@@ -1137,7 +1158,7 @@ Scope {
                             IconButton {
                                 objectName: "lockPowerPoweroffBtn"
                                 iconText: "󰐥"
-                                variant: "tonal"
+                                variant: "danger"
                                 buttonSize: Profile.isTablet ? 64 : 56
                                 accessibleLabel: "Poweroff"
                                 onClicked: root._runSystemctl("poweroff")

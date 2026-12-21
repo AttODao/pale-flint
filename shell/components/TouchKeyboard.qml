@@ -175,9 +175,12 @@ Item {
     }
 
     Surface {
+        objectName: "kbTray"
         anchors.fill: parent
-        radius: Theme.radiusLg
+        radius: Theme.chamferLg
+        color: Theme.flintBase
         elevation: "panel"
+        showTopHighlight: true
 
         Column {
             objectName: "kbColumn"
@@ -230,55 +233,66 @@ Item {
                                     : (root.contentWidth * (keyWeight / rowWrap.weightSum))
                                 height: root.rowCellHeight
 
-                                Rectangle {
+                                ChamferSurface {
                                     id: keyCap
                                     objectName: "kbKeyCap"
+                                    readonly property bool isInverted: keyCell.isSubmit || keyCell.isShiftActive || keyCell.isSpecial || keyTap.pressed
                                     anchors.fill: parent
                                     anchors.leftMargin: Math.floor(root.keyGap / 2)
                                     anchors.rightMargin: Math.ceil(root.keyGap / 2)
                                     anchors.topMargin: Math.floor(root.rowGap / 2)
                                     anchors.bottomMargin: Math.ceil(root.rowGap / 2)
-                                    radius: Theme.radiusSm
-                                    color: {
-                                        if (keyCell.isSubmit) return keyTap.pressed ? Theme.accentHover : Theme.accent;
-                                        if (keyCell.isShiftActive) return keyTap.pressed ? Theme.accentHover : Theme.accent;
-                                        if (keyTap.pressed) return Theme.surfacePress;
-                                        if (!Profile.isTablet && keyHover.hovered) return keyCell.isSpecial ? Theme.surfaceHigh : Theme.surfacePress;
-                                        return keyCell.isSpecial ? Theme.surfaceTonal : Theme.surfaceHigh;
+                                    chamferTL: true
+                                    chamferTR: true
+                                    chamferBL: true
+                                    chamferBR: true
+                                    chamferSize: Theme.chamferSm
+                                    transform: Translate {
+                                        y: keyTap.pressed ? 1 : 0
                                     }
-                                    border.width: 1
-                                    border.color: (keyCell.isSubmit || keyCell.isShiftActive) ? "transparent" : Theme.hairline
-                                    opacity: root.busy ? 0.55 : 1.0
-                                    scale: keyTap.pressed ? 0.96 : 1.0
-
-                                    Behavior on color {
-                                        ColorAnimation { duration: Theme.motionFast }
-                                    }
-
-                                    Behavior on scale {
-                                        NumberAnimation {
-                                            duration: Theme.motionFast
-                                            easing.type: Easing.OutCubic
+                                    fillColor: {
+                                        if (keyCell.isSubmit || keyCell.isShiftActive) {
+                                            return keyTap.pressed ? Theme.chalkText : Theme.chalkSurface;
                                         }
+                                        if (keyCell.isSpecial) {
+                                            return keyTap.pressed ? Theme.chalkText : Theme.chalkSurface;
+                                        }
+                                        if (keyTap.pressed) return Theme.chalkSurface;
+                                        if (!Profile.isTablet && keyHover.hovered) return Theme.surfaceHigh;
+                                        return Theme.flintPlate;
+                                    }
+                                    borderColor: {
+                                        if (keyTap.pressed) return Theme.sparkAmber;
+                                        if (keyCell.isSubmit || keyCell.isShiftActive || keyCell.isSpecial) {
+                                            return Theme.chalkSurface;
+                                        }
+                                        return Theme.hairlineOuter;
+                                    }
+                                    borderWidth: Theme.borderWidth
+                                    cornerNotch: keyCell.isSubmit || keyCell.isShiftActive
+                                    sparkColor: Theme.sparkAmber
+                                    opacity: root.busy ? 0.55 : 1.0
+
+                                    Behavior on fillColor {
+                                        ColorAnimation { duration: Theme.snapFastMs }
                                     }
 
                                     Text {
                                         anchors.centerIn: parent
                                         text: String((keyCell.keySpec && keyCell.keySpec.label !== undefined) ? keyCell.keySpec.label : "")
                                         color: {
-                                            if (keyCell.isSubmit || keyCell.isShiftActive) return Theme.accentFg;
-                                            if (keyCell.isSpace) return Theme.inkMuted;
-                                            if (keyCell.isSpecial) return Theme.ink;
-                                            return Theme.inkHi;
+                                            if (keyCap.isInverted) return Theme.inkOnChalk;
+                                            if (keyCell.isSpace) return Theme.flintTextMuted;
+                                            return Theme.chalkText;
                                         }
-                                        font.family: Theme.fontSans
+                                        font.family: Theme.fontMono
                                         font.pixelSize: {
                                             if (keyCell.kind === "symbols" || keyCell.kind === "alpha" || keyCell.kind === "symPage" || keyCell.isSpace) return 13;
                                             if (keyCell.kind === "shift" || keyCell.kind === "backspace" || keyCell.isSubmit) return 18;
                                             return 17;
                                         }
                                         font.weight: (keyCell.isSubmit || keyCell.isShiftActive || keyCell.isSpecial)
-                                            ? Font.Medium
+                                            ? Font.DemiBold
                                             : Font.Normal
                                     }
                                 }

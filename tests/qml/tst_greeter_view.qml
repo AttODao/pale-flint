@@ -55,7 +55,7 @@ Item {
             { name: "Hyprland (pale-flint)" },
             { name: "Shell (TTY)" }
         ]
-        selectedSession: { name: "Hyprland (pale-flint)" }
+        selectedSession: ({ name: "Hyprland (pale-flint)" })
     }
 
     TestCase {
@@ -72,6 +72,21 @@ Item {
             if (found) return found;
         }
         return null;
+    }
+
+    function _collectByObjectName(rootItem, targetName, out) {
+        if (!rootItem) return;
+        if (rootItem.objectName === targetName) out.push(rootItem);
+        const kids = rootItem.children || [];
+        for (let i = 0; i < kids.length; i++) {
+            _collectByObjectName(kids[i], targetName, out);
+        }
+    }
+
+    SignalSpy {
+        id: sessionSelectedSpy
+        target: view
+        signalName: "sessionSelected"
     }
 
     function _findTextInput(rootItem) {
@@ -95,6 +110,7 @@ Item {
         mockAuth.busy = false;
         mockAuth.errorMessage = "";
         mockAuth.submitCount = 0;
+        sessionSelectedSpy.clear();
         view.isPrimary = true;
         view.width = 1600;
         view.height = 1068;
@@ -185,6 +201,39 @@ Item {
         compare(mockAuth.submitCount, 1);
         compare(mockAuth.inputText, "");
         compare(field.text, "");
+    }
+
+    function test_mineral_backdrop_and_session_inlay_badges() {
+        const well = _findByObjectName(view, "authBackdropWell");
+        const plate = _findByObjectName(view, "authBackdropPlate");
+        const dot = _findByObjectName(view, "greeterStatusDot");
+        const card = _findByObjectName(view, "greeterAuthCard");
+        verify(well !== null && plate !== null && dot !== null && card !== null);
+        compare(well.color, Theme.flintWell);
+        compare(plate.chamferSize, Theme.chamferLg);
+        compare(plate.insetHairline, true);
+        compare(dot.radius, 0);
+        compare(dot.color, Theme.sparkAmber);
+        compare(card.radius, Theme.chamferLg);
+        compare(card.color, Theme.flintBase);
+
+        const chips = [];
+        _collectByObjectName(view, "greeterSessionChip", chips);
+        compare(chips.length, 2);
+        let hyprChip = null;
+        let ttyChip = null;
+        for (let i = 0; i < chips.length; i++) {
+            if (chips[i].text === "Hyprland (pale-flint)") hyprChip = chips[i];
+            if (chips[i].text === "Shell (TTY)") ttyChip = chips[i];
+        }
+        verify(hyprChip !== null && ttyChip !== null);
+        compare(hyprChip.active, true);
+        compare(hyprChip.showCornerNotch, true);
+        compare(ttyChip.active, false);
+
+        mouseClick(ttyChip);
+        compare(sessionSelectedSpy.count, 1);
+        compare(sessionSelectedSpy.signalArguments[0][0].name, "Shell (TTY)");
     }
     }
 }

@@ -172,20 +172,31 @@ Item {
             const timeItem = _findByObjectName(heroProbe, "clockTime");
             const dateAboveItem = _findByObjectName(heroProbe, "clockDateAbove");
             const dateBelowItem = _findByObjectName(heroProbe, "clockDateBelow");
+            const ruleAbove = _findByObjectName(heroProbe, "clockRuleAbove");
+            const ruleBelow = _findByObjectName(heroProbe, "clockRuleBelow");
             verify(timeItem !== null && dateAboveItem !== null && dateBelowItem !== null);
+            verify(ruleAbove !== null && ruleBelow !== null);
+            compare(timeItem.font.family, Theme.fontMono);
+            compare(timeItem.color, Theme.chalkText);
+            compare(dateAboveItem.color, Theme.flintTextMuted);
+            compare(ruleAbove.height, Theme.borderWidth);
 
             heroProbe.dateAbove = false;
             wait(10);
             waitForItemPolished(heroProbe);
             compare(dateAboveItem.visible, false);
+            compare(ruleAbove.visible, false);
             compare(dateBelowItem.visible, true);
+            compare(ruleBelow.visible, true);
             verify(dateBelowItem.y > timeItem.y);
 
             heroProbe.dateAbove = true;
             wait(10);
             waitForItemPolished(heroProbe);
             compare(dateAboveItem.visible, true);
+            compare(ruleAbove.visible, true);
             compare(dateBelowItem.visible, false);
+            compare(ruleBelow.visible, false);
             verify(dateAboveItem.y < timeItem.y);
         }
 
@@ -212,6 +223,10 @@ Item {
             verify(wallImg !== null && wallScrim !== null);
             compare(String(wallImg.source), "file:///tmp/attopad-wallpaper-test.png");
             compare(wallScrim.visible, true);
+            compare(wallScrim.color, Theme.scrim);
+            const homePill = _findByObjectName(surf, "lockCoverHomePill");
+            verify(homePill !== null);
+            compare(homePill.radius, 0);
             verify(cover !== null && cover.visible);
             verify(hero !== null && hero.dateAbove === true);
             verify(hint !== null && hint.text === "上にスワイプしてロック解除");

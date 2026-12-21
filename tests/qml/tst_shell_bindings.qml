@@ -621,4 +621,61 @@ TestCase {
         verify(settingsSrc.indexOf("label: \"Light\"") < 0,
                "SettingsPanel must remove Light mode toggle option");
     }
+
+    function test_waveM5AuthGreeterDarkOnlyAndMineral() {
+        const m5Files = [
+            "../../shell/components/AuthScreenScaffold.qml",
+            "../../shell/components/ClockHero.qml",
+            "../../shell/components/PinKeypad.qml",
+            "../../shell/components/PowerActions.qml",
+            "../../shell/components/UserAvatar.qml",
+            "../../shell/components/TouchKeyboard.qml",
+            "../../shell/surfaces/LockScreen.qml",
+            "../../shell/surfaces/GreeterView.qml",
+            "../../shell/greeter.qml"
+        ];
+        const fracPixelRe = /font\.pixelSize:\s*[0-9]+\.[0-9]+/;
+        const pillRadiusRe = /radius:\s*(Math\.round\()?[^;\n]*(height|width)\s*\/\s*2|radius:\s*(22|19|16|15|9|2\.5)\b|Theme\.radiusPill/;
+        const lightToggleRe = /Theme\.toggleMode\(|Theme\.setMode\(|Theme\.isLight/;
+        for (let i = 0; i < m5Files.length; i++) {
+            const path = m5Files[i];
+            const src = _readRelativeFile(path);
+            verify(src.length > 0, "Failed to read " + path);
+            verify(src.indexOf("Array.isArray(") < 0, path + " must not use Array.isArray");
+            verify(!fracPixelRe.test(src), path + " must not use fractional font.pixelSize");
+            verify(src.indexOf("Flickable.StopAtBounds") < 0, path + " must not use StopAtBounds");
+            verify(!pillRadiusRe.test(src), path + " must not use full-pill radii");
+            verify(!lightToggleRe.test(src), path + " must not expose Light/Dark theme toggles");
+        }
+
+        const lockSrc = _readRelativeFile("../../shell/surfaces/LockScreen.qml");
+        verify(lockSrc.indexOf("MultiEffect") < 0, "LockScreen.qml must not use MultiEffect blur");
+        verify(lockSrc.indexOf("Gradient") < 0, "LockScreen.qml must use solid Theme.scrim without gradients");
+        verify(lockSrc.indexOf("WlSessionLock") >= 0, "LockScreen.qml must preserve WlSessionLock");
+        verify(lockSrc.indexOf("PamAuthService") >= 0, "LockScreen.qml must preserve PamAuthService");
+        verify(lockSrc.indexOf("systemctl") >= 0, "LockScreen.qml must preserve systemctl power actions");
+
+        const powerSrc = _readRelativeFile("../../shell/components/PowerActions.qml");
+        verify(powerSrc.indexOf("ChamferSurface") >= 0, "PowerActions.qml must use ChamferSurface");
+        verify(powerSrc.indexOf("systemctl") >= 0, "PowerActions.qml must invoke systemctl");
+        verify(powerSrc.indexOf("loginctl") < 0, "PowerActions.qml must not use loginctl");
+
+        const greeterSrc = _readRelativeFile("../../shell/greeter.qml");
+        verify(greeterSrc.indexOf("PALE_FLINT_GREETER_CONFIG") >= 0, "greeter.qml must preserve PALE_FLINT_GREETER_CONFIG");
+        verify(greeterSrc.indexOf("PALE_FLINT_GREETER_STATE") >= 0, "greeter.qml must preserve PALE_FLINT_GREETER_STATE");
+
+        const greeterViewSrc = _readRelativeFile("../../shell/surfaces/GreeterView.qml");
+        verify(greeterViewSrc.indexOf("InlayBadge") >= 0, "GreeterView.qml must use InlayBadge session chips");
+
+        const greeterNixSrc = _readRelativeFile("../../nix/greeter-module.nix");
+        verify(greeterNixSrc.indexOf("default = \"architectural-mineral\";") >= 0,
+               "nix/greeter-module.nix must default palette to architectural-mineral");
+        verify(greeterNixSrc.indexOf("if palette == \"monochrome-indigo\" then \"monochrome\" else palette") >= 0,
+               "nix/greeter-module.nix must preserve monochrome-indigo normalization");
+
+        const mockV6 = _readRelativeFile("../../docs/mock/pale-flint-v6.html");
+        const mockV2 = _readRelativeFile("../../docs/mock/pale-flint-v2.html");
+        verify(mockV6.length > 0, "docs/mock/pale-flint-v6.html must exist");
+        verify(mockV2.length > 0, "docs/mock/pale-flint-v2.html must be retained");
+    }
 }

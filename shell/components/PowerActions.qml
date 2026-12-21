@@ -4,7 +4,7 @@ import QtQuick
 import Quickshell.Io
 import "../core"
 
-// Circular Suspend / Reboot / Poweroff icon buttons via systemctl
+// Chamfered Suspend / Reboot / Poweroff icon buttons via systemctl
 // shared by LockScreen and GreeterView.
 Row {
     id: root
@@ -38,27 +38,47 @@ Row {
             { id: "poweroff", icon: "⏻", verb: "poweroff" }
         ]
 
-        Rectangle {
+        ChamferSurface {
             id: btn
             objectName: "powerBtn_" + btn.modelData.id
             required property var modelData
+            readonly property bool isPoweroff: btn.modelData.id === "poweroff"
 
             width: root.buttonSize
             height: root.buttonSize
-            radius: root.buttonSize / 2
-            color: btnTap.pressed ? Theme.surfacePress : ((!Profile.isTablet && btnHover.hovered) ? Theme.surfaceHigh : Theme.surface)
-            border.width: 1
-            border.color: Theme.hairline
+            y: btnTap.pressed ? 1 : 0
+            chamferTL: true
+            chamferTR: true
+            chamferBL: true
+            chamferBR: true
+            chamferSize: Theme.chamferSm
+            fillColor: btnTap.pressed
+                ? Theme.chalkSurface
+                : ((!Profile.isTablet && btnHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate)
+            borderColor: btnTap.pressed
+                ? Theme.chalkSurface
+                : ((btn.isPoweroff && !Profile.isTablet && btnHover.hovered) ? Theme.dangerOxide : Theme.hairlineOuter)
+            borderWidth: Theme.borderWidth
+            insetHairline: false
 
-            Behavior on color {
-                ColorAnimation { duration: 90 }
+            Behavior on y {
+                NumberAnimation {
+                    duration: Theme.snapFastMs
+                    easing.type: Easing.OutCubic
+                }
+            }
+
+            Behavior on fillColor {
+                ColorAnimation { duration: Theme.snapFastMs }
             }
 
             Text {
                 anchors.centerIn: parent
                 text: btn.modelData.icon
-                color: btn.modelData.id === "poweroff" ? Theme.danger : Theme.ink
-                font.family: Theme.fontSans
+                color: btnTap.pressed
+                    ? Theme.inkOnChalk
+                    : (btn.isPoweroff ? Theme.dangerOxide : Theme.chalkText)
+                font.family: Theme.fontMono
                 font.pixelSize: 16
             }
 

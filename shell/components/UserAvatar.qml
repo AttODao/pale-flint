@@ -2,9 +2,9 @@ import QtQuick
 import QtQuick.Effects
 import "../core"
 
-// Reusable circular user avatar component (monochrome + #211E55 zero-AI-slop design).
+// Reusable chamfered square user avatar (Architectural Mineral design).
 // Resolves explicit avatarPath -> ~/.face -> /var/lib/AccountsService/icons/<username>
-// -> /home/<username>/.face, falling back cleanly to a monochrome/accent initial monogram.
+// -> /home/<username>/.face, falling back cleanly to a mineral initial monogram.
 Item {
     id: root
 
@@ -13,6 +13,7 @@ Item {
     property string homeDir: ""
     property int avatarSize: 68
     property bool allowSystemFallback: true
+    property bool showCornerNotch: false
 
     readonly property var candidatePaths: {
         const list = [];
@@ -70,22 +71,29 @@ Item {
     width: avatarSize
     height: avatarSize
 
-    // Fallback monochrome + #211E55 initial monogram circle.
-    Rectangle {
+    // Fallback chamfered mineral initial monogram.
+    ChamferSurface {
+        objectName: "userAvatarFallback"
         anchors.fill: parent
-        radius: Math.round(root.avatarSize / 2)
-        color: Theme.accent
-        border.width: 1
-        border.color: Theme.hairlineTop
+        chamferTL: true
+        chamferTR: true
+        chamferBL: true
+        chamferBR: true
+        chamferSize: Theme.chamferMd
+        fillColor: Theme.flintPlate
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        cornerNotch: root.showCornerNotch
+        sparkColor: Theme.sparkAmber
         visible: !root.imageReady
 
         Text {
             anchors.centerIn: parent
             text: root.initialGlyph
-            color: Theme.accentFg
-            font.family: Theme.fontSans
+            color: Theme.chalkText
+            font.family: Theme.fontMono
             font.pixelSize: Math.max(12, Math.round(root.avatarSize * 0.36))
-            font.weight: Font.Medium
+            font.weight: Font.DemiBold
         }
     }
 
@@ -104,11 +112,16 @@ Item {
         }
     }
 
-    Rectangle {
-        id: circleMask
+    ChamferSurface {
+        id: chamferMask
         anchors.fill: parent
-        radius: Math.round(root.avatarSize / 2)
-        color: "#ffffff"
+        chamferTL: true
+        chamferTR: true
+        chamferBL: true
+        chamferBR: true
+        chamferSize: Theme.chamferMd
+        fillColor: "#ffffff"
+        borderWidth: 0
         visible: false
         layer.enabled: true
     }
@@ -116,18 +129,26 @@ Item {
     MultiEffect {
         anchors.fill: parent
         source: avatarImg
+        blurEnabled: false
         maskEnabled: true
-        maskSource: circleMask
+        maskSource: chamferMask
         visible: root.imageReady
     }
 
-    // Subtle hairline ring around circular photo avatar.
-    Rectangle {
+    // 1px outer architectural frame + optional sparkAmber notch around photo avatar.
+    ChamferSurface {
+        objectName: "userAvatarFrame"
         anchors.fill: parent
-        radius: Math.round(root.avatarSize / 2)
-        color: "transparent"
-        border.width: 1
-        border.color: Theme.hairlineTop
+        chamferTL: true
+        chamferTR: true
+        chamferBL: true
+        chamferBR: true
+        chamferSize: Theme.chamferMd
+        fillColor: "transparent"
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        cornerNotch: root.showCornerNotch
+        sparkColor: Theme.sparkAmber
         visible: root.imageReady
     }
 }
