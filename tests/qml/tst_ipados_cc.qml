@@ -336,6 +336,7 @@ Item {
             const dndIcon = _findByObjectName(ccGrid, "ipadosDndIcon");
             const wifiExpand = _findByObjectName(ccGrid, "ipadosWifiExpandBtn");
             const btExpand = _findByObjectName(ccGrid, "ipadosBtExpandBtn");
+            const btChevron = _findByObjectName(ccGrid, "ipadosBtExpandBtnGlyph");
 
             verify(connMod !== null, "Missing ipadosConnModule");
             verify(wifiIcon !== null, "Missing ipadosWifiIcon");
@@ -344,6 +345,7 @@ Item {
             verify(dndIcon !== null, "Missing ipadosDndIcon");
             verify(wifiExpand !== null, "Missing ipadosWifiExpandBtn");
             verify(btExpand !== null, "Missing ipadosBtExpandBtn");
+            verify(btChevron !== null, "Missing ipadosBtExpandBtnGlyph");
 
             const wifiPos = wifiIcon.mapToItem(connMod, 0, 0);
             const btPos = btIcon.mapToItem(connMod, 0, 0);
@@ -351,6 +353,7 @@ Item {
             const dndPos = dndIcon.mapToItem(connMod, 0, 0);
             const wifiExpandPos = wifiExpand.mapToItem(connMod, 0, 0);
             const btExpandPos = btExpand.mapToItem(connMod, 0, 0);
+            const btChevronPos = btChevron.mapToItem(connMod, 0, 0);
 
             // Identical 40x40 icon boxes.
             compare(wifiIcon.width, 40);
@@ -368,11 +371,24 @@ Item {
             verify(wifiPos.y === btPos.y, "Top row y mismatch: wifi=" + wifiPos.y + " bt=" + btPos.y);
             verify(vpnPos.y === dndPos.y, "Bottom row y mismatch: vpn=" + vpnPos.y + " dnd=" + dndPos.y);
 
-            // Horizontal symmetry around connMod.width / 2.
-            const wifiCenterX = wifiPos.x + wifiIcon.width / 2;
-            const btCenterX = btPos.x + btIcon.width / 2;
-            verify(Math.abs((wifiCenterX + btCenterX) - connMod.width) <= 1,
-                   "Connectivity columns not horizontally symmetric: sum=" + (wifiCenterX + btCenterX) + " width=" + connMod.width);
+            // Expand chevron centered inside btExpand within 1px.
+            const btChevronCenterX = btChevronPos.x + btChevron.width / 2;
+            const btExpandCenterX = btExpandPos.x + btExpand.width / 2;
+            verify(Math.abs(btChevronCenterX - btExpandCenterX) <= 1,
+                   "BT expand chevron not centered in expand zone: chevronCenter=" + btChevronCenterX + " expandCenter=" + btExpandCenterX);
+
+            // Outer bounds stay inside the 3px inset hairline.
+            verify(wifiPos.x >= 3,
+                   "Left icon crosses 3px inset hairline: wifiX=" + wifiPos.x);
+            verify(btExpandPos.x + btExpand.width <= connMod.width - 3,
+                   "Right expand zone crosses 3px inset hairline: right=" + (btExpandPos.x + btExpand.width) + " limit=" + (connMod.width - 3));
+
+            // Visual outer margins balanced accounting for BT expand chevron.
+            const leftMargin = wifiPos.x;
+            const visualRightEdge = btExpandPos.x + btExpand.width * 0.65;
+            const rightMargin = connMod.width - visualRightEdge;
+            verify(Math.abs(leftMargin - rightMargin) <= 1,
+                   "Connectivity visual margins unbalanced: left=" + leftMargin + " right=" + rightMargin);
 
             // Non-overlapping 20px expand zones.
             compare(wifiExpand.width, 20);

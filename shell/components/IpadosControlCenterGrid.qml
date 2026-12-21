@@ -142,6 +142,7 @@ Item {
             width: 20
 
             Text {
+                objectName: cell.expandObjectName ? (cell.expandObjectName + "Glyph") : ""
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: contentCol.y + iconBox.y + Math.round((iconBox.height - height) / 2)
                 text: "󰅀"
@@ -284,6 +285,8 @@ Item {
                 Grid {
                     id: connGrid
                     anchors.centerIn: parent
+                    readonly property int visualCenterOffset: -Math.min(7, Math.max(0, Math.floor((connModule.width - width) / 2) - 3))
+                    anchors.horizontalCenterOffset: visualCenterOffset
                     columns: 2
                     columnSpacing: 8
                     rowSpacing: 8
