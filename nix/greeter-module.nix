@@ -39,6 +39,7 @@ let
       stateFile = "${cfg.stateDir}/last-session.json";
       screenOffAfterSec = cfg.idle.screenOffAfterSec;
       suspendAfterSec = cfg.idle.suspendAfterSec;
+      suspendOnAc = cfg.idle.suspendOnAc;
       inherit sessionDirs;
     };
   };
@@ -49,6 +50,7 @@ let
     PALE_FLINT_GREETER_CONFIG = "/etc/pale-flint/greeter.json";
     PALE_FLINT_GREETER_STATE = "${cfg.stateDir}/ui-state.json";
     PALE_FLINT_GREETER_POWER_SUSPEND = if cfg.powerButtonSuspend then "1" else "0";
+    PALE_FLINT_GREETER_SUSPEND_ON_AC = if cfg.idle.suspendOnAc then "1" else "0";
     PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE = if cfg.profile == "tablet" then "1" else "0";
     PALE_FLINT_GREETER_LID_SWITCH = if cfg.lidSwitch.enable then "1" else "0";
     XCURSOR_SIZE = toString cfg.cursor.size;
@@ -193,6 +195,12 @@ in
         default = null;
         example = 120;
         description = "Seconds of inactivity before attempting suspend from the greeter (null uses profile default: 120 on tablet, 0 otherwise; 0 disables).";
+      };
+
+      suspendOnAc = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Whether greeter idle timeout and power-button suspend may invoke systemctl suspend while external AC/USB power is connected.";
       };
     };
 

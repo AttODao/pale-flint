@@ -6,6 +6,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import "core"
 import "core/ListUtil.js" as ListUtil
+import "core/NotificationWakeModel.js" as NotificationWakeModel
 import "core/SessionDiscovery.js" as SessionDiscovery
 import "services"
 import "surfaces"
@@ -29,6 +30,7 @@ ShellRoot {
     readonly property int suspendAfterSec: (Config.greeter && typeof Config.greeter.suspendAfterSec === "number")
         ? Config.greeter.suspendAfterSec
         : (Profile.isTablet ? 120 : 0)
+    readonly property bool suspendOnAc: !(Config.greeter && Config.greeter.suspendOnAc === false)
 
     Component.onCompleted: {
         const cfgPath = Quickshell.env("PALE_FLINT_GREETER_CONFIG")
@@ -97,20 +99,16 @@ ShellRoot {
     }
 
     function _handleSleepWatchLine(line) {
-        const raw = String(line || "").trim();
-        if (!raw) return;
-        try {
-            const obj = JSON.parse(raw);
-            if (!obj || typeof obj.sleeping !== "boolean") return;
-            sleepWatchDaemon.markHealthy("pale-flint: SleepWatch active");
-            if (obj.sleeping) {
-                onSleepProc.running = true;
-            } else {
-                onResumeProc.running = true;
-                root._rearmMonitors();
-            }
-        } catch (e) {
-            // Ignore malformed lines.
+        const ev = NotificationWakeModel.parseSleepWatchEvent(line);
+        if (!ev.valid) return;
+        sleepWatchDaemon.markHealthy("pale-flint: SleepWatch active");
+        if (ev.sleeping) {
+            onSleepProc.running = true;
+        } else if (ev.dark) {
+            onResumeDarkProc.running = true;
+        } else {
+            onResumeProc.running = true;
+            root._rearmMonitors();
         }
     }
 
@@ -188,12 +186,20 @@ ShellRoot {
     }
 
     Process {
+        id: onResumeDarkProc
+        objectName: "onResumeDarkProc"
+        command: ["pale-flint-power-toggle", "--on-resume", "--dark"]
+    }
+
+    Process {
         id: suspendProc
         objectName: "suspendProc"
-        command: ["sh", "-c", "hyprctl dispatch 'hl.dsp.dpms({ action = \"off\" })' || true; exec systemctl suspend"]
+        command: root.suspendOnAc
+            ? ["pale-flint-power-toggle", "--idle-suspend"]
+            : ["pale-flint-power-toggle", "--idle-suspend", "--no-suspend-on-ac"]
         onExited: function(exitCode) {
             if (exitCode !== 0) {
-                // If systemctl suspend fails (e.g. -EBUSY from dwc3), leave DPMS off.
+                // If idle-suspend helper fails unexpectedly, leave DPMS off.
                 dpmsOffProc.running = true;
             }
         }

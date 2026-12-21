@@ -527,6 +527,14 @@ let
     };
   };
 
+  noSuspendOnAcGreeterNixos = evalNixos system {
+    services.pale-flint-greeter = {
+      enable = true;
+      profile = "tablet";
+      idle.suspendOnAc = false;
+    };
+  };
+
   providedSessionsOf =
     nixosCfg:
     lib.concatLists (
@@ -546,6 +554,8 @@ in
     assert
       tabletNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_POWER_SUSPEND == "1";
     assert
+      tabletNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_SUSPEND_ON_AC == "1";
+    assert
       tabletNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE
       == "1";
     assert tabletNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_LID_SWITCH == "1";
@@ -554,6 +564,12 @@ in
       == "0";
     assert
       noSuspendGreeterNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_LID_SWITCH
+      == "0";
+    assert
+      noSuspendOnAcGreeterNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_POWER_SUSPEND
+      == "1";
+    assert
+      noSuspendOnAcGreeterNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_SUSPEND_ON_AC
       == "0";
     assert
       tabletNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_STATE
@@ -580,6 +596,9 @@ in
         greeterCfg="${tabletNixos.config.environment.etc."pale-flint/greeter.json".source}"
         noSuspendGreeterCfg="${
           noSuspendGreeterNixos.config.environment.etc."pale-flint/greeter.json".source
+        }"
+        noSuspendOnAcGreeterCfg="${
+          noSuspendOnAcGreeterNixos.config.environment.etc."pale-flint/greeter.json".source
         }"
         paletteCfg="${tabletHm.config.xdg.configFile."pale-flint/palettes/custom-night.json".source}"
 
@@ -685,6 +704,7 @@ in
           .greeter.stateFile == "/var/lib/pale-flint-greeter/last-session.json" and
           .greeter.screenOffAfterSec == null and
           .greeter.suspendAfterSec == null and
+          .greeter.suspendOnAc == true and
           .theme.colorOverrides.accent == "#211E55"
         ' "$greeterCfg" > /dev/null
 
@@ -697,6 +717,12 @@ in
           .greeter.disableInputDpmsWake == true and
           .greeter.lidSwitch.enable == false
         ' "$noSuspendGreeterCfg" > /dev/null
+
+        jq -e '
+          .profile == "tablet" and
+          .greeter.powerButtonSuspend == true and
+          .greeter.suspendOnAc == false
+        ' "$noSuspendOnAcGreeterCfg" > /dev/null
 
         grep -q 'hl.dsp.exec_cmd' "$hyprLuaPath"
         grep -q '{ "SUPER_L", M.ctl .. " switcher confirm", { release = true } }' "$hyprLuaPath"
@@ -990,6 +1016,7 @@ in
           "$greeterBin" > "$TMPDIR/raw-auto.lua"
         check_cfg auto < "$TMPDIR/raw-auto.lua"
         grep -q 'scale = "auto", transform = 0' "$TMPDIR/raw-auto.lua"
+        ! grep -q -- '--no-suspend-on-ac' "$TMPDIR/raw-auto.lua"
         grep -q 'hl\.env("XCURSOR_SIZE", "24")' "$TMPDIR/raw-auto.lua"
         grep -q 'hl\.env("HYPRCURSOR_SIZE", "24")' "$TMPDIR/raw-auto.lua"
 
@@ -1017,6 +1044,10 @@ in
         check_cfg nosuspend "pale-flint-power-toggle --release" < "$TMPDIR/raw-nosuspend.lua"
         ! grep -q -- '--suspend' "$TMPDIR/raw-nosuspend.lua"
 
+        PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_SUSPEND_ON_AC=0 \
+          "$greeterBin" > "$TMPDIR/raw-nosuspend-on-ac.lua"
+        check_cfg nosuspend-on-ac "pale-flint-power-toggle --release --suspend --no-suspend-on-ac" < "$TMPDIR/raw-nosuspend-on-ac.lua"
+
         PALE_FLINT_GREETER_PRINT_CONFIG=1 \
           PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE=1 \
           PALE_FLINT_GREETER_LID_SWITCH=0 \
@@ -1025,6 +1056,11 @@ in
 
         if PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_POWER_SUSPEND=maybe "$greeterBin" >/dev/null 2>&1; then
           echo "ERROR: expected invalid PALE_FLINT_GREETER_POWER_SUSPEND=maybe to fail" >&2
+          exit 1
+        fi
+
+        if PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_SUSPEND_ON_AC=maybe "$greeterBin" >/dev/null 2>&1; then
+          echo "ERROR: expected invalid PALE_FLINT_GREETER_SUSPEND_ON_AC=maybe to fail" >&2
           exit 1
         fi
 
@@ -1086,6 +1122,43 @@ in
           "$greeterBin" > "$TMPDIR/raw-empty-output-override.lua"
         check_cfg empty-output-override "pale-flint-power-toggle --release" 1 0 < "$TMPDIR/raw-empty-output-override.lua"
         grep -q 'output = "", mode = "preferred", position = "auto", scale = 1.5, transform = 3' "$TMPDIR/raw-empty-output-override.lua"
+
+        # JSON suspendOnAc=false propagates --no-suspend-on-ac and env=1 overrides it
+        cat > "$TMPDIR/greeter-no-ac.json" <<'EOF'
+        {
+          "greeter": {
+            "powerButtonSuspend": true,
+            "suspendOnAc": false
+          }
+        }
+        EOF
+        PALE_FLINT_GREETER_PRINT_CONFIG=1 \
+          PALE_FLINT_GREETER_CONFIG="$TMPDIR/greeter-no-ac.json" \
+          "$greeterBin" > "$TMPDIR/raw-no-ac-json.lua"
+        check_cfg no-ac-json "pale-flint-power-toggle --release --suspend --no-suspend-on-ac" < "$TMPDIR/raw-no-ac-json.lua"
+
+        PALE_FLINT_GREETER_PRINT_CONFIG=1 \
+          PALE_FLINT_GREETER_CONFIG="$TMPDIR/greeter-no-ac.json" \
+          PALE_FLINT_GREETER_SUSPEND_ON_AC=1 \
+          "$greeterBin" > "$TMPDIR/raw-ac-env-override.lua"
+        check_cfg ac-env-override "pale-flint-power-toggle --release --suspend" < "$TMPDIR/raw-ac-env-override.lua"
+        ! grep -q -- '--no-suspend-on-ac' "$TMPDIR/raw-ac-env-override.lua"
+
+        # NixOS module-generated greeter.json end-to-end check
+        PALE_FLINT_GREETER_PRINT_CONFIG=1 \
+          PALE_FLINT_GREETER_CONFIG="${
+            noSuspendOnAcGreeterNixos.config.environment.etc."pale-flint/greeter.json".source
+          }" \
+          "$greeterBin" > "$TMPDIR/raw-nixos-no-ac.lua"
+        check_cfg nixos-no-ac "pale-flint-power-toggle --release --suspend --no-suspend-on-ac" 1 1 < "$TMPDIR/raw-nixos-no-ac.lua"
+
+        PALE_FLINT_GREETER_PRINT_CONFIG=1 \
+          PALE_FLINT_GREETER_CONFIG="${
+            tabletNixos.config.environment.etc."pale-flint/greeter.json".source
+          }" \
+          "$greeterBin" > "$TMPDIR/raw-nixos-default-ac.lua"
+        check_cfg nixos-default-ac "pale-flint-power-toggle --release --suspend" 1 1 < "$TMPDIR/raw-nixos-default-ac.lua"
+        ! grep -q -- '--no-suspend-on-ac' "$TMPDIR/raw-nixos-default-ac.lua"
 
         touch "$out"
       '';
@@ -1442,11 +1515,55 @@ in
       PALE_FLINT_POWER_LONG_PRESS_MS=50 "$bin" --press --wake
       test -f "$PALE_FLINT_USER_WAKE_FILE"
 
-      # 24. Reject invalid flag combinations
+      # 24. --idle-suspend respects --no-suspend-on-ac and PALE_FLINT_SUSPEND_ON_AC=0
+      reset_case "idle-suspend-ac-flag"
+      mkdir -p "$PALE_FLINT_POWER_SUPPLY_DIR/usb-pd"
+      printf 'USB_PD\n' > "$PALE_FLINT_POWER_SUPPLY_DIR/usb-pd/type"
+      printf '1\n' > "$PALE_FLINT_POWER_SUPPLY_DIR/usb-pd/online"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --idle-suspend --no-suspend-on-ac
+      assert_log "idle-suspend-ac-flag" 'hyprctl dispatch hl.dsp.dpms({ action = "off" })'
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+      test ! -e "$PALE_FLINT_USER_WAKE_FILE"
+
+      reset_case "idle-suspend-battery-flag"
+      mkdir -p "$PALE_FLINT_POWER_SUPPLY_DIR/ac0"
+      printf 'Mains\n' > "$PALE_FLINT_POWER_SUPPLY_DIR/ac0/type"
+      printf '0\n' > "$PALE_FLINT_POWER_SUPPLY_DIR/ac0/online"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --idle-suspend --no-suspend-on-ac
+      assert_log "idle-suspend-battery-flag" "$(printf 'hyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend')"
+      test -f "$PALE_FLINT_POWER_STATE_FILE"
+      test ! -e "$PALE_FLINT_USER_WAKE_FILE"
+
+      reset_case "idle-suspend-ac-env"
+      mkdir -p "$PALE_FLINT_POWER_SUPPLY_DIR/ac0"
+      printf 'Mains\n' > "$PALE_FLINT_POWER_SUPPLY_DIR/ac0/type"
+      printf '1\n' > "$PALE_FLINT_POWER_SUPPLY_DIR/ac0/online"
+      PALE_FLINT_SUSPEND_ON_AC=0 MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --idle-suspend
+      assert_log "idle-suspend-ac-env" 'hyprctl dispatch hl.dsp.dpms({ action = "off" })'
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "idle-suspend-ac-default"
+      mkdir -p "$PALE_FLINT_POWER_SUPPLY_DIR/ac0"
+      printf 'Mains\n' > "$PALE_FLINT_POWER_SUPPLY_DIR/ac0/type"
+      printf '1\n' > "$PALE_FLINT_POWER_SUPPLY_DIR/ac0/online"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --idle-suspend
+      assert_log "idle-suspend-ac-default" "$(printf 'hyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend')"
+      test -f "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "idle-suspend-fail"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=1 "$bin" --idle-suspend
+      assert_log "idle-suspend-fail" "$(printf 'hyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend\nhyprctl dispatch hl.dsp.dpms({ action = "off" })')"
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      # 25. Reject invalid flag combinations
       ! "$bin" --dark 2>/dev/null
       ! "$bin" --on-resume --lock 2>/dev/null
       ! "$bin" --lid-close --menu 2>/dev/null
       ! "$bin" --notify-peek --notify-peek-end 2>/dev/null
+      for bad_flag in --on-sleep --on-resume --dark --menu --press --wake --release --lid-close --lid-open --notify-peek --notify-peek-end --user-wake --lock --suspend; do
+        ! "$bin" --idle-suspend "$bad_flag" 2>/dev/null
+        ! "$bin" "$bad_flag" --idle-suspend 2>/dev/null
+      done
 
       touch "$out"
     '';

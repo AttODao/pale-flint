@@ -15,6 +15,7 @@ set -euo pipefail
 #   pale-flint-power-toggle --notify-peek
 #   pale-flint-power-toggle --notify-peek-end
 #   pale-flint-power-toggle --user-wake
+#   pale-flint-power-toggle --idle-suspend [--no-suspend-on-ac]
 #   pale-flint-power-toggle [--lock] [--suspend] [--no-suspend-on-ac]
 
 usage() {
@@ -30,6 +31,7 @@ Usage:
   pale-flint-power-toggle --notify-peek
   pale-flint-power-toggle --notify-peek-end
   pale-flint-power-toggle --user-wake
+  pale-flint-power-toggle --idle-suspend [--no-suspend-on-ac]
   pale-flint-power-toggle [--lock] [--suspend] [--no-suspend-on-ac]
 EOF
 }
@@ -49,6 +51,7 @@ opt_lid_open=0
 opt_notify_peek=0
 opt_notify_peek_end=0
 opt_user_wake=0
+opt_idle_suspend=0
 
 while (($# > 0)); do
   case "$1" in
@@ -97,6 +100,9 @@ while (($# > 0)); do
     --user-wake)
       opt_user_wake=1
       ;;
+    --idle-suspend)
+      opt_idle_suspend=1
+      ;;
     -h | --help)
       usage
       exit 0
@@ -112,14 +118,14 @@ done
 
 mode="legacy"
 if ((opt_on_sleep == 1)); then
-  if ((opt_on_resume + opt_dark + opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac + opt_lid_close + opt_lid_open + opt_notify_peek + opt_notify_peek_end + opt_user_wake > 0)); then
+  if ((opt_on_resume + opt_dark + opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac + opt_lid_close + opt_lid_open + opt_notify_peek + opt_notify_peek_end + opt_user_wake + opt_idle_suspend > 0)); then
     echo "pale-flint-power-toggle: --on-sleep cannot be combined with other options" >&2
     usage >&2
     exit 2
   fi
   mode="on-sleep"
 elif ((opt_on_resume == 1)); then
-  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac + opt_lid_close + opt_lid_open + opt_notify_peek + opt_notify_peek_end + opt_user_wake > 0)); then
+  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac + opt_lid_close + opt_lid_open + opt_notify_peek + opt_notify_peek_end + opt_user_wake + opt_idle_suspend > 0)); then
     echo "pale-flint-power-toggle: --on-resume only accepts --dark" >&2
     usage >&2
     exit 2
@@ -130,40 +136,47 @@ elif ((opt_dark == 1)); then
   usage >&2
   exit 2
 elif ((opt_user_wake == 1)); then
-  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac + opt_lid_close + opt_lid_open + opt_notify_peek + opt_notify_peek_end > 0)); then
+  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac + opt_lid_close + opt_lid_open + opt_notify_peek + opt_notify_peek_end + opt_idle_suspend > 0)); then
     echo "pale-flint-power-toggle: --user-wake cannot be combined with other options" >&2
     usage >&2
     exit 2
   fi
   mode="user-wake"
 elif ((opt_lid_open == 1)); then
-  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac + opt_lid_close + opt_notify_peek + opt_notify_peek_end > 0)); then
+  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac + opt_lid_close + opt_notify_peek + opt_notify_peek_end + opt_idle_suspend > 0)); then
     echo "pale-flint-power-toggle: --lid-open cannot be combined with other options" >&2
     usage >&2
     exit 2
   fi
   mode="lid-open"
 elif ((opt_lid_close == 1)); then
-  if ((opt_menu + opt_press + opt_wake + opt_release + opt_notify_peek + opt_notify_peek_end > 0)); then
+  if ((opt_menu + opt_press + opt_wake + opt_release + opt_notify_peek + opt_notify_peek_end + opt_idle_suspend > 0)); then
     echo "pale-flint-power-toggle: --lid-close only accepts --lock/--suspend/--no-suspend-on-ac" >&2
     usage >&2
     exit 2
   fi
   mode="lid-close"
 elif ((opt_notify_peek == 1)); then
-  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac + opt_notify_peek_end > 0)); then
+  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac + opt_notify_peek_end + opt_idle_suspend > 0)); then
     echo "pale-flint-power-toggle: --notify-peek cannot be combined with other options" >&2
     usage >&2
     exit 2
   fi
   mode="notify-peek"
 elif ((opt_notify_peek_end == 1)); then
-  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac > 0)); then
+  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac + opt_idle_suspend > 0)); then
     echo "pale-flint-power-toggle: --notify-peek-end cannot be combined with other options" >&2
     usage >&2
     exit 2
   fi
   mode="notify-peek-end"
+elif ((opt_idle_suspend == 1)); then
+  if ((opt_menu + opt_press + opt_wake + opt_release + opt_lock + opt_suspend > 0)); then
+    echo "pale-flint-power-toggle: --idle-suspend only accepts --no-suspend-on-ac" >&2
+    usage >&2
+    exit 2
+  fi
+  mode="idle-suspend"
 elif ((opt_press == 1)); then
   if ((opt_release + opt_lock + opt_suspend + opt_no_suspend_on_ac > 0)); then
     echo "pale-flint-power-toggle: --press cannot be combined with --release/--lock/--suspend/--no-suspend-on-ac" >&2
@@ -671,6 +684,27 @@ case "$mode" in
     lock_acquire
     dpms_off
     lock_release
+    ;;
+
+  idle-suspend)
+    lock_acquire
+    dpms_off
+    if ((block_suspend_on_ac == 1)) && is_ac_online; then
+      lock_release
+      exit 0
+    fi
+    write_state_snapshot "$(get_now_ms)"
+    lock_release
+    if systemctl suspend; then
+      exit 0
+    else
+      lock_acquire
+      rm -f "$state_file" 2>/dev/null || true
+      lock_release
+      sleep 0.3
+      dpms_off
+      exit 0
+    fi
     ;;
 
   menu)

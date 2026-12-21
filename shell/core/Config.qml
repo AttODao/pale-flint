@@ -279,7 +279,8 @@ QtObject {
                 avatarPath: "",
                 sessionDirs: [],
                 screenOffAfterSec: null,
-                suspendAfterSec: null
+                suspendAfterSec: null,
+                suspendOnAc: true
             },
             wallpaper: {
                 mode: "external",

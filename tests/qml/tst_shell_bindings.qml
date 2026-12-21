@@ -745,4 +745,34 @@ TestCase {
         verify(cfgSrc.indexOf("suspendOnAc:") >= 0, "Config.qml must define idle.suspendOnAc");
         verify(cfgSrc.indexOf("lidStatePath:") >= 0, "Config.qml must define idle.lidStatePath");
     }
+
+    function test_waveP2GreeterSuspendOnAcAndDarkResumeWiring() {
+        const greeterSrc = _readRelativeFile("../../shell/greeter.qml");
+        verify(greeterSrc.length > 0, "Failed to read shell/greeter.qml");
+        verify(greeterSrc.indexOf("NotificationWakeModel.js") >= 0,
+               "greeter.qml must import NotificationWakeModel.js");
+        verify(greeterSrc.indexOf("readonly property bool suspendOnAc:") >= 0,
+               "greeter.qml must define readonly property bool suspendOnAc");
+        verify(greeterSrc.indexOf("\"--idle-suspend\"") >= 0,
+               "greeter.qml suspendProc must invoke --idle-suspend");
+        verify(greeterSrc.indexOf("\"--no-suspend-on-ac\"") >= 0,
+               "greeter.qml suspendProc must pass --no-suspend-on-ac when suspendOnAc is false");
+        verify(greeterSrc.indexOf("onResumeDarkProc") >= 0,
+               "greeter.qml must define onResumeDarkProc");
+        verify(greeterSrc.indexOf("\"--on-resume\", \"--dark\"") >= 0,
+               "greeter.qml onResumeDarkProc must invoke --on-resume --dark");
+        verify(greeterSrc.indexOf("NotificationWakeModel.parseSleepWatchEvent") >= 0,
+               "greeter.qml must parse sleep-watch events with NotificationWakeModel");
+
+        const darkMatch = greeterSrc.match(/else if \(ev\.dark\)\s*\{([^}]*)\}/);
+        verify(darkMatch !== null, "greeter.qml must handle ev.dark branch");
+        verify(darkMatch[1].indexOf("onResumeDarkProc.running = true") >= 0,
+               "greeter.qml ev.dark branch must run onResumeDarkProc");
+        verify(darkMatch[1].indexOf("_rearmMonitors") < 0,
+               "greeter.qml ev.dark branch must not call _rearmMonitors()");
+
+        const cfgSrc = _readRelativeFile("../../shell/core/Config.qml");
+        verify(cfgSrc.indexOf("suspendAfterSec: null,\n                suspendOnAc: true") >= 0,
+               "Config.qml greeter defaults must define suspendOnAc: true");
+    }
 }

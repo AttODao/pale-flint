@@ -42,6 +42,7 @@ stdenvNoCC.mkDerivation {
     json_scale=""
     json_transform=""
     json_power_suspend=""
+    json_suspend_on_ac=""
     json_disable_input_dpms_wake=""
     json_lid_switch=""
 
@@ -50,6 +51,7 @@ stdenvNoCC.mkDerivation {
       json_scale="$(jq -r 'if .greeter.scale == null then empty else .greeter.scale end' "$cfg_file" 2>/dev/null || true)"
       json_transform="$(jq -r 'if .greeter.transform == null then empty else .greeter.transform end' "$cfg_file" 2>/dev/null || true)"
       json_power_suspend="$(jq -r 'if .greeter.powerButtonSuspend == null then empty elif .greeter.powerButtonSuspend == true then "1" elif .greeter.powerButtonSuspend == false then "0" else .greeter.powerButtonSuspend end' "$cfg_file" 2>/dev/null || true)"
+      json_suspend_on_ac="$(jq -r 'if .greeter.suspendOnAc == null then empty elif .greeter.suspendOnAc == true then "1" elif .greeter.suspendOnAc == false then "0" else .greeter.suspendOnAc end' "$cfg_file" 2>/dev/null || true)"
       json_disable_input_dpms_wake="$(jq -r 'if .greeter.disableInputDpmsWake == null then empty elif .greeter.disableInputDpmsWake == true then "1" elif .greeter.disableInputDpmsWake == false then "0" else .greeter.disableInputDpmsWake end' "$cfg_file" 2>/dev/null || true)"
       json_lid_switch="$(jq -r 'if .greeter.lidSwitch.enable == null then empty elif .greeter.lidSwitch.enable == true then "1" elif .greeter.lidSwitch.enable == false then "0" else .greeter.lidSwitch.enable end' "$cfg_file" 2>/dev/null || true)"
     fi
@@ -60,6 +62,7 @@ stdenvNoCC.mkDerivation {
     cursor_theme="''${XCURSOR_THEME:-}"
     cursor_size="''${XCURSOR_SIZE:-24}"
     power_suspend="''${PALE_FLINT_GREETER_POWER_SUSPEND:-''${json_power_suspend:-1}}"
+    suspend_on_ac="''${PALE_FLINT_GREETER_SUSPEND_ON_AC:-''${json_suspend_on_ac:-1}}"
     disable_input_dpms_wake="''${PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE:-''${json_disable_input_dpms_wake:-0}}"
     lid_switch="''${PALE_FLINT_GREETER_LID_SWITCH:-''${json_lid_switch:-1}}"
 
@@ -68,9 +71,18 @@ stdenvNoCC.mkDerivation {
       exit 1
     fi
 
+    if [[ "$suspend_on_ac" != "0" && "$suspend_on_ac" != "1" ]]; then
+      echo "pale-flint-greeter: invalid PALE_FLINT_GREETER_SUSPEND_ON_AC '$suspend_on_ac' (expected 0 or 1)" >&2
+      exit 1
+    fi
+
     if [[ "$power_suspend" == "1" ]]; then
       power_press_cmd="pale-flint-power-toggle --press --wake"
-      power_release_cmd="pale-flint-power-toggle --release --suspend"
+      if [[ "$suspend_on_ac" == "0" ]]; then
+        power_release_cmd="pale-flint-power-toggle --release --suspend --no-suspend-on-ac"
+      else
+        power_release_cmd="pale-flint-power-toggle --release --suspend"
+      fi
     elif [[ "$power_suspend" == "0" ]]; then
       power_press_cmd="pale-flint-power-toggle --press --wake"
       power_release_cmd="pale-flint-power-toggle --release"
