@@ -159,11 +159,10 @@ PanelWindow {
                     }
 
                     Text {
-                        text: privacyPopover.privacyState.screenActive ? "RECORDING ACTIVE" : "MICROPHONE ACTIVE"
+                        text: privacyPopover.privacyState.screenActive ? "画面録画中" : "マイク使用中"
                         color: Theme.chalkText
-                        font.family: Theme.fontMono
-                        font.pixelSize: Theme.px(11)
-                        font.letterSpacing: 0.8
+                        font.family: Theme.fontSans
+                        font.pixelSize: Theme.px(12)
                         font.weight: Font.DemiBold
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -227,15 +226,14 @@ PanelWindow {
                         borderColor: isKeyboardSelected ? Theme.focusRing : Theme.hairlineOuter
                         borderWidth: isKeyboardSelected ? 2 : Theme.borderWidth
                         Accessible.role: Accessible.Button
-                        Accessible.name: (privacyPopover.audioService && privacyPopover.audioService.micMuted) ? "Unmute microphone" : "Mute microphone"
+                        Accessible.name: (privacyPopover.audioService && privacyPopover.audioService.micMuted) ? "マイクミュート解除" : "マイクをミュート"
 
                         Text {
                             anchors.centerIn: parent
-                            text: (privacyPopover.audioService && privacyPopover.audioService.micMuted) ? "UNMUTE MIC" : "MUTE MIC"
+                            text: (privacyPopover.audioService && privacyPopover.audioService.micMuted) ? "マイクミュート解除" : "マイクをミュート"
                             color: Theme.chalkText
-                            font.family: Theme.fontMono
+                            font.family: Theme.fontSans
                             font.pixelSize: Theme.px(11)
-                            font.letterSpacing: 0.6
                             font.weight: Font.Medium
                         }
 
@@ -268,15 +266,14 @@ PanelWindow {
                         borderColor: isKeyboardSelected ? Theme.focusRing : Theme.dangerOxide
                         borderWidth: isKeyboardSelected ? 2 : Theme.borderWidth
                         Accessible.role: Accessible.Button
-                        Accessible.name: "Stop screen recording"
+                        Accessible.name: "録画停止"
 
                         Text {
                             anchors.centerIn: parent
-                            text: "STOP REC"
+                            text: "録画停止"
                             color: Theme.dangerFg
-                            font.family: Theme.fontMono
+                            font.family: Theme.fontSans
                             font.pixelSize: Theme.px(11)
-                            font.letterSpacing: 0.6
                             font.weight: Font.DemiBold
                         }
 

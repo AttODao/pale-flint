@@ -1221,9 +1221,9 @@ Scope {
                             IconButton {
                                 id: lockPowerRebootBtn
                                 objectName: "lockPowerRebootBtn"
-                                iconText: root.powerConfirmAction === "reboot" ? "󰄬" : "󰜉"
-                                variant: "tonal"
-                                active: root.powerConfirmAction === "reboot"
+                                iconText: "󰜉"
+                                variant: root.powerConfirmAction === "reboot" ? "dangerConfirm" : "danger"
+                                confirmLabel: "再起動"
                                 buttonSize: Profile.isTablet ? 64 : 56
                                 accessibleLabel: root.powerConfirmAction === "reboot" ? "再起動を確定" : "再起動"
                                 KeyNavigation.left: lockPowerSuspendBtn
@@ -1234,9 +1234,9 @@ Scope {
                             IconButton {
                                 id: lockPowerPoweroffBtn
                                 objectName: "lockPowerPoweroffBtn"
-                                iconText: root.powerConfirmAction === "poweroff" ? "󰄬" : "󰐥"
-                                variant: "danger"
-                                active: root.powerConfirmAction === "poweroff"
+                                iconText: "󰐥"
+                                variant: root.powerConfirmAction === "poweroff" ? "dangerConfirm" : "danger"
+                                confirmLabel: "電源オフ"
                                 buttonSize: Profile.isTablet ? 64 : 56
                                 accessibleLabel: root.powerConfirmAction === "poweroff" ? "電源オフを確定" : "電源オフ"
                                 KeyNavigation.left: lockPowerRebootBtn

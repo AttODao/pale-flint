@@ -186,7 +186,7 @@ Item {
             compare(mockOsk.focusCalls[mockOsk.focusCalls.length - 1].focused, false);
             compare(mockOsk.focusCalls[mockOsk.focusCalls.length - 1].source, "wifi-drawer");
 
-            // Active network Disconnect & Forget buttons
+            // Active network Disconnect & Forget buttons (PF-05: 2-tap forget confirm)
             const discBtn = _findByObjectName(wifiDrawer, "wifiDisconnectBtn_0");
             const forgetBtn = _findByObjectName(wifiDrawer, "wifiForgetBtn_0");
             verify(discBtn !== null && forgetBtn !== null);
@@ -194,8 +194,12 @@ Item {
             compare(mockNet.disconnectCalls.length, 1);
             compare(mockNet.disconnectCalls[0], "HomeNet");
             mouseClick(forgetBtn);
+            compare(mockNet.forgetCalls.length, 0);
+            compare(wifiDrawer._confirmForgetSsid, "HomeNet");
+            mouseClick(forgetBtn);
             compare(mockNet.forgetCalls.length, 1);
             compare(mockNet.forgetCalls[0], "HomeNet");
+            compare(wifiDrawer._confirmForgetSsid, "");
         }
 
         function test_wifi_auth_required_auto_opens_password_prompt_and_saved_forget() {
@@ -229,6 +233,10 @@ Item {
             compare(savedForgetBtn.visible, true);
             mouseClick(savedForgetBtn);
             wait(10);
+            compare(mockNet.forgetCalls.length, 0);
+            compare(wifiDrawer._confirmForgetSsid, "SavedOffice");
+            mouseClick(savedForgetBtn);
+            wait(10);
             compare(mockNet.forgetCalls.length, 1);
             compare(mockNet.forgetCalls[0], "SavedOffice");
             compare(mockNet.connectCalls.length, 1);
@@ -252,12 +260,16 @@ Item {
             compare(mockBt.disconnectCalls.length, 1);
             compare(mockBt.disconnectCalls[0], "AA:BB:CC:00:00:01");
 
-            // Forget button removes device
+            // Forget button removes device after 2-tap confirm (PF-05)
             const forgetBtn = _findByObjectName(btDrawer, "btForgetBtn_0");
             verify(forgetBtn !== null);
             mouseClick(forgetBtn);
+            compare(mockBt.forgetCalls.length, 0);
+            compare(btDrawer._confirmForgetKey, "AA:BB:CC:00:00:01");
+            mouseClick(forgetBtn);
             compare(mockBt.forgetCalls.length, 1);
             compare(mockBt.forgetCalls[0], "AA:BB:CC:00:00:01");
+            compare(btDrawer._confirmForgetKey, "");
 
             // Unpaired device tap pairs & connects
             const unpairedRow = _findByObjectName(btDrawer, "btRow_1");

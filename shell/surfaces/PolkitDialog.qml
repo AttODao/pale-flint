@@ -8,6 +8,7 @@ OverlayPanelWindow {
 
     property var polkitService: null
     property var oskAutoService: null
+    property bool showSecret: false
 
     readonly property bool isActive: !!(polkitService && polkitService.isActive)
     active: isActive
@@ -24,12 +25,16 @@ OverlayPanelWindow {
 
     onVisibleChanged: {
         if (visible) {
+            root.showSecret = false;
             passwordInput.text = "";
             passwordInput.forceActiveFocus();
+        } else {
+            root.showSecret = false;
         }
     }
 
     function _submit() {
+        root.showSecret = false;
         if (root.polkitService) {
             root.polkitService.submit(passwordInput.text);
             passwordInput.text = "";
@@ -37,6 +42,7 @@ OverlayPanelWindow {
     }
 
     function _cancel() {
+        root.showSecret = false;
         passwordInput.text = "";
         if (root.polkitService) {
             root.polkitService.cancel();
@@ -128,37 +134,57 @@ OverlayPanelWindow {
             // Password / PIN input field in RecessedWell with sparkAmber focus border.
             RecessedWell {
                 width: parent.width
-                height: Profile.isTablet ? 48 : 42
+                height: Profile.isTablet ? 52 : 42
                 fillColor: Theme.flintWell
-                topBorderColor: passwordInput.activeFocus ? Theme.sparkAmber : Theme.wellBorder
-                bottomBorderColor: passwordInput.activeFocus ? Theme.sparkAmber : Theme.wellCatchlight
+                topBorderColor: passwordInput.activeFocus ? Theme.focusRing : Theme.controlBorder
+                bottomBorderColor: passwordInput.activeFocus ? Theme.focusRing : Theme.controlBorder
 
                 TextInput {
                     id: passwordInput
-                    anchors.fill: parent
+                    anchors.left: parent.left
+                    anchors.right: polkitShowPwBtn.visible ? polkitShowPwBtn.left : parent.right
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
                     anchors.leftMargin: 12
-                    anchors.rightMargin: 12
+                    anchors.rightMargin: polkitShowPwBtn.visible ? 4 : 12
                     verticalAlignment: TextInput.AlignVCenter
                     color: Theme.chalkText
                     selectionColor: Theme.chalkSurface
                     selectedTextColor: Theme.inkOnChalk
                     font.family: Theme.fontMono
                     font.pixelSize: Theme.px(14)
-                    echoMode: (root.polkitService && root.polkitService.responseVisible)
+                    echoMode: (root.showSecret || (root.polkitService && root.polkitService.responseVisible))
                         ? TextInput.Normal
                         : TextInput.Password
                     Accessible.role: Accessible.EditableText
                     Accessible.name: "認証パスワード"
-                    KeyNavigation.tab: cancelBtn
+                    KeyNavigation.tab: polkitShowPwBtn.visible ? polkitShowPwBtn : cancelBtn
                     onActiveFocusChanged: root._syncOskFocus()
                     onAccepted: root._submit()
                     Keys.onEscapePressed: root._cancel()
                 }
 
+                IconButton {
+                    id: polkitShowPwBtn
+                    objectName: "polkitShowPwBtn"
+                    visible: !(root.polkitService && root.polkitService.responseVisible)
+                    anchors.right: parent.right
+                    anchors.rightMargin: 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    variant: "ghost"
+                    buttonSize: Profile.isTablet ? 44 : 32
+                    iconText: root.showSecret ? "󰈉" : "󰈈"
+                    accessibleLabel: root.showSecret ? "パスワードを隠す" : "パスワードを表示"
+                    KeyNavigation.tab: cancelBtn
+                    onClicked: root.showSecret = !root.showSecret
+                }
+
                 Text {
                     visible: passwordInput.text.length === 0
                     anchors.left: parent.left
+                    anchors.right: polkitShowPwBtn.visible ? polkitShowPwBtn.left : parent.right
                     anchors.leftMargin: 12
+                    anchors.rightMargin: 4
                     anchors.verticalCenter: parent.verticalCenter
                     text: (root.polkitService && root.polkitService.inputPrompt.length > 0)
                         ? root.polkitService.inputPrompt
@@ -166,6 +192,7 @@ OverlayPanelWindow {
                     color: Theme.flintTextMuted
                     font.family: Theme.fontSans
                     font.pixelSize: Theme.px(13)
+                    elide: Text.ElideRight
                 }
             }
 

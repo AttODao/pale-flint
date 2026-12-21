@@ -1005,7 +1005,7 @@ Item {
             Text {
                 visible: cardsModel.count === 0 && !root._hasPendingDismissals() && !root._closeEmittedForSession
                 anchors.centerIn: parent
-                text: "No open windows"
+                text: "開いているウィンドウはありません"
                 color: Theme.inkHi
                 font.family: Theme.fontSans
                 font.pixelSize: Theme.px(16)
@@ -1059,11 +1059,10 @@ Item {
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "PARKED (STASH / SLIDE OVER)"
+                        text: "待機中 (スタッシュ / Slide Over)"
                         color: Theme.flintTextMuted
-                        font.family: Theme.fontMono
-                        font.pixelSize: Theme.px(10)
-                        font.letterSpacing: 0.8
+                        font.family: Theme.fontSans
+                        font.pixelSize: Theme.px(11)
                         font.weight: Font.Medium
                     }
 

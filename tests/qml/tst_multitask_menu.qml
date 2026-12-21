@@ -133,15 +133,15 @@ TestCase {
         const statusBarNorm = statusBarSrc.replace(/\s+/g, " ");
         verify(statusBarNorm.indexOf("(root.tabletPeekActive || root.tabletAlwaysVisible) && !root.isHomeVisible && root.hasActiveToplevel && !root.gameModeActive") >= 0);
 
-        // Wave W3 touch targets, icon consistency, and WindowedBadge invariants.
+        // Wave W3 / PF-02 touch targets, icon consistency, and WindowedBadge invariants.
         const wsSrc = _readRelativeFile("../../shell/surfaces/bar/modules/WorkspacesModule.qml");
-        verify(wsSrc.indexOf("width: root.isTab ? 40 : 22") >= 0);
-        verify(wsSrc.indexOf("height: root.isTab ? 36 : 18") >= 0);
+        verify(wsSrc.indexOf("width: root.isTab ? 44 : 24") >= 0);
+        verify(wsSrc.indexOf("height: root.isTab ? 44 : 24") >= 0);
         verify(wsSrc.indexOf("spacing: root.isTab ? 6 : 2") >= 0);
 
         const oskSrc = _readRelativeFile("../../shell/surfaces/bar/modules/OskModule.qml");
-        verify(oskSrc.indexOf("implicitWidth: isTab ? 42 : 28") >= 0);
-        verify(oskSrc.indexOf("implicitHeight: isTab ? 36 : 24") >= 0);
+        verify(oskSrc.indexOf("implicitWidth: Math.max(Theme.touchTargetMin, isTab ? 44 : 28)") >= 0);
+        verify(oskSrc.indexOf("implicitHeight: _hitH") >= 0);
 
         const stashSrc = _readRelativeFile("../../shell/surfaces/FreeformStashTab.qml");
         verify(stashSrc.indexOf("implicitWidth: 44") >= 0);

@@ -19,6 +19,7 @@ PanelWindow {
     property real _dragOffsetX: 0
 
     property bool confirmDelete: false
+    property bool copiedFeedback: false
 
     readonly property bool previewEnabled: !Config.integrations || !Config.integrations.screenshot || Config.integrations.screenshot.previewToast !== false
     readonly property int autoHideMs: (Config.integrations && Config.integrations.screenshot && typeof Config.integrations.screenshot.previewAutoHideMs === "number")
@@ -44,7 +45,7 @@ PanelWindow {
     WlrLayershell.namespace: "pale-flint-screenshot-preview"
     color: "transparent"
 
-    implicitWidth: 272
+    implicitWidth: Math.max(272, actionRow.implicitWidth + 24)
     implicitHeight: cardCol.implicitHeight + 24
 
     function show(path, mode) {
@@ -52,6 +53,8 @@ PanelWindow {
         _dragOffsetX = 0;
         confirmDelete = false;
         confirmDeleteTimer.stop();
+        copiedFeedback = false;
+        copiedFeedbackTimer.stop();
         _previewState = Model.showPreview(_previewState, path, mode, Date.now(), autoHideMs);
     }
 
@@ -59,6 +62,8 @@ PanelWindow {
         _dragOffsetX = 0;
         confirmDelete = false;
         confirmDeleteTimer.stop();
+        copiedFeedback = false;
+        copiedFeedbackTimer.stop();
         _previewState = Model.dismissPreview(_previewState);
     }
 
@@ -71,6 +76,19 @@ PanelWindow {
         function onScreenshotSaved(path, mode) {
             root.show(path, mode);
         }
+        function onScreenshotActionCompleted(action, ok) {
+            if (action === "copy" && ok) {
+                root.copiedFeedback = true;
+                copiedFeedbackTimer.restart();
+            }
+        }
+    }
+
+    Timer {
+        id: copiedFeedbackTimer
+        interval: 1500
+        repeat: false
+        onTriggered: root.copiedFeedback = false
     }
 
     Timer {
@@ -199,15 +217,18 @@ PanelWindow {
 
             // 44px touch action row: Copy, Annotate, Delete, Dismiss
             Row {
+                id: actionRow
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 12
 
                 IconButton {
-                    iconText: "󰆏"
+                    objectName: "screenshotCopyBtn"
+                    iconText: root.copiedFeedback ? "󰄬" : "󰆏"
                     variant: "tonal"
+                    active: root.copiedFeedback
                     radius: Theme.chamferSm
                     buttonSize: 44
-                    accessibleLabel: "スクリーンショットをコピー"
+                    accessibleLabel: root.copiedFeedback ? "コピーしました" : "スクリーンショットをコピー"
                     onClicked: {
                         if (root.screenshotService) {
                             root.screenshotService.copyImage(root.imagePath);
@@ -231,8 +252,9 @@ PanelWindow {
 
                 IconButton {
                     objectName: "screenshotDeleteBtn"
-                    iconText: root.confirmDelete ? "󰄬" : "󰆴"
-                    variant: root.confirmDelete ? "accent" : "danger"
+                    iconText: "󰆴"
+                    variant: root.confirmDelete ? "dangerConfirm" : "danger"
+                    confirmLabel: "削除"
                     radius: Theme.chamferSm
                     buttonSize: 44
                     accessibleLabel: root.confirmDelete ? "削除を確定" : "スクリーンショットを削除"

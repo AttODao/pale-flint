@@ -80,61 +80,109 @@ OverlayPanelWindow {
             anchors.centerIn: parent
             spacing: Profile.isTablet ? 18 : 14
 
-            IconButton {
-                id: lockBtn
-                objectName: "sessionLockBtn"
-                iconText: "󰌾"
-                variant: "accent"
-                radius: Theme.chamferSm
-                buttonSize: Profile.isTablet ? 64 : 56
-                accessibleLabel: "ロック"
-                KeyNavigation.left: poweroffBtn
-                KeyNavigation.right: suspendBtn
-                onClicked: {
-                    root.close();
-                    root.sessionLockRequested();
+            Column {
+                spacing: 4
+                IconButton {
+                    id: lockBtn
+                    objectName: "sessionLockBtn"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    iconText: "󰌾"
+                    variant: "accent"
+                    radius: Theme.chamferSm
+                    buttonSize: Profile.isTablet ? 64 : 56
+                    accessibleLabel: "ロック"
+                    KeyNavigation.left: poweroffBtn
+                    KeyNavigation.right: suspendBtn
+                    onClicked: {
+                        root.close();
+                        root.sessionLockRequested();
+                    }
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "ロック"
+                    color: Theme.chalkText
+                    font.family: Theme.fontSans
+                    font.pixelSize: Theme.px(10)
+                    font.weight: Font.Medium
                 }
             }
 
-            IconButton {
-                id: suspendBtn
-                objectName: "sessionSuspendBtn"
-                iconText: "󰤄"
-                variant: "tonal"
-                radius: Theme.chamferSm
-                buttonSize: Profile.isTablet ? 64 : 56
-                accessibleLabel: "サスペンド"
-                KeyNavigation.left: lockBtn
-                KeyNavigation.right: rebootBtn
-                onClicked: root._runSystemctl("suspend")
+            Column {
+                spacing: 4
+                IconButton {
+                    id: suspendBtn
+                    objectName: "sessionSuspendBtn"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    iconText: "󰤄"
+                    variant: "tonal"
+                    radius: Theme.chamferSm
+                    buttonSize: Profile.isTablet ? 64 : 56
+                    accessibleLabel: "サスペンド"
+                    KeyNavigation.left: lockBtn
+                    KeyNavigation.right: rebootBtn
+                    onClicked: root._runSystemctl("suspend")
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "サスペンド"
+                    color: Theme.chalkText
+                    font.family: Theme.fontSans
+                    font.pixelSize: Theme.px(10)
+                    font.weight: Font.Medium
+                }
             }
 
-            IconButton {
-                id: rebootBtn
-                objectName: "sessionRebootBtn"
-                iconText: root.confirmAction === "reboot" ? "󰄬" : "󰜉"
-                variant: "danger"
-                active: root.confirmAction === "reboot"
-                radius: Theme.chamferSm
-                buttonSize: Profile.isTablet ? 64 : 56
-                accessibleLabel: root.confirmAction === "reboot" ? "再起動を確定" : "再起動"
-                KeyNavigation.left: suspendBtn
-                KeyNavigation.right: poweroffBtn
-                onClicked: root._requestConfirmedSystemctl("reboot")
+            Column {
+                spacing: 4
+                IconButton {
+                    id: rebootBtn
+                    objectName: "sessionRebootBtn"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    iconText: "󰜉"
+                    variant: root.confirmAction === "reboot" ? "dangerConfirm" : "danger"
+                    confirmLabel: "再起動"
+                    radius: Theme.chamferSm
+                    buttonSize: Profile.isTablet ? 64 : 56
+                    accessibleLabel: root.confirmAction === "reboot" ? "再起動を確定" : "再起動"
+                    KeyNavigation.left: suspendBtn
+                    KeyNavigation.right: poweroffBtn
+                    onClicked: root._requestConfirmedSystemctl("reboot")
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "再起動"
+                    color: Theme.dangerOxide
+                    font.family: Theme.fontSans
+                    font.pixelSize: Theme.px(10)
+                    font.weight: Font.Medium
+                }
             }
 
-            IconButton {
-                id: poweroffBtn
-                objectName: "sessionPoweroffBtn"
-                iconText: root.confirmAction === "poweroff" ? "󰄬" : "󰐥"
-                variant: "danger"
-                active: root.confirmAction === "poweroff"
-                radius: Theme.chamferSm
-                buttonSize: Profile.isTablet ? 64 : 56
-                accessibleLabel: root.confirmAction === "poweroff" ? "電源オフを確定" : "電源オフ"
-                KeyNavigation.left: rebootBtn
-                KeyNavigation.right: lockBtn
-                onClicked: root._requestConfirmedSystemctl("poweroff")
+            Column {
+                spacing: 4
+                IconButton {
+                    id: poweroffBtn
+                    objectName: "sessionPoweroffBtn"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    iconText: "󰐥"
+                    variant: root.confirmAction === "poweroff" ? "dangerConfirm" : "danger"
+                    confirmLabel: "電源オフ"
+                    radius: Theme.chamferSm
+                    buttonSize: Profile.isTablet ? 64 : 56
+                    accessibleLabel: root.confirmAction === "poweroff" ? "電源オフを確定" : "電源オフ"
+                    KeyNavigation.left: rebootBtn
+                    KeyNavigation.right: lockBtn
+                    onClicked: root._requestConfirmedSystemctl("poweroff")
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "電源オフ"
+                    color: Theme.dangerOxide
+                    font.family: Theme.fontSans
+                    font.pixelSize: Theme.px(10)
+                    font.weight: Font.Medium
+                }
             }
         }
     }

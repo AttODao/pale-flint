@@ -13,6 +13,7 @@ OverlayPanelWindow {
     property var oskAutoService: null
 
     property bool confirmClear: false
+    property bool copiedFeedback: false
 
     onActiveChanged: {
         if (!active && root.oskAutoService) {
@@ -30,6 +31,8 @@ OverlayPanelWindow {
 
     function open() {
         confirmClear = false;
+        copiedFeedback = false;
+        copiedFeedbackTimer.stop();
         if (quickNoteService && !quickNoteService.loaded) {
             quickNoteService.load();
         }
@@ -42,6 +45,8 @@ OverlayPanelWindow {
 
     function close() {
         confirmClear = false;
+        copiedFeedback = false;
+        copiedFeedbackTimer.stop();
         if (quickNoteService) {
             quickNoteService.saveNow();
         }
@@ -61,6 +66,17 @@ OverlayPanelWindow {
                 noteEdit.cursorPosition = noteEdit.text.length;
             }
         }
+        function onCopied() {
+            root.copiedFeedback = true;
+            copiedFeedbackTimer.restart();
+        }
+    }
+
+    Timer {
+        id: copiedFeedbackTimer
+        interval: 1500
+        repeat: false
+        onTriggered: root.copiedFeedback = false
     }
 
     Timer {
@@ -151,10 +167,13 @@ OverlayPanelWindow {
                         }
 
                         IconButton {
-                            iconText: "󰆏"
+                            objectName: "quickNoteCopyBtn"
+                            enabled: noteEdit.text.length > 0
+                            iconText: root.copiedFeedback ? "󰄬" : "󰆏"
                             variant: "tonal"
+                            active: root.copiedFeedback
                             buttonSize: 44
-                            accessibleLabel: "メモをコピー"
+                            accessibleLabel: root.copiedFeedback ? "コピーしました" : "メモをコピー"
                             onClicked: {
                                 if (root.quickNoteService) {
                                     root.quickNoteService.copyAll();
@@ -163,8 +182,11 @@ OverlayPanelWindow {
                         }
 
                         IconButton {
-                            iconText: root.confirmClear ? "󰄬" : "󰆴"
-                            variant: root.confirmClear ? "accent" : "tonal"
+                            objectName: "quickNoteClearBtn"
+                            enabled: noteEdit.text.length > 0
+                            iconText: "󰆴"
+                            variant: root.confirmClear ? "dangerConfirm" : "danger"
+                            confirmLabel: "消去"
                             buttonSize: 44
                             accessibleLabel: root.confirmClear ? "メモの消去を確定" : "メモを消去"
                             onClicked: {
@@ -250,6 +272,10 @@ OverlayPanelWindow {
                                 }
                             }
                             onTextChanged: {
+                                if (text.length === 0 && root.confirmClear) {
+                                    root.confirmClear = false;
+                                    confirmClearTimer.stop();
+                                }
                                 if (root.quickNoteService && text !== root.quickNoteService.content) {
                                     root.quickNoteService.setContent(text);
                                 }

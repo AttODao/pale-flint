@@ -93,6 +93,8 @@ QtObject {
     readonly property color inkOnChalk: palette.inkOnChalk || palette.trackFillFg
     readonly property color hairlineOuter: palette.hairlineOuter || palette.hairline
     readonly property color hairlineInner: palette.hairlineInner || palette.hairlineTop
+    readonly property color controlBorder: palette.controlBorder || palette.hairlineOuter || palette.hairline
+    readonly property color controlBorderOnPlate: palette.controlBorderOnPlate || palette.controlBorder || palette.hairlineOuter || palette.hairline
     readonly property color wellBorder: palette.wellBorder || palette.hairline
     readonly property color wellCatchlight: palette.wellCatchlight || palette.hairlineTop
     readonly property color sparkAmber: palette.sparkAmber || palette.accent

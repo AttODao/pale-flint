@@ -493,7 +493,7 @@ Item {
             // Unified tablet module sizing and behavior across Windowed, Home, and Fullscreen.
             const launcherSrc = modSources["LauncherModule"];
             verify(launcherSrc.indexOf("readonly property bool isTab: Profile.isTablet") !== -1);
-            verify(launcherSrc.indexOf("implicitHeight: isTab ? 28 : 22") !== -1);
+            verify(launcherSrc.indexOf("height: root.isTab ? 28 : 22") !== -1);
             verify(launcherSrc.indexOf("horizontalPadding: root.isTab ? 10 : 8") !== -1);
             verify(launcherSrc.indexOf("verticalPadding: root.isTab ? 5 : 3") !== -1);
 
@@ -507,15 +507,15 @@ Item {
             const clockSrc = modSources["ClockModule"];
             verify(clockSrc.indexOf("isTabFs") < 0);
             verify(clockSrc.indexOf("isSlimBar") < 0);
-            verify(clockSrc.indexOf("implicitWidth: clockRow.implicitWidth + 12") !== -1);
-            verify(clockSrc.indexOf("implicitHeight: Profile.isTablet ? 26 : 24") !== -1);
+            verify(clockSrc.indexOf("clockRow.implicitWidth + 12") !== -1);
+            verify(clockSrc.indexOf("implicitHeight: _hitH") !== -1);
             verify(clockSrc.indexOf("root.bar.calendarRequested()") !== -1);
             verify(clockSrc.indexOf("bar.showTabletHomeClock") !== -1);
 
             const badgeSrc = modSources["WindowedBadgeModule"];
             verify(badgeSrc.indexOf("readonly property bool moduleVisible: Profile.isTablet || isLaptopOnTablet") !== -1);
             verify(badgeSrc.indexOf("readonly property bool canToggle: Profile.isTablet || isLaptopOnTablet") !== -1);
-            verify(badgeSrc.indexOf("implicitHeight: (Profile.isTablet || isLaptopOnTablet) ? 28 : 22") !== -1);
+            verify(badgeSrc.indexOf("height: (Profile.isTablet || root.isLaptopOnTablet) ? 28 : 22") !== -1);
             verify(badgeSrc.indexOf('Profile.setTabletDisplayMode("windowed")') !== -1);
 
             const notifSrc = modSources["NotificationsModule"];

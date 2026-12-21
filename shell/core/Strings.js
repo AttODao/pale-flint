@@ -1,0 +1,35 @@
+.pragma library
+
+// Shared Japanese-first microcopy catalog (PF-10) to avoid mid-journey EN/JP splits.
+var COPY = {
+    splitViewTitle: "SPLIT VIEW // 2つ目のアプリを選択",
+    splitViewHint: "ペアリングするアプリまたはウィンドウをタップ",
+    splitViewCancel: "Split View をキャンセル",
+    splitViewEmpty: "他に利用可能なアプリはありません",
+    dockNewWindow: "新しいウィンドウ",
+    dockPin: "ピン留め",
+    dockUnpin: "ピン留め解除",
+    dockMoveLeft: "左へ移動",
+    dockMoveRight: "右へ移動",
+    dockFloatTile: "フローティング切替",
+    dockClose: "閉じる",
+    launcherSearchApps: "アプリを検索 (/emo, /svc, =calc)",
+    launcherSearchAppsWithSnip: "アプリを検索 (/emo, /svc, /snip, =calc)",
+    launcherSearchEmoji: "絵文字を検索...",
+    launcherSearchSvc: "systemd ユニットを絞り込み...",
+    launcherSearchSnip: "スニペットを検索...",
+    launcherSearchCalc: "式を計算 (例: (2 + 3) * 4)",
+    calendarNoEvents: "予定はありません",
+    mediaFallbackTitle: "メディア",
+    mediaNotPlaying: "再生なし",
+    dismissUninstallError: "アンインストールエラーを閉じる",
+    showAllApps: "すべてのアプリを表示",
+    noOpenWindows: "開いているウィンドウはありません",
+    parkedSection: "待機中 (スタッシュ / Slide Over)",
+    privacyScreenActive: "画面録画中",
+    privacyMicActive: "マイク使用中",
+    privacyMuteMic: "マイクをミュート",
+    privacyUnmuteMic: "マイクミュート解除",
+    privacyStopRec: "録画停止",
+    criticalBadge: "緊急"
+};

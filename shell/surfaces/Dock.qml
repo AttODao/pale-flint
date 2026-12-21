@@ -157,22 +157,22 @@ Scope {
         const pinnedIdx = root._pinnedIndexForAppId(item.appId);
         const pinnedTotal = ListUtil.toArray(ctrl.pinnedApps).length;
         if (item.appId) {
-            out.push({ id: "newWindow", icon: "󰐕", label: "NEW WINDOW" });
+            out.push({ id: "newWindow", icon: "󰐕", label: "新しいウィンドウ" });
             out.push({
                 id: "togglePin",
                 icon: ctrl.isPinned(item.appId) ? "󰐃" : "󰐄",
-                label: ctrl.isPinned(item.appId) ? "UNPIN" : "PIN"
+                label: ctrl.isPinned(item.appId) ? "ピン留め解除" : "ピン留め"
             });
         }
         if (item.section === "pinned" && root.canReorderPinned && pinnedIdx > 0) {
-            out.push({ id: "moveLeft", icon: "󰁍", label: "MOVE LEFT" });
+            out.push({ id: "moveLeft", icon: "󰁍", label: "左へ移動" });
         }
         if (item.section === "pinned" && root.canReorderPinned && pinnedIdx >= 0 && pinnedIdx < pinnedTotal - 1) {
-            out.push({ id: "moveRight", icon: "󰁔", label: "MOVE RIGHT" });
+            out.push({ id: "moveRight", icon: "󰁔", label: "右へ移動" });
         }
         if (item.running && item.address) {
-            out.push({ id: "float", icon: "󰖲", label: "FLOAT / TILE" });
-            out.push({ id: "close", icon: "󰅖", label: "CLOSE" });
+            out.push({ id: "float", icon: "󰖲", label: "フローティング切替" });
+            out.push({ id: "close", icon: "󰅖", label: "閉じる" });
         }
         return out;
     }

@@ -2,50 +2,64 @@ import QtQuick
 import "../../../core"
 import "../../../components"
 
-// Chamfered AttosJobs counter badge (chalkSurface when active, dangerOxide when preparing for shutdown).
-ChamferSurface {
+// Chamfered AttosJobs counter badge (chalkSurface when active, dangerFill when preparing for shutdown).
+// Root Item spans full bar height and minimum touch target width (WCAG 2.5.8 / 44px tablet).
+Item {
     id: root
 
     property var bar: null
     readonly property int jobsCount: bar ? bar.attosJobsCount : 0
     readonly property bool preparing: !!(bar && bar.attosJobsPreparingForShutdown)
     readonly property bool moduleVisible: jobsCount > 0 || preparing
+    readonly property int _hitH: bar ? Math.max(Theme.touchTargetMin, Number(bar.barBaseHeight || bar.implicitHeight || 0)) : Theme.touchTargetMin
 
-    implicitWidth: jobsRow.implicitWidth + 14
-    implicitHeight: 22
+    implicitWidth: Math.max(Theme.touchTargetMin, jobsRow.implicitWidth + 14)
+    implicitHeight: _hitH
     width: implicitWidth
     height: implicitHeight
+    activeFocusOnTab: root.visible && root.moduleVisible
+    Accessible.role: Accessible.Button
+    Accessible.name: root.preparing ? ("シャットダウン保留ジョブ " + root.jobsCount + " 件") : ("実行中ジョブ " + root.jobsCount + " 件")
 
-    chamferTL: false
-    chamferTR: true
-    chamferBL: false
-    chamferBR: false
-    chamferSize: Theme.chamferSm
-    fillColor: preparing ? Theme.dangerOxide : Theme.chalkSurface
-    borderColor: preparing ? Theme.dangerOxide : Theme.chalkSurface
-    borderWidth: Theme.borderWidth
-    cornerNotch: !preparing
-    sparkColor: Theme.sparkAmber
+    Keys.onReturnPressed: function(event) { if (root.bar) root.bar.attosJobsRequested(); event.accepted = true; }
+    Keys.onEnterPressed: function(event) { if (root.bar) root.bar.attosJobsRequested(); event.accepted = true; }
+    Keys.onSpacePressed: function(event) { if (root.bar) root.bar.attosJobsRequested(); event.accepted = true; }
 
-    Row {
-        id: jobsRow
+    ChamferSurface {
         anchors.centerIn: parent
-        spacing: 4
+        width: jobsRow.implicitWidth + 14
+        height: 22
+        chamferTL: false
+        chamferTR: true
+        chamferBL: false
+        chamferBR: false
+        chamferSize: Theme.chamferSm
+        fillColor: root.preparing ? Theme.dangerFill : Theme.chalkSurface
+        borderColor: root.activeFocus ? Theme.focusRing : (root.preparing ? Theme.dangerFill : Theme.chalkSurface)
+        borderWidth: root.activeFocus ? 2 : Theme.borderWidth
+        cornerNotch: !root.preparing
+        sparkColor: Theme.sparkAmber
 
-        Text {
-            text: "󰑓"
-            color: root.preparing ? Theme.chalkText : Theme.inkOnChalk
-            font.family: Theme.fontMono
-            font.pixelSize: Theme.px(11)
-        }
+        Row {
+            id: jobsRow
+            anchors.centerIn: parent
+            spacing: 4
 
-        Text {
-            text: String(root.jobsCount)
-            color: root.preparing ? Theme.chalkText : Theme.inkOnChalk
-            font.family: Theme.fontMono
-            font.pixelSize: Theme.px(10)
-            font.weight: Font.Bold
-            font.features: ({ "tnum": 1 })
+            Text {
+                text: "󰑓"
+                color: root.preparing ? Theme.dangerFg : Theme.inkOnChalk
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.px(11)
+            }
+
+            Text {
+                text: String(root.jobsCount)
+                color: root.preparing ? Theme.dangerFg : Theme.inkOnChalk
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.px(10)
+                font.weight: Font.Bold
+                font.features: ({ "tnum": 1 })
+            }
         }
     }
 

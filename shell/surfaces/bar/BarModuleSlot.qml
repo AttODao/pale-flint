@@ -53,8 +53,8 @@ Item {
         id: customPillWrap
         visible: modSlot.customVisible
         anchors.verticalCenter: parent.verticalCenter
-        implicitWidth: customPill.implicitWidth
-        implicitHeight: Profile.isTablet ? 42 : 28
+        implicitWidth: Math.max(Theme.touchTargetMin, customPill.implicitWidth)
+        implicitHeight: Profile.isTablet ? 44 : Math.max(Theme.touchTargetMin, 28)
         width: implicitWidth
         height: implicitHeight
 

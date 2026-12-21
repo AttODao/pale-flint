@@ -39,6 +39,7 @@ Item {
 
     signal closeRequested()
     signal tailscaleRequested()
+    signal tailscaleToggleRequested()
     signal droidloomRequested()
     signal clipboardRequested()
     signal quickNoteRequested()
@@ -347,7 +348,7 @@ Item {
         case "refreshRate":
             return {
                 visible: root.refreshRateVisible,
-                icon: "󰍹",
+                icon: "󰑐",
                 title: (root.displayModeService && root.displayModeService.currentHz > 0)
                     ? (root.displayModeService.currentHz + " Hz")
                     : label,
@@ -426,7 +427,7 @@ Item {
                 : (!Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false);
             return {
                 visible: true,
-                icon: "󰌌",
+                icon: "󰌓",
                 title: label,
                 shortLabel: "自動OSK",
                 checked: enabled,
@@ -534,6 +535,7 @@ Item {
         height: 62
 
         MouseArea {
+            id: toggleArea
             objectName: cell.toggleObjectName
             anchors.left: parent.left
             anchors.top: parent.top
@@ -541,8 +543,14 @@ Item {
             anchors.right: cell.expandable ? expandZone.left : parent.right
             hoverEnabled: !Profile.isTablet
             cursorShape: Qt.PointingHandCursor
+            activeFocusOnTab: cell.visible && cell.enabled
             Accessible.role: Accessible.Button
             Accessible.name: String(cell.labelText || "")
+            Accessible.checkable: true
+            Accessible.checked: cell.checked
+            Keys.onReturnPressed: function(event) { cell.toggled(); event.accepted = true; }
+            Keys.onEnterPressed: function(event) { cell.toggled(); event.accepted = true; }
+            Keys.onSpacePressed: function(event) { cell.toggled(); event.accepted = true; }
             onClicked: cell.toggled()
             onPressAndHold: {
                 if (cell.expandable) cell.expanded();
@@ -568,9 +576,15 @@ Item {
                 chamferBL: false
                 chamferBR: false
                 chamferSize: Theme.chamferSm
-                fillColor: cell.checked ? Theme.chalkSurface : Theme.flintWell
-                borderColor: cell.checked ? Theme.chalkSurface : Theme.hairlineOuter
-                borderWidth: Theme.borderWidth
+                fillColor: toggleArea.pressed
+                    ? (cell.checked ? Theme.chalkText : Theme.surfacePress)
+                    : (cell.checked
+                        ? Theme.chalkSurface
+                        : ((!Profile.isTablet && toggleArea.containsMouse) ? Theme.surfaceHigh : Theme.flintWell))
+                borderColor: toggleArea.activeFocus
+                    ? Theme.focusRing
+                    : (cell.checked ? Theme.chalkSurface : Theme.controlBorder)
+                borderWidth: toggleArea.activeFocus ? 2 : Theme.borderWidth
                 cornerNotch: cell.checked
                 sparkColor: Theme.sparkAmber
 
@@ -618,13 +632,26 @@ Item {
             }
 
             MouseArea {
+                id: expandArea
                 objectName: cell.expandObjectName
                 anchors.fill: parent
                 hoverEnabled: !Profile.isTablet
                 cursorShape: Qt.PointingHandCursor
+                activeFocusOnTab: cell.expandable && cell.visible && cell.enabled
                 Accessible.role: Accessible.Button
                 Accessible.name: String(cell.labelText || "") + " の詳細"
+                Keys.onReturnPressed: function(event) { cell.expanded(); event.accepted = true; }
+                Keys.onEnterPressed: function(event) { cell.expanded(); event.accepted = true; }
+                Keys.onSpacePressed: function(event) { cell.expanded(); event.accepted = true; }
                 onClicked: cell.expanded()
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                visible: expandArea.activeFocus
+                color: "transparent"
+                border.width: 2
+                border.color: Theme.focusRing
             }
         }
     }
@@ -644,8 +671,15 @@ Item {
 
         readonly property bool _hasMultiState: sqTile.stateSteps > 1 && sqTile.stateIndex >= 0
 
+        activeFocusOnTab: sqTile.enabled && sqTile.visible
         Accessible.role: Accessible.Button
         Accessible.name: String(sqTile.labelText || "")
+        Accessible.checkable: true
+        Accessible.checked: sqTile.checked
+
+        Keys.onReturnPressed: function(event) { sqTile.tapped(); event.accepted = true; }
+        Keys.onEnterPressed: function(event) { sqTile.tapped(); event.accepted = true; }
+        Keys.onSpacePressed: function(event) { sqTile.tapped(); event.accepted = true; }
 
         chamferTL: false
         chamferTR: true
@@ -657,8 +691,10 @@ Item {
             : (sqTile.checked
                 ? Theme.chalkSurface
                 : ((!Profile.isTablet && sqHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate))
-        borderColor: sqTile.checked ? Theme.chalkSurface : Theme.hairlineOuter
-        borderWidth: Theme.borderWidth
+        borderColor: sqTile.activeFocus
+            ? Theme.focusRing
+            : (sqTile.checked ? Theme.chalkSurface : Theme.controlBorder)
+        borderWidth: sqTile.activeFocus ? 2 : Theme.borderWidth
         cornerNotch: sqTile.checked || (sqTile._hasMultiState && sqTile.stateIndex >= sqTile.stateSteps - 1)
         sparkColor: sqTile.stateAccentColor
 
@@ -730,6 +766,7 @@ Item {
         id: stripBtn
 
         property string iconText: ""
+        property string labelText: ""
         property string accessibleLabel: ""
         property bool checked: false
         property int stateSteps: 0
@@ -741,8 +778,9 @@ Item {
 
         readonly property bool _hasMultiState: stripBtn.stateSteps > 1 && stripBtn.stateIndex >= 0
 
-        width: 48
-        height: 48
+        width: Math.max(56, btnCol.implicitWidth + 12)
+        height: 56
+        activeFocusOnTab: stripBtn.enabled && stripBtn.visible
         chamferTL: false
         chamferTR: true
         chamferBL: false
@@ -751,30 +789,58 @@ Item {
         fillColor: stripTap.pressed
             ? Theme.surfacePress
             : (stripBtn.checked ? Theme.chalkSurface : Theme.flintWell)
-        borderColor: stripBtn.checked ? Theme.chalkSurface : Theme.hairlineOuter
-        borderWidth: Theme.borderWidth
+        borderColor: stripBtn.activeFocus
+            ? Theme.focusRing
+            : (stripBtn.checked ? Theme.chalkSurface : Theme.controlBorder)
+        borderWidth: stripBtn.activeFocus ? 2 : Theme.borderWidth
         cornerNotch: stripBtn.checked || (stripBtn._hasMultiState && stripBtn.stateIndex >= stripBtn.stateSteps - 1)
         sparkColor: stripBtn.stateAccentColor
 
         Accessible.role: Accessible.Button
         Accessible.name: stripBtn.accessibleLabel
+        Accessible.checkable: true
+        Accessible.checked: stripBtn.checked
 
-        Text {
+        Keys.onReturnPressed: function(event) { stripBtn.tapped(); event.accepted = true; }
+        Keys.onEnterPressed: function(event) { stripBtn.tapped(); event.accepted = true; }
+        Keys.onSpacePressed: function(event) { stripBtn.tapped(); event.accepted = true; }
+
+        Column {
+            id: btnCol
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: stripBtn._hasMultiState ? -3 : 0
-            text: stripBtn.iconText
-            color: stripBtn.checked
-                ? Theme.inkOnChalk
-                : (stripBtn._hasMultiState ? stripBtn.stateAccentColor : Theme.chalkText)
-            font.family: Theme.fontMono
-            font.pixelSize: 18
+            anchors.verticalCenterOffset: stripBtn._hasMultiState ? -2 : 0
+            spacing: 2
+
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: stripBtn.iconText
+                color: stripBtn.checked
+                    ? Theme.inkOnChalk
+                    : (stripBtn._hasMultiState ? stripBtn.stateAccentColor : Theme.chalkText)
+                font.family: Theme.fontMono
+                font.pixelSize: 18
+            }
+
+            Text {
+                visible: stripBtn.labelText.length > 0
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: stripBtn.labelText
+                color: stripBtn.checked ? Theme.inkOnChalk : Theme.flintTextMuted
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.px(9)
+                font.weight: Font.Medium
+                maximumLineCount: 1
+                elide: Text.ElideRight
+                width: Math.min(implicitWidth, 72)
+                horizontalAlignment: Text.AlignHCenter
+            }
         }
 
         Row {
             visible: stripBtn._hasMultiState
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 5
+            anchors.bottomMargin: 3
             spacing: 2
 
             Repeater {
@@ -882,11 +948,13 @@ Item {
                         height: connGrid.cellH
                         iconObjectName: "ipadosTailscaleIcon"
                         toggleObjectName: "ipadosTailscaleBtn"
+                        expandObjectName: "ipadosTailscaleExpandBtn"
                         iconText: "󰖂"
                         labelText: "VPN"
                         checked: root.tailscaleConnected
-                        expandable: false
-                        onToggled: root.tailscaleRequested()
+                        expandable: true
+                        onToggled: root.tailscaleToggleRequested()
+                        onExpanded: root.tailscaleRequested()
                         onLongPressed: root.openSettingsPageRequested("network")
                     }
 
@@ -1219,6 +1287,7 @@ Item {
                         objectName: "ipadosVolumeMuteBtn"
                         width: root.sliderWidth
                         height: 48
+                        activeFocusOnTab: enabled && visible
                         chamferTL: false
                         chamferTR: true
                         chamferBL: false
@@ -1227,11 +1296,19 @@ Item {
                         fillColor: volMuteTap.pressed
                             ? Theme.surfacePress
                             : (root._audioMuted ? Theme.dangerBg : Theme.flintPlate)
-                        borderColor: root._audioMuted ? Theme.dangerOxide : Theme.hairlineOuter
-                        borderWidth: Theme.borderWidth
+                        borderColor: volumeMuteBtn.activeFocus
+                            ? Theme.focusRing
+                            : (root._audioMuted ? Theme.dangerOxide : Theme.controlBorder)
+                        borderWidth: volumeMuteBtn.activeFocus ? 2 : Theme.borderWidth
 
                         Accessible.role: Accessible.Button
                         Accessible.name: root._audioMuted ? "ミュート解除" : "ミュート"
+                        Accessible.checkable: true
+                        Accessible.checked: root._audioMuted
+
+                        Keys.onReturnPressed: function(event) { if (root.audioService) root.audioService.toggleMute(); event.accepted = true; }
+                        Keys.onEnterPressed: function(event) { if (root.audioService) root.audioService.toggleMute(); event.accepted = true; }
+                        Keys.onSpacePressed: function(event) { if (root.audioService) root.audioService.toggleMute(); event.accepted = true; }
 
                         Column {
                             anchors.centerIn: parent
@@ -1275,6 +1352,7 @@ Item {
                     objectName: "ipadosMixerToggleBtn"
                     width: root.mixerBtnWidth
                     height: 152
+                    activeFocusOnTab: enabled && visible
                     chamferTL: false
                     chamferTR: true
                     chamferBL: false
@@ -1283,13 +1361,21 @@ Item {
                     fillColor: mixerTap.pressed
                         ? Theme.surfacePress
                         : (root.mixerExpanded ? Theme.chalkSurface : Theme.flintPlate)
-                    borderColor: root.mixerExpanded ? Theme.chalkSurface : Theme.hairlineOuter
-                    borderWidth: Theme.borderWidth
+                    borderColor: mixerToggleBtn.activeFocus
+                        ? Theme.focusRing
+                        : (root.mixerExpanded ? Theme.chalkSurface : Theme.controlBorder)
+                    borderWidth: mixerToggleBtn.activeFocus ? 2 : Theme.borderWidth
                     cornerNotch: root.mixerExpanded
                     sparkColor: Theme.sparkAmber
 
                     Accessible.role: Accessible.Button
                     Accessible.name: "オーディオミキサー"
+                    Accessible.checkable: true
+                    Accessible.checked: root.mixerExpanded
+
+                    Keys.onReturnPressed: function(event) { root.mixerToggleRequested(); event.accepted = true; }
+                    Keys.onEnterPressed: function(event) { root.mixerToggleRequested(); event.accepted = true; }
+                    Keys.onSpacePressed: function(event) { root.mixerToggleRequested(); event.accepted = true; }
 
                     Column {
                         anchors.centerIn: parent
@@ -1340,12 +1426,12 @@ Item {
             }
         }
 
-        // Row 3: Data-driven overflow-safe horizontal elastic tile strip (48x48 cells)
+        // Row 3: Data-driven overflow-safe horizontal elastic tile strip (labeled 56x56 cells)
         ChamferSurface {
             objectName: "ipadosTileStrip"
             visible: root.stripTiles.length > 0
             width: parent.width
-            height: 60
+            height: 68
             chamferTL: false
             chamferTR: true
             chamferBL: false
@@ -1360,7 +1446,7 @@ Item {
                 objectName: "ipadosStripFlick"
                 anchors.fill: parent
                 anchors.leftMargin: 6
-                anchors.rightMargin: 6
+                anchors.rightMargin: stripOverflowCue.visible ? 22 : 6
                 clip: true
                 flickableDirection: Flickable.HorizontalFlick
                 contentWidth: Math.max(width, stripRow.implicitWidth)
@@ -1396,6 +1482,7 @@ Item {
                                 : ("ipadosStrip_" + tileId)
                             visible: !!meta.visible
                             iconText: String(meta.icon || "󰒓")
+                            labelText: String(meta.shortLabel || meta.title || tileId)
                             accessibleLabel: String(meta.title || tileId)
                             checked: !!meta.checked
                             stateSteps: Number(meta.stateSteps || 0)
@@ -1413,6 +1500,35 @@ Item {
                             }
                         }
                     }
+                }
+            }
+
+            Rectangle {
+                id: stripOverflowCue
+                objectName: "ipadosStripOverflowCue"
+                visible: stripRow.implicitWidth > (parent.width - 12) && (stripFlick.contentX + stripFlick.width < stripFlick.contentWidth - 2)
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.margins: 1
+                width: 18
+                color: Theme.flintBase
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: 1
+                    color: Theme.hairlineOuter
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "›"
+                    color: Theme.sparkAmber
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.px(14)
+                    font.weight: Font.Bold
                 }
             }
         }

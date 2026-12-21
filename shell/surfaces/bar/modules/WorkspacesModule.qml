@@ -19,7 +19,7 @@ RecessedWell {
     readonly property bool moduleVisible: !Profile.isTabletFullscreen && workspaceList.length > 0
 
     implicitWidth: wsRow.implicitWidth + (isTab ? 8 : 6)
-    implicitHeight: isTab ? 36 : 22
+    implicitHeight: isTab ? 44 : 24
     width: implicitWidth
     height: implicitHeight
 
@@ -51,13 +51,22 @@ RecessedWell {
                     : (wsSlot.index + 1)
                 readonly property string wsLabel: wsNum < 10 ? ("0" + wsNum) : String(wsNum)
 
-                width: root.isTab ? 40 : 22
-                height: root.isTab ? 36 : 18
+                width: root.isTab ? 44 : 24
+                height: root.isTab ? 44 : 24
                 radius: 0
                 anchors.verticalCenter: parent.verticalCenter
+                activeFocusOnTab: root.visible && root.moduleVisible
+                Accessible.role: Accessible.Button
+                Accessible.name: "ワークスペース " + wsSlot.wsLabel
                 color: wsSlot.isActive
                     ? Theme.chalkSurface
                     : (wsHover.hovered ? Theme.flintPlate : "transparent")
+                border.width: wsSlot.activeFocus ? 2 : 0
+                border.color: Theme.focusRing
+
+                Keys.onReturnPressed: function(event) { CompositorAdapter.focusWorkspace(wsSlot.modelData.id); event.accepted = true; }
+                Keys.onEnterPressed: function(event) { CompositorAdapter.focusWorkspace(wsSlot.modelData.id); event.accepted = true; }
+                Keys.onSpacePressed: function(event) { CompositorAdapter.focusWorkspace(wsSlot.modelData.id); event.accepted = true; }
 
                 Behavior on color {
                     ColorAnimation { duration: Theme.snapFastMs }

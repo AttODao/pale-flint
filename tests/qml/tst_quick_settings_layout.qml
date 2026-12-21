@@ -418,9 +418,10 @@ Item {
             compare(mockAudio.muted, true);
             fuzzyCompare(mockAudio.volume, 0.6, 0.001);
 
+            // PF-11: masterMuteReadout is now a pure static readout (mute lives on masterMuteIconBtn).
             mouseClick(muteReadout);
-            compare(mockAudio.muted, false);
-            compare(mockAudio.muteToggles, 2);
+            compare(mockAudio.muted, true);
+            compare(mockAudio.muteToggles, 1);
 
             mouseClick(sinkRow1);
             compare(mockAudio.defaultSink, mockAudio.sinkB);

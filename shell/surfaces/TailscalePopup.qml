@@ -96,14 +96,14 @@ OverlayPanelWindow {
                             ? Theme.chalkSurface
                             : ((!Profile.isTablet && toggleArea.containsMouse) ? Theme.surfaceHigh : Theme.flintPlate)
                         borderColor: toggleBtn.activeFocus
-                            ? Theme.sparkAmber
-                            : (isUp ? Theme.chalkSurface : Theme.hairlineOuter)
+                            ? Theme.focusRing
+                            : (isUp ? Theme.chalkSurface : Theme.controlBorder)
                         borderWidth: toggleBtn.activeFocus ? 2 : Theme.borderWidth
                         cornerNotch: isUp
                         sparkColor: Theme.sparkAmber
                         activeFocusOnTab: true
                         Accessible.role: Accessible.Button
-                        Accessible.name: toggleBtn.isUp ? "Tailscale を切断" : "Tailscale を接続"
+                        Accessible.name: toggleBtn.isUp ? "切断 (Tailscale)" : "接続 (Tailscale)"
 
                         Keys.onReturnPressed: function(event) {
                             if (root.tailscaleService) root.tailscaleService.toggleUp();
@@ -121,8 +121,8 @@ OverlayPanelWindow {
                         Text {
                             id: toggleLbl
                             anchors.centerIn: parent
-                            text: toggleBtn.isUp ? "接続済み" : "未接続"
-                            color: toggleBtn.isUp ? Theme.inkOnChalk : Theme.flintTextMuted
+                            text: toggleBtn.isUp ? "切断" : "接続"
+                            color: toggleBtn.isUp ? Theme.inkOnChalk : Theme.chalkText
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.px(10)
                             font.weight: Font.DemiBold

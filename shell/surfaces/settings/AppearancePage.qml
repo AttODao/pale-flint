@@ -103,8 +103,10 @@ Column {
                 options: [
                     { value: 0.9, label: "90%" },
                     { value: 1.0, label: "100%" },
-                    { value: 1.1, label: "110%" },
-                    { value: 1.2, label: "120%" }
+                    { value: 1.15, label: "115%" },
+                    { value: 1.3, label: "130%" },
+                    { value: 1.5, label: "150%" },
+                    { value: 1.75, label: "175%" }
                 ]
                 onSelected: function(v) {
                     Theme.setFontScale(Number(v));

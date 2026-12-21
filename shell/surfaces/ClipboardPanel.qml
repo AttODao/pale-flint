@@ -148,8 +148,9 @@ OverlayPanelWindow {
                     objectName: "clipboardClearBtn"
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    iconText: root.confirmClear ? "󰄬" : "󰩺"
-                    variant: root.confirmClear ? "accent" : "tonal"
+                    iconText: "󰩺"
+                    variant: root.confirmClear ? "dangerConfirm" : "danger"
+                    confirmLabel: "全消去"
                     radius: Theme.chamferSm
                     buttonSize: Profile.isTablet ? 44 : 34
                     accessibleLabel: root.confirmClear ? "履歴の全消去を確定" : "履歴をすべて消去"

@@ -96,8 +96,8 @@ Item {
         chamferSize: Theme.chamferMd
         fillColor: root._fillColor
         borderColor: root._showFocusRing
-            ? Theme.sparkAmber
-            : (root.checked ? Theme.chalkSurface : Theme.hairlineOuter)
+            ? Theme.focusRing
+            : (root.checked ? Theme.chalkSurface : Theme.controlBorder)
         borderWidth: root._showFocusRing ? 2 : Theme.borderWidth
         cornerNotch: root.checked || (root._hasMultiState && root.stateIndex >= root.stateSteps - 1)
         sparkColor: root.stateAccentColor

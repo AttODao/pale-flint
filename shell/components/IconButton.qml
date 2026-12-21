@@ -1,13 +1,14 @@
 import QtQuick
 import "../core"
 
-// Chamfered Architectural Mineral icon button with tonal, accent (chalk inlay), ghost, and danger variants.
+// Chamfered Architectural Mineral icon button with tonal, accent (chalk inlay), ghost, danger, and dangerConfirm variants.
 // Automatically respects Profile.minTouchTarget (48px tablet / 32px PC).
 Item {
     id: root
 
     property string iconText: ""
-    property string variant: "tonal" // "tonal" | "accent" | "ghost" | "danger"
+    property string variant: "tonal" // "tonal" | "accent" | "ghost" | "danger" | "dangerConfirm"
+    property string confirmLabel: ""
     property bool active: false
     property int buttonSize: Profile.minTouchTarget
     property real radius: Theme.chamferSm
@@ -16,8 +17,11 @@ Item {
     signal clicked()
     signal pressAndHold()
 
-    implicitWidth: Math.max(buttonSize, Profile.minTouchTarget)
-    implicitHeight: Math.max(buttonSize, Profile.minTouchTarget)
+    readonly property bool _showConfirmLabel: variant === "dangerConfirm" && confirmLabel.length > 0
+    readonly property int _baseSize: Math.max(buttonSize, Profile.minTouchTarget)
+
+    implicitWidth: _showConfirmLabel ? Math.max(_baseSize, contentRow.implicitWidth + 20) : _baseSize
+    implicitHeight: _baseSize
 
     activeFocusOnTab: root.enabled && root.visible
     opacity: root.enabled ? 1.0 : 0.42
@@ -47,12 +51,18 @@ Item {
     }
 
     readonly property bool _hoveredDesktop: root.enabled && !Profile.isTablet && hoverHandler.hovered
-    readonly property bool _isChalkActive: variant === "accent" || active
+    readonly property bool _isDangerConfirm: variant === "dangerConfirm"
+    readonly property bool _isChalkActive: !_isDangerConfirm && (variant === "accent" || active)
     readonly property bool _dangerEngaged: variant === "danger" && (tapHandler.pressed || _hoveredDesktop)
     readonly property real _chamfer: Math.min(Math.max(0, radius > 0 ? radius : Theme.chamferSm), Theme.chamferMd)
 
     readonly property color color: _fillColor
     readonly property color _fillColor: {
+        if (_isDangerConfirm) {
+            return tapHandler.pressed
+                ? Qt.darker(Theme.dangerFill, 1.12)
+                : (_hoveredDesktop ? Qt.lighter(Theme.dangerFill, 1.08) : Theme.dangerFill);
+        }
         if (_isChalkActive) {
             return (tapHandler.pressed || _hoveredDesktop) ? Theme.chalkText : Theme.chalkSurface;
         }
@@ -73,10 +83,11 @@ Item {
 
     readonly property color _borderColor: {
         if (root.activeFocus) return Theme.focusRing;
+        if (_isDangerConfirm) return Theme.dangerOxide;
         if (_isChalkActive) return Theme.chalkSurface;
-        if (_dangerEngaged) return Theme.dangerOxide;
+        if (variant === "danger") return Theme.dangerOxide;
         if (_hoveredDesktop) return Theme.chalkSurface;
-        return Theme.hairlineOuter;
+        return Theme.controlBorder;
     }
 
     ChamferSurface {
@@ -101,18 +112,37 @@ Item {
             }
         }
 
-        Text {
+        Row {
+            id: contentRow
             anchors.centerIn: parent
-            text: root.iconText
-            color: {
-                if (root._isChalkActive) return Theme.inkOnChalk;
-                if (root._dangerEngaged) return Theme.dangerOxide;
-                return Theme.chalkText;
+            spacing: 6
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.iconText
+                color: {
+                    if (root._isDangerConfirm) return Theme.dangerFg;
+                    if (root._isChalkActive) return Theme.inkOnChalk;
+                    if (root.variant === "danger") return Theme.dangerOxide;
+                    return Theme.chalkText;
+                }
+                font.family: Theme.fontMono
+                font.pixelSize: Math.round(Math.min(root._baseSize, root.height) * 0.44)
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
             }
-            font.family: Theme.fontMono
-            font.pixelSize: Math.round(Math.min(root.width, root.height) * 0.44)
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
+
+            Text {
+                objectName: "iconButtonConfirmLabel"
+                visible: root._showConfirmLabel
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.confirmLabel
+                color: Theme.dangerFg
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.px(11)
+                font.weight: Font.Bold
+                verticalAlignment: Text.AlignVCenter
+            }
         }
     }
 

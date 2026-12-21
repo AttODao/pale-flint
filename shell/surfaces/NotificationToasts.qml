@@ -173,17 +173,6 @@ PanelWindow {
                 sparkColor: toastCard.isCritical ? Theme.dangerOxide : Theme.sparkAmber
                 opacity: Math.max(0.15, 1.0 - Math.max(Math.max(0, swipeX) / 180.0, Math.max(0, -swipeY) / 100.0))
 
-                // 2px left accent bar (sparkAmber / dangerOxide)
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.topMargin: 1
-                    anchors.bottomMargin: 1
-                    width: Theme.sparkLineWidth
-                    color: toastCard.isCritical ? Theme.dangerOxide : Theme.sparkAmber
-                }
-
                 Behavior on swipeX {
                     enabled: !toastCard.swiping
                     NumberAnimation {
@@ -289,14 +278,38 @@ PanelWindow {
                             width: parent.width - 74
                             spacing: 2
 
-                            Text {
+                            Row {
                                 width: parent.width
-                                text: String(toastCard.modelData.appName || "").toUpperCase()
-                                color: Theme.flintTextMuted
-                                font.family: Theme.fontMono
-                                font.pixelSize: Theme.px(10)
-                                font.letterSpacing: 0.6
-                                elide: Text.ElideRight
+                                spacing: 6
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.min(implicitWidth, Math.max(40, parent.width - (toastCriticalBadge.visible ? toastCriticalBadge.width + 6 : 0)))
+                                    text: String(toastCard.modelData.appName || "").toUpperCase()
+                                    color: Theme.flintTextMuted
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.px(10)
+                                    font.letterSpacing: 0.6
+                                    elide: Text.ElideRight
+                                }
+
+                                InlayBadge {
+                                    id: toastCriticalBadge
+                                    objectName: "toastCriticalBadge"
+                                    visible: toastCard.isCritical
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "緊急"
+                                    uppercase: false
+                                    active: false
+                                    showCornerNotch: false
+                                    chamferSize: Theme.chamferSm
+                                    fontPixelSize: Theme.px(9)
+                                    horizontalPadding: 6
+                                    verticalPadding: 1
+                                    inactiveFillColor: Theme.dangerFill
+                                    inactiveTextColor: Theme.dangerFg
+                                    borderColor: Theme.dangerOxide
+                                }
                             }
 
                             Text {

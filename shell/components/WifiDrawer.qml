@@ -17,12 +17,41 @@ Surface {
     property bool showHeader: true
     property bool fillHeight: false
     property int listMaxHeight: Profile.isTablet ? 260 : 220
+    property string _confirmForgetSsid: ""
 
     signal scanRequested()
     signal connectRequested(string ssid, string password)
     signal disconnectRequested(string ssid)
     signal forgetRequested(string ssid)
     signal inputFocusChanged(bool focused)
+
+    Timer {
+        id: confirmForgetTimer
+        interval: 3000
+        repeat: false
+        onTriggered: root._confirmForgetSsid = ""
+    }
+
+    function _requestForget(ssid) {
+        const key = String(ssid || "");
+        if (!key) return;
+        if (root._confirmForgetSsid === key) {
+            root._confirmForgetSsid = "";
+            confirmForgetTimer.stop();
+            if (root.passwordPromptSsid === key) {
+                root.passwordPromptSsid = "";
+                pwInput.text = "";
+                root.showPassword = false;
+            }
+            if (root.networkService) {
+                root.networkService.forgetNetwork(key);
+            }
+            root.forgetRequested(key);
+        } else {
+            root._confirmForgetSsid = key;
+            confirmForgetTimer.restart();
+        }
+    }
 
     function _syncInputFocus() {
         const focused = !!(pwInput.activeFocus && root.visible && root.passwordPromptSsid.length > 0);
@@ -34,6 +63,8 @@ Surface {
 
     onVisibleChanged: {
         if (!visible) {
+            root._confirmForgetSsid = "";
+            confirmForgetTimer.stop();
             root._syncInputFocus();
         }
     }
@@ -311,14 +342,21 @@ Surface {
                             objectName: "wifiShowPwBtn"
                             width: Profile.isTablet ? 48 : 38
                             height: Profile.isTablet ? 48 : 38
+                            activeFocusOnTab: pwBox.visible
                             chamferTL: false
                             chamferTR: true
                             chamferBL: false
                             chamferBR: false
                             chamferSize: Theme.chamferSm
                             fillColor: showPwTap.pressed ? Theme.surfacePress : Theme.flintPlate
-                            borderColor: Theme.hairlineOuter
-                            borderWidth: Theme.borderWidth
+                            borderColor: showPwBtn.activeFocus ? Theme.focusRing : Theme.controlBorder
+                            borderWidth: showPwBtn.activeFocus ? 2 : Theme.borderWidth
+                            Accessible.role: Accessible.Button
+                            Accessible.name: root.showPassword ? "パスワードを隠す" : "パスワードを表示"
+
+                            Keys.onReturnPressed: function(event) { root.showPassword = !root.showPassword; event.accepted = true; }
+                            Keys.onEnterPressed: function(event) { root.showPassword = !root.showPassword; event.accepted = true; }
+                            Keys.onSpacePressed: function(event) { root.showPassword = !root.showPassword; event.accepted = true; }
 
                             Text {
                                 anchors.centerIn: parent
@@ -627,39 +665,53 @@ Surface {
 
                                 Rectangle {
                                     id: forgetSavedBtn
+                                    readonly property bool confirming: root._confirmForgetSsid === netCard.ssid
                                     objectName: "wifiForgetSavedBtn_" + netCard.index
                                     visible: netCard.isSaved && !netCard.isActive
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: Profile.isTablet ? 48 : 38
+                                    width: confirming ? (forgetSavedConfirmLbl.implicitWidth + 20) : (Profile.isTablet ? 48 : 38)
                                     height: parent.height
                                     radius: 0
-                                    color: forgetSavedTap.pressed
-                                        ? Qt.rgba(Theme.dangerOxide.r, Theme.dangerOxide.g, Theme.dangerOxide.b, 0.24)
-                                        : "transparent"
+                                    activeFocusOnTab: visible
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: confirming ? (netCard.ssid + " の削除を確定") : (netCard.ssid + " を削除")
+                                    color: confirming
+                                        ? Theme.dangerFill
+                                        : (forgetSavedTap.pressed
+                                            ? Qt.rgba(Theme.dangerOxide.r, Theme.dangerOxide.g, Theme.dangerOxide.b, 0.24)
+                                            : "transparent")
+                                    border.width: forgetSavedBtn.activeFocus ? 2 : 0
+                                    border.color: Theme.focusRing
+
+                                    Keys.onReturnPressed: function(event) { root._requestForget(netCard.ssid); event.accepted = true; }
+                                    Keys.onEnterPressed: function(event) { root._requestForget(netCard.ssid); event.accepted = true; }
+                                    Keys.onSpacePressed: function(event) { root._requestForget(netCard.ssid); event.accepted = true; }
 
                                     Text {
+                                        visible: !forgetSavedBtn.confirming
                                         anchors.centerIn: parent
                                         text: "󰆴"
-                                        color: forgetSavedTap.pressed ? Theme.dangerOxide : Theme.flintTextMuted
+                                        color: Theme.dangerOxide
                                         font.family: Theme.fontMono
                                         font.pixelSize: 15
+                                    }
+
+                                    Text {
+                                        id: forgetSavedConfirmLbl
+                                        visible: forgetSavedBtn.confirming
+                                        anchors.centerIn: parent
+                                        text: "削除を確定"
+                                        color: Theme.dangerFg
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: Theme.px(11)
+                                        font.weight: Font.Bold
                                     }
 
                                     TapHandler {
                                         id: forgetSavedTap
                                         gesturePolicy: TapHandler.ReleaseWithinBounds
-                                        onTapped: {
-                                            if (root.passwordPromptSsid === netCard.ssid) {
-                                                root.passwordPromptSsid = "";
-                                                pwInput.text = "";
-                                                root.showPassword = false;
-                                            }
-                                            if (root.networkService) {
-                                                root.networkService.forgetNetwork(netCard.ssid);
-                                            }
-                                            root.forgetRequested(netCard.ssid);
-                                        }
+                                        onTapped: root._requestForget(netCard.ssid)
                                     }
                                 }
                             }
@@ -679,14 +731,33 @@ Surface {
                                     height: Profile.isTablet ? 48 : 32
                                     width: Math.max(40, Math.floor((netCardCol.width - 28) / 2))
                                     clip: true
+                                    activeFocusOnTab: visible
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: netCard.ssid + " を切断"
                                     chamferTL: false
                                     chamferTR: true
                                     chamferBL: false
                                     chamferBR: false
                                     chamferSize: Theme.chamferSm
                                     fillColor: discTap.pressed ? Theme.surfacePress : Theme.flintBase
-                                    borderColor: Theme.flintBase
-                                    borderWidth: Theme.borderWidth
+                                    borderColor: disconnectBtn.activeFocus ? Theme.focusRing : Theme.controlBorder
+                                    borderWidth: disconnectBtn.activeFocus ? 2 : Theme.borderWidth
+
+                                    Keys.onReturnPressed: function(event) {
+                                        if (root.networkService) root.networkService.disconnectWifi(netCard.ssid);
+                                        root.disconnectRequested(netCard.ssid);
+                                        event.accepted = true;
+                                    }
+                                    Keys.onEnterPressed: function(event) {
+                                        if (root.networkService) root.networkService.disconnectWifi(netCard.ssid);
+                                        root.disconnectRequested(netCard.ssid);
+                                        event.accepted = true;
+                                    }
+                                    Keys.onSpacePressed: function(event) {
+                                        if (root.networkService) root.networkService.disconnectWifi(netCard.ssid);
+                                        root.disconnectRequested(netCard.ssid);
+                                        event.accepted = true;
+                                    }
 
                                     Text {
                                         anchors.centerIn: parent
@@ -711,37 +782,44 @@ Surface {
 
                                 ChamferSurface {
                                     id: forgetActiveBtn
+                                    readonly property bool confirming: root._confirmForgetSsid === netCard.ssid
                                     objectName: "wifiForgetBtn_" + netCard.index
                                     height: Profile.isTablet ? 48 : 32
                                     width: Math.max(40, Math.floor((netCardCol.width - 28) / 2))
                                     clip: true
+                                    activeFocusOnTab: visible
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: confirming ? (netCard.ssid + " の削除を確定") : (netCard.ssid + " を削除")
                                     chamferTL: false
                                     chamferTR: true
                                     chamferBL: false
                                     chamferBR: false
                                     chamferSize: Theme.chamferSm
-                                    fillColor: forgetActiveTap.pressed ? Theme.dangerBg : Theme.flintBase
-                                    borderColor: forgetActiveTap.pressed ? Theme.dangerOxide : Theme.flintBase
-                                    borderWidth: Theme.borderWidth
+                                    fillColor: confirming
+                                        ? Theme.dangerFill
+                                        : (forgetActiveTap.pressed ? Theme.dangerBg : Theme.flintBase)
+                                    borderColor: forgetActiveBtn.activeFocus
+                                        ? Theme.focusRing
+                                        : Theme.dangerOxide
+                                    borderWidth: forgetActiveBtn.activeFocus ? 2 : Theme.borderWidth
+
+                                    Keys.onReturnPressed: function(event) { root._requestForget(netCard.ssid); event.accepted = true; }
+                                    Keys.onEnterPressed: function(event) { root._requestForget(netCard.ssid); event.accepted = true; }
+                                    Keys.onSpacePressed: function(event) { root._requestForget(netCard.ssid); event.accepted = true; }
 
                                     Text {
                                         anchors.centerIn: parent
-                                        text: "削除"
-                                        color: forgetActiveTap.pressed ? Theme.dangerOxide : Theme.chalkText
+                                        text: forgetActiveBtn.confirming ? "削除を確定" : "削除"
+                                        color: forgetActiveBtn.confirming ? Theme.dangerFg : Theme.dangerOxide
                                         font.family: Theme.fontSans
                                         font.pixelSize: Theme.px(12)
-                                        font.weight: Font.Medium
+                                        font.weight: forgetActiveBtn.confirming ? Font.Bold : Font.Medium
                                     }
 
                                     TapHandler {
                                         id: forgetActiveTap
                                         gesturePolicy: TapHandler.ReleaseWithinBounds
-                                        onTapped: {
-                                            if (root.networkService) {
-                                                root.networkService.forgetNetwork(netCard.ssid);
-                                            }
-                                            root.forgetRequested(netCard.ssid);
-                                        }
+                                        onTapped: root._requestForget(netCard.ssid)
                                     }
                                 }
                             }

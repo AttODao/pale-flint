@@ -3,7 +3,7 @@ import "../../../core"
 import "../../../components"
 
 // Chamfered brightness readout with tabular monospace percentage.
-ChamferSurface {
+Item {
     id: root
 
     property var bar: null
@@ -11,43 +11,56 @@ ChamferSurface {
     readonly property bool moduleVisible: !!(brightnessService && brightnessService.available)
     readonly property real level: brightnessService ? brightnessService.brightness : 0.7
     readonly property string iconGlyph: level < 0.34 ? "󰃞" : (level < 0.67 ? "󰃟" : "󰃠")
+    readonly property int _hitH: bar ? Math.max(Theme.touchTargetMin, Number(bar.barBaseHeight || bar.implicitHeight || 0)) : Theme.touchTargetMin
 
-    implicitWidth: brightRow.implicitWidth + 14
-    implicitHeight: 24
+    implicitWidth: Math.max(Theme.touchTargetMin, brightRow.implicitWidth + 14)
+    implicitHeight: _hitH
     width: implicitWidth
     height: implicitHeight
+    activeFocusOnTab: root.visible && root.moduleVisible
+    Accessible.role: Accessible.Button
+    Accessible.name: "明るさ " + Math.round(root.level * 100) + "%"
 
-    chamferTL: false
-    chamferTR: true
-    chamferBL: false
-    chamferBR: false
-    chamferSize: Theme.chamferSm
-    fillColor: brightTap.pressed
-        ? Theme.surfacePress
-        : (brightHover.hovered ? Theme.flintPlate : "transparent")
-    borderColor: brightHover.hovered ? Theme.hairlineOuter : "transparent"
-    borderWidth: brightHover.hovered ? Theme.borderWidth : 0
+    Keys.onReturnPressed: function(event) { if (root.bar) root.bar.controlCenterRequested(); event.accepted = true; }
+    Keys.onEnterPressed: function(event) { if (root.bar) root.bar.controlCenterRequested(); event.accepted = true; }
+    Keys.onSpacePressed: function(event) { if (root.bar) root.bar.controlCenterRequested(); event.accepted = true; }
 
-    Row {
-        id: brightRow
+    ChamferSurface {
         anchors.centerIn: parent
-        spacing: 4
+        width: Math.max(24, brightRow.implicitWidth + 14)
+        height: 24
+        chamferTL: false
+        chamferTR: true
+        chamferBL: false
+        chamferBR: false
+        chamferSize: Theme.chamferSm
+        fillColor: brightTap.pressed
+            ? Theme.surfacePress
+            : (brightHover.hovered ? Theme.flintPlate : "transparent")
+        borderColor: root.activeFocus ? Theme.focusRing : (brightHover.hovered ? Theme.controlBorder : "transparent")
+        borderWidth: root.activeFocus ? 2 : (brightHover.hovered ? Theme.borderWidth : 0)
 
-        Text {
-            text: root.iconGlyph
-            color: Theme.chalkText
-            font.family: Theme.fontMono
-            font.pixelSize: Theme.px(12)
-            anchors.verticalCenter: parent.verticalCenter
-        }
+        Row {
+            id: brightRow
+            anchors.centerIn: parent
+            spacing: 4
 
-        Text {
-            text: Math.round(root.level * 100) + "%"
-            color: Theme.flintTextMuted
-            font.family: Theme.fontMono
-            font.pixelSize: Theme.px(10)
-            font.features: ({ "tnum": 1 })
-            anchors.verticalCenter: parent.verticalCenter
+            Text {
+                text: root.iconGlyph
+                color: Theme.chalkText
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.px(12)
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Text {
+                text: Math.round(root.level * 100) + "%"
+                color: Theme.flintTextMuted
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.px(10)
+                font.features: ({ "tnum": 1 })
+                anchors.verticalCenter: parent.verticalCenter
+            }
         }
     }
 

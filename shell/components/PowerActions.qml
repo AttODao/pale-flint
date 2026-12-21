@@ -75,9 +75,10 @@ Row {
             objectName: "powerBtn_" + btn.modelData.id
             required property var modelData
             readonly property bool isPoweroff: btn.modelData.id === "poweroff"
+            readonly property bool isDestructive: btn.modelData.id === "poweroff" || btn.modelData.id === "reboot"
             readonly property bool confirming: root.confirmAction === btn.modelData.id
 
-            width: root.buttonSize
+            width: btn.confirming ? Math.max(root.buttonSize, btnContent.implicitWidth + 20) : root.buttonSize
             height: root.buttonSize
             y: btnTap.pressed ? 1 : 0
             chamferTL: true
@@ -85,16 +86,20 @@ Row {
             chamferBL: true
             chamferBR: true
             chamferSize: Theme.chamferSm
-            fillColor: (btnTap.pressed || btn.confirming)
-                ? Theme.chalkSurface
-                : ((!Profile.isTablet && btnHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate)
-            borderColor: btn.activeFocus
-                ? Theme.sparkAmber
-                : ((btnTap.pressed || btn.confirming)
+            fillColor: btn.confirming
+                ? Theme.dangerFill
+                : (btnTap.pressed
                     ? Theme.chalkSurface
-                    : ((btn.isPoweroff && !Profile.isTablet && btnHover.hovered) ? Theme.dangerOxide : Theme.hairlineOuter))
+                    : ((!Profile.isTablet && btnHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate))
+            borderColor: btn.activeFocus
+                ? Theme.focusRing
+                : (btn.confirming
+                    ? Theme.dangerOxide
+                    : (btnTap.pressed
+                        ? Theme.chalkSurface
+                        : (btn.isDestructive ? Theme.dangerOxide : Theme.controlBorder)))
             borderWidth: btn.activeFocus ? 2 : Theme.borderWidth
-            cornerNotch: btn.confirming
+            cornerNotch: false
             sparkColor: Theme.dangerOxide
             insetHairline: false
             activeFocusOnTab: true
@@ -125,14 +130,32 @@ Row {
                 ColorAnimation { duration: Theme.snapFastMs }
             }
 
-            Text {
+            Row {
+                id: btnContent
                 anchors.centerIn: parent
-                text: btn.confirming ? "󰄬" : btn.modelData.icon
-                color: (btnTap.pressed || btn.confirming)
-                    ? Theme.inkOnChalk
-                    : (btn.isPoweroff ? Theme.dangerOxide : Theme.chalkText)
-                font.family: Theme.fontMono
-                font.pixelSize: 16
+                spacing: 6
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: btn.modelData.icon
+                    color: btn.confirming
+                        ? Theme.dangerFg
+                        : (btnTap.pressed
+                            ? Theme.inkOnChalk
+                            : (btn.isDestructive ? Theme.dangerOxide : Theme.chalkText))
+                    font.family: Theme.fontMono
+                    font.pixelSize: 16
+                }
+
+                Text {
+                    visible: btn.confirming
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: btn.modelData.label
+                    color: Theme.dangerFg
+                    font.family: Theme.fontSans
+                    font.pixelSize: Theme.px(11)
+                    font.weight: Font.Bold
+                }
             }
 
             HoverHandler {

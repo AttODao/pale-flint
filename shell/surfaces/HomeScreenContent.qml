@@ -885,9 +885,9 @@ Item {
 
                                 Text {
                                     visible: ListUtil.toArray(root.calendarEvents).length === 0
-                                    text: "No upcoming events"
+                                    text: "予定はありません"
                                     color: Theme.flintTextMuted
-                                    font.family: Theme.fontMono
+                                    font.family: Theme.fontSans
                                     font.pixelSize: Theme.px(11)
                                 }
                             }
@@ -965,8 +965,8 @@ Item {
                                     Text {
                                         width: parent.width
                                         text: (root.mprisService && root.mprisService.hasPlayer)
-                                            ? (root.mprisService.trackTitle || "Now Playing")
-                                            : "Media"
+                                            ? (root.mprisService.trackTitle || "再生中")
+                                            : "メディア"
                                         color: Theme.chalkText
                                         font.family: Theme.fontSans
                                         font.pixelSize: Theme.px(14)
@@ -978,9 +978,9 @@ Item {
                                         width: parent.width
                                         text: (root.mprisService && root.mprisService.hasPlayer)
                                             ? (root.mprisService.trackArtist || root.mprisService.trackAlbum || "")
-                                            : "Not playing"
+                                            : "再生なし"
                                         color: Theme.flintTextMuted
-                                        font.family: Theme.fontMono
+                                        font.family: Theme.fontSans
                                         font.pixelSize: Theme.px(11)
                                         elide: Text.ElideRight
                                     }
@@ -1573,7 +1573,7 @@ Item {
                     anchors.rightMargin: 16
                     height: Math.max(Profile.minTouchTarget, uninstallBannerRow.implicitHeight + 16)
                     chamferSize: Theme.chamferSm
-                    fillColor: Theme.dangerBg
+                    fillColor: Theme.dangerFill
                     borderColor: Theme.dangerOxide
                     borderWidth: Theme.borderWidth
                     z: 5
@@ -1591,7 +1591,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.max(80, parent.width - uninstallDismissBtn.width - 10)
                             text: root.uninstallBannerText
-                            color: Theme.dangerOxide
+                            color: Theme.dangerFg
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.px(11)
                             font.weight: Font.DemiBold
@@ -1606,7 +1606,7 @@ Item {
                             iconText: "󰅖"
                             variant: "ghost"
                             buttonSize: 28
-                            accessibleLabel: "Dismiss uninstall error"
+                            accessibleLabel: "アンインストールエラーを閉じる"
                             onClicked: root.dismissUninstallError()
                         }
                     }
@@ -1772,19 +1772,19 @@ Item {
                             Text {
                                 objectName: "homeDrawerEmptyLabel"
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: "NO APPS IN " + root.activeTab
+                                text: root.activeTab + " にアプリがありません"
                                 color: Theme.chalkText
-                                font.family: Theme.fontMono
+                                font.family: Theme.fontSans
                                 font.pixelSize: Theme.px(12)
                                 font.weight: Font.Bold
-                                font.letterSpacing: 0.8
                             }
 
                             InlayBadge {
                                 objectName: "homeDrawerShowAllBtn"
                                 visible: root.activeTab !== "ALL"
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: "SHOW ALL APPS"
+                                text: "すべてのアプリを表示"
+                                uppercase: false
                                 clickable: true
                                 onClicked: root.setActiveTab("ALL")
                             }

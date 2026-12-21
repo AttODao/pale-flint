@@ -10,15 +10,24 @@ Item {
     property var bar: null
     readonly property bool active: !!(bar && bar.controlCenterOpen)
     readonly property bool moduleVisible: true
+    readonly property int _hitH: bar ? Math.max(Theme.touchTargetMin, Number(bar.barBaseHeight || bar.implicitHeight || 0)) : Theme.touchTargetMin
 
-    implicitWidth: ctrlBadge.implicitWidth
-    implicitHeight: 22
+    implicitWidth: Math.max(Theme.touchTargetMin, ctrlBadge.implicitWidth)
+    implicitHeight: _hitH
     width: implicitWidth
     height: implicitHeight
+    activeFocusOnTab: root.visible
+    Accessible.role: Accessible.Button
+    Accessible.name: "コントロールセンター"
+
+    Keys.onReturnPressed: function(event) { if (root.bar) root.bar.controlCenterRequested(); event.accepted = true; }
+    Keys.onEnterPressed: function(event) { if (root.bar) root.bar.controlCenterRequested(); event.accepted = true; }
+    Keys.onSpacePressed: function(event) { if (root.bar) root.bar.controlCenterRequested(); event.accepted = true; }
 
     InlayBadge {
         id: ctrlBadge
-        anchors.fill: parent
+        anchors.centerIn: parent
+        height: 22
         text: "CTRL"
         active: root.active
         showCornerNotch: root.active
@@ -30,8 +39,19 @@ Item {
         fontPixelSize: Theme.px(10)
         horizontalPadding: 8
         verticalPadding: 3
-        clickable: true
-        onClicked: if (root.bar) root.bar.controlCenterRequested()
+        borderColor: root.activeFocus ? Theme.focusRing : (root.active ? Theme.chalkSurface : Theme.controlBorder)
+        clickable: false
+    }
+
+    HoverHandler {
+        enabled: !Profile.isTablet
+        cursorShape: Qt.PointingHandCursor
+    }
+
+    TapHandler {
+        acceptedButtons: Qt.LeftButton
+        gesturePolicy: TapHandler.ReleaseWithinBounds
+        onTapped: if (root.bar) root.bar.controlCenterRequested()
     }
 
     TapHandler {

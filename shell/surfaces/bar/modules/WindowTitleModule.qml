@@ -48,7 +48,7 @@ Item {
                 text: "󰖯"
                 color: Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
             }
 
             Text {
@@ -58,7 +58,7 @@ Item {
                 text: root.titleText
                 color: Theme.chalkText
                 font.family: Theme.fontMono
-                font.pixelSize: Profile.isTablet ? 11 : Theme.px(10)
+                font.pixelSize: Theme.px(Profile.isTablet ? 11 : 10)
                 font.weight: Font.Medium
                 elide: Text.ElideRight
                 maximumLineCount: 1

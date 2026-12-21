@@ -342,8 +342,8 @@ Item {
             verify(launcherSrc.indexOf("Theme.flintTextMuted") >= 0);
 
             const dockSrc = _readRelativeFile("../../shell/surfaces/Dock.qml");
-            verify(dockSrc.indexOf("MOVE LEFT") >= 0);
-            verify(dockSrc.indexOf("MOVE RIGHT") >= 0);
+            verify(dockSrc.indexOf("左へ移動") >= 0);
+            verify(dockSrc.indexOf("右へ移動") >= 0);
             verify(dockSrc.indexOf("maxDockWidth") >= 0);
             verify(dockSrc.indexOf("showFrame: false") >= 0);
             verify(dockSrc.indexOf("circular:") < 0);

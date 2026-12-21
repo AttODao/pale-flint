@@ -18,11 +18,37 @@ OverlayPanelWindow {
     property real _swipeStartX: 0
     property var expandedApps: ({})
     property double nowMs: Date.now()
+    property bool confirmClearAll: false
+
+    readonly property int historyCount: (root.notificationService && root.notificationService.history)
+        ? root.notificationService.history.length
+        : 0
 
     readonly property var groupedNotifications: NotificationGroupModel.groupNotifications(
         root.notificationService ? root.notificationService.history : [],
         root.expandedApps
     )
+
+    Timer {
+        id: confirmClearAllTimer
+        interval: 3000
+        repeat: false
+        onTriggered: root.confirmClearAll = false
+    }
+
+    onActiveChanged: {
+        if (!active) {
+            root.confirmClearAll = false;
+            confirmClearAllTimer.stop();
+        }
+    }
+
+    onHistoryCountChanged: {
+        if (historyCount === 0) {
+            root.confirmClearAll = false;
+            confirmClearAllTimer.stop();
+        }
+    }
 
     signal switchToQuickSettings()
 
@@ -191,13 +217,23 @@ OverlayPanelWindow {
                         }
 
                         IconButton {
+                            objectName: "notificationClearAllBtn"
+                            enabled: root.historyCount > 0
                             iconText: "󰩺"
-                            variant: "tonal"
+                            variant: root.confirmClearAll ? "dangerConfirm" : "danger"
+                            confirmLabel: "全消去"
                             radius: Theme.chamferSm
                             buttonSize: Profile.isTablet ? 48 : 40
-                            accessibleLabel: "通知をすべて消去"
+                            accessibleLabel: root.confirmClearAll ? "通知の全消去を確定" : "通知をすべて消去"
                             onClicked: {
-                                if (root.notificationService) root.notificationService.clearAll();
+                                if (!root.confirmClearAll) {
+                                    root.confirmClearAll = true;
+                                    confirmClearAllTimer.restart();
+                                } else {
+                                    root.confirmClearAll = false;
+                                    confirmClearAllTimer.stop();
+                                    if (root.notificationService) root.notificationService.clearAll();
+                                }
                             }
                         }
 
@@ -464,12 +500,29 @@ OverlayPanelWindow {
                                     spacing: 6
 
                                     Text {
-                                        text: String((cardRoot.notifData && cardRoot.notifData.appName) || "Notification")
+                                        text: String((cardRoot.notifData && cardRoot.notifData.appName) || "通知")
                                         color: Theme.flintTextMuted
                                         font.family: Theme.fontSans
                                         font.pixelSize: Theme.px(12)
                                         font.weight: Font.Medium
                                         elide: Text.ElideRight
+                                    }
+
+                                    InlayBadge {
+                                        objectName: "notifCriticalBadge"
+                                        visible: cardRoot.isCritical
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "緊急"
+                                        uppercase: false
+                                        active: false
+                                        showCornerNotch: false
+                                        chamferSize: Theme.chamferSm
+                                        fontPixelSize: Theme.px(9)
+                                        horizontalPadding: 6
+                                        verticalPadding: 1
+                                        inactiveFillColor: Theme.dangerFill
+                                        inactiveTextColor: Theme.dangerFg
+                                        borderColor: Theme.dangerOxide
                                     }
 
                                     Text {
@@ -600,12 +653,29 @@ OverlayPanelWindow {
                                             spacing: 6
 
                                             Text {
-                                                text: String(groupDelegate.modelData.appName || "Notification")
+                                                text: String(groupDelegate.modelData.appName || "通知")
                                                 color: Theme.flintTextMuted
                                                 font.family: Theme.fontSans
                                                 font.pixelSize: Theme.px(12)
                                                 font.weight: Font.Medium
                                                 elide: Text.ElideRight
+                                            }
+
+                                            InlayBadge {
+                                                objectName: "notifGroupCriticalBadge"
+                                                visible: groupDelegate.isCritical
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: "緊急"
+                                                uppercase: false
+                                                active: false
+                                                showCornerNotch: false
+                                                chamferSize: Theme.chamferSm
+                                                fontPixelSize: Theme.px(9)
+                                                horizontalPadding: 6
+                                                verticalPadding: 1
+                                                inactiveFillColor: Theme.dangerFill
+                                                inactiveTextColor: Theme.dangerFg
+                                                borderColor: Theme.dangerOxide
                                             }
 
                                             Text {

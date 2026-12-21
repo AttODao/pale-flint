@@ -115,7 +115,7 @@ Rectangle {
     border.width: 1
     border.color: root.highlighted
         ? Theme.sparkAmber
-        : (root.isOverridden ? Theme.sparkDim : Theme.hairlineInner)
+        : (root.isOverridden ? Theme.controlBorder : Theme.hairlineInner)
 
     function _resetOverrides() {
         const keys = root._effectiveKeys;

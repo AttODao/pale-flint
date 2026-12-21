@@ -16,6 +16,21 @@ Rectangle {
     property string searchQuery: ""
     property bool onlyOverridden: false
     property bool drilldownShowingDetail: false
+    property bool _confirmPageReset: false
+
+    Timer {
+        id: confirmPageResetTimer
+        interval: 4000
+        repeat: false
+        onTriggered: root._confirmPageReset = false
+    }
+
+    onActiveCategoryOverrideCountChanged: {
+        if (activeCategoryOverrideCount <= 0) {
+            root._confirmPageReset = false;
+            confirmPageResetTimer.stop();
+        }
+    }
 
     signal categorySelected(string categoryId)
     signal highlightCleared()
@@ -100,9 +115,21 @@ Rectangle {
     }
 
     function _resetActiveCategory() {
+        root._confirmPageReset = false;
+        confirmPageResetTimer.stop();
         const prefixes = SettingsModel.categoryPrefixes(root.activeCategory);
         for (let i = 0; i < prefixes.length; i++) {
             Config.clearStatePrefix(String(prefixes[i]));
+        }
+    }
+
+    function _requestPageReset() {
+        if (root.activeCategoryOverrideCount <= 0) return;
+        if (root._confirmPageReset) {
+            root._resetActiveCategory();
+        } else {
+            root._confirmPageReset = true;
+            confirmPageResetTimer.restart();
         }
     }
 
@@ -116,11 +143,15 @@ Rectangle {
 
     onVisibleChanged: {
         if (!visible) {
+            root._confirmPageReset = false;
+            confirmPageResetTimer.stop();
             root._syncSearchOskFocus();
         }
     }
 
     onActiveCategoryChanged: {
+        root._confirmPageReset = false;
+        confirmPageResetTimer.stop();
         if (root._isDrilldown) {
             root.drilldownShowingDetail = true;
         }
@@ -446,23 +477,23 @@ Rectangle {
                     opacity: root.activeCategoryOverrideCount > 0 ? 1.0 : 0.45
                     activeFocusOnTab: pageResetWrap.visible && root.activeCategoryOverrideCount > 0
                     Accessible.role: Accessible.Button
-                    Accessible.name: "このページをNix既定値に戻す"
+                    Accessible.name: root._confirmPageReset ? "本当にリセットを確定" : "このページをNix既定値に戻す"
 
                     Keys.onReturnPressed: function(event) {
                         if (root.activeCategoryOverrideCount > 0) {
-                            root._resetActiveCategory();
+                            root._requestPageReset();
                             event.accepted = true;
                         }
                     }
                     Keys.onEnterPressed: function(event) {
                         if (root.activeCategoryOverrideCount > 0) {
-                            root._resetActiveCategory();
+                            root._requestPageReset();
                             event.accepted = true;
                         }
                     }
                     Keys.onSpacePressed: function(event) {
                         if (root.activeCategoryOverrideCount > 0) {
-                            root._resetActiveCategory();
+                            root._requestPageReset();
                             event.accepted = true;
                         }
                     }
@@ -471,8 +502,10 @@ Rectangle {
                         id: pageResetBadge
                         anchors.centerIn: parent
                         maxWidth: Math.max(80, toolbarCol.width)
-                        text: "↺ このページをNix既定値に戻す"
-                            + (root.activeCategoryOverrideCount > 0 ? " (" + root.activeCategoryOverrideCount + ")" : "")
+                        text: root._confirmPageReset
+                            ? "本当にリセット"
+                            : ("↺ このページをNix既定値に戻す"
+                                + (root.activeCategoryOverrideCount > 0 ? " (" + root.activeCategoryOverrideCount + ")" : ""))
                         uppercase: false
                         active: false
                         showCornerNotch: false
@@ -480,13 +513,19 @@ Rectangle {
                         fontPixelSize: Theme.px(11)
                         horizontalPadding: 10
                         verticalPadding: Profile.isTablet ? 10 : 4
-                        inactiveFillColor: pageResetTap.pressed
-                            ? Theme.surfacePress
-                            : ((!Profile.isTablet && pageResetHover.hovered && root.activeCategoryOverrideCount > 0) ? Theme.surfaceHigh : Theme.flintPlate)
-                        inactiveTextColor: root.activeCategoryOverrideCount > 0 ? Theme.sparkAmber : Theme.flintTextMuted
+                        inactiveFillColor: root._confirmPageReset
+                            ? Theme.dangerFill
+                            : (pageResetTap.pressed
+                                ? Theme.surfacePress
+                                : ((!Profile.isTablet && pageResetHover.hovered && root.activeCategoryOverrideCount > 0) ? Theme.surfaceHigh : Theme.flintPlate))
+                        inactiveTextColor: root._confirmPageReset
+                            ? Theme.dangerFg
+                            : (root.activeCategoryOverrideCount > 0 ? Theme.sparkAmber : Theme.flintTextMuted)
                         borderColor: pageResetWrap.activeFocus
-                            ? Theme.sparkAmber
-                            : (root.activeCategoryOverrideCount > 0 ? Theme.sparkDim : Theme.hairlineOuter)
+                            ? Theme.focusRing
+                            : (root._confirmPageReset
+                                ? Theme.dangerOxide
+                                : (root.activeCategoryOverrideCount > 0 ? Theme.sparkDim : Theme.controlBorder))
                     }
 
                     Rectangle {
@@ -494,7 +533,7 @@ Rectangle {
                         visible: pageResetWrap.activeFocus
                         color: "transparent"
                         border.width: 2
-                        border.color: Theme.sparkAmber
+                        border.color: Theme.focusRing
                         z: 2
                     }
 
@@ -508,7 +547,60 @@ Rectangle {
                         id: pageResetTap
                         enabled: root.activeCategoryOverrideCount > 0
                         gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: root._resetActiveCategory()
+                        onTapped: root._requestPageReset()
+                    }
+                }
+
+                Item {
+                    id: pageResetCancelWrap
+                    objectName: "settingsPageResetCancelBtn"
+                    visible: pageResetWrap.visible && root._confirmPageReset
+                    implicitWidth: pageResetCancelBadge.implicitWidth
+                    implicitHeight: Math.max(Profile.isTablet ? 48 : 28, pageResetCancelBadge.implicitHeight)
+                    width: implicitWidth
+                    height: implicitHeight
+                    activeFocusOnTab: visible
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "リセットをキャンセル"
+
+                    Keys.onReturnPressed: function(event) {
+                        root._confirmPageReset = false;
+                        confirmPageResetTimer.stop();
+                        event.accepted = true;
+                    }
+                    Keys.onEnterPressed: function(event) {
+                        root._confirmPageReset = false;
+                        confirmPageResetTimer.stop();
+                        event.accepted = true;
+                    }
+                    Keys.onSpacePressed: function(event) {
+                        root._confirmPageReset = false;
+                        confirmPageResetTimer.stop();
+                        event.accepted = true;
+                    }
+
+                    InlayBadge {
+                        id: pageResetCancelBadge
+                        anchors.centerIn: parent
+                        text: "キャンセル"
+                        uppercase: false
+                        active: false
+                        showCornerNotch: false
+                        chamferSize: Theme.chamferSm
+                        fontPixelSize: Theme.px(11)
+                        horizontalPadding: 10
+                        verticalPadding: Profile.isTablet ? 10 : 4
+                        inactiveFillColor: Theme.flintPlate
+                        inactiveTextColor: Theme.chalkText
+                        borderColor: pageResetCancelWrap.activeFocus ? Theme.focusRing : Theme.controlBorder
+                    }
+
+                    TapHandler {
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: {
+                            root._confirmPageReset = false;
+                            confirmPageResetTimer.stop();
+                        }
                     }
                 }
             }

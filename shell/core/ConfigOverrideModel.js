@@ -206,8 +206,10 @@ function clearPath(stateData, dottedKey) {
 }
 
 // Removes all leaves under prefix (or the exact key prefix) and prunes empty parents.
+// Accepts optional trailing dots (e.g. "dock." from SettingsModel.categoryPrefixes).
 function clearPrefix(stateData, prefix) {
-    return clearPath(stateData, prefix);
+    var normalized = String(prefix || "").trim().replace(/\.+$/, "");
+    return clearPath(stateData, normalized);
 }
 
 function _collectOverrides(configData, node, prefix, out) {

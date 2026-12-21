@@ -20,15 +20,34 @@ Item {
     readonly property bool isMultitaskActive: isWindowed || isLaptopOnTablet
     readonly property bool moduleVisible: Profile.isTablet || isLaptopOnTablet
     readonly property bool canToggle: Profile.isTablet || isLaptopOnTablet
+    readonly property int _hitH: bar ? Math.max(Theme.touchTargetMin, Number(bar.barBaseHeight || bar.implicitHeight || 0)) : Theme.touchTargetMin
 
-    implicitWidth: badge.implicitWidth
-    implicitHeight: (Profile.isTablet || isLaptopOnTablet) ? 28 : 22
+    function _toggleMode() {
+        if (root.isLaptopOnTablet) {
+            Profile.setConvergenceOverride("tablet");
+        } else if (root.isWindowed) {
+            Profile.setTabletDisplayMode("fullscreen");
+        } else if (Profile.isTabletFullscreen) {
+            Profile.setTabletDisplayMode("windowed");
+        }
+    }
+
+    implicitWidth: Math.max(Theme.touchTargetMin, badge.implicitWidth)
+    implicitHeight: _hitH
     width: implicitWidth
     height: implicitHeight
+    activeFocusOnTab: root.visible && root.moduleVisible && root.canToggle
+    Accessible.role: Accessible.Button
+    Accessible.name: root.modeLabel
+
+    Keys.onReturnPressed: function(event) { if (root.canToggle) { root._toggleMode(); event.accepted = true; } }
+    Keys.onEnterPressed: function(event) { if (root.canToggle) { root._toggleMode(); event.accepted = true; } }
+    Keys.onSpacePressed: function(event) { if (root.canToggle) { root._toggleMode(); event.accepted = true; } }
 
     InlayBadge {
         id: badge
-        anchors.fill: parent
+        anchors.centerIn: parent
+        height: (Profile.isTablet || root.isLaptopOnTablet) ? 28 : 22
         text: root.modeLabel
         active: root.isMultitaskActive
         showCornerNotch: root.isMultitaskActive
@@ -40,15 +59,18 @@ Item {
         fontPixelSize: Theme.px(10)
         horizontalPadding: 8
         verticalPadding: 3
-        clickable: root.canToggle
-        onClicked: {
-            if (root.isLaptopOnTablet) {
-                Profile.setConvergenceOverride("tablet");
-            } else if (root.isWindowed) {
-                Profile.setTabletDisplayMode("fullscreen");
-            } else if (Profile.isTabletFullscreen) {
-                Profile.setTabletDisplayMode("windowed");
-            }
-        }
+        borderColor: root.activeFocus ? Theme.focusRing : (root.isMultitaskActive ? Theme.chalkSurface : Theme.controlBorder)
+        clickable: false
+    }
+
+    HoverHandler {
+        enabled: !Profile.isTablet && root.canToggle
+        cursorShape: Qt.PointingHandCursor
+    }
+
+    TapHandler {
+        enabled: root.canToggle
+        gesturePolicy: TapHandler.ReleaseWithinBounds
+        onTapped: root._toggleMode()
     }
 }

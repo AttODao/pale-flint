@@ -16,6 +16,8 @@ Item {
 
     readonly property bool hasPlayer: !!(mprisService && mprisService.hasPlayer)
     readonly property bool isPlaying: !!(mprisService && mprisService.isPlaying)
+    readonly property bool canPrev: !mprisService || mprisService.canGoPrevious !== false
+    readonly property bool canNext: !mprisService || mprisService.canGoNext !== false
     readonly property string trackLabel: {
         if (!mprisService) return "";
         const title = String(mprisService.trackTitle || "").trim();
@@ -41,7 +43,30 @@ Item {
 
     visible: hasPlayer
     implicitWidth: hasPlayer ? (row.implicitWidth + 4) : 0
-    implicitHeight: hasPlayer ? (Profile.isTablet ? 40 : 28) : 0
+    implicitHeight: hasPlayer ? (Profile.isTablet ? 48 : 32) : 0
+
+    function _triggerPrev() {
+        if (!root.canPrev) return;
+        root.prevClicked();
+        if (root.mprisService && typeof root.mprisService.previous === "function") {
+            root.mprisService.previous();
+        }
+    }
+
+    function _triggerPlayPause() {
+        root.playPauseClicked();
+        if (root.mprisService && typeof root.mprisService.togglePlaying === "function") {
+            root.mprisService.togglePlaying();
+        }
+    }
+
+    function _triggerNext() {
+        if (!root.canNext) return;
+        root.nextClicked();
+        if (root.mprisService && typeof root.mprisService.next === "function") {
+            root.mprisService.next();
+        }
+    }
 
     Row {
         id: row
@@ -97,57 +122,68 @@ Item {
 
         Row {
             anchors.verticalCenter: parent.verticalCenter
-            spacing: Profile.isTablet ? 4 : 2
+            spacing: Profile.isTablet ? 6 : 4
 
             Rectangle {
+                id: prevBtn
                 objectName: "mediaMiniPrev"
-                width: Profile.isTablet ? 36 : 18
-                height: Profile.isTablet ? 36 : 20
+                width: Profile.isTablet ? 44 : 26
+                height: Profile.isTablet ? 44 : 26
                 radius: 0
+                enabled: root.canPrev
+                activeFocusOnTab: root.visible && root.canPrev
                 color: prevTap.pressed
                     ? Theme.surfacePress
                     : ((!Profile.isTablet && prevHover.hovered) ? Theme.surfaceHigh : "transparent")
+                border.width: prevBtn.activeFocus ? 2 : 0
+                border.color: Theme.focusRing
                 Accessible.role: Accessible.Button
                 Accessible.name: "前の曲"
+
+                Keys.onReturnPressed: function(event) { root._triggerPrev(); event.accepted = true; }
+                Keys.onEnterPressed: function(event) { root._triggerPrev(); event.accepted = true; }
+                Keys.onSpacePressed: function(event) { root._triggerPrev(); event.accepted = true; }
 
                 Text {
                     anchors.centerIn: parent
                     text: "󰒮"
-                    color: (!root.mprisService || root.mprisService.canGoPrevious !== false)
-                        ? Theme.chalkText
-                        : Theme.flintTextMuted
+                    color: root.canPrev ? Theme.chalkText : Theme.flintTextMuted
                     font.family: Theme.fontMono
                     font.pixelSize: 11
                 }
 
                 HoverHandler {
                     id: prevHover
-                    enabled: !Profile.isTablet
+                    enabled: !Profile.isTablet && root.canPrev
                     cursorShape: Qt.PointingHandCursor
                 }
 
                 TapHandler {
                     id: prevTap
+                    enabled: root.canPrev
                     gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: {
-                        root.prevClicked();
-                        if (root.mprisService && typeof root.mprisService.previous === "function") {
-                            root.mprisService.previous();
-                        }
-                    }
+                    onTapped: root._triggerPrev()
                 }
             }
 
             Rectangle {
+                id: playBtn
                 objectName: "mediaMiniPlayPause"
-                width: Profile.isTablet ? 36 : 18
-                height: Profile.isTablet ? 36 : 20
+                width: Profile.isTablet ? 44 : 26
+                height: Profile.isTablet ? 44 : 26
                 radius: 0
+                activeFocusOnTab: root.visible
                 color: playTap.pressed
                     ? Theme.surfacePress
                     : ((!Profile.isTablet && playHover.hovered) ? Theme.surfaceHigh : "transparent")
+                border.width: playBtn.activeFocus ? 2 : 0
+                border.color: Theme.focusRing
                 Accessible.role: Accessible.Button
                 Accessible.name: "再生 / 一時停止"
+
+                Keys.onReturnPressed: function(event) { root._triggerPlayPause(); event.accepted = true; }
+                Keys.onEnterPressed: function(event) { root._triggerPlayPause(); event.accepted = true; }
+                Keys.onSpacePressed: function(event) { root._triggerPlayPause(); event.accepted = true; }
 
                 Text {
                     anchors.centerIn: parent
@@ -166,51 +202,49 @@ Item {
                 TapHandler {
                     id: playTap
                     gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: {
-                        root.playPauseClicked();
-                        if (root.mprisService && typeof root.mprisService.togglePlaying === "function") {
-                            root.mprisService.togglePlaying();
-                        }
-                    }
+                    onTapped: root._triggerPlayPause()
                 }
             }
 
             Rectangle {
+                id: nextBtn
                 objectName: "mediaMiniNext"
-                width: Profile.isTablet ? 36 : 18
-                height: Profile.isTablet ? 36 : 20
+                width: Profile.isTablet ? 44 : 26
+                height: Profile.isTablet ? 44 : 26
                 radius: 0
+                enabled: root.canNext
+                activeFocusOnTab: root.visible && root.canNext
                 color: nextTap.pressed
                     ? Theme.surfacePress
                     : ((!Profile.isTablet && nextHover.hovered) ? Theme.surfaceHigh : "transparent")
+                border.width: nextBtn.activeFocus ? 2 : 0
+                border.color: Theme.focusRing
                 Accessible.role: Accessible.Button
                 Accessible.name: "次の曲"
+
+                Keys.onReturnPressed: function(event) { root._triggerNext(); event.accepted = true; }
+                Keys.onEnterPressed: function(event) { root._triggerNext(); event.accepted = true; }
+                Keys.onSpacePressed: function(event) { root._triggerNext(); event.accepted = true; }
 
                 Text {
                     anchors.centerIn: parent
                     text: "󰒭"
-                    color: (!root.mprisService || root.mprisService.canGoNext !== false)
-                        ? Theme.chalkText
-                        : Theme.flintTextMuted
+                    color: root.canNext ? Theme.chalkText : Theme.flintTextMuted
                     font.family: Theme.fontMono
                     font.pixelSize: 11
                 }
 
                 HoverHandler {
                     id: nextHover
-                    enabled: !Profile.isTablet
+                    enabled: !Profile.isTablet && root.canNext
                     cursorShape: Qt.PointingHandCursor
                 }
 
                 TapHandler {
                     id: nextTap
+                    enabled: root.canNext
                     gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: {
-                        root.nextClicked();
-                        if (root.mprisService && typeof root.mprisService.next === "function") {
-                            root.mprisService.next();
-                        }
-                    }
+                    onTapped: root._triggerNext()
                 }
             }
         }
@@ -230,7 +264,7 @@ Item {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             height: Theme.sparkLineWidth
-            color: Theme.sparkDim
+            color: Theme.controlBorder
             radius: 0
         }
 

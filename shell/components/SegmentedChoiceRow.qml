@@ -211,7 +211,7 @@ Column {
                         activeFillColor: Theme.chalkSurface
                         inactiveTextColor: root.useAccentText ? Theme.chalkText : Theme.flintTextMuted
                         activeTextColor: Theme.inkOnChalk
-                        borderColor: (root.accentBorder && optWrap.isOn) ? Theme.sparkAmber : (optWrap.isOn ? Theme.chalkSurface : Theme.hairlineOuter)
+                        borderColor: (root.accentBorder && optWrap.isOn) ? Theme.sparkAmber : (optWrap.isOn ? Theme.chalkSurface : Theme.controlBorder)
                         clickable: true
                         Keys.onLeftPressed: function(event) {
                             root._focusOption(optWrap.index - 1);

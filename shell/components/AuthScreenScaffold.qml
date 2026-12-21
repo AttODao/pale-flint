@@ -49,10 +49,23 @@ Item {
         } else if (event.key === Qt.Key_Backspace) {
             root.authController.backspace();
             event.accepted = true;
-        } else if (event.text && event.text.length === 1 && !event.modifiers) {
+        } else if ((event.key === Qt.Key_P && (event.modifiers & Qt.AltModifier))
+                   || (event.key === Qt.Key_M && (event.modifiers & Qt.ControlModifier))) {
+            if (typeof root.authController.toggleMode === "function") {
+                root.authController.toggleMode();
+                event.accepted = true;
+            }
+        } else if (event.text && event.text.length === 1
+                   && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
             const ch = event.text;
             if (root.pinMode) {
                 if (ch >= "0" && ch <= "9") {
+                    root.authController.appendChar(ch);
+                    event.accepted = true;
+                } else if (ch > " " && ch !== "\x7f") {
+                    if (typeof root.authController.toggleMode === "function") {
+                        root.authController.toggleMode();
+                    }
                     root.authController.appendChar(ch);
                     event.accepted = true;
                 }

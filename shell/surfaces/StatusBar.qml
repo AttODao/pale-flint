@@ -210,9 +210,11 @@ PanelWindow {
     readonly property int configuredBarHeight: (Config.bar && typeof Config.bar.height === "number" && Config.bar.height > 0)
         ? Config.bar.height
         : ThemeTokens.BAR_HEIGHT_DESKTOP
-    readonly property int barBaseHeight: Profile.isTablet
-        ? ThemeTokens.BAR_HEIGHT_TABLET
-        : (monitorLayout.compactBar ? Math.max(28, configuredBarHeight - 8) : configuredBarHeight)
+    readonly property int barBaseHeight: Profile.isTablet ? ThemeTokens.BAR_HEIGHT_TABLET
+        + Math.max(0, Theme.px(30) + 12 - ThemeTokens.BAR_HEIGHT_TABLET)
+        : (monitorLayout.compactBar
+            ? Math.max(28, configuredBarHeight - 8, Theme.px(24) + 8)
+            : Math.max(configuredBarHeight, Theme.px(24) + 10))
 
     readonly property var barState: BarLayoutModel.computeStatusBarState({
         showBar: monitorLayout.showBar,

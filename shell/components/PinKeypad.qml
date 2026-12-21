@@ -12,6 +12,8 @@ Column {
     property int pinDotCount: 6
     property bool keypadVisible: true
     property bool passwordVisible: false
+    property bool _revealPassword: false
+    readonly property bool _effectivePasswordVisible: passwordVisible || _revealPassword
     property bool busy: false
     property bool errorState: false
     property string placeholderText: "PIN / Password"
@@ -50,11 +52,20 @@ Column {
     }
 
     onInputTextChanged: {
+        if (root.inputText.length === 0) {
+            root._revealPassword = false;
+        }
         if (passField.text !== root.inputText) {
             passField.text = root.inputText;
             passField.cursorPosition = passField.text.length;
         }
     }
+
+    onKeypadVisibleChanged: root._revealPassword = false
+    onBusyChanged: if (busy) root._revealPassword = false
+    onVisibleChanged: if (!visible) root._revealPassword = false
+    onSubmitPressed: root._revealPassword = false
+    onModeToggled: root._revealPassword = false
 
     // PIN notch indicators (shown in PIN pad mode)
     Item {
@@ -127,8 +138,31 @@ Column {
 
                     width: root.cellWidth
                     height: root.cellHeight
+                    activeFocusOnTab: !keyCell.isEmpty && !root.busy && root.keypadVisible && root.visible
                     Accessible.role: Accessible.Button
                     Accessible.name: keyCell.isEmpty ? "" : (keyCell.isDel ? "削除" : keyCell.modelData)
+
+                    Keys.onReturnPressed: function(event) {
+                        if (!keyCell.isEmpty && !root.busy) {
+                            if (keyCell.isDel) root.backspacePressed();
+                            else root.digitPressed(keyCell.modelData);
+                            event.accepted = true;
+                        }
+                    }
+                    Keys.onEnterPressed: function(event) {
+                        if (!keyCell.isEmpty && !root.busy) {
+                            if (keyCell.isDel) root.backspacePressed();
+                            else root.digitPressed(keyCell.modelData);
+                            event.accepted = true;
+                        }
+                    }
+                    Keys.onSpacePressed: function(event) {
+                        if (!keyCell.isEmpty && !root.busy) {
+                            if (keyCell.isDel) root.backspacePressed();
+                            else root.digitPressed(keyCell.modelData);
+                            event.accepted = true;
+                        }
+                    }
 
                     ChamferSurface {
                         id: keyBtn
@@ -150,10 +184,11 @@ Column {
                         }
                         borderColor: {
                             if (root.errorState) return Theme.dangerOxide;
+                            if (keyCell.activeFocus) return Theme.focusRing;
                             if (keyTap.pressed) return Theme.chalkSurface;
-                            return Theme.hairlineOuter;
+                            return Theme.controlBorder;
                         }
-                        borderWidth: Theme.borderWidth
+                        borderWidth: keyCell.activeFocus ? 2 : Theme.borderWidth
                         opacity: root.busy ? 0.55 : 1.0
                         transform: Translate { y: keyTap.pressed ? 1 : 0 }
 
@@ -202,7 +237,7 @@ Column {
             objectName: "pinPasswordBox"
             visible: !root.keypadVisible
             width: parent.width
-            height: 44
+            height: Profile.isTablet ? 52 : 44
             chamferTL: true
             chamferTR: true
             chamferBL: true
@@ -211,20 +246,20 @@ Column {
             fillColor: Theme.flintWell
             borderColor: root.errorState
                 ? Theme.dangerOxide
-                : (passField.activeFocus ? Theme.sparkAmber : Theme.hairlineOuter)
-            borderWidth: Theme.borderWidth
+                : (passField.activeFocus ? Theme.focusRing : Theme.controlBorder)
+            borderWidth: passField.activeFocus ? 2 : Theme.borderWidth
 
             TextInput {
                 id: passField
                 anchors.left: parent.left
-                anchors.right: submitBtn.left
+                anchors.right: showPwBtn.visible ? showPwBtn.left : submitBtn.left
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: 14
                 anchors.rightMargin: 4
                 color: Theme.chalkText
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.px(14)
-                echoMode: root.passwordVisible ? TextInput.Normal : TextInput.Password
+                echoMode: root._effectivePasswordVisible ? TextInput.Normal : TextInput.Password
                 enabled: !root.busy
                 Accessible.role: Accessible.EditableText
                 Accessible.name: "PINまたはパスワード"
@@ -247,6 +282,20 @@ Column {
                 }
             }
 
+            IconButton {
+                id: showPwBtn
+                objectName: "pinShowPwBtn"
+                visible: !root.passwordVisible
+                enabled: !root.busy
+                anchors.right: submitBtn.left
+                anchors.verticalCenter: parent.verticalCenter
+                variant: "ghost"
+                buttonSize: Profile.isTablet ? 44 : 32
+                iconText: root._revealPassword ? "󰈉" : "󰈈"
+                accessibleLabel: root._revealPassword ? "パスワードを隠す" : "パスワードを表示"
+                onClicked: root._revealPassword = !root._revealPassword
+            }
+
             Item {
                 id: submitBtn
                 objectName: "pinSubmitPill"
@@ -254,8 +303,28 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 44
                 height: 44
+                activeFocusOnTab: !root.busy && !root.keypadVisible && root.visible
                 Accessible.role: Accessible.Button
                 Accessible.name: "送信"
+
+                Keys.onReturnPressed: function(event) {
+                    if (!root.busy) {
+                        root.submitPressed();
+                        event.accepted = true;
+                    }
+                }
+                Keys.onEnterPressed: function(event) {
+                    if (!root.busy) {
+                        root.submitPressed();
+                        event.accepted = true;
+                    }
+                }
+                Keys.onSpacePressed: function(event) {
+                    if (!root.busy) {
+                        root.submitPressed();
+                        event.accepted = true;
+                    }
+                }
 
                 ChamferSurface {
                     anchors.centerIn: parent
@@ -267,8 +336,10 @@ Column {
                     chamferBR: true
                     chamferSize: Theme.chamferSm
                     fillColor: submitTap.pressed ? Theme.chalkText : Theme.chalkSurface
-                    borderColor: root.errorState ? Theme.dangerOxide : Theme.chalkSurface
-                    borderWidth: Theme.borderWidth
+                    borderColor: root.errorState
+                        ? Theme.dangerOxide
+                        : (submitBtn.activeFocus ? Theme.focusRing : Theme.chalkSurface)
+                    borderWidth: submitBtn.activeFocus ? 2 : Theme.borderWidth
                     cornerNotch: true
                     sparkColor: root.errorState ? Theme.dangerOxide : Theme.sparkAmber
                     opacity: root.busy ? 0.55 : 1.0
@@ -301,12 +372,33 @@ Column {
 
     // Compact chamfered mode toggle (PIN pad <-> Password) with enlarged outer hit target
     Item {
+        id: modeToggleItem
         objectName: "pinModeToggle"
         anchors.horizontalCenter: parent.horizontalCenter
         height: Profile.isTablet ? 48 : 36
         width: modeLbl.implicitWidth + (Profile.isTablet ? 48 : 28)
+        activeFocusOnTab: !root.busy && root.visible
         Accessible.role: Accessible.Button
         Accessible.name: root.keypadVisible ? "パスワード入力" : "PINパッド"
+
+        Keys.onReturnPressed: function(event) {
+            if (!root.busy) {
+                root.modeToggled();
+                event.accepted = true;
+            }
+        }
+        Keys.onEnterPressed: function(event) {
+            if (!root.busy) {
+                root.modeToggled();
+                event.accepted = true;
+            }
+        }
+        Keys.onSpacePressed: function(event) {
+            if (!root.busy) {
+                root.modeToggled();
+                event.accepted = true;
+            }
+        }
 
         ChamferSurface {
             anchors.centerIn: parent
@@ -320,8 +412,10 @@ Column {
             fillColor: modeTap.pressed
                 ? Theme.chalkSurface
                 : ((!Profile.isTablet && modeHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate)
-            borderColor: modeTap.pressed ? Theme.chalkSurface : Theme.hairlineOuter
-            borderWidth: Theme.borderWidth
+            borderColor: modeToggleItem.activeFocus
+                ? Theme.focusRing
+                : (modeTap.pressed ? Theme.chalkSurface : Theme.controlBorder)
+            borderWidth: modeToggleItem.activeFocus ? 2 : Theme.borderWidth
             transform: Translate { y: modeTap.pressed ? 1 : 0 }
 
             Behavior on fillColor {

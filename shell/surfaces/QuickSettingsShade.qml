@@ -264,6 +264,7 @@ OverlayPanelWindow {
                     recordingActive: root.recordingActive
                     mixerExpanded: root.mixerExpanded
                     onCloseRequested: root.close()
+                    onTailscaleToggleRequested: if (root.tailscaleService) root.tailscaleService.toggleUp()
                     onTailscaleRequested: root._openSubView("tailscale")
                     onDroidloomRequested: root.droidloomRequested()
                     onClipboardRequested: root.clipboardRequested()
@@ -314,6 +315,7 @@ OverlayPanelWindow {
                     recordingActive: root.recordingActive
                     showWifiBluetoothExpand: true
                     onCloseRequested: root.close()
+                    onTailscaleToggleRequested: if (root.tailscaleService) root.tailscaleService.toggleUp()
                     onTailscaleRequested: root._openSubView("tailscale")
                     onDroidloomRequested: root.droidloomRequested()
                     onClipboardRequested: root.clipboardRequested()

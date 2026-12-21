@@ -4,7 +4,7 @@ import "../../../components"
 
 // Elevated flintPlate cluster with Wi-Fi bars, Bluetooth glyph, audio glyph,
 // SegmentedMeter 5-block battery gauge, tabular %, and sparkAmber charging bolt.
-ChamferSurface {
+Item {
     id: root
 
     property var bar: null
@@ -19,106 +19,136 @@ ChamferSurface {
     readonly property bool isCharging: !!(powerService && powerService.isCharging)
     readonly property bool batteryLow: hasBattery && !isCharging && batteryPct <= 20
     readonly property bool moduleVisible: true
+    readonly property int _hitH: bar ? Math.max(Theme.touchTargetMin, Number(bar.barBaseHeight || bar.implicitHeight || 0)) : Theme.touchTargetMin
 
-    implicitWidth: clusterRow.implicitWidth + (isTab ? 16 : 18)
-    implicitHeight: isTab ? 28 : 24
+    implicitWidth: Math.max(Theme.touchTargetMin, clusterRow.implicitWidth + (isTab ? 16 : 18))
+    implicitHeight: _hitH
     width: implicitWidth
     height: implicitHeight
+    activeFocusOnTab: root.visible
+    Accessible.role: Accessible.Button
+    Accessible.name: root.hasBattery ? ("システム状態 バッテリー " + root.batteryPct + "%") : "システム状態"
 
-    chamferTL: false
-    chamferTR: true
-    chamferBL: false
-    chamferBR: false
-    chamferSize: Theme.chamferSm
-    fillColor: clusterTap.pressed
-        ? Theme.surfacePress
-        : (clusterHover.hovered ? Theme.surfaceHigh : Theme.flintPlate)
-    borderColor: clusterHover.hovered ? Theme.chalkSurface : Theme.hairlineOuter
-    borderWidth: Theme.borderWidth
+    Keys.onReturnPressed: function(event) {
+        if (root.bar) {
+            if (root.isTab) root.bar.quickSettingsRequested();
+            else root.bar.controlCenterRequested();
+        }
+        event.accepted = true;
+    }
+    Keys.onEnterPressed: function(event) {
+        if (root.bar) {
+            if (root.isTab) root.bar.quickSettingsRequested();
+            else root.bar.controlCenterRequested();
+        }
+        event.accepted = true;
+    }
+    Keys.onSpacePressed: function(event) {
+        if (root.bar) {
+            if (root.isTab) root.bar.quickSettingsRequested();
+            else root.bar.controlCenterRequested();
+        }
+        event.accepted = true;
+    }
 
-    Row {
-        id: clusterRow
+    ChamferSurface {
         anchors.centerIn: parent
-        spacing: 7
-
-        // Tailscale diamond sparkAmber indicator on tablet slots.
-        Rectangle {
-            visible: root.isTab && root.tailscaleConnected
-            anchors.verticalCenter: parent.verticalCenter
-            width: 6
-            height: 6
-            radius: 0
-            rotation: 45
-            color: Theme.sparkAmber
-        }
-
-        Text {
-            text: root.networkService ? root.networkService.iconText : "󰤨"
-            color: (root.networkService && !root.networkService.connected && !root.networkService.wiredConnected)
-                ? Theme.flintTextMuted
-                : Theme.chalkText
-            font.family: Theme.fontMono
-            font.pixelSize: root.isTab ? 13 : Theme.px(12)
-            anchors.verticalCenter: parent.verticalCenter
-        }
-
-        Text {
-            text: root.bluetoothService ? root.bluetoothService.iconText : "󰂯"
-            color: (!root.bluetoothService || !root.bluetoothService.enabled)
-                ? Theme.flintTextMuted
-                : ((root.bluetoothService.connectedDevices && root.bluetoothService.connectedDevices.length > 0)
-                    ? Theme.chalkText
-                    : Theme.flintTextMuted)
-            font.family: Theme.fontMono
-            font.pixelSize: root.isTab ? 13 : Theme.px(12)
-            anchors.verticalCenter: parent.verticalCenter
-        }
-
-        Text {
-            text: (root.audioService && root.audioService.muted) ? "󰝟" : "󰕾"
-            color: (root.audioService && root.audioService.muted) ? Theme.flintTextMuted : Theme.chalkText
-            font.family: Theme.fontMono
-            font.pixelSize: root.isTab ? 13 : Theme.px(12)
-            anchors.verticalCenter: parent.verticalCenter
-        }
+        width: clusterRow.implicitWidth + (root.isTab ? 16 : 18)
+        height: Math.max(root.isTab ? 28 : 24, clusterRow.implicitHeight + 8)
+        chamferTL: false
+        chamferTR: true
+        chamferBL: false
+        chamferBR: false
+        chamferSize: Theme.chamferSm
+        fillColor: clusterTap.pressed
+            ? Theme.surfacePress
+            : (clusterHover.hovered ? Theme.surfaceHigh : Theme.flintPlate)
+        borderColor: root.activeFocus ? Theme.focusRing : (clusterHover.hovered ? Theme.chalkSurface : Theme.controlBorder)
+        borderWidth: root.activeFocus ? 2 : Theme.borderWidth
 
         Row {
-            visible: root.isTab || root.hasBattery
-            spacing: 5
-            anchors.verticalCenter: parent.verticalCenter
+            id: clusterRow
+            anchors.centerIn: parent
+            spacing: 7
 
-            SegmentedMeter {
-                anchors.verticalCenter: parent.verticalCenter
-                segments: 5
-                value: root.batteryPct / 100.0
-                gap: 2
-                implicitWidth: root.isTab ? 32 : 28
-                implicitHeight: 6
-                width: implicitWidth
-                height: implicitHeight
-                fillColor: Theme.chalkSurface
-                emptyColor: Theme.hairlineInner
-                low: root.batteryLow
-                lowColor: Theme.dangerOxide
-            }
-
+            // Distinct Tailscale VPN glyph indicator on tablet slots (PF-12).
             Text {
-                visible: root.isCharging
+                visible: root.isTab && root.tailscaleConnected
                 anchors.verticalCenter: parent.verticalCenter
-                text: "󱐋"
+                text: "󰖂"
                 color: Theme.sparkAmber
                 font.family: Theme.fontMono
-                font.pixelSize: 12
+                font.pixelSize: Theme.px(12)
             }
 
             Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.batteryPct + "%"
-                color: root.batteryLow ? Theme.dangerOxide : Theme.chalkText
+                text: root.networkService ? root.networkService.iconText : "󰤨"
+                color: (root.networkService && !root.networkService.connected && !root.networkService.wiredConnected)
+                    ? Theme.flintTextMuted
+                    : Theme.chalkText
                 font.family: Theme.fontMono
-                font.pixelSize: root.isTab ? 11 : Theme.px(10)
-                font.weight: Font.DemiBold
-                font.features: ({ "tnum": 1 })
+                font.pixelSize: Theme.px(root.isTab ? 13 : 12)
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Text {
+                text: root.bluetoothService ? root.bluetoothService.iconText : "󰂯"
+                color: (!root.bluetoothService || !root.bluetoothService.enabled)
+                    ? Theme.flintTextMuted
+                    : ((root.bluetoothService.connectedDevices && root.bluetoothService.connectedDevices.length > 0)
+                        ? Theme.chalkText
+                        : Theme.flintTextMuted)
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.px(root.isTab ? 13 : 12)
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Text {
+                text: (root.audioService && root.audioService.muted) ? "󰝟" : "󰕾"
+                color: (root.audioService && root.audioService.muted) ? Theme.flintTextMuted : Theme.chalkText
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.px(root.isTab ? 13 : 12)
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Row {
+                visible: root.isTab || root.hasBattery
+                spacing: 5
+                anchors.verticalCenter: parent.verticalCenter
+
+                SegmentedMeter {
+                    anchors.verticalCenter: parent.verticalCenter
+                    segments: 5
+                    value: root.batteryPct / 100.0
+                    gap: 2
+                    implicitWidth: root.isTab ? 32 : 28
+                    implicitHeight: 6
+                    width: implicitWidth
+                    height: implicitHeight
+                    fillColor: Theme.chalkSurface
+                    emptyColor: Theme.hairlineInner
+                    low: root.batteryLow
+                    lowColor: Theme.dangerOxide
+                }
+
+                Text {
+                    visible: root.isCharging
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "󱐋"
+                    color: Theme.sparkAmber
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.px(12)
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.batteryPct + "%"
+                    color: root.batteryLow ? Theme.dangerOxide : Theme.chalkText
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.px(root.isTab ? 11 : 10)
+                    font.weight: Font.DemiBold
+                    font.features: ({ "tnum": 1 })
+                }
             }
         }
     }

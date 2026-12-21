@@ -81,9 +81,35 @@ PanelWindow {
     property int selectedIndex: 0
     readonly property int totalCandidates: root.runningWindows.length + root.installedApps.length
 
+    function ensureCandidateVisible(idx) {
+        if (!pickerFlick || !contentCol || idx < 0 || idx >= root.totalCandidates) return;
+        let targetItem = null;
+        if (idx < root.runningWindows.length) {
+            targetItem = winRepeater.itemAt(idx);
+        } else {
+            targetItem = appRepeater.itemAt(idx - root.runningWindows.length);
+        }
+        if (!targetItem) return;
+        const pos = targetItem.mapToItem(contentCol, 0, 0);
+        const top = pos.y;
+        const bottom = top + targetItem.height;
+        const maxY = Math.max(0, pickerFlick.contentHeight - pickerFlick.height);
+        if (top < pickerFlick.contentY) {
+            pickerFlick.contentY = Math.max(0, Math.min(maxY, top - 8));
+        } else if (bottom > pickerFlick.contentY + pickerFlick.height) {
+            pickerFlick.contentY = Math.max(0, Math.min(maxY, bottom - pickerFlick.height + 8));
+        }
+    }
+
+    onSelectedIndexChanged: Qt.callLater(function() { root.ensureCandidateVisible(root.selectedIndex); })
+
     onPickerVisibleChanged: {
         if (pickerVisible) {
             selectedIndex = 0;
+            Qt.callLater(function() {
+                pickerFlick.contentY = 0;
+                pickerScope.forceActiveFocus();
+            });
         }
     }
 
@@ -121,6 +147,7 @@ PanelWindow {
     color: "transparent"
 
     FocusScope {
+        id: pickerScope
         anchors.fill: parent
         focus: root.pickerVisible
         Keys.onEscapePressed: function(event) {
@@ -135,24 +162,28 @@ PanelWindow {
             if (root.totalCandidates > 0) root.selectedIndex = (root.selectedIndex - 1 + root.totalCandidates) % root.totalCandidates;
             event.accepted = true;
         }
-        Keys.onTabPressed: function(event) {
-            if (root.totalCandidates > 0) root.selectedIndex = (root.selectedIndex + 1) % root.totalCandidates;
-            event.accepted = true;
-        }
-        Keys.onBacktabPressed: function(event) {
-            if (root.totalCandidates > 0) root.selectedIndex = (root.selectedIndex - 1 + root.totalCandidates) % root.totalCandidates;
-            event.accepted = true;
-        }
         Keys.onReturnPressed: function(event) {
-            root.activateCandidate(root.selectedIndex);
+            if (cancelBtn.activeFocus) {
+                root.cancelPairing();
+            } else {
+                root.activateCandidate(root.selectedIndex);
+            }
             event.accepted = true;
         }
         Keys.onEnterPressed: function(event) {
-            root.activateCandidate(root.selectedIndex);
+            if (cancelBtn.activeFocus) {
+                root.cancelPairing();
+            } else {
+                root.activateCandidate(root.selectedIndex);
+            }
             event.accepted = true;
         }
         Keys.onSpacePressed: function(event) {
-            root.activateCandidate(root.selectedIndex);
+            if (cancelBtn.activeFocus) {
+                root.cancelPairing();
+            } else {
+                root.activateCandidate(root.selectedIndex);
+            }
             event.accepted = true;
         }
 
@@ -217,7 +248,7 @@ PanelWindow {
 
                         Text {
                             width: parent.width
-                            text: "SPLIT VIEW // SELECT 2ND APP"
+                            text: "SPLIT VIEW // 2つ目のアプリを選択"
                             color: Theme.chalkText
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.px(13)
@@ -229,13 +260,12 @@ PanelWindow {
                         Text {
                             width: parent.width
                             text: root.primaryWindow
-                                ? ("With " + String(root.primaryWindow.title || root.primaryWindow.appId || "Active App"))
-                                : "TAP AN APP OR WINDOW TO PAIR"
+                                ? (String(root.primaryWindow.title || root.primaryWindow.appId || "現在のアプリ") + " とペアリング")
+                                : "ペアリングするアプリまたはウィンドウをタップ"
                             color: root.primaryWindow ? Theme.chalkText : Theme.flintTextMuted
-                            font.family: root.primaryWindow ? Theme.fontSans : Theme.fontMono
+                            font.family: Theme.fontSans
                             font.pixelSize: Theme.px(11)
                             font.weight: root.primaryWindow ? Font.Medium : Font.Normal
-                            font.letterSpacing: root.primaryWindow ? 0 : 0.6
                             elide: Text.ElideRight
                         }
                     }
@@ -248,7 +278,7 @@ PanelWindow {
                         iconText: "󰅖"
                         variant: "tonal"
                         buttonSize: 48
-                        accessibleLabel: "Cancel split view"
+                        accessibleLabel: "Split View をキャンセル"
                         onClicked: root.cancelPairing()
                     }
                 }
@@ -291,15 +321,15 @@ PanelWindow {
                             spacing: 8
 
                             Text {
-                                text: "RUNNING WINDOWS"
+                                text: "実行中のウィンドウ"
                                 color: Theme.sparkAmber
-                                font.family: Theme.fontMono
-                                font.pixelSize: Theme.px(10)
+                                font.family: Theme.fontSans
+                                font.pixelSize: Theme.px(11)
                                 font.weight: Font.Bold
-                                font.letterSpacing: 1
                             }
 
                             Repeater {
+                                id: winRepeater
                                 model: root.runningWindows
 
                                 delegate: ChamferSurface {
@@ -397,12 +427,11 @@ PanelWindow {
                             spacing: 8
 
                             Text {
-                                text: "INSTALLED APPS"
+                                text: "インストール済みアプリ"
                                 color: Theme.flintTextMuted
-                                font.family: Theme.fontMono
-                                font.pixelSize: Theme.px(10)
+                                font.family: Theme.fontSans
+                                font.pixelSize: Theme.px(11)
                                 font.weight: Font.Bold
-                                font.letterSpacing: 1
                             }
 
                             Grid {
@@ -414,6 +443,7 @@ PanelWindow {
                                 spacing: 8
 
                                 Repeater {
+                                    id: appRepeater
                                     model: root.installedApps
 
                                     delegate: ChamferSurface {
@@ -498,11 +528,10 @@ PanelWindow {
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
                             topPadding: 32
-                            text: "NO OTHER APPS AVAILABLE"
+                            text: "他に利用可能なアプリはありません"
                             color: Theme.flintTextMuted
-                            font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(11)
-                            font.letterSpacing: 0.8
+                            font.family: Theme.fontSans
+                            font.pixelSize: Theme.px(12)
                         }
                     }
                 }

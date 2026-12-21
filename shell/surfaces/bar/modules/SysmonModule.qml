@@ -4,7 +4,7 @@ import "../../../components"
 
 // Recessed telemetry well hosting SparklineReadout pairs for CPU XX% and MEM X.XG.
 // Condenses to tabular text readouts on narrow portrait viewports.
-RecessedWell {
+Item {
     id: root
 
     property var bar: null
@@ -24,14 +24,29 @@ RecessedWell {
     readonly property bool highCpu: cpuVal >= 85
     readonly property bool highMem: memPct >= 85
     readonly property bool moduleVisible: sysmonService !== null && (showCpu || showMem || showTempItem)
+    readonly property int _hitH: bar ? Math.max(Theme.touchTargetMin, Number(bar.barBaseHeight || bar.implicitHeight || 0)) : Theme.touchTargetMin
 
-    implicitWidth: (showSparklines ? sparkRow.implicitWidth : compactRow.implicitWidth) + 14
-    implicitHeight: Profile.isTablet ? 28 : 24
+    implicitWidth: Math.max(Theme.touchTargetMin, (showSparklines ? sparkRow.implicitWidth : compactRow.implicitWidth) + 14)
+    implicitHeight: _hitH
     width: implicitWidth
     height: implicitHeight
+    activeFocusOnTab: root.visible && root.moduleVisible
+    Accessible.role: Accessible.Button
+    Accessible.name: "システムモニタ"
 
-    Row {
-        id: sparkRow
+    Keys.onReturnPressed: function(event) { if (root.bar) root.bar.systemTabRequested(); event.accepted = true; }
+    Keys.onEnterPressed: function(event) { if (root.bar) root.bar.systemTabRequested(); event.accepted = true; }
+    Keys.onSpacePressed: function(event) { if (root.bar) root.bar.systemTabRequested(); event.accepted = true; }
+
+    RecessedWell {
+        anchors.centerIn: parent
+        width: (root.showSparklines ? sparkRow.implicitWidth : compactRow.implicitWidth) + 14
+        height: Profile.isTablet ? 28 : 24
+        topBorderColor: root.activeFocus ? Theme.focusRing : Theme.wellBorder
+        bottomBorderColor: root.activeFocus ? Theme.focusRing : Theme.wellCatchlight
+
+        Row {
+            id: sparkRow
         visible: root.showSparklines
         anchors.centerIn: parent
         spacing: 10
@@ -126,6 +141,7 @@ RecessedWell {
             font.weight: Font.DemiBold
             font.features: ({ "tnum": 1 })
         }
+    }
     }
 
     HoverHandler {

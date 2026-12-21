@@ -209,10 +209,10 @@ Scope {
 
                 IconButton {
                     objectName: "slideOverHideBtn"
-                    iconText: root.onLeftEdge ? "󰅁" : "󰅂"
+                    iconText: root.onLeftEdge ? "󰞓" : "󰞔"
                     variant: "ghost"
                     buttonSize: 48
-                    accessibleLabel: "Hide Slide Over"
+                    accessibleLabel: "Slide Over を隠す"
                     onClicked: {
                         if (root.slideOverService) root.slideOverService.hide();
                     }

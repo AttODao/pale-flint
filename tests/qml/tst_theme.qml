@@ -43,10 +43,12 @@ TestCase {
         compare(Theme.tabIdleFill.toString(), "#d6141619");
         compare(Theme.chalkSurface.toString(), "#e6e5e0");
         compare(Theme.chalkText.toString(), "#eae9e4");
-        compare(Theme.flintTextMuted.toString(), "#8e959f");
+        compare(Theme.flintTextMuted.toString(), "#9aa2ae");
         compare(Theme.inkOnChalk.toString(), "#181a1d");
         compare(Theme.hairlineOuter.toString(), "#383e47");
         compare(Theme.hairlineInner.toString(), "#2d323a");
+        compare(Theme.controlBorder.toString(), "#6b7380");
+        compare(Theme.controlBorderOnPlate.toString(), "#78818f");
         compare(Theme.wellBorder.toString(), "#0c0e10");
         compare(Theme.wellCatchlight.toString(), "#2b3038");
         compare(Theme.sparkAmber.toString(), "#e0a35c");
@@ -54,7 +56,7 @@ TestCase {
         compare(Theme.dangerOxide.toString(), "#e68373");
         compare(Theme.dangerFill.toString(), "#9e3b2e");
         compare(Theme.dangerFg.toString(), "#eae9e4");
-        compare(Theme.inkFaint.toString(), "#828a95");
+        compare(Theme.inkFaint.toString(), "#9aa2ae");
         compare(Theme.scrim.toString(), "#7a0c0e10");
 
         // Matte primary surface (no opacity translucency even if config requests it)

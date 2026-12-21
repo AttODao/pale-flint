@@ -13,11 +13,42 @@ Surface {
     property bool showHeader: true
     property bool fillHeight: false
     property int listMaxHeight: Profile.isTablet ? 260 : 220
+    property string _confirmForgetKey: ""
 
     signal scanToggled(bool discovering)
     signal pairConnectRequested(var device)
     signal disconnectRequested(var device)
     signal forgetRequested(var device)
+
+    Timer {
+        id: confirmForgetTimer
+        interval: 3000
+        repeat: false
+        onTriggered: root._confirmForgetKey = ""
+    }
+
+    onVisibleChanged: {
+        if (!visible) {
+            root._confirmForgetKey = "";
+            confirmForgetTimer.stop();
+        }
+    }
+
+    function _requestForget(device, key) {
+        const k = String(key || "");
+        if (!k) return;
+        if (root._confirmForgetKey === k) {
+            root._confirmForgetKey = "";
+            confirmForgetTimer.stop();
+            if (root.bluetoothService) {
+                root.bluetoothService.forgetDevice(device);
+            }
+            root.forgetRequested(device);
+        } else {
+            root._confirmForgetKey = k;
+            confirmForgetTimer.restart();
+        }
+    }
 
     readonly property var devices: BluetoothDeviceModel.toList(
         bluetoothService ? bluetoothService.devices : null
@@ -327,36 +358,54 @@ Surface {
 
                         Rectangle {
                             id: forgetBtn
+                            readonly property string devKey: String((btCard.modelData && (btCard.modelData.address || btCard.modelData.name)) || btCard.index)
+                            readonly property bool confirming: root._confirmForgetKey === devKey
                             objectName: "btForgetBtn_" + btCard.index
                             visible: btCard.isPaired || btCard.isConnected
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Profile.isTablet ? 48 : 38
+                            width: confirming ? (btForgetConfirmLbl.implicitWidth + 20) : (Profile.isTablet ? 48 : 38)
                             height: parent.height
                             radius: 0
-                            color: forgetTap.pressed
-                                ? Qt.rgba(Theme.dangerOxide.r, Theme.dangerOxide.g, Theme.dangerOxide.b, 0.24)
-                                : "transparent"
+                            activeFocusOnTab: visible
+                            Accessible.role: Accessible.Button
+                            Accessible.name: confirming ? "ペアリング削除を確定" : "ペアリングを削除"
+                            color: confirming
+                                ? Theme.dangerFill
+                                : (forgetTap.pressed
+                                    ? Qt.rgba(Theme.dangerOxide.r, Theme.dangerOxide.g, Theme.dangerOxide.b, 0.24)
+                                    : "transparent")
+                            border.width: forgetBtn.activeFocus ? 2 : 0
+                            border.color: Theme.focusRing
+
+                            Keys.onReturnPressed: function(event) { root._requestForget(btCard.modelData, forgetBtn.devKey); event.accepted = true; }
+                            Keys.onEnterPressed: function(event) { root._requestForget(btCard.modelData, forgetBtn.devKey); event.accepted = true; }
+                            Keys.onSpacePressed: function(event) { root._requestForget(btCard.modelData, forgetBtn.devKey); event.accepted = true; }
 
                             Text {
+                                visible: !forgetBtn.confirming
                                 anchors.centerIn: parent
                                 text: "󰆴"
-                                color: forgetTap.pressed
-                                    ? Theme.dangerOxide
-                                    : (btCard.isConnected ? Theme.inkOnChalk : Theme.flintTextMuted)
+                                color: btCard.isConnected ? Theme.dangerFill : Theme.dangerOxide
                                 font.family: Theme.fontMono
                                 font.pixelSize: 15
+                            }
+
+                            Text {
+                                id: btForgetConfirmLbl
+                                visible: forgetBtn.confirming
+                                anchors.centerIn: parent
+                                text: "削除を確定"
+                                color: Theme.dangerFg
+                                font.family: Theme.fontSans
+                                font.pixelSize: Theme.px(11)
+                                font.weight: Font.Bold
                             }
 
                             TapHandler {
                                 id: forgetTap
                                 gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: {
-                                    if (root.bluetoothService) {
-                                        root.bluetoothService.forgetDevice(btCard.modelData);
-                                    }
-                                    root.forgetRequested(btCard.modelData);
-                                }
+                                onTapped: root._requestForget(btCard.modelData, forgetBtn.devKey)
                             }
                         }
                     }

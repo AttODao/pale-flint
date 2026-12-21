@@ -35,8 +35,8 @@ ChamferSurface {
                 ? Theme.surfacePress
                 : ((!Profile.isTablet && toggleHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate)))
     borderColor: root.activeFocus
-        ? Theme.sparkAmber
-        : (!root.enabledToggle ? Theme.hairlineInner : (root.checked ? Theme.chalkSurface : Theme.hairlineOuter))
+        ? Theme.focusRing
+        : (!root.enabledToggle ? Theme.hairlineInner : (root.checked ? Theme.chalkSurface : Theme.controlBorder))
     borderWidth: root.activeFocus ? 2 : Theme.borderWidth
     cornerNotch: root.checked && root.enabledToggle
     sparkColor: Theme.sparkAmber

@@ -2,15 +2,17 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell.Services.SystemTray
+import "../../../core"
 
 Row {
     id: root
 
     property var bar: null
     readonly property bool moduleVisible: trayRepeater.count > 0
+    readonly property int _hitH: bar ? Math.max(Theme.touchTargetMin, Number(bar.barBaseHeight || bar.implicitHeight || 0)) : Theme.touchTargetMin
 
     spacing: 4
-    height: 22
+    height: _hitH
 
     Repeater {
         id: trayRepeater
@@ -18,8 +20,8 @@ Row {
         delegate: Item {
             id: trayDelegate
             required property SystemTrayItem modelData
-            width: 22
-            height: 22
+            width: Math.max(Theme.touchTargetMin, 24)
+            height: root._hitH
             anchors.verticalCenter: parent.verticalCenter
 
             Image {

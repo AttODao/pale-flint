@@ -197,6 +197,12 @@ Item {
     }
 
     SignalSpy {
+        id: tailscaleToggleSpy
+        target: ccGrid
+        signalName: "tailscaleToggleRequested"
+    }
+
+    SignalSpy {
         id: mixerSpy
         target: ccGrid
         signalName: "mixerToggleRequested"
@@ -232,6 +238,7 @@ Item {
             sliderMovedSpy.clear();
             expandDrawerSpy.clear();
             tailscaleSpy.clear();
+            tailscaleToggleSpy.clear();
             mixerSpy.clear();
             mockNetwork.wifiEnabled = true;
             mockBt.enabled = false;
@@ -366,6 +373,9 @@ Item {
             compare(expandDrawerSpy.signalArguments[1][0], "bluetooth");
 
             mouseClick(_findByObjectName(ccGrid, "ipadosTailscaleBtn"));
+            compare(tailscaleToggleSpy.count, 1);
+            compare(tailscaleSpy.count, 0);
+            mouseClick(_findByObjectName(ccGrid, "ipadosTailscaleExpandBtn"));
             compare(tailscaleSpy.count, 1);
 
             mouseClick(_findByObjectName(ccGrid, "ipadosDndBtn"));

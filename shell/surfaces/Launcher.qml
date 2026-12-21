@@ -8,6 +8,7 @@ import "../compositor"
 import "../components"
 import "../core/AppSearch.js" as AppSearch
 import "../core/LauncherCustomModel.js" as LauncherCustom
+import "../core/Strings.js" as Strings
 
 // Unified Spotlight-style Launcher (Architectural Mineral): Apps, /emo, /svc, /snip, custom /prefixes, and safe Calc.
 // Centered 600px (PC) / 720px (tablet) chamfered overlay with RecessedWell search & Pale Chalk selection inlay.
@@ -483,11 +484,11 @@ OverlayPanelWindow {
                             anchors.fill: parent
                             verticalAlignment: Text.AlignVCenter
                             visible: searchInput.text.length === 0
-                            text: root.effectiveMode === "emoji" ? "Search emojis..."
-                                : (root.effectiveMode === "svc" ? "Filter systemd units..."
-                                : (root.effectiveMode === "snippets" ? "Search snippets to copy..."
-                                : (root.effectiveMode === "calc" ? "Calculate expression, e.g. (2 + 3) * 4"
-                                : (root.configuredSnippets.length > 0 ? "Search apps, /emo, /svc, /snip, =calc" : "Search apps, /emo, /svc, =calc"))))
+                            text: root.effectiveMode === "emoji" ? Strings.COPY.launcherSearchEmoji
+                                : (root.effectiveMode === "svc" ? Strings.COPY.launcherSearchSvc
+                                : (root.effectiveMode === "snippets" ? Strings.COPY.launcherSearchSnip
+                                : (root.effectiveMode === "calc" ? Strings.COPY.launcherSearchCalc
+                                : (root.configuredSnippets.length > 0 ? Strings.COPY.launcherSearchAppsWithSnip : Strings.COPY.launcherSearchApps))))
                             color: Theme.flintTextMuted
                             font.family: Theme.fontSans
                             font.pixelSize: Theme.px(15)
@@ -669,6 +670,7 @@ OverlayPanelWindow {
                     sparkColor: Theme.sparkAmber
 
                     Row {
+                        id: rowContent
                         anchors.fill: parent
                         anchors.leftMargin: 12
                         anchors.rightMargin: Profile.isTablet ? 8 : 12
@@ -676,6 +678,7 @@ OverlayPanelWindow {
 
                         // Left visual: Colored AppIcon / Emoji / Slash / Custom / Snippet / Service dot / Calc '='
                         AppIcon {
+                            id: appIconItem
                             visible: rowItem.isAppRow
                             anchors.verticalCenter: parent.verticalCenter
                             appId: rowItem.isAppRow ? String(rowItem.modelData.id || "") : ""
@@ -688,6 +691,7 @@ OverlayPanelWindow {
                         }
 
                         ChamferSurface {
+                            id: altIconItem
                             visible: !rowItem.isAppRow
                             anchors.verticalCenter: parent.verticalCenter
                             width: 32
@@ -722,10 +726,19 @@ OverlayPanelWindow {
                             }
                         }
 
-                        // Primary label
+                        // Primary label (computed dynamically from actual sibling widths so tablet /svc never overflows)
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(80, parent.width - ((root.effectiveMode === "svc" && !rowItem.isSlashHint) ? 210 : ((Profile.isTablet && rowItem.showQuickAppActions) ? 160 : 128)))
+                            readonly property real leadingW: rowItem.isAppRow ? appIconItem.width : altIconItem.width
+                            readonly property real trailingW: svcActionsRow.visible
+                                ? svcActionsRow.implicitWidth
+                                : (quickAppActionsRow.visible
+                                    ? quickAppActionsRow.implicitWidth
+                                    : (trailingTag.visible ? trailingTag.width : 0))
+                            readonly property real overheadW: rowContent.anchors.leftMargin
+                                + rowContent.anchors.rightMargin
+                                + (trailingW > 0 ? (rowContent.spacing * 2) : rowContent.spacing)
+                            width: Math.max(80, rowContent.width - leadingW - trailingW - overheadW)
                             spacing: 1
 
                             Text {
@@ -760,7 +773,7 @@ OverlayPanelWindow {
                                                         ? String(rowItem.modelData.description || "")
                                                         : String(rowItem.modelData.category || ""))))))
                                 color: rowItem.isSelected ? Theme.inkOnChalk : Theme.flintTextMuted
-                                opacity: rowItem.isSelected ? 0.78 : 1.0
+                                opacity: 1.0
                                 font.family: Theme.fontSans
                                 font.pixelSize: Theme.px(11)
                                 elide: Text.ElideRight
@@ -769,6 +782,7 @@ OverlayPanelWindow {
 
                         // Right tag (hidden when quick app actions or systemd actions are shown)
                         Text {
+                            id: trailingTag
                             visible: !(root.effectiveMode === "svc" && !rowItem.isSlashHint) && !rowItem.showQuickAppActions
                             anchors.verticalCenter: parent.verticalCenter
                             text: rowItem.isSlashHint
@@ -781,7 +795,7 @@ OverlayPanelWindow {
                                             ? "copy"
                                             : (rowItem.isAppRow ? String(rowItem.modelData.id || "") : "copy"))))
                             color: rowItem.isSelected ? Theme.inkOnChalk : Theme.flintTextMuted
-                            opacity: 0.78
+                            opacity: 1.0
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.px(10)
                             elide: Text.ElideLeft
@@ -791,6 +805,7 @@ OverlayPanelWindow {
 
                         // Quick-float / quick-split actions (always visible on tablet app rows).
                         Row {
+                            id: quickAppActionsRow
                             visible: rowItem.showQuickAppActions
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 4
@@ -799,7 +814,7 @@ OverlayPanelWindow {
                                 iconText: "󰖲"
                                 variant: "ghost"
                                 buttonSize: Profile.isTablet ? 48 : 32
-                                accessibleLabel: "Launch floating"
+                                accessibleLabel: "フローティングで開く"
                                 onClicked: root._launchWithIntent(rowItem.modelData, "freeform")
                             }
 
@@ -807,12 +822,13 @@ OverlayPanelWindow {
                                 iconText: "󰤼"
                                 variant: "ghost"
                                 buttonSize: Profile.isTablet ? 48 : 32
-                                accessibleLabel: "Launch in split"
+                                accessibleLabel: "Split View で開く"
                                 onClicked: root._launchWithIntent(rowItem.modelData, "split")
                             }
                         }
 
                         Row {
+                            id: svcActionsRow
                             visible: root.effectiveMode === "svc" && !rowItem.isSlashHint
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 4

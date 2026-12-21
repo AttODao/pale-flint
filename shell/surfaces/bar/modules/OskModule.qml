@@ -10,48 +10,55 @@ Item {
     property var bar: null
     readonly property bool isTab: Profile.isTablet
     readonly property bool moduleVisible: true
+    readonly property int _hitH: bar ? Math.max(Theme.touchTargetMin, Number(bar.barBaseHeight || bar.implicitHeight || 0)) : Theme.touchTargetMin
 
-    implicitWidth: isTab ? 42 : 28
-    implicitHeight: isTab ? 36 : 24
+    implicitWidth: Math.max(Theme.touchTargetMin, isTab ? 44 : 28)
+    implicitHeight: _hitH
     width: implicitWidth
     height: implicitHeight
+    activeFocusOnTab: root.visible
+    Accessible.role: Accessible.Button
+    Accessible.name: "スクリーンキーボード"
 
-    IconButton {
-        visible: !root.isTab
-        anchors.fill: parent
-        iconText: "󰌌"
-        variant: "ghost"
-        buttonSize: 24
-        implicitWidth: 28
-        implicitHeight: 24
-        accessibleLabel: "On-Screen Keyboard"
-        onClicked: CompositorAdapter.oskCommand("toggle")
-    }
+    Keys.onReturnPressed: function(event) { CompositorAdapter.oskCommand("toggle"); event.accepted = true; }
+    Keys.onEnterPressed: function(event) { CompositorAdapter.oskCommand("toggle"); event.accepted = true; }
+    Keys.onSpacePressed: function(event) { CompositorAdapter.oskCommand("toggle"); event.accepted = true; }
 
     ChamferSurface {
-        visible: root.isTab
-        anchors.fill: parent
+        anchors.centerIn: parent
+        width: root.isTab ? 42 : 28
+        height: root.isTab ? 30 : 24
         chamferTL: false
         chamferTR: true
         chamferBL: false
         chamferBR: false
         chamferSize: Theme.chamferSm
-        fillColor: oskTap.pressed ? Theme.surfacePress : "transparent"
-        borderColor: oskTap.pressed ? Theme.hairlineOuter : "transparent"
-        borderWidth: oskTap.pressed ? Theme.borderWidth : 0
+        fillColor: oskTap.pressed
+            ? Theme.surfacePress
+            : ((!root.isTab && oskHover.hovered) ? Theme.surfaceHigh : "transparent")
+        borderColor: root.activeFocus
+            ? Theme.focusRing
+            : ((oskTap.pressed || (!root.isTab && oskHover.hovered)) ? Theme.controlBorder : "transparent")
+        borderWidth: root.activeFocus ? 2 : ((oskTap.pressed || (!root.isTab && oskHover.hovered)) ? Theme.borderWidth : 0)
 
         Text {
             anchors.centerIn: parent
             text: "󰌌"
             color: Theme.chalkText
             font.family: Theme.fontMono
-            font.pixelSize: 15
+            font.pixelSize: Theme.px(root.isTab ? 15 : 13)
         }
+    }
 
-        TapHandler {
-            id: oskTap
-            gesturePolicy: TapHandler.ReleaseWithinBounds
-            onTapped: CompositorAdapter.oskCommand("toggle")
-        }
+    HoverHandler {
+        id: oskHover
+        enabled: !root.isTab
+        cursorShape: Qt.PointingHandCursor
+    }
+
+    TapHandler {
+        id: oskTap
+        gesturePolicy: TapHandler.ReleaseWithinBounds
+        onTapped: CompositorAdapter.oskCommand("toggle")
     }
 }

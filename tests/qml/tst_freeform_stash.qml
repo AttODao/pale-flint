@@ -139,7 +139,7 @@ TestCase {
 
     function test_default_freeform_rect_and_auto_resize_on_toggle() {
         const topH = Profile.barHeight;
-        compare(topH, 42);
+        compare(topH, 44);
         const rect = Stash.computeDefaultFreeformRect(1600, 1068, topH, 52, 16);
         const availW = 1600 - 32;
         const availH = 1068 - topH - 52 - 32;

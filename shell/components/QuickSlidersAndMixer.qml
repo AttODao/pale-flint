@@ -125,6 +125,7 @@ Column {
             objectName: "masterMuteIconBtn"
             width: root._muteBtnWidth
             height: root._rowHeight
+            activeFocusOnTab: enabled && visible
             chamferTL: false
             chamferTR: true
             chamferBL: false
@@ -133,11 +134,19 @@ Column {
             fillColor: muteIconTap.pressed
                 ? Theme.surfacePress
                 : (root._audioMuted ? Theme.dangerBg : Theme.flintPlate)
-            borderColor: root._audioMuted ? Theme.dangerOxide : Theme.hairlineOuter
-            borderWidth: Theme.borderWidth
+            borderColor: masterMuteIconBtn.activeFocus
+                ? Theme.focusRing
+                : (root._audioMuted ? Theme.dangerOxide : Theme.controlBorder)
+            borderWidth: masterMuteIconBtn.activeFocus ? 2 : Theme.borderWidth
 
             Accessible.role: Accessible.Button
             Accessible.name: root._audioMuted ? "ミュート解除" : "ミュート"
+            Accessible.checkable: true
+            Accessible.checked: root._audioMuted
+
+            Keys.onReturnPressed: function(event) { if (root.audioService) root.audioService.toggleMute(); event.accepted = true; }
+            Keys.onEnterPressed: function(event) { if (root.audioService) root.audioService.toggleMute(); event.accepted = true; }
+            Keys.onSpacePressed: function(event) { if (root.audioService) root.audioService.toggleMute(); event.accepted = true; }
 
             Text {
                 anchors.centerIn: parent
@@ -171,14 +180,12 @@ Column {
             }
         }
 
+        // Pure visual readout matching Brightness readout; mute lives on leading masterMuteIconBtn (PF-11).
         Item {
             id: masterMuteReadout
             objectName: "masterMuteReadout"
             width: root._readoutWidth
             height: root._rowHeight
-
-            Accessible.role: Accessible.Button
-            Accessible.name: root._audioMuted ? "ミュート解除" : "ミュート"
 
             Column {
                 anchors.verticalCenter: parent.verticalCenter
@@ -208,19 +215,15 @@ Column {
                     lowColor: Theme.dangerOxide
                 }
             }
-
-            TapHandler {
-                id: muteReadoutTap
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: if (root.audioService) root.audioService.toggleMute()
-            }
         }
 
         ChamferSurface {
+            id: mixerToggleBtn
             objectName: "mixerToggleBtn"
             visible: root.showMixerToggle
             width: root.mixerButtonWidth
             height: root._rowHeight
+            activeFocusOnTab: enabled && visible
             chamferTL: false
             chamferTR: true
             chamferBL: false
@@ -229,13 +232,21 @@ Column {
             fillColor: mixerTap.pressed
                 ? Theme.surfacePress
                 : (root.mixerExpanded ? Theme.chalkSurface : Theme.flintPlate)
-            borderColor: root.mixerExpanded ? Theme.chalkSurface : Theme.hairlineOuter
-            borderWidth: Theme.borderWidth
+            borderColor: mixerToggleBtn.activeFocus
+                ? Theme.focusRing
+                : (root.mixerExpanded ? Theme.chalkSurface : Theme.controlBorder)
+            borderWidth: mixerToggleBtn.activeFocus ? 2 : Theme.borderWidth
             cornerNotch: root.mixerExpanded
             sparkColor: Theme.sparkAmber
 
             Accessible.role: Accessible.Button
             Accessible.name: root.mixerExpanded ? "オーディオ詳細を閉じる" : "オーディオ詳細を開く"
+            Accessible.checkable: true
+            Accessible.checked: root.mixerExpanded
+
+            Keys.onReturnPressed: function(event) { root.mixerToggleRequested(); event.accepted = true; }
+            Keys.onEnterPressed: function(event) { root.mixerToggleRequested(); event.accepted = true; }
+            Keys.onSpacePressed: function(event) { root.mixerToggleRequested(); event.accepted = true; }
 
             Text {
                 anchors.centerIn: parent
@@ -311,20 +322,29 @@ Column {
                 }
 
                 ChamferSurface {
+                    id: audioDetailsLinkBtn
                     objectName: "audioDetailsLinkBtn"
                     visible: root.showAudioDetailsLink
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    height: Profile.isTablet ? 48 : 28
+                    height: Profile.isTablet ? 48 : 30
                     width: detailsLbl.implicitWidth + 20
+                    activeFocusOnTab: enabled && visible
                     chamferTL: false
                     chamferTR: true
                     chamferBL: false
                     chamferBR: false
                     chamferSize: Theme.chamferSm
                     fillColor: detailsTap.pressed ? Theme.surfacePress : Theme.flintWell
-                    borderColor: Theme.hairlineOuter
-                    borderWidth: Theme.borderWidth
+                    borderColor: audioDetailsLinkBtn.activeFocus ? Theme.focusRing : Theme.controlBorder
+                    borderWidth: audioDetailsLinkBtn.activeFocus ? 2 : Theme.borderWidth
+
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "オーディオ設定を開く"
+
+                    Keys.onReturnPressed: function(event) { root.audioSubViewRequested(); event.accepted = true; }
+                    Keys.onEnterPressed: function(event) { root.audioSubViewRequested(); event.accepted = true; }
+                    Keys.onSpacePressed: function(event) { root.audioSubViewRequested(); event.accepted = true; }
 
                     Text {
                         id: detailsLbl
@@ -459,6 +479,7 @@ Column {
 
                         width: mixerCol.width
                         height: Profile.isTablet ? 48 : 36
+                        activeFocusOnTab: enabled && visible
                         chamferTL: false
                         chamferTR: true
                         chamferBL: false
@@ -467,10 +488,21 @@ Column {
                         fillColor: isDefault
                             ? Theme.chalkSurface
                             : (sinkTap.pressed ? Theme.surfacePress : Theme.flintWell)
-                        borderColor: isDefault ? Theme.chalkSurface : Theme.hairlineOuter
-                        borderWidth: Theme.borderWidth
+                        borderColor: sinkRow.activeFocus
+                            ? Theme.focusRing
+                            : (isDefault ? Theme.chalkSurface : Theme.controlBorder)
+                        borderWidth: sinkRow.activeFocus ? 2 : Theme.borderWidth
                         cornerNotch: isDefault
                         sparkColor: Theme.sparkAmber
+
+                        Accessible.role: Accessible.RadioButton
+                        Accessible.name: String(sinkRow.modelData.description || sinkRow.modelData.nickname || sinkRow.modelData.name || "出力デバイス")
+                        Accessible.checkable: true
+                        Accessible.checked: sinkRow.isDefault
+
+                        Keys.onReturnPressed: function(event) { if (root.audioService) root.audioService.setDefaultSink(sinkRow.modelData); event.accepted = true; }
+                        Keys.onEnterPressed: function(event) { if (root.audioService) root.audioService.setDefaultSink(sinkRow.modelData); event.accepted = true; }
+                        Keys.onSpacePressed: function(event) { if (root.audioService) root.audioService.setDefaultSink(sinkRow.modelData); event.accepted = true; }
 
                         Row {
                             anchors.fill: parent
@@ -556,6 +588,7 @@ Column {
                         objectName: "micMuteBtn"
                         width: root._muteBtnWidth
                         height: Profile.isTablet ? 48 : 40
+                        activeFocusOnTab: enabled && visible
                         chamferTL: false
                         chamferTR: true
                         chamferBL: false
@@ -564,11 +597,19 @@ Column {
                         fillColor: micMuteTap.pressed
                             ? Theme.surfacePress
                             : (root._sourceMuted ? Theme.dangerBg : Theme.flintWell)
-                        borderColor: root._sourceMuted ? Theme.dangerOxide : Theme.hairlineOuter
-                        borderWidth: Theme.borderWidth
+                        borderColor: micMuteBtn.activeFocus
+                            ? Theme.focusRing
+                            : (root._sourceMuted ? Theme.dangerOxide : Theme.controlBorder)
+                        borderWidth: micMuteBtn.activeFocus ? 2 : Theme.borderWidth
 
                         Accessible.role: Accessible.Button
                         Accessible.name: root._sourceMuted ? "マイクミュート解除" : "マイクミュート"
+                        Accessible.checkable: true
+                        Accessible.checked: root._sourceMuted
+
+                        Keys.onReturnPressed: function(event) { if (root.audioService) root.audioService.toggleMicMute(); event.accepted = true; }
+                        Keys.onEnterPressed: function(event) { if (root.audioService) root.audioService.toggleMicMute(); event.accepted = true; }
+                        Keys.onSpacePressed: function(event) { if (root.audioService) root.audioService.toggleMicMute(); event.accepted = true; }
 
                         Text {
                             anchors.centerIn: parent
@@ -615,6 +656,7 @@ Column {
 
                         width: mixerCol.width
                         height: Profile.isTablet ? 48 : 36
+                        activeFocusOnTab: enabled && visible
                         chamferTL: false
                         chamferTR: true
                         chamferBL: false
@@ -623,10 +665,36 @@ Column {
                         fillColor: isDefault
                             ? Theme.chalkSurface
                             : (sourceTap.pressed ? Theme.surfacePress : Theme.flintWell)
-                        borderColor: isDefault ? Theme.chalkSurface : Theme.hairlineOuter
-                        borderWidth: Theme.borderWidth
+                        borderColor: sourceRow.activeFocus
+                            ? Theme.focusRing
+                            : (isDefault ? Theme.chalkSurface : Theme.controlBorder)
+                        borderWidth: sourceRow.activeFocus ? 2 : Theme.borderWidth
                         cornerNotch: isDefault
                         sparkColor: Theme.sparkAmber
+
+                        Accessible.role: Accessible.RadioButton
+                        Accessible.name: String(sourceRow.modelData.description || sourceRow.modelData.nickname || sourceRow.modelData.name || "入力デバイス")
+                        Accessible.checkable: true
+                        Accessible.checked: sourceRow.isDefault
+
+                        Keys.onReturnPressed: function(event) {
+                            if (root.audioService && typeof root.audioService.setDefaultSource === "function") {
+                                root.audioService.setDefaultSource(sourceRow.modelData);
+                            }
+                            event.accepted = true;
+                        }
+                        Keys.onEnterPressed: function(event) {
+                            if (root.audioService && typeof root.audioService.setDefaultSource === "function") {
+                                root.audioService.setDefaultSource(sourceRow.modelData);
+                            }
+                            event.accepted = true;
+                        }
+                        Keys.onSpacePressed: function(event) {
+                            if (root.audioService && typeof root.audioService.setDefaultSource === "function") {
+                                root.audioService.setDefaultSource(sourceRow.modelData);
+                            }
+                            event.accepted = true;
+                        }
 
                         Row {
                             anchors.fill: parent

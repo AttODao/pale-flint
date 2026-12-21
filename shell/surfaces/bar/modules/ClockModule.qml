@@ -13,16 +13,28 @@ Item {
     readonly property string dateStr: bar ? String(bar.clockDateText || "") : ""
     readonly property string fallbackStr: bar ? String(bar.dateClockText || timeStr) : ""
     readonly property bool moduleVisible: !Profile.isTabletFullscreen || !!(bar && bar.showTabletHomeClock)
+    readonly property int _hitH: bar ? Math.max(Theme.touchTargetMin, Number(bar.barBaseHeight || bar.implicitHeight || 0)) : Theme.touchTargetMin
 
-    implicitWidth: clockRow.implicitWidth + 12
-    implicitHeight: Profile.isTablet ? 26 : 24
+    implicitWidth: Math.max(Theme.touchTargetMin, clockRow.implicitWidth + 12)
+    implicitHeight: _hitH
     width: implicitWidth
     height: implicitHeight
+    activeFocusOnTab: root.visible && root.moduleVisible
+    Accessible.role: Accessible.Button
+    Accessible.name: root.useCustom ? root.fallbackStr : (root.timeStr + (root.dateStr.length > 0 ? (" " + root.dateStr) : ""))
+
+    Keys.onReturnPressed: function(event) { if (root.bar) root.bar.calendarRequested(); event.accepted = true; }
+    Keys.onEnterPressed: function(event) { if (root.bar) root.bar.calendarRequested(); event.accepted = true; }
+    Keys.onSpacePressed: function(event) { if (root.bar) root.bar.calendarRequested(); event.accepted = true; }
 
     Rectangle {
-        anchors.fill: parent
+        anchors.centerIn: parent
+        width: Math.max(24, clockRow.implicitWidth + 12)
+        height: Math.max(Profile.isTablet ? 26 : 24, clockRow.implicitHeight + 6)
         radius: 0
         color: clockTap.pressed ? Theme.surfacePress : (clockHover.hovered ? Theme.flintPlate : "transparent")
+        border.width: root.activeFocus ? 2 : 0
+        border.color: Theme.focusRing
     }
 
     Row {
@@ -36,7 +48,7 @@ Item {
             text: root.timeStr
             color: Theme.chalkText
             font.family: Theme.fontMono
-            font.pixelSize: Profile.isTablet ? 13 : Theme.px(12)
+            font.pixelSize: Theme.px(Profile.isTablet ? 13 : 12)
             font.weight: Font.Bold
             font.features: ({ "tnum": 1 })
         }
@@ -55,7 +67,7 @@ Item {
             text: root.dateStr
             color: Theme.flintTextMuted
             font.family: Theme.fontMono
-            font.pixelSize: Profile.isTablet ? 11 : Theme.px(10)
+            font.pixelSize: Theme.px(Profile.isTablet ? 11 : 10)
             font.weight: Font.Medium
             font.letterSpacing: 0.8
             font.features: ({ "tnum": 1 })
@@ -67,7 +79,7 @@ Item {
             text: root.fallbackStr
             color: Theme.chalkText
             font.family: Theme.fontMono
-            font.pixelSize: Profile.isTablet ? 12 : Theme.px(11)
+            font.pixelSize: Theme.px(Profile.isTablet ? 12 : 11)
             font.weight: Font.DemiBold
             font.features: ({ "tnum": 1 })
         }

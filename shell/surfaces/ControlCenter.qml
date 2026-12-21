@@ -566,6 +566,7 @@ OverlayPanelWindow {
                             showWifiBluetoothExpand: true
                             keyboardFocusable: root.activeTab === "main" && root.activeSubView.length === 0
                             onCloseRequested: root.close()
+                            onTailscaleToggleRequested: if (root.tailscaleService) root.tailscaleService.toggleUp()
                             onTailscaleRequested: root._openSubView("tailscale")
                             onDroidloomRequested: root.droidloomRequested()
                             onClipboardRequested: root.clipboardRequested()
