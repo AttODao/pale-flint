@@ -9,11 +9,37 @@ Item {
     width: 1280
     height: 800
 
+    QtObject {
+        id: mockSlideOver
+        property bool enabled: true
+        property var attached: []
+        function attach(addr) {
+            attached = attached.concat([String(addr || "")]);
+            return true;
+        }
+        function reset() {
+            attached = [];
+        }
+    }
+
+    QtObject {
+        id: mockTabletWin
+        property var unstashed: []
+        function unstashWindow(addr) {
+            unstashed = unstashed.concat([String(addr || "")]);
+            return true;
+        }
+        function reset() {
+            unstashed = [];
+        }
+    }
+
     RecentsOverviewContent {
         id: recents
         anchors.fill: parent
         active: true
         windows: CompositorAdapter.toplevels
+        parkedWindows: []
         isPortrait: false
     }
 
@@ -87,6 +113,9 @@ Item {
             Config.resetToDefaults();
             Config.loadConfigObject({ profile: "tablet", theme: { reducedMotion: false } });
             Profile.hardwareInputAttached = false;
+            recents.slideOverService = null;
+            recents.tabletWindowService = null;
+            recents.parkedWindows = [];
         }
 
         function test_close_button_and_swipe_up_and_autoclose() {
@@ -340,6 +369,80 @@ Item {
             compare(snapCmd.args.address, "0x5583a2b4c0");
             compare(_countCommands("focusToplevel"), 0, "Split pill button must not fall through to previewTap");
             compare(closeSpy.count, 1);
+        }
+
+        function test_card_action_buttons_are_48px_and_pill_is_56px() {
+            recents.slideOverService = mockSlideOver;
+            _loadFixture([
+                { address: "0x5583a2b4c0", appId: "foot", title: "Foot", workspaceId: 1, focused: true }
+            ]);
+
+            const grid = _findByObjectName(recents, "recentsGrid");
+            const pill0 = _findInGrid(grid, "recentsActionPill_0");
+            const closeBtn0 = _findInGrid(grid, "recentsCloseBtn_0");
+            const splitBtn0 = _findInGrid(grid, "recentsSplitBtn_0");
+            const freeformBtn0 = _findInGrid(grid, "recentsFreeformBtn_0");
+            const slideBtn0 = _findInGrid(grid, "recentsSlideOverBtn_0");
+            verify(pill0 !== null && closeBtn0 !== null && splitBtn0 !== null && freeformBtn0 !== null && slideBtn0 !== null);
+            compare(pill0.height, 56);
+            verify(closeBtn0.width >= 48 && closeBtn0.height >= 48);
+            verify(splitBtn0.width >= 48 && splitBtn0.height >= 48);
+            verify(freeformBtn0.width >= 48 && freeformBtn0.height >= 48);
+            verify(slideBtn0.width >= 48 && slideBtn0.height >= 48);
+        }
+
+        function test_parked_shelf_visibility_restore_and_close() {
+            mockSlideOver.reset();
+            mockTabletWin.reset();
+            recents.slideOverService = mockSlideOver;
+            recents.tabletWindowService = mockTabletWin;
+            recents.parkedWindows = [];
+            _loadFixture([
+                { address: "0x1", appId: "foot", title: "Foot", workspaceId: 1, focused: true }
+            ]);
+            const shelf = _findByObjectName(recents, "recentsParkedShelf");
+            verify(shelf !== null);
+            compare(shelf.visible, false);
+
+            recents.parkedWindows = [
+                { address: "0xstash1", appId: "obsidian", title: "Notes", kind: "stash", badge: "STASHED", workspaceName: "special:pf-stash" },
+                { address: "0xslide1", appId: "chat", title: "Chat", kind: "slideover", badge: "SLIDE OVER", workspaceName: "special:pf-slideover" }
+            ];
+            wait(20);
+            waitForItemPolished(recents);
+            compare(shelf.visible, true);
+
+            const parkedList = _findByObjectName(recents, "recentsParkedList");
+            verify(parkedList !== null);
+            compare(parkedList.count, 2);
+
+            const closeBtn0 = _findInGrid(parkedList, "recentsParkedCloseBtn_0");
+            const restoreBtn0 = _findInGrid(parkedList, "recentsParkedRestoreBtn_0");
+            const restoreBtn1 = _findInGrid(parkedList, "recentsParkedRestoreBtn_1");
+            verify(closeBtn0 !== null && restoreBtn0 !== null && restoreBtn1 !== null);
+            verify(closeBtn0.width >= 48 && closeBtn0.height >= 48);
+
+            // Close parked stash window calls closeToplevel without closing Recents.
+            mouseClick(closeBtn0);
+            wait(20);
+            const closeCmd = _lastCommand("closeToplevel");
+            verify(closeCmd !== null);
+            compare(closeCmd.args.address, "0xstash1");
+            compare(closeSpy.count, 0);
+
+            // Restore stashed window calls tabletWindowService.unstashWindow and closes Recents.
+            mouseClick(restoreBtn0);
+            wait(20);
+            compare(mockTabletWin.unstashed, ["0xstash1"]);
+            compare(closeSpy.count, 1);
+
+            // Restore slide-over window calls slideOverService.attach and closes Recents.
+            mouseClick(restoreBtn1);
+            wait(20);
+            compare(mockSlideOver.attached, ["0xslide1"]);
+            compare(closeSpy.count, 2);
+
+            recents.parkedWindows = [];
         }
     }
 }

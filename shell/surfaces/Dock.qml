@@ -225,9 +225,23 @@ Scope {
             root._reorderActive
         );
         if (gesture === "split-drag") {
-            reorderHoldTimer.stop();
-            root._reorderArmed = false;
-            return false;
+            const wasReordering = root._reorderActive;
+            if (Profile.isTablet) {
+                if (wasReordering) {
+                    root._resetReorderState();
+                } else {
+                    reorderHoldTimer.stop();
+                    root._reorderArmed = false;
+                }
+                return false;
+            }
+            if (wasReordering) {
+                root._cancelReorder();
+            } else {
+                reorderHoldTimer.stop();
+                root._reorderArmed = false;
+            }
+            return true;
         }
         if (gesture === "cancel" || (root._reorderActive && Math.abs(dy) > 72)) {
             root._cancelReorder();
@@ -494,6 +508,8 @@ Scope {
             _splitApp(appId, address);
         } else if (zone === "split-right" || zone === "split-bottom") {
             _splitAppSecondary(appId, address);
+        } else if (zone === "maximize") {
+            _maximizeApp(appId, address);
         } else if (zone === "slideover-left" || zone === "slideover-right") {
             const targetEdge = (zone === "slideover-left") ? "left" : "right";
             if (root.slideOverService) {
@@ -1164,7 +1180,7 @@ Scope {
                                 anchors.fill: parent
                                 acceptedButtons: Profile.isTablet ? Qt.LeftButton : (Qt.LeftButton | Qt.RightButton)
                                 hoverEnabled: !Profile.isTablet
-                                pressAndHoldInterval: 420
+                                pressAndHoldInterval: 350
                                 onEntered: {
                                     if (!Profile.isTablet && !root._reorderActive) {
                                         root._hoveredItem = dockSlot.modelData;

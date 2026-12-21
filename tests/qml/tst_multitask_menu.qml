@@ -86,8 +86,10 @@ TestCase {
         verify(menuSrc.indexOf("pale-flint-multitask-pill") >= 0);
         verify(menuSrc.indexOf("pale-flint-multitask-menu") >= 0);
         verify(menuSrc.indexOf("OverlayPanelWindow {") >= 0);
-        verify(menuSrc.indexOf("implicitWidth: 64") >= 0);
-        verify(menuSrc.indexOf("implicitHeight: 30") >= 0);
+        verify(menuSrc.indexOf("implicitWidth: 88") >= 0);
+        verify(menuSrc.indexOf("implicitHeight: 44") >= 0);
+        verify(menuSrc.indexOf("multitaskPillDownDrag") >= 0);
+        verify(menuSrc.indexOf("activeTranslation.y >= 18") >= 0);
         verify(menuSrc.indexOf("exclusiveZone: Profile.isTabletFullscreen ? 0 : -1") >= 0);
         verify(menuSrc.indexOf("WlrLayershell.layer: WlrLayer.Overlay") >= 0);
         verify(menuSrc.indexOf("anchors.topMargin: root.popoverTopMargin") >= 0);
@@ -101,7 +103,8 @@ TestCase {
         const pillVisBlock = menuSrc.slice(pillVisIdx, menuSrc.indexOf("readonly property string windowMode:", pillVisIdx));
         verify(pillVisBlock.indexOf("menuAvailable") >= 0);
         verify(pillVisBlock.indexOf("!embedInSlimBar") >= 0);
-        verify(pillVisBlock.indexOf("!trueFullscreenActive || statusBarPeeking || active") >= 0);
+        verify(pillVisBlock.indexOf("!statusBarPeeking") >= 0);
+        verify(pillVisBlock.indexOf("!trueFullscreenActive || active") >= 0);
         verify(menuSrc.indexOf("tabletWindowService.isWindowInSplit(winAddress)") >= 0);
         verify(menuSrc.indexOf("property bool statusBarPeeking: false") >= 0);
         const freeformBranchIdx = menuSrc.indexOf('} else if (id === "freeform") {');
@@ -118,9 +121,58 @@ TestCase {
         const statusBarSrc = _readRelativeFile("../../shell/surfaces/StatusBar.qml");
         verify(statusBarSrc.length > 0);
         verify(statusBarSrc.indexOf("statusBarMultitaskPill") >= 0);
+        verify(statusBarSrc.indexOf("peekMultitaskPill") >= 0);
+        verify(statusBarSrc.indexOf("showPeekMultitaskPill") >= 0);
+        verify(statusBarSrc.indexOf("dragThreshold: Profile.isTabletWindowed ? 14 : 6") >= 0);
         verify(statusBarSrc.indexOf("multitaskRequested") >= 0);
+        const slimVisIdx = statusBarSrc.indexOf('id: statusBarMultitaskPillVisual');
+        verify(slimVisIdx >= 0);
+        const slimVisBlock = statusBarSrc.slice(slimVisIdx, statusBarSrc.indexOf("chamferTL:", slimVisIdx));
+        verify(slimVisBlock.indexOf("width: 72") >= 0);
+        verify(slimVisBlock.indexOf("height: 28") >= 0);
         const statusBarNorm = statusBarSrc.replace(/\s+/g, " ");
         verify(statusBarNorm.indexOf("useTabletSlimBar && !root.isHomeVisible && root.hasActiveToplevel && !root.gameModeActive") >= 0);
+
+        // Wave W3 touch targets, icon consistency, and WindowedBadge invariants.
+        const wsSrc = _readRelativeFile("../../shell/surfaces/bar/modules/WorkspacesModule.qml");
+        verify(wsSrc.indexOf("width: root.isTab ? 40 : 22") >= 0);
+        verify(wsSrc.indexOf("height: root.isTab ? 36 : 18") >= 0);
+        verify(wsSrc.indexOf("spacing: root.isTab ? 6 : 2") >= 0);
+
+        const oskSrc = _readRelativeFile("../../shell/surfaces/bar/modules/OskModule.qml");
+        verify(oskSrc.indexOf("implicitWidth: isTab ? 42 : 28") >= 0);
+        verify(oskSrc.indexOf("implicitHeight: isTab ? 36 : 24") >= 0);
+
+        const stashSrc = _readRelativeFile("../../shell/surfaces/FreeformStashTab.qml");
+        verify(stashSrc.indexOf("implicitWidth: 40") >= 0);
+        verify(stashSrc.indexOf("implicitHeight: 96") >= 0);
+
+        const launcherSrc = _readRelativeFile("../../shell/surfaces/Launcher.qml");
+        verify(launcherSrc.indexOf("isAppRow && (Profile.isTablet || isSelected || rowMouse.containsMouse)") >= 0);
+        verify(launcherSrc.indexOf("Profile.isTablet ? 108 : 80") >= 0);
+        verify(launcherSrc.indexOf('iconText: "󰖲"') >= 0);
+        verify(launcherSrc.indexOf('iconText: "󰖯"') < 0);
+
+        const ipadosCcSrc = _readRelativeFile("../../shell/components/IpadosControlCenterGrid.qml");
+        const winTileIdx = ipadosCcSrc.indexOf('objectName: "ipadosWindowedTile"');
+        verify(winTileIdx >= 0);
+        const winTileBlock = ipadosCcSrc.slice(winTileIdx, ipadosCcSrc.indexOf("}", winTileIdx));
+        verify(winTileBlock.indexOf('iconText: "󰕮"') >= 0);
+        verify(winTileBlock.indexOf('iconText: "󰖲"') < 0);
+
+        const qsGridSrc = _readRelativeFile("../../shell/components/QuickSettingsTileGrid.qml");
+        const qsWinIdx = qsGridSrc.indexOf("windowed: function()");
+        verify(qsWinIdx >= 0);
+        const qsWinBlock = qsGridSrc.slice(qsWinIdx, qsGridSrc.indexOf("gameMode: function()", qsWinIdx));
+        verify(qsWinBlock.indexOf('icon: "󰕮"') >= 0);
+        verify(qsWinBlock.indexOf('icon: "󰖲"') < 0);
+
+        const badgeSrc = _readRelativeFile("../../shell/surfaces/bar/modules/WindowedBadgeModule.qml");
+        verify(badgeSrc.indexOf('"SPLIT"') < 0);
+        verify(badgeSrc.indexOf('"SLIDE"') < 0);
+        verify(badgeSrc.indexOf('"CONVERGED"') >= 0);
+        verify(badgeSrc.indexOf('"WINDOWED"') >= 0);
+        verify(badgeSrc.indexOf('"LAPTOP"') >= 0);
 
         const winTitleSrc = _readRelativeFile("../../shell/surfaces/bar/modules/WindowTitleModule.qml");
         verify(winTitleSrc.length > 0);

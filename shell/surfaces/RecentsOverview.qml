@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Wayland
 import "../core"
+import "../core/RecentsLayoutModel.js" as RecentsLayoutModel
 import "../compositor"
 import "../compositor/ToplevelModel.js" as ToplevelModel
 import "../components"
@@ -43,6 +44,8 @@ OverlayPanelWindow {
         return out;
     }
 
+    readonly property var parkedWindows: RecentsLayoutModel.extractParkedWindows(CompositorAdapter.toplevels)
+
     readonly property bool isPortrait: CompositorAdapter.isPortrait(null)
 
     function _findWaylandToplevel(win) {
@@ -71,6 +74,7 @@ OverlayPanelWindow {
         tabletWindowService: root.tabletWindowService
         slideOverService: root.slideOverService
         windows: root.windows
+        parkedWindows: root.parkedWindows
         isPortrait: root.isPortrait
         waylandToplevelLookup: root._findWaylandToplevel
         onCloseRequested: root.close()

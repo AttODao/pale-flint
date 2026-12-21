@@ -18,9 +18,11 @@ TestCase {
     }
 
     function test_constants() {
-        compare(DockReorder.REORDER_HOLD_MS, 320);
-        compare(DockReorder.REORDER_MIN_DX_PX, 10);
-        compare(DockReorder.REORDER_CANCEL_UP_PX, 24);
+        compare(DockReorder.REORDER_HOLD_MS, 260);
+        compare(DockReorder.REORDER_MIN_DX_PX, 22);
+        compare(DockReorder.REORDER_MAX_DY_PX, 18);
+        compare(DockReorder.REORDER_PROMOTE_UP_PX, 36);
+        compare(DockReorder.REORDER_CANCEL_UP_PX, 36);
     }
 
     function test_computeInsertIndex_and_variantList() {
@@ -79,18 +81,22 @@ TestCase {
         compare(DockReorder.classifyDockGesture(0, -28, 40, false), "split-drag");
         compare(DockReorder.classifyDockGesture(15, -35, 120, false), "split-drag");
 
-        // Small horizontal drag before hold elapses stays none.
+        // Small horizontal drag or vertical drift before hold elapses stays none.
         compare(DockReorder.classifyDockGesture(14, -4, 120, false), "none");
+        compare(DockReorder.classifyDockGesture(24, -4, 259, false), "none");
+        compare(DockReorder.classifyDockGesture(21, -4, 260, false), "none");
+        compare(DockReorder.classifyDockGesture(24, 18, 300, false), "none");
+        compare(DockReorder.classifyDockGesture(24, -18, 300, false), "none");
 
-        // After hold elapses without upward cancel, horizontal drag enters reorder.
-        compare(DockReorder.classifyDockGesture(10, -4, 320, false), "reorder");
-        compare(DockReorder.classifyDockGesture(-16, 2, 400, false), "reorder");
+        // After hold elapses within dock band (|dy| < 18) with |dx| >= 22, enters reorder.
+        compare(DockReorder.classifyDockGesture(22, -4, 260, false), "reorder");
+        compare(DockReorder.classifyDockGesture(-22, 17, 400, false), "reorder");
 
-        // Once hold is activated, stays reorder unless pulled up past REORDER_CANCEL_UP_PX.
-        compare(DockReorder.classifyDockGesture(0, 0, 320, true), "reorder");
-        compare(DockReorder.classifyDockGesture(24, -23, 500, true), "reorder");
-        compare(DockReorder.classifyDockGesture(24, -24, 500, true), "cancel");
-        compare(DockReorder.classifyDockGesture(0, -40, 500, true), "cancel");
+        // Once reorder is active, stays reorder until dragged upward >= 36px, which promotes seamlessly to split-drag.
+        compare(DockReorder.classifyDockGesture(0, 0, 260, true), "reorder");
+        compare(DockReorder.classifyDockGesture(24, -35, 500, true), "reorder");
+        compare(DockReorder.classifyDockGesture(24, -36, 500, true), "split-drag");
+        compare(DockReorder.classifyDockGesture(0, -52, 500, true), "split-drag");
 
         compare(DockReorder.classifyDockGesture(NaN, 0, 400, false), "none");
         compare(DockReorder.classifyDockGesture(0, NaN, 400, true), "none");

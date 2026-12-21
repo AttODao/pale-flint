@@ -154,7 +154,14 @@ TestCase {
         verify(src.indexOf("Theme.sparkAmber") >= 0);
         verify(src.indexOf("radiusPill") < 0);
         verify(src.indexOf("_swipedInward") >= 0);
-        verify(src.indexOf("readonly property int barHeightPx: 44") >= 0);
+        verify(src.indexOf("readonly property int barHeightPx: 48") >= 0);
+        verify(src.indexOf("implicitWidth: 36") >= 0);
+        verify(src.indexOf("implicitHeight: 96") >= 0);
+        verify(src.indexOf("buttonSize: 48") >= 0);
+        verify(src.indexOf("slideOverSplitPromoteBtn") >= 0);
+        verify(src.indexOf("function promoteToSplit()") >= 0);
+        verify(src.indexOf('root.onLeftEdge ? "󰅁" : "󰅂"') >= 0);
+        verify(src.indexOf("󰅖") < 0);
         verify(src.indexOf("effectiveTopInset") >= 0);
     }
 
@@ -171,7 +178,7 @@ TestCase {
         compare(svc.effectiveTopInset, 0);
         const rect = svc.drawerRect;
         compare(rect.barY, 16);
-        const barBottom = rect.barY + 44;
+        const barBottom = rect.barY + 48;
         const gap = rect.y - barBottom;
         verify(gap >= 0 && gap <= 6, "Expected flush SlideOverBar gap <= 6px, got " + gap);
         compare(rect.y, 64);
@@ -187,7 +194,7 @@ TestCase {
             }
         });
         compare(svc.effectiveTopInset, 28);
-        compare(svc.drawerRect.y - (svc.drawerRect.barY + 44), 4);
+        compare(svc.drawerRect.y - (svc.drawerRect.barY + 48), 0);
 
         // Explicit topBarInsetOverride wins (e.g. StatusBar hidden in trueFullscreen).
         svc.topBarInsetOverride = 0;

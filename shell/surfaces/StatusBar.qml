@@ -170,6 +170,12 @@ PanelWindow {
     readonly property bool useTabletSlimBar: Profile.isTabletFullscreen && root.tabletAlwaysVisible
 
     readonly property bool showCenterIsland: !root.useTabletSlimBar && !(Profile.isTabletFullscreen && root.isHomeVisible)
+    readonly property bool showPeekMultitaskPill: root.showCenterIsland
+        && Profile.isTabletFullscreen
+        && root.tabletPeekActive
+        && !root.isHomeVisible
+        && root.hasActiveToplevel
+        && !root.gameModeActive
     readonly property bool hasMediaPlayer: !!(root.mprisService && root.mprisService.hasPlayer)
     readonly property bool centerHasMpris: root.centerModules.indexOf("mpris") !== -1
     readonly property bool embedMediaInIsland: root.showCenterIsland && !root.centerHasMpris
@@ -399,7 +405,7 @@ PanelWindow {
                     target: null
                     xAxis.enabled: false
                     yAxis.enabled: true
-                    dragThreshold: 6
+                    dragThreshold: Profile.isTabletWindowed ? 14 : 6
                     acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
 
                     onActiveChanged: {
@@ -485,8 +491,8 @@ PanelWindow {
                     id: statusBarMultitaskPillVisual
                     objectName: "statusBarMultitaskPillVisual"
                     anchors.centerIn: parent
-                    width: 48
-                    height: 18
+                    width: 72
+                    height: 28
                     chamferTL: false
                     chamferTR: true
                     chamferBL: false
@@ -594,6 +600,73 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 mprisService: root.mprisService
                 maxTitleWidth: Profile.isTablet ? 116 : 108
+            }
+
+            Rectangle {
+                visible: root.showPeekMultitaskPill && (root.centerModules.length > 0 || (root.embedMediaInIsland && root.hasMediaPlayer))
+                anchors.verticalCenter: parent.verticalCenter
+                width: Theme.borderWidth
+                height: 20
+                color: Theme.hairlineInner
+            }
+
+            // Embedded `[•••]` multitask button shown inside peeked SteppedCenterIsland
+            // while floating MultitaskMenu pillWindow is hidden to prevent overlap.
+            Item {
+                id: peekMultitaskPill
+                objectName: "peekMultitaskPill"
+                visible: root.showPeekMultitaskPill
+                anchors.verticalCenter: parent.verticalCenter
+                width: 72
+                height: Math.max(28, root.barBaseHeight)
+
+                ChamferSurface {
+                    anchors.centerIn: parent
+                    width: 52
+                    height: 20
+                    chamferTL: false
+                    chamferTR: true
+                    chamferBL: false
+                    chamferBR: true
+                    chamferSize: Theme.chamferSm
+                    fillColor: root.multitaskActive
+                        ? Theme.chalkSurface
+                        : (peekMultitaskTap.pressed ? Theme.surfacePress : Theme.flintPlate)
+                    borderColor: root.multitaskActive ? Theme.chalkSurface : Theme.hairlineOuter
+                    borderWidth: Theme.borderWidth
+                    cornerNotch: root.multitaskActive
+                    sparkColor: Theme.sparkAmber
+                    scale: peekMultitaskTap.pressed ? 0.94 : 1.0
+
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: Theme.snapFastMs
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 4
+
+                        Repeater {
+                            model: 3
+                            delegate: Rectangle {
+                                width: 3
+                                height: 3
+                                radius: 0
+                                color: root.multitaskActive ? Theme.inkOnChalk : Theme.chalkText
+                            }
+                        }
+                    }
+                }
+
+                TapHandler {
+                    id: peekMultitaskTap
+                    objectName: "peekMultitaskTap"
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                    onTapped: root.multitaskRequested()
+                }
             }
         }
     }

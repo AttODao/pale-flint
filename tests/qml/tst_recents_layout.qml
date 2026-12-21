@@ -119,4 +119,30 @@ TestCase {
         compare(RecentsLayoutModel.filterVisibleWindows([], { "0x1": true }).length, 0);
         compare(RecentsLayoutModel.filterVisibleWindows(null, { "0x1": true }).length, 0);
     }
+
+    function test_extract_parked_windows() {
+        const list = [
+            { address: "0x1", appId: "foot", title: "Foot", workspaceName: "1" },
+            { address: "abc123", appId: "obsidian", title: "Notes", workspaceName: "special:pf-stash" },
+            { address: "0xso1", className: "chat", title: "Chat", workspace: { id: -98, name: "special:pf-slideover" } },
+            { address: "0xother", appId: "scratch", title: "Scratch", workspaceName: "special:other" }
+        ];
+        const parked = RecentsLayoutModel.extractParkedWindows(list);
+        compare(parked.length, 2);
+        compare(parked[0].address, "0xabc123");
+        compare(parked[0].kind, "stash");
+        compare(parked[0].badge, "STASHED");
+        compare(parked[1].address, "0xso1");
+        compare(parked[1].kind, "slideover");
+        compare(parked[1].badge, "SLIDE OVER");
+
+        const variantList = {
+            length: 2,
+            0: { address: "0xs1", appId: "notes", title: "Notes", workspaceName: "special:pf-stash" },
+            1: { address: "0xm1", appId: "main", title: "Main", workspaceName: "" }
+        };
+        verify(!Array.isArray(variantList));
+        compare(RecentsLayoutModel.extractParkedWindows(variantList).length, 1);
+        compare(RecentsLayoutModel.extractParkedWindows(null).length, 0);
+    }
 }

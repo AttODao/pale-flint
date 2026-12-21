@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Wayland
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 import "../core/RecentsLayoutModel.js" as RecentsLayoutModel
 import "../compositor"
 import "../components"
@@ -18,8 +19,11 @@ Item {
     property var slideOverService: null
     property bool active: false
     property var windows: []
+    property var parkedWindows: []
     property bool isPortrait: false
     property var waylandToplevelLookup: null
+
+    readonly property var parkedList: ListUtil.toArray(root.parkedWindows)
 
     signal closeRequested()
     signal homeReturnRequested()
@@ -319,6 +323,39 @@ Item {
         CompositorAdapter.closeToplevel(key);
     }
 
+    function _restoreParkedWindow(entry) {
+        if (!entry || !entry.address) return;
+        const addr = String(entry.address);
+        const activeWsId = (CompositorAdapter.activeWorkspace && typeof CompositorAdapter.activeWorkspace.id === "number")
+            ? CompositorAdapter.activeWorkspace.id
+            : 1;
+        if (entry.kind === "stash") {
+            if (root.tabletWindowService && typeof root.tabletWindowService.unstashWindow === "function") {
+                const ok = root.tabletWindowService.unstashWindow(addr);
+                if (!ok) {
+                    CompositorAdapter.stashFloating(addr, false, activeWsId, null);
+                    CompositorAdapter.focusToplevel(addr);
+                }
+            } else {
+                CompositorAdapter.stashFloating(addr, false, activeWsId, null);
+                CompositorAdapter.focusToplevel(addr);
+            }
+        } else if (entry.kind === "slideover") {
+            if (root.slideOverService && typeof root.slideOverService.attach === "function") {
+                root.slideOverService.attach(addr);
+            } else {
+                CompositorAdapter.setSlideOverHidden(addr, false, activeWsId);
+                CompositorAdapter.focusToplevel(addr);
+            }
+        }
+        root.closeRequested();
+    }
+
+    function _closeParkedWindow(entry) {
+        if (!entry || !entry.address) return;
+        CompositorAdapter.closeToplevel(String(entry.address));
+    }
+
     onActiveChanged: {
         if (active) {
             closeOverlayAnim.stop();
@@ -460,7 +497,7 @@ Item {
             anchors.topMargin: 56
             anchors.leftMargin: root.isPortrait ? 24 : 36
             anchors.rightMargin: root.isPortrait ? 24 : 36
-            anchors.bottomMargin: 64 + Profile.navBarHeight
+            anchors.bottomMargin: (parkedShelf.visible ? (parkedShelf.height + 28) : 64) + Profile.navBarHeight
             transformOrigin: Item.Center
 
             GridView {
@@ -580,7 +617,7 @@ Item {
                                 anchors.top: parent.top
                                 anchors.left: parent.left
                                 anchors.right: parent.right
-                                height: 40
+                                height: 48
 
                                 Row {
                                     anchors.left: parent.left
@@ -615,9 +652,6 @@ Item {
                                     objectName: "recentsCloseBtn_" + cardWrap.index
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: 38
-                                    height: 38
-                                    buttonSize: 38
                                     iconText: "✕"
                                     variant: "tonal"
                                     accessibleLabel: "Close window"
@@ -762,8 +796,8 @@ Item {
                                     anchors.right: parent.right
                                     anchors.bottom: parent.bottom
                                     anchors.margins: 10
-                                    width: actionRow.implicitWidth + 12
-                                    height: 46
+                                    width: actionRow.implicitWidth + 16
+                                    height: 56
                                     chamferTL: false
                                     chamferTR: true
                                     chamferBL: false
@@ -781,13 +815,10 @@ Item {
                                     Row {
                                         id: actionRow
                                         anchors.centerIn: parent
-                                        spacing: 4
+                                        spacing: 8
 
                                         IconButton {
                                             objectName: "recentsSplitBtn_" + cardWrap.index
-                                            width: 38
-                                            height: 38
-                                            buttonSize: 38
                                             iconText: "󰤼"
                                             variant: "ghost"
                                             accessibleLabel: "Split window"
@@ -803,9 +834,6 @@ Item {
 
                                         IconButton {
                                             objectName: "recentsFreeformBtn_" + cardWrap.index
-                                            width: 38
-                                            height: 38
-                                            buttonSize: 38
                                             iconText: "󰖲"
                                             variant: "ghost"
                                             accessibleLabel: "Freeform window"
@@ -823,9 +851,6 @@ Item {
                                         IconButton {
                                             objectName: "recentsSlideOverBtn_" + cardWrap.index
                                             visible: root.slideOverService !== null && root.slideOverService.enabled
-                                            width: 38
-                                            height: 38
-                                            buttonSize: 38
                                             iconText: "󰯌"
                                             variant: "ghost"
                                             accessibleLabel: "Slide Over window"
@@ -852,6 +877,187 @@ Item {
                 font.family: Theme.fontSans
                 font.pixelSize: 16
                 font.weight: Font.Medium
+            }
+        }
+
+        // Architectural Mineral shelf for windows parked in special:pf-stash / special:pf-slideover.
+        ChamferSurface {
+            id: parkedShelf
+            objectName: "recentsParkedShelf"
+            visible: root.parkedList.length > 0
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: root.isPortrait ? 24 : 36
+            anchors.rightMargin: root.isPortrait ? 24 : 36
+            anchors.bottomMargin: 16 + Profile.navBarHeight
+            height: parkedShelfCol.implicitHeight + 20
+            chamferSize: Theme.chamferMd
+            fillColor: Theme.flintBase
+            borderColor: Theme.hairlineOuter
+            borderWidth: Theme.borderWidth
+            insetHairline: true
+            topSparkActive: true
+            sparkColor: Theme.sparkAmber
+            opacity: root.active ? 1.0 : 0.0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.reducedMotion ? 0 : 200
+                    easing.type: Easing.OutQuint
+                }
+            }
+
+            // Prevent taps on shelf padding from falling through to backdropScrim.
+            MouseArea {
+                anchors.fill: parent
+            }
+
+            Column {
+                id: parkedShelfCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 10
+                spacing: 8
+
+                Row {
+                    spacing: 8
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "PARKED (STASH / SLIDE OVER)"
+                        color: Theme.flintTextMuted
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                        font.letterSpacing: 0.8
+                        font.weight: Font.Medium
+                    }
+
+                    InlayBadge {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: String(root.parkedList.length)
+                        active: false
+                        showCornerNotch: false
+                        fontPixelSize: 10
+                        horizontalPadding: 6
+                        verticalPadding: 2
+                    }
+                }
+
+                ListView {
+                    id: parkedShelfList
+                    objectName: "recentsParkedList"
+                    width: parent.width
+                    height: 56
+                    orientation: ListView.Horizontal
+                    spacing: 10
+                    clip: true
+                    interactive: contentWidth > width
+                    boundsBehavior: Flickable.DragAndOvershootBounds
+                    boundsMovement: Flickable.FollowBoundsBehavior
+                    flickDeceleration: Theme.flickDeceleration
+                    maximumFlickVelocity: Theme.flickMaxVelocity
+                    rebound: Transition {
+                        NumberAnimation {
+                            properties: "x,y"
+                            duration: Theme.elasticReboundMs
+                            easing.type: Easing.OutQuint
+                        }
+                    }
+                    model: root.parkedList
+
+                    delegate: ChamferSurface {
+                        id: parkedChip
+                        objectName: "recentsParkedItem_" + parkedChip.index
+                        required property var modelData
+                        required property int index
+                        readonly property var appInfo: (root.appRegistry && modelData && modelData.appId)
+                            ? root.appRegistry.byId(String(modelData.appId))
+                            : null
+
+                        width: 248
+                        height: 56
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: restoreTap.pressed ? Theme.surfacePress : Theme.flintPlate
+                        borderColor: Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
+
+                        Item {
+                            id: parkedRestoreArea
+                            objectName: "recentsParkedRestoreBtn_" + parkedChip.index
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            anchors.right: parkedCloseBtn.left
+
+                            Row {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 10
+                                anchors.right: parent.right
+                                anchors.rightMargin: 6
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 8
+
+                                AppIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    appId: String(parkedChip.modelData.appId || "")
+                                    label: String(parkedChip.modelData.title || "")
+                                    iconSource: parkedChip.appInfo ? (parkedChip.appInfo.iconSource || "") : ""
+                                    iconSize: 24
+                                }
+
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.max(40, parent.width - 32)
+                                    spacing: 3
+
+                                    Text {
+                                        width: parent.width
+                                        text: String(parkedChip.modelData.title || parkedChip.modelData.appId || "Window")
+                                        color: Theme.chalkText
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                        elide: Text.ElideRight
+                                    }
+
+                                    InlayBadge {
+                                        text: String(parkedChip.modelData.badge || "STASHED")
+                                        active: parkedChip.modelData.kind === "slideover"
+                                        showCornerNotch: false
+                                        fontPixelSize: 9
+                                        horizontalPadding: 5
+                                        verticalPadding: 1
+                                    }
+                                }
+                            }
+
+                            TapHandler {
+                                id: restoreTap
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                onTapped: root._restoreParkedWindow(parkedChip.modelData)
+                            }
+                        }
+
+                        IconButton {
+                            id: parkedCloseBtn
+                            objectName: "recentsParkedCloseBtn_" + parkedChip.index
+                            anchors.right: parent.right
+                            anchors.rightMargin: 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            buttonSize: 48
+                            iconText: "✕"
+                            variant: "ghost"
+                            accessibleLabel: "Close parked window"
+                            onClicked: root._closeParkedWindow(parkedChip.modelData)
+                        }
+                    }
+                }
             }
         }
     }

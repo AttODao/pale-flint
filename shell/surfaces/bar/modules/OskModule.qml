@@ -11,8 +11,8 @@ Item {
     readonly property bool isTab: Profile.isTablet
     readonly property bool moduleVisible: true
 
-    implicitWidth: isTab ? 32 : 28
-    implicitHeight: isTab ? 26 : 24
+    implicitWidth: isTab ? 42 : 28
+    implicitHeight: isTab ? 36 : 24
     width: implicitWidth
     height: implicitHeight
 

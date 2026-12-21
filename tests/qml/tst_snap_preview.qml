@@ -113,6 +113,10 @@ TestCase {
         verify(src.indexOf("borderColor: Theme.sparkAmber") >= 0);
         verify(src.indexOf("borderWidth: Theme.borderWidth") >= 0);
         verify(src.indexOf("InlayBadge {") >= 0);
+        verify(src.indexOf("DockDragModel.computeDropZoneGuides(") >= 0);
+        verify(src.indexOf("showDropGuides") >= 0);
+        verify(src.indexOf("snapGuide_") >= 0);
+        verify(src.indexOf("function showZone(zone, ratio, persistent, showGuides)") >= 0);
         verify(src.indexOf("radiusPill") < 0);
     }
 }

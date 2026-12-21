@@ -6,9 +6,11 @@
 // Pure helpers for Dock pinned-list customization and long-press horizontal slide reorder.
 // Zero Quickshell imports so qmltestrunner tests it directly offscreen.
 
-var REORDER_HOLD_MS = 320;
-var REORDER_MIN_DX_PX = 10;
-var REORDER_CANCEL_UP_PX = 24;
+var REORDER_HOLD_MS = 260;
+var REORDER_MIN_DX_PX = 22;
+var REORDER_MAX_DY_PX = 18;
+var REORDER_PROMOTE_UP_PX = 36;
+var REORDER_CANCEL_UP_PX = REORDER_PROMOTE_UP_PX;
 
 function normalizePinnedList(list) {
     var arr = ListUtil.toArray(list);
@@ -129,8 +131,8 @@ function classifyDockGesture(dx, dy, holdElapsedMs, holdActivated) {
     var upPx = -y;
 
     if (held) {
-        if (upPx >= REORDER_CANCEL_UP_PX) {
-            return "cancel";
+        if (upPx >= REORDER_PROMOTE_UP_PX) {
+            return "split-drag";
         }
         return "reorder";
     }
@@ -139,7 +141,7 @@ function classifyDockGesture(dx, dy, holdElapsedMs, holdActivated) {
         return "split-drag";
     }
 
-    if (elapsed >= REORDER_HOLD_MS && upPx < REORDER_CANCEL_UP_PX && Math.abs(x) >= REORDER_MIN_DX_PX) {
+    if (elapsed >= REORDER_HOLD_MS && Math.abs(y) < REORDER_MAX_DY_PX && Math.abs(x) >= REORDER_MIN_DX_PX) {
         return "reorder";
     }
 

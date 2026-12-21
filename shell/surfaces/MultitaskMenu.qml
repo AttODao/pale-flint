@@ -67,7 +67,8 @@ Scope {
 
     readonly property bool pillVisible: menuAvailable
         && !embedInSlimBar
-        && (!trueFullscreenActive || statusBarPeeking || active)
+        && !statusBarPeeking
+        && (!trueFullscreenActive || active)
 
     readonly property string windowMode: MultitaskModel.resolveWindowMode(activeWin, isSplitActive, isSlideOverActive)
     readonly property var actions: MultitaskModel.buildActions(windowMode, slideOverEnabled)
@@ -184,7 +185,7 @@ Scope {
         }
     }
 
-    // Subtle top-center 64x30 touch target hosting the chamfered `[•••]` grip.
+    // Subtle top-center 88x44 touch target hosting the chamfered 44x16 `[•••]` grip.
     PanelWindow {
         id: pillWindow
 
@@ -202,11 +203,14 @@ Scope {
         WlrLayershell.namespace: "pale-flint-multitask-pill"
         color: "transparent"
 
-        implicitWidth: 64
-        implicitHeight: 30
+        implicitWidth: 88
+        implicitHeight: 44
 
         Item {
+            id: pillHitArea
             anchors.fill: parent
+
+            property bool _openedByDrag: false
 
             ChamferSurface {
                 anchors.centerIn: parent
@@ -256,10 +260,58 @@ Scope {
                 }
             }
 
+            DragHandler {
+                id: pillDownDrag
+                objectName: "multitaskPillDownDrag"
+                target: null
+                xAxis.enabled: false
+                yAxis.enabled: true
+                dragThreshold: 8
+                acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
+
+                property bool _triggered: false
+
+                onActiveChanged: {
+                    if (active) {
+                        _triggered = false;
+                        if (activeTranslation.y >= 18) {
+                            _triggered = true;
+                            pillHitArea._openedByDrag = true;
+                            root.open();
+                        }
+                    } else {
+                        _triggered = false;
+                    }
+                }
+
+                onActiveTranslationChanged: {
+                    if (!active || _triggered) return;
+                    if (activeTranslation.y >= 18) {
+                        _triggered = true;
+                        pillHitArea._openedByDrag = true;
+                        root.open();
+                    }
+                }
+
+                onCanceled: {
+                    _triggered = false;
+                }
+            }
+
             TapHandler {
                 id: pillTap
                 gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: root.toggle()
+                onPressedChanged: {
+                    if (pressed) {
+                        pillHitArea._openedByDrag = false;
+                    }
+                }
+                onTapped: {
+                    if (!pillDownDrag.active && !pillHitArea._openedByDrag) {
+                        root.toggle();
+                    }
+                    pillHitArea._openedByDrag = false;
+                }
             }
         }
     }

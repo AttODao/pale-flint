@@ -56,12 +56,15 @@ TestCase {
         compare(DockDrag.classifyDropZone(800, h - 10, w, h, band, false), "cancel");
 
         compare(DockDrag.classifyDropZone(100, 400, w, h, band, false), "split-left");
-        compare(DockDrag.classifyDropZone(383, 400, w, h, band, false), "split-left");
-        compare(DockDrag.classifyDropZone(500, 400, w, h, band, false), "slideover-left");
-        compare(DockDrag.classifyDropZone(799, 400, w, h, band, false), "slideover-left");
-        compare(DockDrag.classifyDropZone(800, 400, w, h, band, false), "slideover-right");
-        compare(DockDrag.classifyDropZone(1216, 400, w, h, band, false), "slideover-right");
-        compare(DockDrag.classifyDropZone(1217, 400, w, h, band, false), "split-right");
+        compare(DockDrag.classifyDropZone(351, 400, w, h, band, false), "split-left");
+        compare(DockDrag.classifyDropZone(352, 400, w, h, band, false), "slideover-left");
+        compare(DockDrag.classifyDropZone(559, 400, w, h, band, false), "slideover-left");
+        compare(DockDrag.classifyDropZone(560, 400, w, h, band, false), "maximize");
+        compare(DockDrag.classifyDropZone(800, 400, w, h, band, false), "maximize");
+        compare(DockDrag.classifyDropZone(1040, 400, w, h, band, false), "maximize");
+        compare(DockDrag.classifyDropZone(1041, 400, w, h, band, false), "slideover-right");
+        compare(DockDrag.classifyDropZone(1248, 400, w, h, band, false), "slideover-right");
+        compare(DockDrag.classifyDropZone(1249, 400, w, h, band, false), "split-right");
     }
 
     function test_classifyDropZonePortrait() {
@@ -70,8 +73,33 @@ TestCase {
         const band = 102;
         compare(DockDrag.classifyDropZone(500, h - band - 36, w, h, band, true), "cancel");
         compare(DockDrag.classifyDropZone(500, 200, w, h, band, true), "split-top");
-        compare(DockDrag.classifyDropZone(500, 560, w, h, band, true), "slideover-right");
+        compare(DockDrag.classifyDropZone(500, 559, w, h, band, true), "split-top");
+        compare(DockDrag.classifyDropZone(200, 750, w, h, band, true), "slideover-left");
+        compare(DockDrag.classifyDropZone(534, 750, w, h, band, true), "maximize");
+        compare(DockDrag.classifyDropZone(900, 750, w, h, band, true), "slideover-right");
         compare(DockDrag.classifyDropZone(500, 1041, w, h, band, true), "split-bottom");
+    }
+
+    function test_computeDropZoneGuides() {
+        const landGuides = DockDrag.computeDropZoneGuides(1600, 1068, 102, false, 12);
+        compare(landGuides.length, 5);
+        compare(landGuides.map(function(g) { return g.zone; }), ["split-left", "slideover-left", "maximize", "slideover-right", "split-right"]);
+        compare(landGuides.map(function(g) { return g.label; }), ["SPLIT LEFT", "SLIDE OVER", "FULL SCREEN", "SLIDE OVER", "SPLIT RIGHT"]);
+        for (let i = 0; i < landGuides.length; i++) {
+            verify(landGuides[i].width >= 40);
+            verify(landGuides[i].height >= 80);
+            verify(landGuides[i].y + landGuides[i].height <= 1068 - 102 - 36);
+        }
+
+        const portGuides = DockDrag.computeDropZoneGuides(1068, 1600, 102, true, 12);
+        compare(portGuides.length, 5);
+        compare(portGuides.map(function(g) { return g.zone; }), ["split-top", "slideover-left", "maximize", "slideover-right", "split-bottom"]);
+        compare(portGuides[2].label, "FULL SCREEN");
+        for (let j = 0; j < portGuides.length; j++) {
+            verify(portGuides[j].width >= 40);
+            verify(portGuides[j].height >= 40);
+            verify(portGuides[j].x + portGuides[j].width <= 1068 - 12);
+        }
     }
 
     function test_appRegistrySecondarySplitAndSlideOverEdgeIntents() {
@@ -111,7 +139,9 @@ TestCase {
         verify(dockSrc.indexOf("pale-flint-dock-drag-ghost") >= 0);
         verify(dockSrc.indexOf("mask: Region {}") >= 0);
         verify(dockSrc.indexOf("dragThreshold: 12") >= 0);
-        verify(dockSrc.indexOf("pressAndHoldInterval: 420") >= 0);
+        verify(dockSrc.indexOf("pressAndHoldInterval: 350") >= 0);
+        verify(dockSrc.indexOf('zone === "maximize"') >= 0);
+        verify(dockSrc.indexOf("root._resetReorderState();") >= 0);
         verify(dockSrc.indexOf("DockDragModel.shouldActivateDrag(") >= 0);
         verify(dockSrc.indexOf("DockDragModel.classifyDropZone(") >= 0);
         verify(dockSrc.indexOf("slideOverService.setEdge(targetEdge)") >= 0);
@@ -122,5 +152,8 @@ TestCase {
         verify(dockSrc.indexOf("dockReorderDropBar") >= 0);
         verify(dockSrc.indexOf("dockReorderLiftedTile") >= 0);
         verify(dockSrc.indexOf("Array.isArray(") < 0);
+
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.indexOf("snapPreviewOverlay.showZone(zone, 0.5, true, true)") >= 0);
     }
 }

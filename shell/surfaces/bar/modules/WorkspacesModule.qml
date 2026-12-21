@@ -11,14 +11,15 @@ RecessedWell {
     id: root
 
     property var bar: null
+    readonly property bool isTab: Profile.isTablet
     readonly property bool isWindowed: Profile.isTabletWindowed
     readonly property var workspaceList: isWindowed
         ? CompositorAdapter.workspaces
         : (bar ? bar.filteredWorkspaces : CompositorAdapter.workspaces)
     readonly property bool moduleVisible: !Profile.isTabletFullscreen && workspaceList.length > 0
 
-    implicitWidth: wsRow.implicitWidth + 6
-    implicitHeight: isWindowed ? 28 : 22
+    implicitWidth: wsRow.implicitWidth + (isTab ? 8 : 6)
+    implicitHeight: isTab ? 36 : 22
     width: implicitWidth
     height: implicitHeight
 
@@ -35,7 +36,7 @@ RecessedWell {
     Row {
         id: wsRow
         anchors.centerIn: parent
-        spacing: 2
+        spacing: root.isTab ? 6 : 2
 
         Repeater {
             model: root.workspaceList
@@ -50,8 +51,8 @@ RecessedWell {
                     : (wsSlot.index + 1)
                 readonly property string wsLabel: wsNum < 10 ? ("0" + wsNum) : String(wsNum)
 
-                width: root.isWindowed ? 28 : 22
-                height: root.isWindowed ? 24 : 18
+                width: root.isTab ? 40 : 22
+                height: root.isTab ? 36 : 18
                 radius: 0
                 anchors.verticalCenter: parent.verticalCenter
                 color: wsSlot.isActive
@@ -70,7 +71,7 @@ RecessedWell {
                         ? Theme.inkOnChalk
                         : (wsHover.hovered ? Theme.chalkText : Theme.flintTextMuted)
                     font.family: Theme.fontMono
-                    font.pixelSize: root.isWindowed ? 11 : 10
+                    font.pixelSize: root.isTab ? 12 : 10
                     font.weight: wsSlot.isActive ? Font.Bold : Font.Medium
                     font.features: ({ "tnum": 1 })
                 }

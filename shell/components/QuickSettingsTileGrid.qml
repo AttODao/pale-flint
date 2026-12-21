@@ -145,7 +145,7 @@ Grid {
         },
         windowed: function() {
             return {
-                icon: "󰖲",
+                icon: "󰕮",
                 subtitle: Profile.isTabletWindowed ? "ON" : "OFF",
                 checked: Profile.isTabletWindowed,
                 onToggle: function() {

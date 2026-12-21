@@ -8,7 +8,9 @@
 var SNAP_PRESETS = [0.33, 0.5, 0.67];
 var DISMISS_LOW = 0.16;
 var DISMISS_HIGH = 0.84;
-var DIVIDER_THICKNESS = 28;
+var DIVIDER_THICKNESS = 48;
+var DIVIDER_VISUAL_THICKNESS = 12;
+var DIVIDER_MASK_LENGTH = 140;
 
 function _resolvePresets(presets) {
     var raw = ListUtil.toArray(presets);
@@ -88,11 +90,18 @@ function computeDividerGeometry(splitRatio, vpW, vpH, isPortrait, barHeight, nav
     if (isPortrait) {
         var splitY = top + Math.round(usableH * ratio);
         var maxY = Math.max(top, top + usableH - DIVIDER_THICKNESS);
+        var maskW = Math.min(w, DIVIDER_MASK_LENGTH);
         return {
             x: 0,
             y: Math.max(top, Math.min(maxY, splitY - half)),
             width: w,
             height: DIVIDER_THICKNESS,
+            visualWidth: w,
+            visualHeight: DIVIDER_VISUAL_THICKNESS,
+            maskX: Math.round((w - maskW) / 2),
+            maskY: 0,
+            maskWidth: maskW,
+            maskHeight: DIVIDER_THICKNESS,
             grabberWidth: 40,
             grabberHeight: 4
         };
@@ -100,11 +109,18 @@ function computeDividerGeometry(splitRatio, vpW, vpH, isPortrait, barHeight, nav
 
     var splitX = Math.round(w * ratio);
     var maxX = Math.max(0, w - DIVIDER_THICKNESS);
+    var maskH = Math.min(usableH, DIVIDER_MASK_LENGTH);
     return {
         x: Math.max(0, Math.min(maxX, splitX - half)),
         y: top,
         width: DIVIDER_THICKNESS,
         height: usableH,
+        visualWidth: DIVIDER_VISUAL_THICKNESS,
+        visualHeight: usableH,
+        maskX: 0,
+        maskY: Math.round((usableH - maskH) / 2),
+        maskWidth: DIVIDER_THICKNESS,
+        maskHeight: maskH,
         grabberWidth: 4,
         grabberHeight: 40
     };

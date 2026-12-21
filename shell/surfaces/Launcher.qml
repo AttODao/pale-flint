@@ -601,7 +601,7 @@ OverlayPanelWindow {
                     readonly property bool isCustomRow: !!rowItem.modelData._isCustom || root.effectiveMode === "custom"
                     readonly property bool isCalcRow: isInlineCalc || root.effectiveMode === "calc"
                     readonly property bool isAppRow: root.effectiveMode === "apps" && !isSlashHint && !isInlineCalc && !isSnippetRow && !isCustomRow
-                    readonly property bool showQuickAppActions: isAppRow && (isSelected || (!Profile.isTablet && rowMouse.containsMouse))
+                    readonly property bool showQuickAppActions: isAppRow && (Profile.isTablet || isSelected || rowMouse.containsMouse)
 
                     width: listView.width
                     height: 48
@@ -619,7 +619,7 @@ OverlayPanelWindow {
                     Row {
                         anchors.fill: parent
                         anchors.leftMargin: 12
-                        anchors.rightMargin: 12
+                        anchors.rightMargin: Profile.isTablet ? 8 : 12
                         spacing: 12
 
                         // Left visual: Colored AppIcon / Emoji / Slash / Custom / Snippet / Service dot / Calc '='
@@ -673,7 +673,7 @@ OverlayPanelWindow {
                         // Primary label
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(80, parent.width - (root.effectiveMode === "svc" && !rowItem.isSlashHint ? 210 : 128))
+                            width: Math.max(80, parent.width - ((root.effectiveMode === "svc" && !rowItem.isSlashHint) ? 210 : ((Profile.isTablet && rowItem.showQuickAppActions) ? 160 : 128)))
                             spacing: 1
 
                             Text {
@@ -737,16 +737,16 @@ OverlayPanelWindow {
                             horizontalAlignment: Text.AlignRight
                         }
 
-                        // Subtle quick-float / quick-split actions on hovered/selected app rows
+                        // Quick-float / quick-split actions (always visible on tablet app rows).
                         Row {
                             visible: rowItem.showQuickAppActions
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 4
 
                             IconButton {
-                                iconText: "󰖯"
+                                iconText: "󰖲"
                                 variant: "ghost"
-                                buttonSize: 32
+                                buttonSize: Profile.isTablet ? 48 : 32
                                 accessibleLabel: "Launch floating"
                                 onClicked: root._launchWithIntent(rowItem.modelData, "freeform")
                             }
@@ -754,7 +754,7 @@ OverlayPanelWindow {
                             IconButton {
                                 iconText: "󰤼"
                                 variant: "ghost"
-                                buttonSize: 32
+                                buttonSize: Profile.isTablet ? 48 : 32
                                 accessibleLabel: "Launch in split"
                                 onClicked: root._launchWithIntent(rowItem.modelData, "split")
                             }
@@ -813,7 +813,7 @@ OverlayPanelWindow {
                         anchors.fill: parent
                         anchors.rightMargin: (root.effectiveMode === "svc" && !rowItem.isSlashHint)
                             ? 96
-                            : (rowItem.showQuickAppActions ? 80 : 0)
+                            : (rowItem.showQuickAppActions ? (Profile.isTablet ? 108 : 80) : 0)
                         hoverEnabled: !Profile.isTablet
                         acceptedButtons: (!Profile.isTablet && rowItem.isAppRow)
                             ? (Qt.LeftButton | Qt.RightButton)

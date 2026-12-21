@@ -4,7 +4,7 @@
 
 // Pure layout & filtering helper for the iPadOS-style Recents App Switcher grid.
 
-var CARD_HEADER_HEIGHT = 40;
+var CARD_HEADER_HEIGHT = 48;
 var CARD_HEADER_GAP = 8;
 var HEADER_OVERHEAD = CARD_HEADER_HEIGHT + CARD_HEADER_GAP;
 
@@ -114,6 +114,46 @@ function filterVisibleWindows(windows, dismissedMap) {
         var addr = normalizeAddress(w.address);
         if (addr && dismissed[addr]) continue;
         out.push(w);
+    }
+    return out;
+}
+
+// Extracts windows parked in special:pf-stash or special:pf-slideover for the Recents shelf.
+function extractParkedWindows(toplevels) {
+    var list = ListUtil.toArray(toplevels);
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+        var w = list[i];
+        if (!w || typeof w !== "object") continue;
+        var wsName = "";
+        if (w.workspaceName !== undefined && w.workspaceName !== null) {
+            wsName = String(w.workspaceName);
+        } else if (w.workspace && w.workspace.name !== undefined && w.workspace.name !== null) {
+            wsName = String(w.workspace.name);
+        }
+        var kind = "";
+        var badge = "";
+        if (wsName === "special:pf-stash") {
+            kind = "stash";
+            badge = "STASHED";
+        } else if (wsName === "special:pf-slideover") {
+            kind = "slideover";
+            badge = "SLIDE OVER";
+        } else {
+            continue;
+        }
+        var addr = normalizeAddress(w.address);
+        if (!addr) continue;
+        var appId = String(w.className || w["class"] || w.appId || "");
+        var title = String(w.title || appId || "Window");
+        out.push({
+            address: addr,
+            appId: appId,
+            title: title,
+            kind: kind,
+            badge: badge,
+            workspaceName: wsName
+        });
     }
     return out;
 }

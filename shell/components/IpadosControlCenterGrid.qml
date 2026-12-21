@@ -579,7 +579,7 @@ Item {
                     objectName: "ipadosWindowedTile"
                     width: parent.tileW
                     height: parent.tileH
-                    iconText: "󰖲"
+                    iconText: "󰕮"
                     labelText: "Window"
                     checked: Profile.isTabletWindowed
                     onTapped: Profile.setTabletDisplayMode(Profile.isTabletWindowed ? "fullscreen" : "windowed")

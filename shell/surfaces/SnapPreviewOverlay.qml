@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../core/DockDragModel.js" as DockDragModel
 import "../core/SnapPreviewModel.js" as SnapModel
 import "../compositor"
 import "../components"
@@ -14,9 +15,22 @@ PanelWindow {
     id: root
 
     property bool active: false
+    property bool showDropGuides: false
     property string currentZone: ""
     property var previewRect: null
     property real splitRatio: 0.5
+
+    readonly property bool isPortrait: Profile.isPortrait || CompositorAdapter.isPortrait(null)
+    readonly property int guideDockBandPx: Profile.isTablet ? 102 : 76
+    readonly property var dropGuideZones: showDropGuides
+        ? DockDragModel.computeDropZoneGuides(
+            root.width > 0 ? root.width : (isPortrait ? 1068 : 1600),
+            root.height > 0 ? root.height : (isPortrait ? 1600 : 1068),
+            guideDockBandPx,
+            isPortrait,
+            12
+        )
+        : []
 
     readonly property bool enabledByConfig: !Config.tablet || !Config.tablet.snapPreview || Config.tablet.snapPreview.enable !== false
     readonly property int previewDurationMs: (Config.tablet && Config.tablet.snapPreview && typeof Config.tablet.snapPreview.durationMs === "number")
@@ -41,7 +55,7 @@ PanelWindow {
     // Empty input region guarantees 100% click-through for touch and pointer input.
     mask: Region {}
 
-    function showZone(zone, ratio, persistent) {
+    function showZone(zone, ratio, persistent, showGuides) {
         if (!enabledByConfig) return false;
         const mon = CompositorAdapter.focusedMonitor;
         const monPortrait = mon ? CompositorAdapter.isPortrait(mon) : false;
@@ -76,6 +90,7 @@ PanelWindow {
         splitRatio = usedRatio;
         currentZone = rect.zone;
         previewRect = rect;
+        showDropGuides = (showGuides === true);
         active = true;
         if (persistent === true) {
             hideTimer.stop();
@@ -88,6 +103,7 @@ PanelWindow {
 
     function hide() {
         hideTimer.stop();
+        showDropGuides = false;
         active = false;
     }
 
@@ -95,11 +111,61 @@ PanelWindow {
         id: hideTimer
         interval: root.previewDurationMs
         repeat: false
-        onTriggered: root.active = false
+        onTriggered: {
+            root.showDropGuides = false;
+            root.active = false;
+        }
     }
 
     Item {
         anchors.fill: parent
+
+        Repeater {
+            model: root.dropGuideZones
+
+            delegate: Item {
+                id: guideItem
+                objectName: "snapGuide_" + guideItem.modelData.zone
+                required property var modelData
+                readonly property bool isTargeted: SnapModel.normalizeZone(guideItem.modelData.zone) === root.currentZone
+
+                x: guideItem.modelData.x
+                y: guideItem.modelData.y
+                width: guideItem.modelData.width
+                height: guideItem.modelData.height
+                opacity: root.active && root.showDropGuides ? 1.0 : 0.0
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: Theme.snapFastMs
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: guideItem.isTargeted
+                        ? "transparent"
+                        : Qt.rgba(Theme.flintBase.r, Theme.flintBase.g, Theme.flintBase.b, 28 / 255)
+                    border.width: Theme.borderWidth
+                    border.color: guideItem.isTargeted ? "transparent" : Theme.hairlineOuter
+                    radius: 0
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.top: parent.top
+                    anchors.topMargin: 18
+                    visible: !guideItem.isTargeted
+                    text: String(guideItem.modelData.label || "")
+                    color: Theme.flintTextMuted
+                    font.family: Theme.fontMono
+                    font.pixelSize: 10
+                    font.letterSpacing: 0.8
+                    font.weight: Font.Medium
+                }
+            }
+        }
 
         ChamferSurface {
             id: frame

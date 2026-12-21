@@ -399,7 +399,7 @@ ShellRoot {
             const label = Profile.isTabletWindowed
                 ? (Profile.isConverged ? "CONVERGED // WINDOWED" : "TABLET // WINDOWED")
                 : "TABLET // FULL";
-            osdOverlay.show(Profile.isTabletWindowed ? "󰖲" : "󰊓", label, 0, false, false);
+            osdOverlay.show(Profile.isTabletWindowed ? "󰕮" : "󰊓", label, 0, false, false);
         }
     }
 
@@ -1064,7 +1064,7 @@ ShellRoot {
             onLauncherRequested: ipcRouter.launcherOpen("apps")
             onDockDragZoneChanged: function(zone) {
                 if (zone && zone !== "cancel") {
-                    snapPreviewOverlay.showZone(zone, 0.5, true);
+                    snapPreviewOverlay.showZone(zone, 0.5, true, true);
                 } else {
                     snapPreviewOverlay.hide();
                 }
@@ -1221,9 +1221,9 @@ ShellRoot {
             return list[0];
         }
 
-        function showZone(zone, ratio, persistent) {
+        function showZone(zone, ratio, persistent, showGuides) {
             const ov = _targetOverlay();
-            return ov ? ov.showZone(zone, ratio, persistent) : false;
+            return ov ? ov.showZone(zone, ratio, persistent, showGuides) : false;
         }
 
         function hide() {

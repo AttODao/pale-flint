@@ -4,6 +4,9 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../core/ListUtil.js" as ListUtil
+import "../compositor"
+import "../compositor/ToplevelModel.js" as ToplevelModel
 import "../components"
 
 // Architectural Mineral chamfered Slide Over control bar and slim edge pull-tab
@@ -21,11 +24,68 @@ Scope {
     readonly property bool onLeftEdge: edge === "left"
     readonly property var rect: slideOverService ? slideOverService.drawerRect : null
     readonly property int drawerMargin: slideOverService ? slideOverService.drawerMargin : 16
-    readonly property int barHeightPx: 44
+    readonly property int barHeightPx: 48
     readonly property int effectiveTopInset: slideOverService ? slideOverService.effectiveTopInset : 0
     readonly property bool stashOnSameEdge: !!(tabletWindowService
         && tabletWindowService.stashedCount > 0
         && tabletWindowService.stashEdge === edge)
+
+    // Detaches the active Slide Over window and pairs it into Split View
+    // alongside the underlying window on the current workspace.
+    function promoteToSplit() {
+        if (!root.slideOverService || !root.slideOverService.activeAddress) return false;
+        const slideAddr = String(root.slideOverService.activeAddress);
+        let partnerAddr = "";
+        const activeWsId = (CompositorAdapter.activeWorkspace && typeof CompositorAdapter.activeWorkspace.id === "number")
+            ? CompositorAdapter.activeWorkspace.id
+            : -1;
+        const activeWin = CompositorAdapter.activeToplevel;
+        const stashedMap = (root.tabletWindowService && typeof root.tabletWindowService.stashedAddressMap === "function")
+            ? root.tabletWindowService.stashedAddressMap()
+            : ({});
+        if (activeWin && activeWin.address) {
+            const cand = String(activeWin.address);
+            if (cand !== slideAddr
+                && !root.slideOverService.hasAddress(cand)
+                && !stashedMap[cand]
+                && !ToplevelModel.isSpecialWorkspace(activeWin)) {
+                partnerAddr = cand;
+            }
+        }
+        if (!partnerAddr) {
+            const list = ListUtil.toArray(CompositorAdapter.toplevels);
+            for (let i = 0; i < list.length; i++) {
+                const w = list[i];
+                if (!w || !w.address) continue;
+                const cand = String(w.address);
+                if (cand === slideAddr) continue;
+                if (ToplevelModel.isSpecialWorkspace(w)) continue;
+                if (root.slideOverService.hasAddress(cand)) continue;
+                if (stashedMap[cand]) continue;
+                if (activeWsId > 0 && w.workspaceId === activeWsId) {
+                    partnerAddr = cand;
+                    break;
+                }
+            }
+        }
+        if (typeof root.slideOverService.detachForTransition === "function") {
+            root.slideOverService.detachForTransition(slideAddr);
+        }
+        if (root.tabletWindowService) {
+            if (partnerAddr) {
+                if (root.onLeftEdge) {
+                    root.tabletWindowService.enterSplit(slideAddr, partnerAddr);
+                } else {
+                    root.tabletWindowService.enterSplit(partnerAddr, slideAddr);
+                }
+            } else {
+                root.tabletWindowService.enterSplit(slideAddr, "");
+            }
+        } else {
+            CompositorAdapter.snapToplevel(slideAddr, root.onLeftEdge ? "left" : "right");
+        }
+        return true;
+    }
 
     // Compact chamfered control bar aligned to the top of the Slide Over drawer.
     PanelWindow {
@@ -79,7 +139,7 @@ Scope {
                 IconButton {
                     iconText: root.onLeftEdge ? "󰁔" : "󰁍"
                     variant: "ghost"
-                    buttonSize: 40
+                    buttonSize: 48
                     accessibleLabel: "Flip Slide Over edge"
                     onClicked: {
                         if (root.slideOverService) root.slideOverService.toggleEdge();
@@ -90,7 +150,7 @@ Scope {
                     visible: root.stackCount > 1
                     iconText: "󰅁"
                     variant: "ghost"
-                    buttonSize: 40
+                    buttonSize: 48
                     accessibleLabel: "Previous Slide Over app"
                     onClicked: {
                         if (root.slideOverService) root.slideOverService.cycle(-1);
@@ -121,7 +181,7 @@ Scope {
                     visible: root.stackCount > 1
                     iconText: "󰅂"
                     variant: "ghost"
-                    buttonSize: 40
+                    buttonSize: 48
                     accessibleLabel: "Next Slide Over app"
                     onClicked: {
                         if (root.slideOverService) root.slideOverService.cycle(1);
@@ -129,9 +189,18 @@ Scope {
                 }
 
                 IconButton {
+                    objectName: "slideOverSplitPromoteBtn"
+                    iconText: "󰤼"
+                    variant: "tonal"
+                    buttonSize: 48
+                    accessibleLabel: "Promote to Split View"
+                    onClicked: root.promoteToSplit()
+                }
+
+                IconButton {
                     iconText: "󰊓"
                     variant: "tonal"
-                    buttonSize: 40
+                    buttonSize: 48
                     accessibleLabel: "Detach from Slide Over"
                     onClicked: {
                         if (root.slideOverService) root.slideOverService.detach("");
@@ -139,9 +208,10 @@ Scope {
                 }
 
                 IconButton {
-                    iconText: "󰅖"
+                    objectName: "slideOverHideBtn"
+                    iconText: root.onLeftEdge ? "󰅁" : "󰅂"
                     variant: "ghost"
-                    buttonSize: 40
+                    buttonSize: 48
                     accessibleLabel: "Hide Slide Over"
                     onClicked: {
                         if (root.slideOverService) root.slideOverService.hide();
@@ -172,8 +242,8 @@ Scope {
         WlrLayershell.namespace: "pale-flint-slideover-tab"
         color: "transparent"
 
-        implicitWidth: 28
-        implicitHeight: 88
+        implicitWidth: 36
+        implicitHeight: 96
 
         ChamferSurface {
             anchors.fill: parent

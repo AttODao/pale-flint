@@ -7,7 +7,9 @@ import "../core"
 import "../core/SplitDividerModel.js" as SplitModel
 import "../compositor"
 
-// Interactive 28px Split View boundary drag handle (tablet only).
+// Interactive 48px masked Split View boundary drag handle (tablet only).
+// Visual bar stays crisp (12px) while input is accepted only inside the centered
+// 48x140 (landscape) / 140x48 (portrait) handle Region so adjacent scrollbars stay usable.
 // Dragging previews live snap presets ([0.33, 0.5, 0.67]) or pane dismissal
 // (<= 0.16 / >= 0.84) via SnapPreviewOverlay; double-tapping swaps panes.
 PanelWindow {
@@ -78,6 +80,19 @@ PanelWindow {
     implicitWidth: isPortrait ? dividerGeom.width : SplitModel.DIVIDER_THICKNESS
     implicitHeight: isPortrait ? SplitModel.DIVIDER_THICKNESS : dividerGeom.height
 
+    mask: Region {
+        item: dividerGrabMask
+    }
+
+    Item {
+        id: dividerGrabMask
+        objectName: "dividerGrabMask"
+        x: root.dividerGeom.maskX
+        y: root.dividerGeom.maskY
+        width: root.dividerGeom.maskWidth
+        height: root.dividerGeom.maskHeight
+    }
+
     function _effectiveSpanPx() {
         return Math.max(1, isPortrait ? usableHeightPx : monitorRect.width);
     }
@@ -122,62 +137,71 @@ PanelWindow {
     Rectangle {
         id: handleArea
         anchors.fill: parent
-        color: Theme.flintBase
-
-        // 1px outer hairlines along both sides of the matte split divider.
-        Rectangle {
-            anchors.top: parent.top
-            anchors.bottom: root.isPortrait ? undefined : parent.bottom
-            anchors.left: parent.left
-            anchors.right: root.isPortrait ? parent.right : undefined
-            width: root.isPortrait ? undefined : Theme.borderWidth
-            height: root.isPortrait ? Theme.borderWidth : undefined
-            color: Theme.hairlineOuter
-        }
+        color: "transparent"
 
         Rectangle {
-            anchors.bottom: parent.bottom
-            anchors.top: root.isPortrait ? undefined : parent.top
-            anchors.right: parent.right
-            anchors.left: root.isPortrait ? parent.left : undefined
-            width: root.isPortrait ? undefined : Theme.borderWidth
-            height: root.isPortrait ? Theme.borderWidth : undefined
-            color: Theme.hairlineOuter
-        }
-
-        Rectangle {
+            id: visualBar
+            objectName: "splitDividerVisualBar"
             anchors.centerIn: parent
-            width: root.isPortrait
-                ? (root.dividerGeom.grabberWidth + (dividerDrag.active ? 12 : 0))
-                : (dividerDrag.active ? 4 : root.dividerGeom.grabberWidth)
-            height: root.isPortrait
-                ? (dividerDrag.active ? 4 : root.dividerGeom.grabberHeight)
-                : (root.dividerGeom.grabberHeight + (dividerDrag.active ? 12 : 0))
-            radius: 0
-            color: dividerDrag.active ? Theme.sparkAmber : Theme.chalkText
-            opacity: dividerDrag.active ? 1.0 : 0.78
+            width: root.dividerGeom.visualWidth
+            height: root.dividerGeom.visualHeight
+            color: Theme.flintBase
 
-            Behavior on width {
-                NumberAnimation {
-                    duration: Theme.snapFastMs
-                    easing.type: Easing.OutCubic
-                }
+            // 1px outer hairlines along both sides of the matte split divider.
+            Rectangle {
+                anchors.top: parent.top
+                anchors.bottom: root.isPortrait ? undefined : parent.bottom
+                anchors.left: parent.left
+                anchors.right: root.isPortrait ? parent.right : undefined
+                width: root.isPortrait ? undefined : Theme.borderWidth
+                height: root.isPortrait ? Theme.borderWidth : undefined
+                color: Theme.hairlineOuter
             }
-            Behavior on height {
-                NumberAnimation {
-                    duration: Theme.snapFastMs
-                    easing.type: Easing.OutCubic
-                }
+
+            Rectangle {
+                anchors.bottom: parent.bottom
+                anchors.top: root.isPortrait ? undefined : parent.top
+                anchors.right: parent.right
+                anchors.left: root.isPortrait ? parent.left : undefined
+                width: root.isPortrait ? undefined : Theme.borderWidth
+                height: root.isPortrait ? Theme.borderWidth : undefined
+                color: Theme.hairlineOuter
             }
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Theme.snapFastMs
-                    easing.type: Easing.OutCubic
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: root.isPortrait
+                    ? (root.dividerGeom.grabberWidth + (dividerDrag.active ? 12 : 0))
+                    : (dividerDrag.active ? 4 : root.dividerGeom.grabberWidth)
+                height: root.isPortrait
+                    ? (dividerDrag.active ? 4 : root.dividerGeom.grabberHeight)
+                    : (root.dividerGeom.grabberHeight + (dividerDrag.active ? 12 : 0))
+                radius: 0
+                color: dividerDrag.active ? Theme.sparkAmber : Theme.chalkText
+                opacity: dividerDrag.active ? 1.0 : 0.78
+
+                Behavior on width {
+                    NumberAnimation {
+                        duration: Theme.snapFastMs
+                        easing.type: Easing.OutCubic
+                    }
                 }
-            }
-            Behavior on color {
-                ColorAnimation {
-                    duration: Theme.snapFastMs
+                Behavior on height {
+                    NumberAnimation {
+                        duration: Theme.snapFastMs
+                        easing.type: Easing.OutCubic
+                    }
+                }
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: Theme.snapFastMs
+                        easing.type: Easing.OutCubic
+                    }
+                }
+                Behavior on color {
+                    ColorAnimation {
+                        duration: Theme.snapFastMs
+                    }
                 }
             }
         }
