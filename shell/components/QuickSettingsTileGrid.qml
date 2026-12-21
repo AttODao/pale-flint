@@ -32,6 +32,7 @@ Grid {
     property bool keyboardFocusable: false
 
     signal closeRequested()
+    signal tailscaleToggleRequested()
     signal tailscaleRequested()
     signal droidloomRequested()
     signal clipboardRequested()
@@ -81,7 +82,7 @@ Grid {
                 subtitle: grid.tailscaleConnected ? "接続済み" : "未接続",
                 checked: grid.tailscaleConnected,
                 hasExpand: true,
-                onToggle: function() { grid.tailscaleRequested(); },
+                onToggle: function() { grid.tailscaleToggleRequested(); },
                 onExpand: function() { grid.tailscaleRequested(); }
             };
         },
