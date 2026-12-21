@@ -40,7 +40,7 @@ Item {
                 text: String(root.label || "").toUpperCase()
                 color: root.labelColor
                 font.family: Theme.fontMono
-                font.pixelSize: 10
+                font.pixelSize: Theme.px(10)
                 font.letterSpacing: 0.8
                 font.weight: Font.Medium
             }
@@ -51,7 +51,7 @@ Item {
                 text: root.valueText
                 color: root.valueColor
                 font.family: Theme.fontMono
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
                 font.weight: Font.DemiBold
                 font.features: ({ "tnum": 1 })
             }

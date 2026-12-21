@@ -76,7 +76,7 @@ RecessedWell {
             text: "CPU " + root.cpuVal + "%"
             color: root.highCpu ? Theme.dangerOxide : Theme.chalkText
             font.family: Theme.fontMono
-            font.pixelSize: 10
+            font.pixelSize: Theme.px(10)
             font.weight: Font.DemiBold
             font.features: ({ "tnum": 1 })
         }
@@ -87,7 +87,7 @@ RecessedWell {
             text: "MEM " + root.memGiB.toFixed(1) + "G"
             color: root.highMem ? Theme.dangerOxide : Theme.chalkText
             font.family: Theme.fontMono
-            font.pixelSize: 10
+            font.pixelSize: Theme.px(10)
             font.weight: Font.DemiBold
             font.features: ({ "tnum": 1 })
         }

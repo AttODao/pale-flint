@@ -151,6 +151,7 @@ Scope {
             stashedAddresses: stashedMap,
             ppidMap: ppidMap,
             droidloomWaylandPid: droidloomWaylandPid,
+            shellPid: Quickshell.processId,
             androidAppIds: root._collectAndroidAppIds(),
             managedMutedIds: root.managedMutedIds
         });

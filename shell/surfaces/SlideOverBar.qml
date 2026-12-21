@@ -171,7 +171,7 @@ Scope {
                             : ""
                         color: Theme.chalkText
                         font.family: Theme.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.px(11)
                         font.weight: Font.Medium
                         font.features: ({ "tnum": 1 })
                     }
@@ -280,7 +280,7 @@ Scope {
                         text: String(root.stackCount)
                         color: Theme.inkOnChalk
                         font.family: Theme.fontMono
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.px(10)
                         font.weight: Font.Bold
                         font.features: ({ "tnum": 1 })
                     }

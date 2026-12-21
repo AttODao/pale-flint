@@ -294,7 +294,7 @@ PanelWindow {
                                 text: String(toastCard.modelData.appName || "").toUpperCase()
                                 color: Theme.flintTextMuted
                                 font.family: Theme.fontMono
-                                font.pixelSize: 10
+                                font.pixelSize: Theme.px(10)
                                 font.letterSpacing: 0.6
                                 elide: Text.ElideRight
                             }
@@ -304,7 +304,7 @@ PanelWindow {
                                 text: toastCard.modelData.summary
                                 color: Theme.chalkText
                                 font.family: Theme.fontSans
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.px(13)
                                 font.weight: Font.DemiBold
                                 wrapMode: Text.WordWrap
                                 maximumLineCount: 2
@@ -317,7 +317,7 @@ PanelWindow {
                                 text: toastCard.modelData.body
                                 color: Theme.flintTextMuted
                                 font.family: Theme.fontSans
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.px(12)
                                 wrapMode: Text.WordWrap
                                 maximumLineCount: 3
                                 elide: Text.ElideRight
@@ -367,7 +367,7 @@ PanelWindow {
                                     text: actBtn.modelData.text || actBtn.modelData.identifier
                                     color: Theme.chalkText
                                     font.family: Theme.fontSans
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.px(11)
                                     font.weight: Font.Medium
                                 }
 

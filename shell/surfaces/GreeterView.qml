@@ -62,7 +62,7 @@ AuthScreenScaffold {
                     text: String(root.hostname || "").toUpperCase()
                     color: Theme.chalkText
                     font.family: Theme.fontMono
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.px(12)
                     font.weight: Font.DemiBold
                     font.letterSpacing: 0.8
                 }
@@ -74,7 +74,7 @@ AuthScreenScaffold {
                 text: String(root.statusHint.length > 0 ? root.statusHint : root.outputName).toUpperCase()
                 color: Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: 12
+                font.pixelSize: Theme.px(12)
                 font.letterSpacing: 0.6
             }
         }
@@ -108,7 +108,7 @@ AuthScreenScaffold {
                 text: root.greetdAuth ? root.greetdAuth.username : ""
                 color: Theme.chalkText
                 font.family: Theme.fontMono
-                font.pixelSize: 16
+                font.pixelSize: Theme.px(16)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.8
             }
@@ -138,7 +138,7 @@ AuthScreenScaffold {
                 text: root.greetdAuth ? root.greetdAuth.errorMessage : ""
                 color: Theme.dangerOxide
                 font.family: Theme.fontMono
-                font.pixelSize: 12
+                font.pixelSize: Theme.px(12)
                 font.weight: Font.Medium
             }
 
@@ -194,7 +194,7 @@ AuthScreenScaffold {
                                 uppercase: true
                                 showCornerNotch: true
                                 chamferSize: Theme.chamferSm
-                                fontPixelSize: 11
+                                fontPixelSize: Theme.px(11)
                                 horizontalPadding: 12
                                 verticalPadding: 6
                                 height: 30

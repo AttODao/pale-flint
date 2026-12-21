@@ -76,7 +76,7 @@ Surface {
                 text: "BLUETOOTH"
                 color: Theme.chalkText
                 font.family: Theme.fontMono
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
                 font.weight: Font.Bold
                 font.letterSpacing: 0.8
             }
@@ -107,7 +107,7 @@ Surface {
                     text: root.discovering ? "停止" : "スキャン"
                     color: root.discovering ? Theme.inkOnChalk : Theme.chalkText
                     font.family: Theme.fontSans
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.px(12)
                     font.weight: Font.Medium
                 }
 
@@ -132,7 +132,7 @@ Surface {
             text: root.errorText
             color: Theme.danger
             font.family: Theme.fontSans
-            font.pixelSize: 12
+            font.pixelSize: Theme.px(12)
             wrapMode: Text.WordWrap
         }
 
@@ -142,7 +142,7 @@ Surface {
             text: "処理中: " + root.busyAddress
             color: Theme.inkMuted
             font.family: Theme.fontSans
-            font.pixelSize: 12
+            font.pixelSize: Theme.px(12)
             elide: Text.ElideRight
         }
 
@@ -231,7 +231,7 @@ Surface {
                                     text: btCard.devName
                                     color: btCard.isConnected ? Theme.inkOnChalk : Theme.chalkText
                                     font.family: Theme.fontSans
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.px(13)
                                     font.weight: btCard.isConnected ? Font.DemiBold : Font.Normal
                                     elide: Text.ElideRight
                                 }
@@ -247,7 +247,7 @@ Surface {
                                 active: btCard.isConnected
                                 showCornerNotch: false
                                 chamferSize: Theme.chamferSm
-                                fontPixelSize: 10
+                                fontPixelSize: Theme.px(10)
                                 horizontalPadding: 6
                                 verticalPadding: 2
                                 activeFillColor: Theme.flintBase
@@ -313,7 +313,7 @@ Surface {
             text: root.discovering ? "デバイスを検索中..." : "Bluetooth デバイスが見つかりません"
             color: Theme.inkMuted
             font.family: Theme.fontSans
-            font.pixelSize: 12
+            font.pixelSize: Theme.px(12)
         }
 
         Item {
@@ -347,7 +347,7 @@ Surface {
                         : ("名前なしを表示 (+" + root.hiddenUnnamedCount + ")")
                     color: Theme.flintTextMuted
                     font.family: Theme.fontSans
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.px(11)
                     font.weight: Font.Medium
                 }
 

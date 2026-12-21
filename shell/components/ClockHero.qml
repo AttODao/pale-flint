@@ -48,7 +48,7 @@ Column {
         text: root.displayDateText
         color: root.dateColor
         font.family: Theme.fontMono
-        font.pixelSize: 14
+        font.pixelSize: Theme.px(14)
         font.weight: Font.Medium
         font.letterSpacing: 0.8
         font.features: ({ "tnum": 1 })
@@ -92,7 +92,7 @@ Column {
         text: root.displayDateText
         color: root.dateColor
         font.family: Theme.fontMono
-        font.pixelSize: 13
+        font.pixelSize: Theme.px(13)
         font.weight: Font.Medium
         font.letterSpacing: 0.8
         font.features: ({ "tnum": 1 })

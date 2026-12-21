@@ -126,7 +126,7 @@ Item {
                 text: String(cell.labelText || "").toUpperCase()
                 color: cell.checked ? Theme.chalkText : Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: 10
+                font.pixelSize: Theme.px(10)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.6
                 elide: Text.ElideRight
@@ -201,7 +201,7 @@ Item {
                 text: String(sqTile.labelText || "").toUpperCase()
                 color: sqTile.checked ? Theme.inkOnChalk : Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: 10
+                font.pixelSize: Theme.px(10)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.6
                 elide: Text.ElideRight
@@ -424,7 +424,7 @@ Item {
                                     : "NO MEDIA"
                                 color: root.hasMediaPlayer ? Theme.chalkText : Theme.flintTextMuted
                                 font.family: Theme.fontSans
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.px(13)
                                 font.weight: Font.DemiBold
                                 elide: Text.ElideRight
                             }
@@ -436,7 +436,7 @@ Item {
                                     : "IDLE"
                                 color: Theme.flintTextMuted
                                 font.family: Theme.fontMono
-                                font.pixelSize: 10
+                                font.pixelSize: Theme.px(10)
                                 font.letterSpacing: 0.6
                                 elide: Text.ElideRight
                             }
@@ -559,7 +559,7 @@ Item {
                             text: "DARK"
                             color: Theme.chalkText
                             font.family: Theme.fontMono
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.px(10)
                             font.weight: Font.Bold
                             font.letterSpacing: 0.8
                         }
@@ -569,7 +569,7 @@ Item {
                             text: "MINERAL"
                             color: Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: 9
+                            font.pixelSize: Theme.px(9)
                             font.letterSpacing: 0.6
                         }
                     }
@@ -674,7 +674,7 @@ Item {
                         chamferSize: Theme.chamferSm
                         horizontalPadding: 4
                         verticalPadding: 1
-                        fontPixelSize: 9
+                        fontPixelSize: Theme.px(9)
                         inactiveFillColor: Theme.flintWell
                         inactiveTextColor: Theme.sparkAmber
                         borderColor: Theme.sparkAmber

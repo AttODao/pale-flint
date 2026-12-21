@@ -244,12 +244,14 @@ function isAndroidToplevel(toplevel, droidloomWaylandPid, androidIdSet) {
     return false;
 }
 
-function isPidVisible(pid, visiblePidsMap, ppidMap) {
+function isPidVisible(pid, visiblePidsMap, ppidMap, shellPid) {
     var cur = _toPositiveInt(pid);
+    var excludedPid = _toPositiveInt(shellPid);
     if (cur <= 0 || !visiblePidsMap) return false;
     var parents = ppidMap || {};
     var visited = {};
     for (var depth = 0; depth < MAX_PPID_DEPTH && cur > 0; depth++) {
+        if (excludedPid > 0 && cur === excludedPid) return false;
         var key = String(cur);
         if (visited[key]) return false;
         visited[key] = true;
@@ -275,6 +277,7 @@ function evaluateStreams(streams, context) {
         ? ctx.ppidMap
         : {};
     var dlPid = _toPositiveInt(ctx.droidloomWaylandPid);
+    var shellPid = _toPositiveInt(ctx.shellPid);
     var androidIdSet = normalizeAndroidAppIds(ctx.androidAppIds);
     var prevManaged = (ctx.managedMutedIds && typeof ctx.managedMutedIds === "object")
         ? ctx.managedMutedIds
@@ -296,7 +299,7 @@ function evaluateStreams(streams, context) {
             if (!onActiveWs && tl.pinned !== true) continue;
 
             var tlPid = _toPositiveInt(tl.pid);
-            if (tlPid > 0) {
+            if (tlPid > 0 && (shellPid <= 0 || tlPid !== shellPid)) {
                 visiblePids[String(tlPid)] = true;
             }
             if (isAndroidToplevel(tl, dlPid, androidIdSet)) {
@@ -320,7 +323,7 @@ function evaluateStreams(streams, context) {
         if (isDroidloomStream(stream)) {
             shouldMute = !hasVisibleAndroid;
         } else if (_toPositiveInt(stream.pid) > 0) {
-            shouldMute = allAppsHidden || !isPidVisible(stream.pid, visiblePids, ppidMap);
+            shouldMute = allAppsHidden || !isPidVisible(stream.pid, visiblePids, ppidMap, shellPid);
         } else {
             shouldMute = allAppsHidden;
         }

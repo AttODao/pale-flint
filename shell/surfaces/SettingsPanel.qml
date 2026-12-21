@@ -112,7 +112,7 @@ OverlayPanelWindow {
                             text: "SETTINGS"
                             color: Theme.chalkText
                             font.family: Theme.fontMono
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.px(13)
                             font.weight: Font.Bold
                             font.letterSpacing: 1.0
                         }
@@ -154,7 +154,7 @@ OverlayPanelWindow {
                                 text: "ARCHITECTURAL MINERAL // DARK"
                                 color: Theme.chalkText
                                 font.family: Theme.fontMono
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.px(11)
                                 font.weight: Font.DemiBold
                                 font.letterSpacing: 0.8
                             }
@@ -183,7 +183,7 @@ OverlayPanelWindow {
                         width: parent.width
                         title: "Tablet Navigation"
                         optionWidth: 124
-                        fontSize: 13
+                        fontSize: Theme.px(13)
                         currentValue: Profile.navBarMode
                         options: [
                             { value: "gestures", label: "Gestures" },
@@ -197,7 +197,7 @@ OverlayPanelWindow {
                         title: "Profile / Convergence"
                         optionHeight: 34
                         optionWidth: 92
-                        fontSize: 13
+                        fontSize: Theme.px(13)
                         currentValue: Profile.convergenceOverride
                         options: ["auto", "tablet", "laptop", "desktop"]
                         onSelected: function(v) { Profile.setConvergenceOverride(v); }
@@ -209,7 +209,7 @@ OverlayPanelWindow {
                         title: "Refresh Rate"
                         optionWidth: 78
                         monospace: true
-                        fontSize: 12
+                        fontSize: Theme.px(12)
                         currentValue: root.displayModeService ? root.displayModeService.currentHz : -1
                         options: {
                             const rates = root.displayModeService ? root.displayModeService.availableRates : [];
@@ -230,7 +230,7 @@ OverlayPanelWindow {
                         title: "Charge Limit"
                         optionWidth: 72
                         monospace: true
-                        fontSize: 12
+                        fontSize: Theme.px(12)
                         currentValue: root.chargeLimitService ? root.chargeLimitService.targetLimit : -1
                         options: [
                             { value: 75, label: "75%" },
@@ -256,7 +256,7 @@ OverlayPanelWindow {
                                 text: "EXTRA DIM INTENSITY"
                                 color: Theme.flintTextMuted
                                 font.family: Theme.fontMono
-                                font.pixelSize: 10
+                                font.pixelSize: Theme.px(10)
                                 font.weight: Font.DemiBold
                                 font.letterSpacing: 0.8
                             }
@@ -267,7 +267,7 @@ OverlayPanelWindow {
                                     : "35%"
                                 color: Theme.chalkText
                                 font.family: Theme.fontMono
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.px(11)
                                 font.features: ({ "tnum": 1 })
                             }
                         }
@@ -415,7 +415,7 @@ OverlayPanelWindow {
                                 text: "SURFACE OPACITY"
                                 color: Theme.flintTextMuted
                                 font.family: Theme.fontMono
-                                font.pixelSize: 10
+                                font.pixelSize: Theme.px(10)
                                 font.weight: Font.DemiBold
                                 font.letterSpacing: 0.8
                             }
@@ -426,7 +426,7 @@ OverlayPanelWindow {
                                 text: Math.round(Theme.surfaceOpacity * 100) + "%"
                                 color: Theme.chalkText
                                 font.family: Theme.fontMono
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.px(11)
                                 font.features: ({ "tnum": 1 })
                             }
                         }
@@ -454,7 +454,7 @@ OverlayPanelWindow {
                             text: "QUICK SETTINGS TILES"
                             color: Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.px(10)
                             font.weight: Font.DemiBold
                             font.letterSpacing: 0.8
                         }

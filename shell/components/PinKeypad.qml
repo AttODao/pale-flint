@@ -220,7 +220,7 @@ Column {
                 anchors.rightMargin: 4
                 color: Theme.chalkText
                 font.family: Theme.fontMono
-                font.pixelSize: 14
+                font.pixelSize: Theme.px(14)
                 echoMode: root.passwordVisible ? TextInput.Normal : TextInput.Password
                 enabled: !root.busy
                 onTextEdited: root.inputEdited(text)
@@ -237,7 +237,7 @@ Column {
                     text: root.placeholderText
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.px(12)
                     visible: passField.text.length === 0
                 }
             }
@@ -320,7 +320,7 @@ Column {
                 text: root.keypadVisible ? "PASSWORD" : "PIN PAD"
                 color: modeTap.pressed ? Theme.inkOnChalk : Theme.chalkText
                 font.family: Theme.fontMono
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.8
             }

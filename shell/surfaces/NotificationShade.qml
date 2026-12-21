@@ -157,7 +157,7 @@ OverlayPanelWindow {
                         text: "NOTIFICATIONS"
                         color: Theme.chalkText
                         font.family: Theme.fontMono
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.px(12)
                         font.weight: Font.Bold
                         font.letterSpacing: 1.0
                     }
@@ -264,7 +264,7 @@ OverlayPanelWindow {
                                 text: root.mprisService ? (root.mprisService.trackTitle || "Now Playing") : ""
                                 color: Theme.chalkText
                                 font.family: Theme.fontSans
-                                font.pixelSize: 14
+                                font.pixelSize: Theme.px(14)
                                 font.weight: Font.DemiBold
                                 elide: Text.ElideRight
                             }
@@ -274,7 +274,7 @@ OverlayPanelWindow {
                                 text: root.mprisService ? (root.mprisService.trackArtist || root.mprisService.trackAlbum || "") : ""
                                 color: Theme.flintTextMuted
                                 font.family: Theme.fontSans
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.px(12)
                                 elide: Text.ElideRight
                             }
                         }
@@ -455,7 +455,7 @@ OverlayPanelWindow {
                                         text: String((cardRoot.notifData && cardRoot.notifData.appName) || "Notification")
                                         color: Theme.flintTextMuted
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.px(12)
                                         font.weight: Font.Medium
                                         elide: Text.ElideRight
                                     }
@@ -464,7 +464,7 @@ OverlayPanelWindow {
                                         text: "· " + cardRoot.relTime
                                         color: Theme.flintTextMuted
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 10
+                                        font.pixelSize: Theme.px(10)
                                         font.features: ({ "tnum": 1 })
                                     }
                                 }
@@ -474,7 +474,7 @@ OverlayPanelWindow {
                                     text: String((cardRoot.notifData && cardRoot.notifData.summary) || "")
                                     color: Theme.chalkText
                                     font.family: Theme.fontSans
-                                    font.pixelSize: 14
+                                    font.pixelSize: Theme.px(14)
                                     font.weight: Font.Medium
                                     elide: Text.ElideRight
                                 }
@@ -485,7 +485,7 @@ OverlayPanelWindow {
                                     text: String((cardRoot.notifData && cardRoot.notifData.body) || "")
                                     color: Theme.flintTextMuted
                                     font.family: Theme.fontSans
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.px(12)
                                     maximumLineCount: 2
                                     wrapMode: Text.Wrap
                                     elide: Text.ElideRight
@@ -591,7 +591,7 @@ OverlayPanelWindow {
                                                 text: String(groupDelegate.modelData.appName || "Notification")
                                                 color: Theme.flintTextMuted
                                                 font.family: Theme.fontSans
-                                                font.pixelSize: 12
+                                                font.pixelSize: Theme.px(12)
                                                 font.weight: Font.Medium
                                                 elide: Text.ElideRight
                                             }
@@ -603,7 +603,7 @@ OverlayPanelWindow {
                                                 )
                                                 color: Theme.flintTextMuted
                                                 font.family: Theme.fontMono
-                                                font.pixelSize: 10
+                                                font.pixelSize: Theme.px(10)
                                                 font.features: ({ "tnum": 1 })
                                             }
                                         }
@@ -613,7 +613,7 @@ OverlayPanelWindow {
                                             text: String((groupDelegate.modelData.latest && groupDelegate.modelData.latest.summary) || "")
                                             color: Theme.chalkText
                                             font.family: Theme.fontSans
-                                            font.pixelSize: 14
+                                            font.pixelSize: Theme.px(14)
                                             font.weight: Font.Medium
                                             elide: Text.ElideRight
                                         }
@@ -624,7 +624,7 @@ OverlayPanelWindow {
                                             text: String((groupDelegate.modelData.latest && groupDelegate.modelData.latest.body) || "")
                                             color: Theme.flintTextMuted
                                             font.family: Theme.fontSans
-                                            font.pixelSize: 12
+                                            font.pixelSize: Theme.px(12)
                                             maximumLineCount: 2
                                             wrapMode: Text.Wrap
                                             elide: Text.ElideRight
@@ -638,7 +638,7 @@ OverlayPanelWindow {
                                         active: false
                                         showCornerNotch: false
                                         chamferSize: Theme.chamferSm
-                                        fontPixelSize: 11
+                                        fontPixelSize: Theme.px(11)
                                         horizontalPadding: 8
                                         verticalPadding: 3
                                         inactiveFillColor: Theme.flintWell
@@ -671,7 +671,7 @@ OverlayPanelWindow {
                                         text: String(groupDelegate.modelData.appName || "Notification")
                                         color: Theme.flintTextMuted
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.px(12)
                                         font.weight: Font.DemiBold
                                     }
 
@@ -683,7 +683,7 @@ OverlayPanelWindow {
                                         active: false
                                         showCornerNotch: false
                                         chamferSize: Theme.chamferSm
-                                        fontPixelSize: 11
+                                        fontPixelSize: Theme.px(11)
                                         horizontalPadding: 8
                                         verticalPadding: 3
                                         inactiveFillColor: Theme.flintWell
@@ -715,7 +715,7 @@ OverlayPanelWindow {
                         text: "No notifications"
                         color: Theme.flintTextMuted
                         font.family: Theme.fontMono
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.px(12)
                     }
                 }
             }

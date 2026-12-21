@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Services.Pipewire
+import "../core"
 import "../core/AudioMixerModel.js" as MixerModel
 
 Scope {
@@ -22,15 +23,29 @@ Scope {
         return out;
     }
 
-    // Track default sink/source and active stream nodes so their .audio properties stay live-bound.
+    // Track default sink/source, hardware sinks/sources, and active stream nodes
+    // so their .audio properties stay live-bound without duplicates.
     PwObjectTracker {
         objects: {
             const list = [];
-            if (Pipewire.defaultAudioSink) list.push(Pipewire.defaultAudioSink);
-            if (Pipewire.defaultAudioSource) list.push(Pipewire.defaultAudioSource);
+            function pushUnique(node) {
+                if (node && list.indexOf(node) < 0) {
+                    list.push(node);
+                }
+            }
+            pushUnique(Pipewire.defaultAudioSink);
+            pushUnique(Pipewire.defaultAudioSource);
+            const sinkList = root.sinks;
+            for (let s = 0; s < sinkList.length; s++) {
+                pushUnique(sinkList[s]);
+            }
+            const sourceList = root.sources;
+            for (let m = 0; m < sourceList.length; m++) {
+                pushUnique(sourceList[m]);
+            }
             const streams = root._streamNodes;
             for (let i = 0; i < streams.length; i++) {
-                list.push(streams[i]);
+                pushUnique(streams[i]);
             }
             return list;
         }
@@ -38,6 +53,16 @@ Scope {
 
     readonly property var appStreams: MixerModel.extractStreams(_allNodes, "playback")
     readonly property var captureStreams: MixerModel.extractStreams(_allNodes, "capture")
+
+    readonly property real maxVolume: MixerModel.resolveMaxVolume(
+        !!(Config.audio && Config.audio.overdrive)
+    )
+
+    onMaxVolumeChanged: {
+        if (defaultSink && defaultSink.audio && !isNaN(defaultSink.audio.volume) && defaultSink.audio.volume > root.maxVolume) {
+            defaultSink.audio.volume = root.maxVolume;
+        }
+    }
 
     readonly property real volume: (defaultSink && defaultSink.audio && !isNaN(defaultSink.audio.volume))
         ? Math.max(0, Math.min(1.5, defaultSink.audio.volume))
@@ -51,15 +76,28 @@ Scope {
         ? Math.max(0, Math.min(1.5, defaultSource.audio.volume))
         : 0.0
     readonly property bool sourceMuted: !!(defaultSource && defaultSource.audio && defaultSource.audio.muted)
+    readonly property string sourceName: defaultSource
+        ? String(defaultSource.nickname || defaultSource.description || defaultSource.name || "Microphone")
+        : "Microphone"
 
     readonly property var sinks: {
         const out = [];
-        const model = Pipewire.nodes;
-        if (!model || !model.values) return out;
-        const vals = model.values;
+        const vals = root._allNodes;
         for (let i = 0; i < vals.length; i++) {
             const node = vals[i];
             if (node && node.isSink && !node.isStream && node.audio) {
+                out.push(node);
+            }
+        }
+        return out;
+    }
+
+    readonly property var sources: {
+        const out = [];
+        const vals = root._allNodes;
+        for (let i = 0; i < vals.length; i++) {
+            const node = vals[i];
+            if (node && !node.isSink && !node.isStream && node.audio) {
                 out.push(node);
             }
         }
@@ -76,7 +114,7 @@ Scope {
     }
 
     function setVolume(nextVal) {
-        const clamped = Math.max(0.0, Math.min(1.0, nextVal));
+        const clamped = MixerModel.clampVolume(nextVal, root.maxVolume);
         if (defaultSink && defaultSink.audio) {
             defaultSink.audio.volume = clamped;
             if (defaultSink.audio.muted && clamped > 0) {
@@ -109,6 +147,25 @@ Scope {
     function setDefaultSink(node) {
         if (node) {
             Pipewire.preferredDefaultAudioSink = node;
+        }
+    }
+
+    function setDefaultSource(node) {
+        if (node) {
+            Pipewire.preferredDefaultAudioSource = node;
+        }
+    }
+
+    function setSourceVolume(nextVal, showOsd) {
+        const clamped = MixerModel.clampStreamVolume(nextVal);
+        if (defaultSource && defaultSource.audio) {
+            defaultSource.audio.volume = clamped;
+            if (defaultSource.audio.muted && clamped > 0) {
+                defaultSource.audio.muted = false;
+            }
+        }
+        if (showOsd) {
+            osdRequested(clamped <= 0.001 ? "󰍭" : "󰍬", "Mic " + Math.round(clamped * 100) + "%", clamped, clamped <= 0.001, true);
         }
     }
 

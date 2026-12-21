@@ -125,7 +125,7 @@ OverlayPanelWindow {
                             text: "QUICK NOTE"
                             color: Theme.chalkText
                             font.family: Theme.fontMono
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.px(12)
                             font.weight: Font.Bold
                             font.letterSpacing: 1.0
                         }
@@ -229,7 +229,7 @@ OverlayPanelWindow {
                             selectionColor: Theme.chalkSurface
                             selectedTextColor: Theme.inkOnChalk
                             font.family: Theme.fontMono
-                            font.pixelSize: 14
+                            font.pixelSize: Theme.px(14)
                             onActiveFocusChanged: {
                                 if (root.oskAutoService) {
                                     root.oskAutoService.setShellInputFocused(activeFocus && root.active, "quick-note");
@@ -264,7 +264,7 @@ OverlayPanelWindow {
                         text: root.isSaving ? "SAVING…" : (root.isDirty ? "UNSAVED" : "SAVED")
                         color: (root.isSaving || root.isDirty) ? Theme.sparkAmber : Theme.flintTextMuted
                         font.family: Theme.fontMono
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.px(10)
                         font.letterSpacing: 0.6
                     }
 
@@ -274,7 +274,7 @@ OverlayPanelWindow {
                         text: (root.noteStats.lines || 0) + " LINES · " + (root.noteStats.chars || 0) + " CHARS"
                         color: Theme.flintTextMuted
                         font.family: Theme.fontMono
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.px(10)
                         font.features: ({ "tnum": 1 })
                     }
                 }

@@ -188,7 +188,7 @@ OverlayPanelWindow {
                             : (root.activeTab === "system" ? "SYSTEM" : "CONTROL CENTER")
                         color: Theme.chalkText
                         font.family: Theme.fontMono
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.px(12)
                         font.weight: Font.Bold
                         font.letterSpacing: 1.0
                     }
@@ -326,7 +326,7 @@ OverlayPanelWindow {
                                 text: "AUDIO OUTPUT"
                                 color: Theme.flintTextMuted
                                 font.family: Theme.fontMono
-                                font.pixelSize: 10
+                                font.pixelSize: Theme.px(10)
                                 font.weight: Font.DemiBold
                                 font.letterSpacing: 0.8
                                 leftPadding: 4
@@ -363,7 +363,7 @@ OverlayPanelWindow {
                                         text: String(sinkRow.modelData.description || sinkRow.modelData.nickname || sinkRow.modelData.name || "Output")
                                         color: sinkRow.isDefault ? Theme.inkOnChalk : Theme.chalkText
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.px(12)
                                         font.weight: sinkRow.isDefault ? Font.DemiBold : Font.Normal
                                         elide: Text.ElideRight
                                     }
@@ -464,7 +464,7 @@ OverlayPanelWindow {
                                     : ""
                                 color: Theme.chalkText
                                 font.family: Theme.fontMono
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.px(12)
                                 font.weight: Font.DemiBold
                                 font.features: ({ "tnum": 1 })
                             }

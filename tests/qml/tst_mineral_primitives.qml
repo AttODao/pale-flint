@@ -128,6 +128,31 @@ Item {
         monospace: true
     }
 
+    SegmentedChoiceRow {
+        id: segNarrow
+        x: 420; y: 230
+        width: 340
+        title: "convergence"
+        optionWidth: 110
+        fontSize: 13
+        options: ["auto", "tablet", "laptop", "desktop"]
+        currentValue: "auto"
+    }
+
+    SegmentedChoiceRow {
+        id: segWrap
+        x: 420; y: 340
+        width: 240
+        title: "density"
+        fontSize: 12
+        options: [
+            { value: "compact", label: "Compact" },
+            { value: "comfortable", label: "Comfortable" },
+            { value: "spacious", label: "Spacious" }
+        ]
+        currentValue: "comfortable"
+    }
+
     ShadeFooterBar {
         id: footerBar
         x: 10; y: 310
@@ -337,6 +362,33 @@ Item {
 
             // ShadeFooterBar renders cleanly
             verify(footerBar.visible);
+        }
+
+        function test_segmentedChoiceRowResponsiveAndTabletHeight() {
+            const narrowTray = _findByObjectName(segNarrow, "segmentedChoiceTray");
+            const narrowGrid = _findByObjectName(segNarrow, "segmentedChoiceGrid");
+            verify(narrowTray !== null && narrowGrid !== null);
+            verify(narrowTray.width <= segNarrow.width,
+                   "Expected tray width " + narrowTray.width + " <= " + segNarrow.width);
+            verify(segNarrow._isConstrained);
+
+            const wrapTray = _findByObjectName(segWrap, "segmentedChoiceTray");
+            const wrapGrid = _findByObjectName(segWrap, "segmentedChoiceGrid");
+            verify(wrapTray !== null && wrapGrid !== null);
+            verify(wrapTray.width <= segWrap.width,
+                   "Expected wrap tray width " + wrapTray.width + " <= " + segWrap.width);
+            verify(wrapGrid.columns < 3,
+                   "Expected wrapped columns < 3 at 240px, got " + wrapGrid.columns);
+            verify(segWrap._effectiveRows >= 2);
+
+            // Tablet profile enforces >=48px touch target row height.
+            Config.loadConfigObject({ profile: "tablet" });
+            Profile.hardwareInputAttached = false;
+            wait(10);
+            verify(Profile.isTablet);
+            verify(segNarrow._resolvedRowHeight >= 48,
+                   "Expected tablet row height >= 48, got " + segNarrow._resolvedRowHeight);
+            verify(wrapTray.height >= (segWrap._effectiveRows * 48));
         }
     }
 }

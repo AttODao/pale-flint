@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Quickshell
 import "../../shell/core"
 import "../../shell/compositor"
 import "../../shell/services"
@@ -67,7 +68,12 @@ TestCase {
         svc.tabletWindowService = null;
         svc.droidloomService = null;
         svc.appRegistry = null;
+        Quickshell.processId = 0;
         tc.capturedActions = [];
+    }
+
+    function cleanup() {
+        Quickshell.processId = 0;
     }
 
     function _findAction(actions, id) {
@@ -344,5 +350,62 @@ TestCase {
         compare(tc.capturedActions[0].id, 10);
         compare(tc.capturedActions[0].mute, false);
         compare(Object.keys(svc.managedMutedIds).length, 0);
+    }
+
+    function test_shell_pid_excluded_from_visibility_and_ppid_walk() {
+        var streams = [
+            { id: 50, nodeName: "HiddenChild", appName: "HiddenChild", pid: 900, muted: false },
+            { id: 51, nodeName: "VisibleLaunched", appName: "VisibleLaunched", pid: 700, muted: false },
+            { id: 52, nodeName: "VisibleGrandchild", appName: "VisibleGrandchild", pid: 710, muted: false }
+        ];
+        var ppidMap = {
+            "900": 500,
+            "700": 500,
+            "710": 700
+        };
+        var res = Model.evaluateStreams(streams, {
+            isHomeVisible: false,
+            activeWorkspaceId: 2,
+            shellPid: 500,
+            toplevels: [
+                { address: "0x5", appId: "cc.attodao.PaleFlint.Settings", pid: 500, workspaceId: 2, workspaceName: "2" },
+                { address: "0x7", appId: "visible-app", pid: 700, workspaceId: 2, workspaceName: "2" }
+            ],
+            ppidMap: ppidMap,
+            managedMutedIds: {}
+        });
+
+        verify(!res.visiblePids["500"]);
+        verify(res.visiblePids["700"]);
+        compare(res.actions.length, 1);
+        compare(res.actions[0].id, 50);
+        compare(res.actions[0].mute, true);
+
+        // Even if shellPid is already present in visiblePidsMap, PPID walk must stop at shellPid.
+        verify(!Model.isPidVisible(900, { "500": true }, { "900": 500 }, 500));
+        verify(Model.isPidVisible(710, { "500": true, "700": true }, ppidMap, 500));
+
+        // Service integration: passes Quickshell.processId into evaluateStreams.
+        Quickshell.processId = 500;
+        CompositorAdapter.impl.loadFixtureObject({
+            monitors: [{ name: "DSI-1", width: 1600, height: 1068, transform: 0, focused: true, activeWorkspaceId: 2 }],
+            workspaces: [{ id: 2, name: "Work", active: true }],
+            toplevels: [
+                { address: "0x5", appId: "cc.attodao.PaleFlint.Settings", className: "cc.attodao.PaleFlint.Settings", title: "Settings", pid: 500, workspaceId: 2, focused: true }
+            ]
+        });
+        tc.capturedActions = [];
+        svc.managedMutedIds = ({});
+        var raw =
+            "PPID:900 500\n" +
+            "DROIDLOOM_PID:0\n" +
+            "PW_DUMP_BEGIN\n" +
+            JSON.stringify([
+                _makePwNode(50, "HiddenChild", "HiddenChild", 900, false, "hidden-child")
+            ]);
+        svc._handleProbeOutput(raw);
+        compare(tc.capturedActions.length, 1);
+        compare(tc.capturedActions[0].id, 50);
+        compare(tc.capturedActions[0].mute, true);
     }
 }

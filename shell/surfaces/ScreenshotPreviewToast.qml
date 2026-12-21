@@ -173,7 +173,7 @@ PanelWindow {
                     active: true
                     showCornerNotch: true
                     chamferSize: Theme.chamferSm
-                    fontPixelSize: 10
+                    fontPixelSize: Theme.px(10)
                     horizontalPadding: 8
                     verticalPadding: 3
                 }

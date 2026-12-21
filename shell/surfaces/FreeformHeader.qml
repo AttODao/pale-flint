@@ -92,7 +92,7 @@ PanelWindow {
                         text: root.winTitle.toUpperCase()
                         color: Theme.chalkText
                         font.family: Theme.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.px(11)
                         font.weight: Font.DemiBold
                         font.letterSpacing: 0.6
                         elide: Text.ElideRight
@@ -147,7 +147,7 @@ PanelWindow {
                     text: root.tabletWindowService ? root.tabletWindowService.splitRatioLabel : "50:50"
                     color: Theme.chalkText
                     font.family: Theme.fontMono
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.px(12)
                     font.weight: Font.DemiBold
                     font.features: ({ "tnum": 1 })
                 }

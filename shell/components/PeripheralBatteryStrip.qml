@@ -68,7 +68,7 @@ Surface {
                         text: String(periphChip.modelData.name || "Peripheral")
                         color: Theme.chalkText
                         font.family: Theme.fontSans
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.px(11)
                         elide: Text.ElideRight
                         width: Math.min(implicitWidth, root.isTab ? 100 : 90)
                     }
@@ -91,7 +91,7 @@ Surface {
                         text: String(periphChip.modelData.percentage) + "%"
                         color: periphChip.modelData.low ? Theme.dangerOxide : Theme.chalkText
                         font.family: Theme.fontMono
-                        font.pixelSize: root.isTab ? 11 : 10
+                        font.pixelSize: Theme.px(root.isTab ? 11 : 10)
                         font.weight: Font.DemiBold
                         font.features: ({ "tnum": 1 })
                     }

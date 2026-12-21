@@ -142,7 +142,7 @@ PanelWindow {
                 text: root.labelText
                 color: Theme.chalkText
                 font.family: Theme.fontMono
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
                 font.weight: Font.DemiBold
                 font.features: ({ "tnum": 1 })
                 elide: Text.ElideRight

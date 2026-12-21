@@ -709,7 +709,7 @@ Item {
                                         text: cardWrap.title
                                         color: Theme.inkHi
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 13
+                                        font.pixelSize: Theme.px(13)
                                         font.weight: Font.Medium
                                         elide: Text.ElideRight
                                     }
@@ -777,7 +777,7 @@ Item {
                                         text: cardWrap.appId || cardWrap.title
                                         color: Theme.inkMuted
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.px(12)
                                         elide: Text.ElideRight
                                     }
                                 }
@@ -944,7 +944,7 @@ Item {
                 text: "No open windows"
                 color: Theme.inkHi
                 font.family: Theme.fontSans
-                font.pixelSize: 16
+                font.pixelSize: Theme.px(16)
                 font.weight: Font.Medium
             }
         }
@@ -998,7 +998,7 @@ Item {
                         text: "PARKED (STASH / SLIDE OVER)"
                         color: Theme.flintTextMuted
                         font.family: Theme.fontMono
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.px(10)
                         font.letterSpacing: 0.8
                         font.weight: Font.Medium
                     }
@@ -1008,7 +1008,7 @@ Item {
                         text: String(root.parkedList.length)
                         active: false
                         showCornerNotch: false
-                        fontPixelSize: 10
+                        fontPixelSize: Theme.px(10)
                         horizontalPadding: 6
                         verticalPadding: 2
                     }
@@ -1090,7 +1090,7 @@ Item {
                                         text: String(parkedChip.modelData.title || parkedChip.modelData.appId || "Window")
                                         color: Theme.chalkText
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.px(12)
                                         font.weight: Font.Medium
                                         elide: Text.ElideRight
                                     }
@@ -1099,7 +1099,7 @@ Item {
                                         text: String(parkedChip.modelData.badge || "STASHED")
                                         active: parkedChip.modelData.kind === "slideover"
                                         showCornerNotch: false
-                                        fontPixelSize: 9
+                                        fontPixelSize: Theme.px(9)
                                         horizontalPadding: 5
                                         verticalPadding: 1
                                     }

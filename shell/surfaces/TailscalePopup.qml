@@ -66,7 +66,7 @@ OverlayPanelWindow {
                         text: "TAILSCALE"
                         color: Theme.chalkText
                         font.family: Theme.fontMono
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.px(12)
                         font.weight: Font.Bold
                         font.letterSpacing: 1.0
                         anchors.verticalCenter: parent.verticalCenter
@@ -100,7 +100,7 @@ OverlayPanelWindow {
                             text: toggleBtn.isUp ? "CONNECTED" : "DISCONNECTED"
                             color: toggleBtn.isUp ? Theme.inkOnChalk : Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.px(10)
                             font.weight: Font.DemiBold
                             font.letterSpacing: 0.6
                         }
@@ -143,7 +143,7 @@ OverlayPanelWindow {
                     text: "EXIT NODE: " + (root.tailscaleService ? root.tailscaleService.activeExitNodeName : "")
                     color: Theme.chalkText
                     font.family: Theme.fontMono
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.px(11)
                     font.weight: Font.DemiBold
                 }
 
@@ -155,7 +155,7 @@ OverlayPanelWindow {
                     active: false
                     showCornerNotch: false
                     chamferSize: Theme.chamferSm
-                    fontPixelSize: 10
+                    fontPixelSize: Theme.px(10)
                     horizontalPadding: 8
                     verticalPadding: 3
                     inactiveFillColor: Theme.flintWell
@@ -206,7 +206,7 @@ OverlayPanelWindow {
                                 : "TAILSCALE UNAVAILABLE"
                             color: Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.px(11)
                             font.letterSpacing: 0.6
                         }
 
@@ -256,7 +256,7 @@ OverlayPanelWindow {
                                             + (peerRow.isExitActive ? " (EXIT NODE)" : (peerRow.canBeExit ? " · EXIT" : ""))
                                         color: peerRow.isExitActive ? Theme.inkOnChalk : Theme.chalkText
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 13
+                                        font.pixelSize: Theme.px(13)
                                         font.weight: peerRow.isExitActive ? Font.DemiBold : Font.Normal
                                     }
                                 }
@@ -268,7 +268,7 @@ OverlayPanelWindow {
                                     text: peerRow.modelData.ip
                                     color: peerRow.isExitActive ? Theme.inkOnChalk : Theme.flintTextMuted
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.px(11)
                                     font.features: ({ "tnum": 1 })
                                 }
 

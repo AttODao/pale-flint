@@ -181,7 +181,7 @@ OverlayPanelWindow {
                         text: "QUICK SETTINGS"
                         color: Theme.chalkText
                         font.family: Theme.fontMono
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.px(12)
                         font.weight: Font.Bold
                         font.letterSpacing: 1.0
                     }

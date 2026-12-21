@@ -98,7 +98,7 @@ OverlayPanelWindow {
                             : "Authentication required"
                         color: Theme.chalkText
                         font.family: Theme.fontSans
-                        font.pixelSize: 14
+                        font.pixelSize: Theme.px(14)
                         font.weight: Font.DemiBold
                         wrapMode: Text.WordWrap
                     }
@@ -109,7 +109,7 @@ OverlayPanelWindow {
                         text: root.polkitService ? root.polkitService.actionId : ""
                         color: Theme.flintTextMuted
                         font.family: Theme.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.px(11)
                         elide: Text.ElideRight
                     }
                 }
@@ -133,7 +133,7 @@ OverlayPanelWindow {
                     selectionColor: Theme.chalkSurface
                     selectedTextColor: Theme.inkOnChalk
                     font.family: Theme.fontMono
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.px(14)
                     echoMode: (root.polkitService && root.polkitService.responseVisible)
                         ? TextInput.Normal
                         : TextInput.Password
@@ -151,7 +151,7 @@ OverlayPanelWindow {
                         : "Password"
                     color: Theme.flintTextMuted
                     font.family: Theme.fontSans
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.px(13)
                 }
             }
 
@@ -162,7 +162,7 @@ OverlayPanelWindow {
                 text: root.polkitService ? root.polkitService.supplementaryMessage : ""
                 color: (root.polkitService && root.polkitService.supplementaryIsError) ? Theme.dangerOxide : Theme.flintTextMuted
                 font.family: Theme.fontSans
-                font.pixelSize: 12
+                font.pixelSize: Theme.px(12)
                 wrapMode: Text.WordWrap
             }
 
@@ -188,7 +188,7 @@ OverlayPanelWindow {
                         text: "CANCEL"
                         color: Theme.chalkText
                         font.family: Theme.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.px(11)
                         font.weight: Font.DemiBold
                         font.letterSpacing: 0.6
                     }
@@ -220,7 +220,7 @@ OverlayPanelWindow {
                         text: "CONFIRM"
                         color: Theme.inkOnChalk
                         font.family: Theme.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.px(11)
                         font.weight: Font.Bold
                         font.letterSpacing: 0.6
                     }

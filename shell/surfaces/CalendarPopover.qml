@@ -158,7 +158,7 @@ Item {
                 text: CalendarModel.formatMonthTitle(root.displayYear, root.displayMonth)
                 color: Theme.chalkText
                 font.family: Theme.fontMono
-                font.pixelSize: 14
+                font.pixelSize: Theme.px(14)
                 font.weight: Font.Bold
                 font.features: ({ "tnum": 1 })
             }
@@ -188,7 +188,7 @@ Item {
                         text: "今日"
                         color: Theme.chalkText
                         font.family: Theme.fontSans
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.px(11)
                         font.weight: Font.DemiBold
                     }
 
@@ -274,7 +274,7 @@ Item {
                             text: wdItem.modelData.label
                             color: wdItem.modelData.isSunday ? Theme.dangerOxide : Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.px(10)
                             font.weight: Font.DemiBold
                             font.letterSpacing: 0.6
                         }
@@ -339,7 +339,7 @@ Item {
                                 }
                                 opacity: cellSlot.isOut ? 0.45 : 1.0
                                 font.family: Theme.fontMono
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.px(13)
                                 font.weight: (cellSlot.isTodayUnselected || cellSlot.isSel) ? Font.Bold : Font.Medium
                                 font.features: ({ "tnum": 1 })
                             }
@@ -405,7 +405,7 @@ Item {
                         text: String(evRow.modelData.startTime || "終日")
                         color: Theme.flintTextMuted
                         font.family: Theme.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.px(11)
                         font.features: ({ "tnum": 1 })
                     }
 
@@ -415,7 +415,7 @@ Item {
                         text: String(evRow.modelData.title || "")
                         color: Theme.chalkText
                         font.family: Theme.fontSans
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.px(13)
                         elide: Text.ElideRight
                     }
                 }
@@ -427,7 +427,7 @@ Item {
                 text: "予定なし"
                 color: Theme.flintTextMuted
                 font.family: Theme.fontSans
-                font.pixelSize: 12
+                font.pixelSize: Theme.px(12)
             }
         }
     }

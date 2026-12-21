@@ -1,6 +1,7 @@
 pragma Singleton
 
 import QtQuick
+import "ConfigOverrideModel.js" as ConfigOverrideModel
 import "GestureBindingsModel.js" as GestureBindings
 import "ListUtil.js" as ListUtil
 import "FileIO.js" as FileIO
@@ -32,6 +33,7 @@ QtObject {
     readonly property var launcher: mergedData.launcher || _defaultConfigTemplate.launcher
     readonly property var monitors: mergedData.monitors || _defaultConfigTemplate.monitors
     readonly property var display: mergedData.display || _defaultConfigTemplate.display
+    readonly property var audio: mergedData.audio || _defaultConfigTemplate.audio
     readonly property var dock: mergedData.dock || _defaultConfigTemplate.dock
     readonly property var notifications: mergedData.notifications || _defaultConfigTemplate.notifications
     readonly property var idle: mergedData.idle || _defaultConfigTemplate.idle
@@ -40,6 +42,10 @@ QtObject {
     readonly property var greeter: mergedData.greeter || _defaultConfigTemplate.greeter
     readonly property var wallpaper: mergedData.wallpaper || _defaultConfigTemplate.wallpaper
     readonly property var integrations: mergedData.integrations || _defaultConfigTemplate.integrations
+    readonly property int settingOverrideCount: ConfigOverrideModel.listSettingOverrides(
+        configData,
+        _effectiveStateForOverrides()
+    ).length
 
     signal reloaded()
     signal configFileReloaded()
@@ -181,6 +187,9 @@ QtObject {
                     enable: false,
                     intensity: 0.35
                 }
+            },
+            audio: {
+                overdrive: false
             },
             bar: {
                 position: "top",
@@ -473,6 +482,102 @@ QtObject {
         saveState();
         stateKeyChanged(effectiveKey);
         reloaded();
+    }
+
+    function _effectiveStateForOverrides() {
+        if (stateData && typeof stateData === "object"
+                && stateData.tablet && typeof stateData.tablet === "object"
+                && stateData.tablet.autoRotate === undefined
+                && stateData.tablet.rotationLocked !== undefined) {
+            return _normalizeLegacyTabletRotation(stateData);
+        }
+        return stateData;
+    }
+
+    function hasStateOverride(dottedKey) {
+        var effectiveKey = String(dottedKey || "").trim();
+        if (effectiveKey === "tablet.rotationLocked") {
+            effectiveKey = "tablet.autoRotate";
+        }
+        return ConfigOverrideModel.hasStateOverride(configData, _effectiveStateForOverrides(), effectiveKey);
+    }
+
+    function nixBaseValue(dottedKey) {
+        var effectiveKey = String(dottedKey || "").trim();
+        if (effectiveKey === "tablet.rotationLocked") {
+            const baseRotate = ConfigOverrideModel.nixBaseValue(configData, "tablet.autoRotate");
+            return (baseRotate === undefined) ? undefined : !baseRotate;
+        }
+        return ConfigOverrideModel.nixBaseValue(configData, effectiveKey);
+    }
+
+    function clearStateValue(dottedKey) {
+        var effectiveKey = String(dottedKey || "").trim();
+        if (!effectiveKey) return false;
+        var clearLegacyRotationLocked = false;
+        if (effectiveKey === "tablet.rotationLocked") {
+            effectiveKey = "tablet.autoRotate";
+            clearLegacyRotationLocked = true;
+        } else if (effectiveKey === "tablet.autoRotate") {
+            clearLegacyRotationLocked = true;
+        }
+
+        var nextState = ConfigOverrideModel.clearPath(stateData, effectiveKey);
+        if (clearLegacyRotationLocked) {
+            nextState = ConfigOverrideModel.clearPath(nextState, "tablet.rotationLocked");
+        }
+        if (ConfigOverrideModel.deepEqual(stateData, nextState)) {
+            return false;
+        }
+        stateData = nextState;
+        mergedData = deepMerge(configData, stateData);
+        saveState();
+        stateKeyChanged(effectiveKey);
+        reloaded();
+        return true;
+    }
+
+    function clearStatePrefix(prefix) {
+        var effectivePrefix = String(prefix || "").trim();
+        if (!effectivePrefix) return false;
+        var clearLegacyRotationLocked = false;
+        if (effectivePrefix === "tablet.rotationLocked") {
+            effectivePrefix = "tablet.autoRotate";
+            clearLegacyRotationLocked = true;
+        } else if (effectivePrefix === "tablet.autoRotate") {
+            clearLegacyRotationLocked = true;
+        }
+
+        var nextState = ConfigOverrideModel.clearPrefix(stateData, effectivePrefix);
+        if (clearLegacyRotationLocked) {
+            nextState = ConfigOverrideModel.clearPath(nextState, "tablet.rotationLocked");
+        }
+        if (ConfigOverrideModel.deepEqual(stateData, nextState)) {
+            return false;
+        }
+        stateData = nextState;
+        mergedData = deepMerge(configData, stateData);
+        saveState();
+        stateKeyChanged(effectivePrefix);
+        reloaded();
+        return true;
+    }
+
+    function listSettingOverrides() {
+        return ConfigOverrideModel.listSettingOverrides(configData, _effectiveStateForOverrides());
+    }
+
+    function clearAllSettingOverrides() {
+        var nextState = ConfigOverrideModel.clearAllSettingOverrides(stateData);
+        if (ConfigOverrideModel.deepEqual(stateData, nextState)) {
+            return false;
+        }
+        stateData = nextState;
+        mergedData = deepMerge(configData, stateData);
+        saveState();
+        stateKeyChanged("*");
+        reloaded();
+        return true;
     }
 
     // Apply an in-memory declarative config object (useful for tests & hot reload).

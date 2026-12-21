@@ -271,7 +271,7 @@ OverlayPanelWindow {
                                     text: swCard.winTitle
                                     color: swCard.isOn ? Theme.inkOnChalk : Theme.chalkText
                                     font.family: Theme.fontSans
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.px(13)
                                     font.weight: swCard.isOn ? Font.DemiBold : Font.Medium
                                     elide: Text.ElideRight
                                 }

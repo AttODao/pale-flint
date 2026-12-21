@@ -888,6 +888,14 @@ in
       };
     };
 
+    audio = {
+      overdrive = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Allow master audio output volume above 100% (up to 150%).";
+      };
+    };
+
     notifications = {
       wakeScreenOnLock = lib.mkOption {
         type = lib.types.nullOr lib.types.bool;

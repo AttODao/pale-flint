@@ -19,7 +19,7 @@ Item {
     property color inactiveTextColor: Theme.chalkText
     property color activeTextColor: Theme.inkOnChalk
     property color borderColor: active ? Theme.chalkSurface : Theme.hairlineOuter
-    property int fontPixelSize: 10
+    property int fontPixelSize: Theme.px(10)
     property bool uppercase: true
     property int horizontalPadding: 8
     property int verticalPadding: 3

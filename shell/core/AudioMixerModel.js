@@ -1,15 +1,29 @@
 .pragma library
 
-function clampStreamVolume(v) {
+function resolveMaxVolume(overdriveEnabled) {
+    return overdriveEnabled === true ? 1.5 : 1.0;
+}
+
+function clampVolume(v, maxVolume) {
+    var cap = Number(maxVolume);
+    if (isNaN(cap) || cap <= 0.0) cap = 1.0;
     var num = Number(v);
     if (isNaN(num)) return 0.0;
     if (num < 0.0) return 0.0;
-    if (num > 1.0) return 1.0;
+    if (num > cap) return cap;
     return num;
+}
+
+function clampStreamVolume(v) {
+    return clampVolume(v, 1.0);
 }
 
 function formatPercent(v) {
     return Math.round(clampStreamVolume(v) * 100) + "%";
+}
+
+function formatPercentWithCap(v, maxVolume) {
+    return Math.round(clampVolume(v, maxVolume) * 100) + "%";
 }
 
 function deriveStreamTitle(node) {

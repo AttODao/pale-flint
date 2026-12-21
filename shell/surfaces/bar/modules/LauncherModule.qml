@@ -26,7 +26,7 @@ Item {
         chamferBL: false
         chamferBR: false
         chamferSize: Theme.chamferSm
-        fontPixelSize: root.isWindowed ? 11 : 10
+        fontPixelSize: Theme.px(root.isWindowed ? 11 : 10)
         horizontalPadding: root.isWindowed ? 10 : 8
         verticalPadding: root.isWindowed ? 5 : 3
         clickable: true

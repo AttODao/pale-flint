@@ -85,7 +85,7 @@ PanelWindow {
                     text: String(root.stashedCount)
                     color: Theme.inkOnChalk
                     font.family: Theme.fontMono
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.px(10)
                     font.weight: Font.Bold
                     font.features: ({ "tnum": 1 })
                 }

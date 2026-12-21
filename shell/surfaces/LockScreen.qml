@@ -296,7 +296,7 @@ Scope {
                                         text: pamAuth.username
                                         color: Theme.chalkText
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 16
+                                        font.pixelSize: Theme.px(16)
                                         font.weight: Font.DemiBold
                                         font.letterSpacing: 0.8
                                     }
@@ -325,7 +325,7 @@ Scope {
                                         text: pamAuth.errorMessage
                                         color: Theme.dangerOxide
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.px(12)
                                         font.weight: Font.Medium
                                     }
 
@@ -337,7 +337,7 @@ Scope {
                                         text: pamAuth.infoMessage
                                         color: Theme.flintTextMuted
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.px(12)
                                     }
                                 }
                             }
@@ -418,7 +418,7 @@ Scope {
                                                         : ((root.mprisService && root.mprisService.identity) ? String(root.mprisService.identity) : "Now Playing")
                                                     color: Theme.chalkText
                                                     font.family: Theme.fontSans
-                                                    font.pixelSize: 14
+                                                    font.pixelSize: Theme.px(14)
                                                     font.weight: Font.DemiBold
                                                     elide: Text.ElideRight
                                                 }
@@ -431,7 +431,7 @@ Scope {
                                                         : ""
                                                     color: Theme.flintTextMuted
                                                     font.family: Theme.fontSans
-                                                    font.pixelSize: 12
+                                                    font.pixelSize: Theme.px(12)
                                                     elide: Text.ElideRight
                                                 }
                                             }
@@ -513,7 +513,7 @@ Scope {
                                                     text: "NOTIFICATIONS"
                                                     color: Theme.flintTextMuted
                                                     font.family: Theme.fontMono
-                                                    font.pixelSize: 11
+                                                    font.pixelSize: Theme.px(11)
                                                     font.weight: Font.DemiBold
                                                     font.letterSpacing: 0.8
                                                 }
@@ -525,7 +525,7 @@ Scope {
                                                 text: String(root.notificationSummary.totalCount)
                                                 active: true
                                                 showCornerNotch: false
-                                                fontPixelSize: 10
+                                                fontPixelSize: Theme.px(10)
                                                 horizontalPadding: 6
                                                 verticalPadding: 2
                                             }
@@ -583,7 +583,7 @@ Scope {
                                                                 text: String(lockNotifRow.modelData.appName || "Notification")
                                                                 color: Theme.chalkText
                                                                 font.family: Theme.fontSans
-                                                                font.pixelSize: 12
+                                                                font.pixelSize: Theme.px(12)
                                                                 font.weight: Font.DemiBold
                                                                 elide: Text.ElideRight
                                                             }
@@ -596,7 +596,7 @@ Scope {
                                                             text: String(lockNotifRow.modelData.timestampText || "")
                                                             color: Theme.flintTextMuted
                                                             font.family: Theme.fontMono
-                                                            font.pixelSize: 11
+                                                            font.pixelSize: Theme.px(11)
                                                             font.features: ({ "tnum": 1 })
                                                         }
                                                     }
@@ -606,7 +606,7 @@ Scope {
                                                         text: String(lockNotifRow.modelData.summary || "Notification")
                                                         color: root.hideNotificationContent ? Theme.flintTextMuted : Theme.chalkText
                                                         font.family: Theme.fontSans
-                                                        font.pixelSize: 12
+                                                        font.pixelSize: Theme.px(12)
                                                         elide: Text.ElideRight
                                                     }
 
@@ -616,7 +616,7 @@ Scope {
                                                         text: String(lockNotifRow.modelData.body || "")
                                                         color: Theme.flintTextMuted
                                                         font.family: Theme.fontSans
-                                                        font.pixelSize: 11
+                                                        font.pixelSize: Theme.px(11)
                                                         elide: Text.ElideRight
                                                     }
                                                 }
@@ -630,7 +630,7 @@ Scope {
                                             text: "+" + root.notificationSummary.overflowCount + " MORE"
                                             color: Theme.flintTextMuted
                                             font.family: Theme.fontMono
-                                            font.pixelSize: 10
+                                            font.pixelSize: Theme.px(10)
                                             font.weight: Font.Medium
                                             font.letterSpacing: 0.8
                                             font.features: ({ "tnum": 1 })
@@ -699,7 +699,7 @@ Scope {
                             text: "キャンセル"
                             color: cancelTap.pressed ? Theme.inkOnChalk : Theme.chalkText
                             font.family: Theme.fontMono
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.px(12)
                             font.weight: Font.Medium
                             font.letterSpacing: 0.8
                         }
@@ -829,7 +829,7 @@ Scope {
                                             text: "NOTIFICATIONS"
                                             color: Theme.flintTextMuted
                                             font.family: Theme.fontMono
-                                            font.pixelSize: 11
+                                            font.pixelSize: Theme.px(11)
                                             font.weight: Font.DemiBold
                                             font.letterSpacing: 0.8
                                         }
@@ -841,7 +841,7 @@ Scope {
                                         text: String(root.notificationSummary.totalCount)
                                         active: true
                                         showCornerNotch: false
-                                        fontPixelSize: 10
+                                        fontPixelSize: Theme.px(10)
                                         horizontalPadding: 6
                                         verticalPadding: 2
                                     }
@@ -899,7 +899,7 @@ Scope {
                                                         text: String(coverNotifRow.modelData.appName || "Notification")
                                                         color: Theme.chalkText
                                                         font.family: Theme.fontSans
-                                                        font.pixelSize: 12
+                                                        font.pixelSize: Theme.px(12)
                                                         font.weight: Font.DemiBold
                                                         elide: Text.ElideRight
                                                     }
@@ -912,7 +912,7 @@ Scope {
                                                     text: String(coverNotifRow.modelData.timestampText || "")
                                                     color: Theme.flintTextMuted
                                                     font.family: Theme.fontMono
-                                                    font.pixelSize: 11
+                                                    font.pixelSize: Theme.px(11)
                                                     font.features: ({ "tnum": 1 })
                                                 }
                                             }
@@ -922,7 +922,7 @@ Scope {
                                                 text: String(coverNotifRow.modelData.summary || "Notification")
                                                 color: root.hideNotificationContent ? Theme.flintTextMuted : Theme.chalkText
                                                 font.family: Theme.fontSans
-                                                font.pixelSize: 12
+                                                font.pixelSize: Theme.px(12)
                                                 elide: Text.ElideRight
                                             }
                                         }
@@ -936,7 +936,7 @@ Scope {
                                     text: "+" + root.notificationSummary.overflowCount + " MORE"
                                     color: Theme.flintTextMuted
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 10
+                                    font.pixelSize: Theme.px(10)
                                     font.weight: Font.Medium
                                     font.letterSpacing: 0.8
                                     font.features: ({ "tnum": 1 })
@@ -1016,7 +1016,7 @@ Scope {
                                                 : ((root.mprisService && root.mprisService.identity) ? String(root.mprisService.identity) : "Now Playing")
                                             color: Theme.chalkText
                                             font.family: Theme.fontSans
-                                            font.pixelSize: 14
+                                            font.pixelSize: Theme.px(14)
                                             font.weight: Font.DemiBold
                                             elide: Text.ElideRight
                                         }
@@ -1029,7 +1029,7 @@ Scope {
                                                 : ""
                                             color: Theme.flintTextMuted
                                             font.family: Theme.fontSans
-                                            font.pixelSize: 12
+                                            font.pixelSize: Theme.px(12)
                                             elide: Text.ElideRight
                                         }
                                     }
@@ -1083,7 +1083,7 @@ Scope {
                             text: "上にスワイプしてロック解除"
                             color: Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.px(12)
                             font.weight: Font.Medium
                             font.letterSpacing: 0.8
                         }

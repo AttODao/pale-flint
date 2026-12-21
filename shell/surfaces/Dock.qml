@@ -817,7 +817,7 @@ Scope {
                 text: tooltipPill.labelText
                 color: Theme.chalkText
                 font.family: Theme.fontMono
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
                 font.weight: Font.Medium
                 font.features: ({ "tnum": 1 })
                 elide: Text.ElideRight
@@ -930,7 +930,7 @@ Scope {
                                 text: String(ctxBtn.modelData.label)
                                 color: ctxBtn.modelData.id === "close" ? Theme.dangerOxide : Theme.chalkText
                                 font.family: Theme.fontMono
-                                font.pixelSize: 10
+                                font.pixelSize: Theme.px(10)
                                 font.letterSpacing: 0.8
                                 font.weight: Font.Medium
                             }

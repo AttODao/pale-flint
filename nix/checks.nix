@@ -196,6 +196,9 @@ let
           intensity = 0.4;
         };
       };
+      audio = {
+        overdrive = true;
+      };
       bar = {
         privacyIndicator = true;
         hideClockOnHome = true;
@@ -645,6 +648,7 @@ in
           .tablet.snapPreview.durationMs == 420 and
           .display.extraDim.enable == true and
           .display.extraDim.intensity == 0.4 and
+          .audio.overdrive == true and
           .bar.height == null and
           .bar.privacyIndicator == true and
           .bar.hideClockOnHome == true and
@@ -792,6 +796,7 @@ in
         jq -e '
           .profile == "desktop" and
           .shell.launchAppsAsSystemdServices == "auto" and
+          .audio.overdrive == false and
           .wallpaper.mode == "external" and
           .nightlight.enabled == true and
           .nightlight.disableOnHdr == true and
@@ -899,6 +904,7 @@ in
         jq -e '
           .profile == "laptop" and
           .shell.launchAppsAsSystemdServices == "auto" and
+          .audio.overdrive == false and
           .wallpaper.mode == "external" and
           .bar.modules.left == ["launcher", "workspaces", "windowTitle"] and
           .bar.modules.center == ["clock"] and

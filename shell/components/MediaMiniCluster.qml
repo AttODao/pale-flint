@@ -88,7 +88,7 @@ Item {
             text: root.trackLabel
             color: Theme.chalkText
             font.family: Theme.fontMono
-            font.pixelSize: 10
+            font.pixelSize: Theme.px(10)
             font.weight: Font.Medium
             font.letterSpacing: 0.8
             elide: Text.ElideRight

@@ -52,7 +52,7 @@ Column {
                 text: Math.round(root._brightnessVal * 100) + "%"
                 color: Theme.chalkText
                 font.family: Theme.fontMono
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
                 font.weight: Font.DemiBold
                 font.features: ({ "tnum": 1 })
             }
@@ -97,7 +97,7 @@ Column {
                 text: root._audioMuted ? "MUTE" : (Math.round(root._volumeVal * 100) + "%")
                 color: root._audioMuted ? Theme.dangerOxide : Theme.chalkText
                 font.family: Theme.fontMono
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
                 font.weight: Font.DemiBold
                 font.features: ({ "tnum": 1 })
             }
@@ -152,7 +152,7 @@ Column {
                 chamferSize: Theme.chamferSm
                 horizontalPadding: 4
                 verticalPadding: 1
-                fontPixelSize: 9
+                fontPixelSize: Theme.px(9)
                 inactiveFillColor: Theme.flintWell
                 inactiveTextColor: Theme.sparkAmber
                 borderColor: Theme.sparkAmber
@@ -193,7 +193,7 @@ Column {
                 text: "APP MIXER"
                 color: Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: 10
+                font.pixelSize: Theme.px(10)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.8
             }
@@ -203,7 +203,7 @@ Column {
                 text: "No active app audio streams"
                 color: Theme.flintTextMuted
                 font.family: Theme.fontSans
-                font.pixelSize: 12
+                font.pixelSize: Theme.px(12)
             }
 
             Repeater {
@@ -230,7 +230,7 @@ Column {
                             text: String(streamRow.modelData.title || "Application")
                             color: Theme.chalkText
                             font.family: Theme.fontSans
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.px(12)
                             font.weight: Font.Medium
                             elide: Text.ElideRight
                         }
@@ -242,7 +242,7 @@ Column {
                             text: streamRow.streamMuted ? "MUTE" : (Math.round(streamRow.streamVol * 100) + "%")
                             color: streamRow.streamMuted ? Theme.dangerOxide : Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.px(10)
                             font.weight: Font.DemiBold
                             font.features: ({ "tnum": 1 })
                         }

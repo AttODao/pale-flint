@@ -71,7 +71,7 @@ RecessedWell {
                         ? Theme.inkOnChalk
                         : (wsHover.hovered ? Theme.chalkText : Theme.flintTextMuted)
                     font.family: Theme.fontMono
-                    font.pixelSize: root.isTab ? 12 : 10
+                    font.pixelSize: Theme.px(root.isTab ? 12 : 10)
                     font.weight: wsSlot.isActive ? Font.Bold : Font.Medium
                     font.features: ({ "tnum": 1 })
                 }

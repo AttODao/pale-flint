@@ -140,7 +140,7 @@ PanelWindow {
             text: "STASH"
             color: Theme.sparkAmber
             font.family: Theme.fontMono
-            font.pixelSize: 10
+            font.pixelSize: Theme.px(10)
             font.weight: Font.Bold
             font.letterSpacing: 1
         }

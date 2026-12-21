@@ -111,7 +111,7 @@ Item {
                     text: root.appName
                     color: Theme.chalkText
                     font.family: Theme.fontSans
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.px(14)
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
@@ -122,7 +122,7 @@ Item {
                     text: root.subtitle
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.px(10)
                     font.letterSpacing: 0.4
                     elide: Text.ElideRight
                 }

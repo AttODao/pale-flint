@@ -132,7 +132,7 @@ Surface {
                 text: "WI-FI"
                 color: Theme.chalkText
                 font.family: Theme.fontMono
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
                 font.weight: Font.Bold
                 font.letterSpacing: 0.8
             }
@@ -161,7 +161,7 @@ Surface {
                     text: root.scanning ? "スキャン中..." : "スキャン"
                     color: Theme.chalkText
                     font.family: Theme.fontSans
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.px(12)
                     font.weight: Font.Medium
                 }
 
@@ -190,7 +190,7 @@ Surface {
             text: root.errorText
             color: Theme.danger
             font.family: Theme.fontSans
-            font.pixelSize: 12
+            font.pixelSize: Theme.px(12)
             wrapMode: Text.WordWrap
         }
 
@@ -200,7 +200,7 @@ Surface {
             text: root.connectingSsid + " に接続中..."
             color: Theme.inkMuted
             font.family: Theme.fontSans
-            font.pixelSize: 12
+            font.pixelSize: Theme.px(12)
             elide: Text.ElideRight
         }
 
@@ -233,7 +233,7 @@ Surface {
                     text: root.passwordPromptSsid + " のパスワード"
                     color: Theme.chalkText
                     font.family: Theme.fontSans
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.px(12)
                     font.weight: Font.Medium
                     elide: Text.ElideRight
                 }
@@ -258,7 +258,7 @@ Surface {
                             verticalAlignment: TextInput.AlignVCenter
                             color: Theme.chalkText
                             font.family: Theme.fontSans
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.px(13)
                             echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
                             onActiveFocusChanged: root._syncInputFocus()
                             onAccepted: root._submitPassword()
@@ -277,7 +277,7 @@ Surface {
                             text: "WPA パスワード"
                             color: Theme.flintTextMuted
                             font.family: Theme.fontSans
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.px(12)
                         }
                     }
 
@@ -334,7 +334,7 @@ Surface {
                             text: "キャンセル"
                             color: Theme.chalkText
                             font.family: Theme.fontSans
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.px(12)
                         }
 
                         TapHandler {
@@ -369,7 +369,7 @@ Surface {
                             text: "接続"
                             color: Theme.inkOnChalk
                             font.family: Theme.fontSans
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.px(12)
                             font.weight: Font.DemiBold
                         }
 
@@ -477,7 +477,7 @@ Surface {
                                             text: netCard.ssid
                                             color: netCard.isActive ? Theme.inkOnChalk : Theme.chalkText
                                             font.family: Theme.fontSans
-                                            font.pixelSize: 13
+                                            font.pixelSize: Theme.px(13)
                                             font.weight: netCard.isActive ? Font.DemiBold : Font.Normal
                                             elide: Text.ElideRight
                                         }
@@ -507,7 +507,7 @@ Surface {
                                             active: netCard.isActive
                                             showCornerNotch: false
                                             chamferSize: Theme.chamferSm
-                                            fontPixelSize: 10
+                                            fontPixelSize: Theme.px(10)
                                             horizontalPadding: 6
                                             verticalPadding: 2
                                             activeFillColor: Theme.flintBase
@@ -597,7 +597,7 @@ Surface {
                                         text: "切断"
                                         color: Theme.chalkText
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.px(12)
                                         font.weight: Font.Medium
                                     }
 
@@ -632,7 +632,7 @@ Surface {
                                         text: "削除"
                                         color: forgetActiveTap.pressed ? Theme.dangerOxide : Theme.chalkText
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.px(12)
                                         font.weight: Font.Medium
                                     }
 
@@ -659,7 +659,7 @@ Surface {
             text: root.scanning ? "ネットワークを検索中..." : "Wi-Fi ネットワークが見つかりません"
             color: Theme.inkMuted
             font.family: Theme.fontSans
-            font.pixelSize: 12
+            font.pixelSize: Theme.px(12)
         }
     }
 }

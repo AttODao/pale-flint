@@ -77,7 +77,7 @@ Item {
                     text: root.title
                     color: root.checked ? Theme.inkOnChalk : Theme.chalkText
                     font.family: Theme.fontSans
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.px(13)
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
@@ -89,7 +89,7 @@ Item {
                     color: root.checked ? Theme.inkOnChalk : Theme.flintTextMuted
                     opacity: root.checked ? 0.78 : 1.0
                     font.family: Theme.fontMono
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.px(10)
                     font.letterSpacing: 0.4
                     elide: Text.ElideRight
                 }

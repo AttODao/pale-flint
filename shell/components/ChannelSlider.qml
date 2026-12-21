@@ -197,7 +197,7 @@ Item {
             text: String(root.label || "").toUpperCase()
             color: root.animatedRatio >= 0.28 ? Theme.inkOnChalk : Theme.flintTextMuted
             font.family: Theme.fontMono
-            font.pixelSize: 10
+            font.pixelSize: Theme.px(10)
             font.weight: Font.DemiBold
             font.letterSpacing: 0.8
         }

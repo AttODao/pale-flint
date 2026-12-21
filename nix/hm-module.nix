@@ -285,6 +285,10 @@ let
       };
     };
 
+    audio = {
+      inherit (cfg.audio) overdrive;
+    };
+
     notifications = {
       wakeScreenOnLock =
         if cfg.notifications.wakeScreenOnLock == null then

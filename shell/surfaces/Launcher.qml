@@ -397,7 +397,7 @@ OverlayPanelWindow {
                         selectionColor: Theme.chalkSurface
                         selectedTextColor: Theme.inkOnChalk
                         font.family: Theme.fontSans
-                        font.pixelSize: 16
+                        font.pixelSize: Theme.px(16)
                         clip: true
 
                         Keys.onEscapePressed: root.close()
@@ -685,7 +685,7 @@ OverlayPanelWindow {
                                         : String(rowItem.modelData.name || ""))
                                 color: rowItem.isSelected ? Theme.inkOnChalk : Theme.chalkText
                                 font.family: rowItem.isCalcRow ? Theme.fontMono : Theme.fontSans
-                                font.pixelSize: rowItem.isCalcRow ? 16 : 14
+                                font.pixelSize: Theme.px(rowItem.isCalcRow ? 16 : 14)
                                 font.weight: rowItem.isSelected ? Font.DemiBold : Font.Medium
                                 font.features: rowItem.isCalcRow ? ({ "tnum": 1 }) : ({})
                                 elide: Text.ElideRight
@@ -710,7 +710,7 @@ OverlayPanelWindow {
                                 color: rowItem.isSelected ? Theme.inkOnChalk : Theme.flintTextMuted
                                 opacity: rowItem.isSelected ? 0.78 : 1.0
                                 font.family: Theme.fontSans
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.px(11)
                                 elide: Text.ElideRight
                             }
                         }
@@ -731,7 +731,7 @@ OverlayPanelWindow {
                             color: rowItem.isSelected ? Theme.inkOnChalk : Theme.flintTextMuted
                             opacity: 0.78
                             font.family: Theme.fontMono
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.px(10)
                             elide: Text.ElideLeft
                             width: 72
                             horizontalAlignment: Text.AlignRight
@@ -770,7 +770,7 @@ OverlayPanelWindow {
                                 text: String(rowItem.modelData.scope || "")
                                 color: rowItem.isSelected ? Theme.accentFg : Theme.inkMuted
                                 font.family: Theme.fontMono
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.px(11)
                                 width: 44
                             }
 
@@ -840,7 +840,7 @@ OverlayPanelWindow {
                     : "No matching results"
                 color: Theme.inkMuted
                 font.family: Theme.fontSans
-                font.pixelSize: 13
+                font.pixelSize: Theme.px(13)
                 topPadding: 8
                 bottomPadding: 8
             }

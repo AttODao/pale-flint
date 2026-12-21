@@ -86,7 +86,7 @@ PanelWindow {
                         text: privacyPopover.privacyState.screenActive ? "RECORDING ACTIVE" : "MICROPHONE ACTIVE"
                         color: Theme.chalkText
                         font.family: Theme.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.px(11)
                         font.letterSpacing: 0.8
                         font.weight: Font.DemiBold
                         anchors.verticalCenter: parent.verticalCenter
@@ -122,7 +122,7 @@ PanelWindow {
                                 text: String(privEntry.modelData.label || "Active")
                                 color: Theme.chalkText
                                 font.family: Theme.fontSans
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.px(12)
                                 elide: Text.ElideRight
                                 width: Math.max(40, parent.width - 24)
                                 anchors.verticalCenter: parent.verticalCenter
@@ -153,7 +153,7 @@ PanelWindow {
                             text: (privacyPopover.audioService && privacyPopover.audioService.micMuted) ? "UNMUTE MIC" : "MUTE MIC"
                             color: Theme.chalkText
                             font.family: Theme.fontMono
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.px(11)
                             font.letterSpacing: 0.6
                             font.weight: Font.Medium
                         }
@@ -185,7 +185,7 @@ PanelWindow {
                             text: "STOP REC"
                             color: Theme.chalkText
                             font.family: Theme.fontMono
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.px(11)
                             font.letterSpacing: 0.6
                             font.weight: Font.DemiBold
                         }

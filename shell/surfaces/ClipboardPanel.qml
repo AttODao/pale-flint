@@ -114,7 +114,7 @@ OverlayPanelWindow {
                     text: "CLIPBOARD"
                     color: Theme.chalkText
                     font.family: Theme.fontMono
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.px(12)
                     font.weight: Font.Bold
                     font.letterSpacing: 1.0
                 }
@@ -153,7 +153,7 @@ OverlayPanelWindow {
                     selectionColor: Theme.chalkSurface
                     selectedTextColor: Theme.inkOnChalk
                     font.family: Theme.fontMono
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.px(13)
                     clip: true
 
                     Keys.onEscapePressed: root.close()
@@ -184,7 +184,7 @@ OverlayPanelWindow {
                         text: "Search clipboard..."
                         color: Theme.inkFaint
                         font.family: Theme.fontSans
-                        font.pixelSize: 14
+                        font.pixelSize: Theme.px(14)
                     }
                 }
             }
@@ -265,7 +265,7 @@ OverlayPanelWindow {
                                     active: true
                                     showCornerNotch: false
                                     chamferSize: Theme.chamferSm
-                                    fontPixelSize: 9
+                                    fontPixelSize: Theme.px(9)
                                     horizontalPadding: 6
                                     verticalPadding: 1
                                     activeFillColor: clipCard.isSelected ? Theme.flintBase : Theme.sparkAmber
@@ -278,7 +278,7 @@ OverlayPanelWindow {
                                     text: String(clipCard.modelData.preview || clipCard.modelData.text || "")
                                     color: clipCard.isSelected ? Theme.inkOnChalk : Theme.chalkText
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.px(12)
                                     maximumLineCount: 2
                                     wrapMode: Text.Wrap
                                     elide: Text.ElideRight
@@ -328,7 +328,7 @@ OverlayPanelWindow {
                     text: "CLIPBOARD IS EMPTY"
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.px(11)
                     font.letterSpacing: 0.8
                 }
             }

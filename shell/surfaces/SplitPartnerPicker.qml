@@ -164,7 +164,7 @@ PanelWindow {
                             text: "SPLIT VIEW — SELECT 2ND APP"
                             color: Theme.chalkText
                             font.family: Theme.fontMono
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.px(13)
                             font.weight: Font.Bold
                             font.letterSpacing: 1
                             elide: Text.ElideRight
@@ -177,7 +177,7 @@ PanelWindow {
                                 : "TAP AN APP OR WINDOW TO PAIR"
                             color: Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.px(10)
                             font.letterSpacing: 0.6
                             elide: Text.ElideRight
                         }
@@ -237,7 +237,7 @@ PanelWindow {
                                 text: "RUNNING WINDOWS"
                                 color: Theme.sparkAmber
                                 font.family: Theme.fontMono
-                                font.pixelSize: 10
+                                font.pixelSize: Theme.px(10)
                                 font.weight: Font.Bold
                                 font.letterSpacing: 1
                             }
@@ -292,7 +292,7 @@ PanelWindow {
                                                 text: winRow.winTitle
                                                 color: Theme.chalkText
                                                 font.family: Theme.fontSans
-                                                font.pixelSize: 13
+                                                font.pixelSize: Theme.px(13)
                                                 font.weight: Font.Medium
                                                 elide: Text.ElideRight
                                             }
@@ -302,7 +302,7 @@ PanelWindow {
                                                 text: winRow.winAppId
                                                 color: Theme.flintTextMuted
                                                 font.family: Theme.fontMono
-                                                font.pixelSize: 10
+                                                font.pixelSize: Theme.px(10)
                                                 elide: Text.ElideRight
                                             }
                                         }
@@ -327,7 +327,7 @@ PanelWindow {
                                 text: "INSTALLED APPS"
                                 color: Theme.flintTextMuted
                                 font.family: Theme.fontMono
-                                font.pixelSize: 10
+                                font.pixelSize: Theme.px(10)
                                 font.weight: Font.Bold
                                 font.letterSpacing: 1
                             }
@@ -387,7 +387,7 @@ PanelWindow {
                                                 text: appTile.appName
                                                 color: Theme.chalkText
                                                 font.family: Theme.fontSans
-                                                font.pixelSize: 12
+                                                font.pixelSize: Theme.px(12)
                                                 font.weight: Font.Medium
                                                 elide: Text.ElideRight
                                             }
@@ -411,7 +411,7 @@ PanelWindow {
                             text: "NO OTHER APPS AVAILABLE"
                             color: Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.px(11)
                             font.letterSpacing: 0.8
                         }
                     }

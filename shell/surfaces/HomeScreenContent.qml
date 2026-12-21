@@ -559,7 +559,7 @@ Item {
                                 text: "SYS // LOCAL TIME"
                                 color: Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.68)
                                 font.family: Theme.fontMono
-                                font.pixelSize: 10
+                                font.pixelSize: Theme.px(10)
                                 font.weight: Font.Bold
                                 font.letterSpacing: 0.8
                             }
@@ -575,7 +575,7 @@ Item {
                                     text: root.clockTime
                                     color: Theme.inkOnChalk
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 48
+                                    font.pixelSize: Theme.px(48)
                                     font.weight: Font.Bold
                                     font.features: ({ "tnum": 1 })
                                 }
@@ -585,7 +585,7 @@ Item {
                                     text: root.clockDate
                                     color: Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.78)
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.px(12)
                                     font.weight: Font.DemiBold
                                     font.features: ({ "tnum": 1 })
                                     elide: Text.ElideRight
@@ -607,7 +607,7 @@ Item {
                                     text: root.weatherSummary
                                     color: Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.78)
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.px(11)
                                     font.features: ({ "tnum": 1 })
                                     elide: Text.ElideRight
                                 }
@@ -631,7 +631,7 @@ Item {
                                         text: "TAILSCALE"
                                         color: Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.72)
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 10
+                                        font.pixelSize: Theme.px(10)
                                         font.weight: Font.Bold
                                         font.letterSpacing: 0.8
                                     }
@@ -655,7 +655,7 @@ Item {
                                         text: root.powerService ? (Math.round(root.powerService.percentage) + "%") : ""
                                         color: Theme.inkOnChalk
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 12
+                                        font.pixelSize: Theme.px(12)
                                         font.weight: Font.Bold
                                         font.features: ({ "tnum": 1 })
                                     }
@@ -706,7 +706,7 @@ Item {
                                                     text: String(homePeriphChip.modelData.percentage) + "%"
                                                     color: Theme.chalkText
                                                     font.family: Theme.fontMono
-                                                    font.pixelSize: 10
+                                                    font.pixelSize: Theme.px(10)
                                                     font.weight: Font.Bold
                                                     font.features: ({ "tnum": 1 })
                                                 }
@@ -748,7 +748,7 @@ Item {
                                     text: "ATTODAO // AGENDA"
                                     color: Theme.flintTextMuted
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 10
+                                    font.pixelSize: Theme.px(10)
                                     font.weight: Font.Bold
                                     font.letterSpacing: 0.8
                                 }
@@ -790,7 +790,7 @@ Item {
                                             text: String(agRow.modelData.time || "")
                                             color: Theme.flintTextMuted
                                             font.family: Theme.fontMono
-                                            font.pixelSize: 11
+                                            font.pixelSize: Theme.px(11)
                                             font.weight: Font.Bold
                                             font.features: ({ "tnum": 1 })
                                         }
@@ -801,7 +801,7 @@ Item {
                                             text: String(agRow.modelData.title || "")
                                             color: Theme.chalkText
                                             font.family: Theme.fontSans
-                                            font.pixelSize: 13
+                                            font.pixelSize: Theme.px(13)
                                             elide: Text.ElideRight
                                         }
                                     }
@@ -812,7 +812,7 @@ Item {
                                     text: "No upcoming events"
                                     color: Theme.flintTextMuted
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.px(11)
                                 }
                             }
                         }
@@ -893,7 +893,7 @@ Item {
                                             : "Media"
                                         color: Theme.chalkText
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 14
+                                        font.pixelSize: Theme.px(14)
                                         font.weight: Font.DemiBold
                                         elide: Text.ElideRight
                                     }
@@ -905,7 +905,7 @@ Item {
                                             : "Not playing"
                                         color: Theme.flintTextMuted
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 11
+                                        font.pixelSize: Theme.px(11)
                                         elide: Text.ElideRight
                                     }
 
@@ -978,7 +978,7 @@ Item {
                                         : "MEDIA").toUpperCase()
                                     color: Theme.flintTextMuted
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 10
+                                    font.pixelSize: Theme.px(10)
                                     font.weight: Font.Bold
                                     font.letterSpacing: 0.8
                                 }
@@ -1040,7 +1040,7 @@ Item {
                                             : "Not playing"
                                         color: Theme.chalkText
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 14
+                                        font.pixelSize: Theme.px(14)
                                         font.weight: Font.DemiBold
                                         elide: Text.ElideRight
                                     }
@@ -1052,7 +1052,7 @@ Item {
                                             : ""
                                         color: Theme.flintTextMuted
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 11
+                                        font.pixelSize: Theme.px(11)
                                         elide: Text.ElideRight
                                     }
                                 }
@@ -1137,7 +1137,7 @@ Item {
                                     text: "ATTOS-JOBS"
                                     color: Theme.flintTextMuted
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 10
+                                    font.pixelSize: Theme.px(10)
                                     font.weight: Font.Bold
                                     font.letterSpacing: 0.8
                                 }
@@ -1149,7 +1149,7 @@ Item {
                                     : "IDLE"
                                 color: Theme.chalkText
                                 font.family: Theme.fontMono
-                                font.pixelSize: 18
+                                font.pixelSize: Theme.px(18)
                                 font.weight: Font.Bold
                                 font.features: ({ "tnum": 1 })
                             }
@@ -1301,7 +1301,7 @@ Item {
                                         text: String(tabBtn.modelData.label)
                                         color: tabBtn.isActive ? Theme.chalkText : Theme.flintTextMuted
                                         font.family: Theme.fontMono
-                                        font.pixelSize: Math.round(root.drawerTabMetrics.fontPx)
+                                        font.pixelSize: Theme.px(Math.round(root.drawerTabMetrics.fontPx))
                                         font.weight: tabBtn.isActive ? Font.Bold : Font.DemiBold
                                         font.letterSpacing: 0.8
                                     }
@@ -1309,7 +1309,7 @@ Item {
                                     Rectangle {
                                         anchors.verticalCenter: parent.verticalCenter
                                         width: Math.max(20, tabCountText.implicitWidth + 10)
-                                        height: Math.round(root.drawerTabMetrics.countPx) + 6
+                                        height: Theme.px(Math.round(root.drawerTabMetrics.countPx)) + 6
                                         color: tabBtn.isActive ? Theme.chalkSurface : Theme.flintWell
                                         border.width: tabBtn.isActive ? 0 : Theme.borderWidth
                                         border.color: Theme.hairlineInner
@@ -1320,7 +1320,7 @@ Item {
                                             text: String(tabBtn.tabCount)
                                             color: tabBtn.isActive ? Theme.inkOnChalk : Theme.flintTextMuted
                                             font.family: Theme.fontMono
-                                            font.pixelSize: Math.round(root.drawerTabMetrics.countPx)
+                                            font.pixelSize: Theme.px(Math.round(root.drawerTabMetrics.countPx))
                                             font.weight: Font.Bold
                                             font.features: ({ "tnum": 1 })
                                         }
@@ -1360,7 +1360,7 @@ Item {
                             text: "A→Z"
                             color: Theme.sparkAmber
                             font.family: Theme.fontMono
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.px(10)
                             font.weight: Font.Bold
                             font.letterSpacing: 0.8
                         }
@@ -1370,7 +1370,7 @@ Item {
                             text: "// " + root.drawerApps.length
                             color: Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.px(10)
                             font.weight: Font.Bold
                             font.features: ({ "tnum": 1 })
                         }
@@ -1476,7 +1476,7 @@ Item {
                             text: root.uninstallBannerText
                             color: Theme.dangerOxide
                             font.family: Theme.fontMono
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.px(11)
                             font.weight: Font.DemiBold
                             wrapMode: Text.Wrap
                             maximumLineCount: 2
@@ -1586,7 +1586,7 @@ Item {
                                     text: String(tile.modelData.name || tile.modelData.id || "")
                                     color: Theme.chalkText
                                     font.family: Theme.fontSans
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.px(12)
                                     font.weight: Font.Medium
                                     wrapMode: Text.Wrap
                                     maximumLineCount: 2
@@ -1628,7 +1628,7 @@ Item {
                         text: "NO APPS IN " + root.activeTab
                         color: Theme.flintTextMuted
                         font.family: Theme.fontMono
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.px(12)
                         font.weight: Font.Bold
                         font.letterSpacing: 0.8
                     }
@@ -1729,7 +1729,7 @@ Item {
                     text: root.activeFolder ? String(root.activeFolder.name || "Folder") : ""
                     color: Theme.chalkText
                     font.family: Theme.fontMono
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.px(14)
                     font.weight: Font.Bold
                     font.letterSpacing: 0.8
                 }
@@ -1779,7 +1779,7 @@ Item {
                                 text: String(fTile.modelData.name || "")
                                 color: Theme.chalkText
                                 font.family: Theme.fontSans
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.px(12)
                                 elide: Text.ElideRight
                             }
                         }
@@ -1865,7 +1865,7 @@ Item {
                 text: root.quickActionApp ? String(root.quickActionApp.name || root.quickActionApp.id || "") : ""
                 color: Theme.chalkText
                 font.family: Theme.fontSans
-                font.pixelSize: 12
+                font.pixelSize: Theme.px(12)
                 font.weight: Font.DemiBold
                 maximumLineCount: 1
                 elide: Text.ElideRight
@@ -1950,7 +1950,7 @@ Item {
                     text: root.quickActionApp ? String(root.quickActionApp.name || root.quickActionApp.id || "") : ""
                     color: Theme.chalkText
                     font.family: Theme.fontSans
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.px(13)
                     font.weight: Font.Bold
                     maximumLineCount: 1
                     elide: Text.ElideRight
@@ -1961,7 +1961,7 @@ Item {
                     text: (root.quickActionApp && root.quickActionApp.isAndroid) ? "ANDROID" : "LINUX"
                     active: !!(root.quickActionApp && root.quickActionApp.isAndroid)
                     showCornerNotch: false
-                    fontPixelSize: 9
+                    fontPixelSize: Theme.px(9)
                     horizontalPadding: 5
                     verticalPadding: 2
                 }
@@ -2033,7 +2033,7 @@ Item {
                                     text: String(ctxEntry.modelData.label || "")
                                     color: ctxEntry.modelData.danger ? Theme.dangerOxide : Theme.chalkText
                                     font.family: Theme.fontSans
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.px(13)
                                     font.weight: ctxEntry.modelData.danger ? Font.DemiBold : Font.Medium
                                     elide: Text.ElideRight
                                 }
@@ -2064,7 +2064,7 @@ Item {
                         + " をアンインストールしますか？"
                     color: Theme.chalkText
                     font.family: Theme.fontSans
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.px(13)
                     font.weight: Font.Medium
                     wrapMode: Text.Wrap
                 }
@@ -2087,7 +2087,7 @@ Item {
                             text: "キャンセル"
                             color: Theme.chalkText
                             font.family: Theme.fontSans
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.px(12)
                             font.weight: Font.DemiBold
                         }
 
@@ -2114,7 +2114,7 @@ Item {
                             text: "アンインストール実行"
                             color: Theme.dangerOxide
                             font.family: Theme.fontSans
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.px(12)
                             font.weight: Font.Bold
                         }
 

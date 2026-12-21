@@ -96,7 +96,7 @@ OverlayPanelWindow {
                         text: "ATTOS-JOBS" + (root.attosJobsService && root.attosJobsService.host ? (" // " + String(root.attosJobsService.host).toUpperCase()) : "")
                         color: Theme.chalkText
                         font.family: Theme.fontMono
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.px(12)
                         font.weight: Font.Bold
                         font.letterSpacing: 1.0
                         anchors.verticalCenter: parent.verticalCenter
@@ -134,7 +134,7 @@ OverlayPanelWindow {
                                 : (pauseBtn.isPaused ? "▶" : "⏸")
                             color: pauseBtn.confirming ? Theme.inkOnChalk : Theme.chalkText
                             font.family: Theme.fontMono
-                            font.pixelSize: pauseBtn.confirming ? 10 : 14
+                            font.pixelSize: pauseBtn.confirming ? Theme.px(10) : 14
                             font.weight: Font.DemiBold
                         }
 
@@ -188,7 +188,7 @@ OverlayPanelWindow {
                     }
                     color: Theme.dangerOxide
                     font.family: Theme.fontMono
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.px(12)
                     font.weight: Font.DemiBold
                     font.features: ({ "tnum": 1 })
                 }
@@ -216,7 +216,7 @@ OverlayPanelWindow {
                         text: stopAllBtn.confirming ? "本当に全停止" : "全停止"
                         color: stopAllBtn.confirming ? Theme.chalkText : Theme.inkOnChalk
                         font.family: Theme.fontSans
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.px(12)
                         font.weight: Font.DemiBold
                     }
 
@@ -242,7 +242,7 @@ OverlayPanelWindow {
                 text: "実行中のジョブはありません"
                 color: Theme.flintTextMuted
                 font.family: Theme.fontSans
-                font.pixelSize: 13
+                font.pixelSize: Theme.px(13)
             }
 
             // Running jobs list inside RecessedWell
@@ -319,7 +319,7 @@ OverlayPanelWindow {
                                             text: rowRect.modelData.title
                                             color: Theme.chalkText
                                             font.family: Theme.fontSans
-                                            font.pixelSize: 13
+                                            font.pixelSize: Theme.px(13)
                                             font.weight: Font.DemiBold
                                             elide: Text.ElideRight
                                         }
@@ -329,7 +329,7 @@ OverlayPanelWindow {
                                             text: rowRect.modelData.subtitle
                                             color: Theme.flintTextMuted
                                             font.family: Theme.fontMono
-                                            font.pixelSize: 11
+                                            font.pixelSize: Theme.px(11)
                                             font.features: ({ "tnum": 1 })
                                             elide: Text.ElideRight
                                         }
@@ -356,7 +356,7 @@ OverlayPanelWindow {
                                             text: rowRect.confirming ? "停止" : "✕"
                                             color: Theme.chalkText
                                             font.family: Theme.fontSans
-                                            font.pixelSize: rowRect.confirming ? 12 : 13
+                                            font.pixelSize: rowRect.confirming ? Theme.px(12) : 13
                                             font.weight: Font.Medium
                                         }
 

@@ -162,7 +162,7 @@ PanelWindow {
                     text: String(guideItem.modelData.label || "")
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.px(10)
                     font.letterSpacing: 0.8
                     font.weight: Font.Medium
                 }
@@ -220,7 +220,7 @@ PanelWindow {
                 text: root.previewRect ? String(root.previewRect.label || "") : ""
                 active: true
                 showCornerNotch: true
-                fontPixelSize: 11
+                fontPixelSize: Theme.px(11)
                 horizontalPadding: 12
                 verticalPadding: 6
             }

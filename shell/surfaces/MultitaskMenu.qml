@@ -378,7 +378,7 @@ Scope {
                         text: root.winTitle.toUpperCase()
                         color: Theme.flintTextMuted
                         font.family: Theme.fontMono
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.px(10)
                         font.letterSpacing: 0.8
                         font.weight: Font.Medium
                         elide: Text.ElideRight
@@ -434,7 +434,7 @@ Scope {
                                     text: String(modeTile.modelData.label || "").toUpperCase()
                                     color: modeTile.isActive ? Theme.inkOnChalk : Theme.chalkText
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 10
+                                    font.pixelSize: Theme.px(10)
                                     font.letterSpacing: 0.6
                                     font.weight: modeTile.isActive ? Font.Bold : Font.Medium
                                     elide: Text.ElideRight
@@ -526,7 +526,7 @@ Scope {
                                         ? Theme.inkOnChalk
                                         : (actionSlot.isDanger ? Theme.dangerOxide : Theme.chalkText)
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.px(11)
                                     font.letterSpacing: 0.6
                                     font.weight: actionSlot.isActive ? Font.Bold : Font.Medium
                                     elide: Text.ElideRight
@@ -542,7 +542,7 @@ Scope {
                                 text: actionSlot.ratioSuffix
                                 active: false
                                 showCornerNotch: false
-                                fontPixelSize: 10
+                                fontPixelSize: Theme.px(10)
                                 horizontalPadding: 6
                                 verticalPadding: 2
                             }

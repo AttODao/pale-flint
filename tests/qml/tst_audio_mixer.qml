@@ -17,6 +17,22 @@ TestCase {
         compare(AudioMixer.formatPercent(1.2), "100%");
     }
 
+    function test_overdrive_max_volume_and_clamping() {
+        compare(AudioMixer.resolveMaxVolume(false), 1.0);
+        compare(AudioMixer.resolveMaxVolume(undefined), 1.0);
+        compare(AudioMixer.resolveMaxVolume(true), 1.5);
+
+        compare(AudioMixer.clampVolume(1.35, AudioMixer.resolveMaxVolume(false)), 1.0);
+        compare(AudioMixer.clampVolume(1.35, AudioMixer.resolveMaxVolume(true)), 1.35);
+        compare(AudioMixer.clampVolume(1.9, AudioMixer.resolveMaxVolume(true)), 1.5);
+        compare(AudioMixer.clampVolume(-0.2, AudioMixer.resolveMaxVolume(true)), 0.0);
+        compare(AudioMixer.clampVolume(NaN, AudioMixer.resolveMaxVolume(true)), 0.0);
+
+        compare(AudioMixer.formatPercentWithCap(1.35, 1.0), "100%");
+        compare(AudioMixer.formatPercentWithCap(1.35, 1.5), "135%");
+        compare(AudioMixer.formatPercentWithCap(1.8, 1.5), "150%");
+    }
+
     function test_title_fallback_chain() {
         compare(AudioMixer.deriveStreamTitle({
             properties: { "application.name": "Firefox", "media.name": "YouTube" },
