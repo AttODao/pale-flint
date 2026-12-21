@@ -244,11 +244,15 @@ Item {
             const requiredNames = [
                 "ipadosConnModule",
                 "ipadosWifiBtn",
+                "ipadosWifiIcon",
                 "ipadosWifiExpandBtn",
                 "ipadosBtBtn",
+                "ipadosBtIcon",
                 "ipadosBtExpandBtn",
                 "ipadosTailscaleBtn",
+                "ipadosTailscaleIcon",
                 "ipadosDndBtn",
+                "ipadosDndIcon",
                 "ipadosMediaCard",
                 "ipadosMediaPrev",
                 "ipadosMediaPlayPause",
@@ -319,6 +323,64 @@ Item {
             mouseClick(_findByObjectName(ccGrid, "ipadosThemeModeTile"));
             compare(Theme.mode, prevMode);
             compare(Theme.isDark, true);
+        }
+
+        function test_connectivity_grid_axis_alignment() {
+            wait(10);
+            waitForItemPolished(ccGrid);
+
+            const connMod = _findByObjectName(ccGrid, "ipadosConnModule");
+            const wifiIcon = _findByObjectName(ccGrid, "ipadosWifiIcon");
+            const btIcon = _findByObjectName(ccGrid, "ipadosBtIcon");
+            const vpnIcon = _findByObjectName(ccGrid, "ipadosTailscaleIcon");
+            const dndIcon = _findByObjectName(ccGrid, "ipadosDndIcon");
+            const wifiExpand = _findByObjectName(ccGrid, "ipadosWifiExpandBtn");
+            const btExpand = _findByObjectName(ccGrid, "ipadosBtExpandBtn");
+
+            verify(connMod !== null, "Missing ipadosConnModule");
+            verify(wifiIcon !== null, "Missing ipadosWifiIcon");
+            verify(btIcon !== null, "Missing ipadosBtIcon");
+            verify(vpnIcon !== null, "Missing ipadosTailscaleIcon");
+            verify(dndIcon !== null, "Missing ipadosDndIcon");
+            verify(wifiExpand !== null, "Missing ipadosWifiExpandBtn");
+            verify(btExpand !== null, "Missing ipadosBtExpandBtn");
+
+            const wifiPos = wifiIcon.mapToItem(connMod, 0, 0);
+            const btPos = btIcon.mapToItem(connMod, 0, 0);
+            const vpnPos = vpnIcon.mapToItem(connMod, 0, 0);
+            const dndPos = dndIcon.mapToItem(connMod, 0, 0);
+            const wifiExpandPos = wifiExpand.mapToItem(connMod, 0, 0);
+            const btExpandPos = btExpand.mapToItem(connMod, 0, 0);
+
+            // Identical 40x40 icon boxes.
+            compare(wifiIcon.width, 40);
+            compare(wifiIcon.height, 40);
+            compare(btIcon.width, 40);
+            compare(btIcon.height, 40);
+            compare(vpnIcon.width, 40);
+            compare(vpnIcon.height, 40);
+            compare(dndIcon.width, 40);
+            compare(dndIcon.height, 40);
+
+            // Exact 0px vertical column and horizontal row axis alignment.
+            verify(wifiPos.x === vpnPos.x, "Left column x mismatch: wifi=" + wifiPos.x + " vpn=" + vpnPos.x);
+            verify(btPos.x === dndPos.x, "Right column x mismatch: bt=" + btPos.x + " dnd=" + dndPos.x);
+            verify(wifiPos.y === btPos.y, "Top row y mismatch: wifi=" + wifiPos.y + " bt=" + btPos.y);
+            verify(vpnPos.y === dndPos.y, "Bottom row y mismatch: vpn=" + vpnPos.y + " dnd=" + dndPos.y);
+
+            // Horizontal symmetry around connMod.width / 2.
+            const wifiCenterX = wifiPos.x + wifiIcon.width / 2;
+            const btCenterX = btPos.x + btIcon.width / 2;
+            verify(Math.abs((wifiCenterX + btCenterX) - connMod.width) <= 1,
+                   "Connectivity columns not horizontally symmetric: sum=" + (wifiCenterX + btCenterX) + " width=" + connMod.width);
+
+            // Non-overlapping 20px expand zones.
+            compare(wifiExpand.width, 20);
+            compare(btExpand.width, 20);
+            verify(wifiPos.x + wifiIcon.width <= wifiExpandPos.x,
+                   "Wi-Fi icon overlaps expand zone: iconRight=" + (wifiPos.x + wifiIcon.width) + " expandX=" + wifiExpandPos.x);
+            verify(btPos.x + btIcon.width <= btExpandPos.x,
+                   "BT icon overlaps expand zone: iconRight=" + (btPos.x + btIcon.width) + " expandX=" + btExpandPos.x);
         }
     }
 }

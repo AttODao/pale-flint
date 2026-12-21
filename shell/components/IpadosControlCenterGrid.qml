@@ -67,6 +67,7 @@ Item {
         property bool expandable: false
         property string toggleObjectName: ""
         property string expandObjectName: ""
+        property string iconObjectName: ""
 
         signal toggled()
         signal expanded()
@@ -85,13 +86,16 @@ Item {
         }
 
         Column {
+            id: contentCol
             anchors.centerIn: parent
-            anchors.horizontalCenterOffset: cell.expandable ? -6 : 0
+            width: parent.width
             spacing: 4
 
             ChamferSurface {
+                id: iconBox
+                objectName: cell.iconObjectName
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: 42
+                width: 40
                 height: 40
                 chamferTL: false
                 chamferTR: true
@@ -115,7 +119,10 @@ Item {
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(implicitWidth, cell.width - (cell.expandable ? 18 : 6))
+                width: parent.width - 8
+                height: 14
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
                 text: String(cell.labelText || "").toUpperCase()
                 color: cell.checked ? Theme.chalkText : Theme.flintTextMuted
                 font.family: Theme.fontMono
@@ -132,10 +139,11 @@ Item {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            width: 22
+            width: 20
 
             Text {
-                anchors.centerIn: parent
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: contentCol.y + iconBox.y + Math.round((iconBox.height - height) / 2)
                 text: "󰅀"
                 color: Theme.flintTextMuted
                 font.family: Theme.fontMono
@@ -274,16 +282,21 @@ Item {
                 insetHairline: true
 
                 Grid {
-                    anchors.fill: parent
-                    anchors.margins: 10
+                    id: connGrid
+                    anchors.centerIn: parent
                     columns: 2
                     columnSpacing: 8
                     rowSpacing: 8
 
-                    readonly property int cellW: Math.max(60, Math.floor((width - columnSpacing) / 2))
+                    readonly property int cellW: Math.max(60, Math.floor((connModule.width - 20 - columnSpacing) / 2))
+                    readonly property int cellH: Math.max(56, Math.floor((connModule.height - 20 - rowSpacing) / 2))
+                    width: cellW * 2 + columnSpacing
+                    height: cellH * 2 + rowSpacing
 
                     ConnectivityCell {
-                        width: parent.cellW
+                        width: connGrid.cellW
+                        height: connGrid.cellH
+                        iconObjectName: "ipadosWifiIcon"
                         toggleObjectName: "ipadosWifiBtn"
                         expandObjectName: "ipadosWifiExpandBtn"
                         iconText: root.networkService ? root.networkService.iconText : "󰤨"
@@ -295,7 +308,9 @@ Item {
                     }
 
                     ConnectivityCell {
-                        width: parent.cellW
+                        width: connGrid.cellW
+                        height: connGrid.cellH
+                        iconObjectName: "ipadosBtIcon"
                         toggleObjectName: "ipadosBtBtn"
                         expandObjectName: "ipadosBtExpandBtn"
                         iconText: root.bluetoothService ? root.bluetoothService.iconText : "󰂯"
@@ -307,7 +322,9 @@ Item {
                     }
 
                     ConnectivityCell {
-                        width: parent.cellW
+                        width: connGrid.cellW
+                        height: connGrid.cellH
+                        iconObjectName: "ipadosTailscaleIcon"
                         toggleObjectName: "ipadosTailscaleBtn"
                         iconText: "󰖂"
                         labelText: "VPN"
@@ -317,7 +334,9 @@ Item {
                     }
 
                     ConnectivityCell {
-                        width: parent.cellW
+                        width: connGrid.cellW
+                        height: connGrid.cellH
+                        iconObjectName: "ipadosDndIcon"
                         toggleObjectName: "ipadosDndBtn"
                         iconText: root.dndEnabled ? "󰂛" : "󰂚"
                         labelText: "DND"
