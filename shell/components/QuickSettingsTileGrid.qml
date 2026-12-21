@@ -261,11 +261,12 @@ Grid {
         },
         themeMode: function() {
             return {
-                icon: Theme.isDark ? "󰖔" : "󰖙",
-                title: Theme.isDark ? "Dark" : "Light",
-                subtitle: String(Theme.preset || "monochrome"),
-                checked: Theme.isLight,
-                onToggle: function() { Theme.toggleMode(); }
+                visible: false,
+                icon: "󰖔",
+                title: "Mineral Dark",
+                subtitle: "Dark Only",
+                checked: false,
+                onToggle: null
             };
         }
     })

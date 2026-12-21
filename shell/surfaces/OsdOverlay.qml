@@ -4,7 +4,8 @@ import Quickshell.Wayland
 import "../core"
 import "../components"
 
-// Top-center 248x46px thick Material 3 pill OSD triggered by audio/brightness/media IPC calls.
+// Top-center compact Architectural Mineral chamfered OSD triggered by audio/brightness/media IPC calls.
+// Uses ChannelSlider-style flat progress (chalkSurface fill + 2px sparkAmber cap, tabular mono readout).
 PanelWindow {
     id: root
 
@@ -23,8 +24,8 @@ PanelWindow {
         top: true
     }
     margins.top: (Profile.isTablet ? 52 : 48)
-    implicitWidth: 248
-    implicitHeight: 46
+    implicitWidth: 256
+    implicitHeight: 44
     exclusiveZone: 0
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "pale-flint-osd"
@@ -61,10 +62,16 @@ PanelWindow {
         }
     }
 
-    Surface {
+    ChamferSurface {
         anchors.fill: parent
-        radius: Theme.radiusPill
-        elevation: "high"
+        chamferTL: false
+        chamferTR: true
+        chamferBL: true
+        chamferBR: false
+        chamferSize: Theme.chamferMd
+        fillColor: Theme.flintBase
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
         opacity: root.active ? 1.0 : 0.0
 
         Behavior on opacity {
@@ -83,30 +90,33 @@ PanelWindow {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.iconText
-                color: root.muted ? Theme.inkMuted : Theme.inkHi
+                color: root.muted ? Theme.dangerOxide : Theme.chalkText
                 font.family: Theme.fontMono
                 font.pixelSize: 16
                 width: 20
                 horizontalAlignment: Text.AlignHCenter
             }
 
-            // Thick Material 3 progress pill when showBar is true.
-            Rectangle {
+            // ChannelSlider-style flat recessed progress track when showBar is true.
+            RecessedWell {
+                id: osdTrack
                 visible: root.showBar
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 78
+                width: parent.width - 80
                 height: 10
-                radius: 5
-                color: Theme.trackBg
-                clip: true
+                fillColor: Theme.flintWell
 
                 Rectangle {
+                    id: osdFill
                     anchors.left: parent.left
+                    anchors.leftMargin: 1
                     anchors.top: parent.top
+                    anchors.topMargin: 1
                     anchors.bottom: parent.bottom
-                    width: root.muted ? 0 : Math.round(parent.width * root.value)
-                    radius: 5
-                    color: root.rawValue > 1.0 ? Theme.accent : Theme.trackFill
+                    anchors.bottomMargin: 1
+                    width: root.muted ? 0 : Math.max(0, Math.round((parent.width - 2) * root.value))
+                    radius: 0
+                    color: root.rawValue > 1.0 ? Theme.sparkAmber : Theme.chalkSurface
 
                     Behavior on width {
                         NumberAnimation {
@@ -115,17 +125,28 @@ PanelWindow {
                         }
                     }
                 }
+
+                Rectangle {
+                    visible: !root.muted && osdFill.width > 0
+                    x: Math.max(1, Math.min(osdTrack.width - 3, osdFill.x + osdFill.width - Theme.sparkLineWidth))
+                    y: 1
+                    width: Theme.sparkLineWidth
+                    height: Math.max(0, osdTrack.height - 2)
+                    radius: 0
+                    color: Theme.sparkAmber
+                }
             }
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.labelText
-                color: Theme.inkHi
-                font.family: Theme.fontSans
-                font.pixelSize: 12
-                font.weight: Font.Medium
+                color: Theme.chalkText
+                font.family: Theme.fontMono
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
+                font.features: ({ "tnum": 1 })
                 elide: Text.ElideRight
-                width: root.showBar ? 38 : (parent.width - 34)
+                width: root.showBar ? 40 : (parent.width - 34)
                 horizontalAlignment: root.showBar ? Text.AlignRight : Text.AlignLeft
             }
         }

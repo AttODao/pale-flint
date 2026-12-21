@@ -4,8 +4,8 @@ import QtQuick
 import "../core"
 import "../components"
 
-// Floating monochrome + #211E55 Quick Note markdown scratchpad (Feature J2).
-// Respects 40px StatusBar and 52px 3-button NavBar; flushes save on close.
+// Floating Architectural Mineral Quick Note markdown scratchpad (Feature J2).
+// Respects StatusBar and NavBar; flushes save on close.
 OverlayPanelWindow {
     id: root
 
@@ -70,23 +70,32 @@ OverlayPanelWindow {
         onTriggered: root.confirmClear = false
     }
 
-    Surface {
+    ChamferSurface {
         id: card
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: parent.top
-            anchors.topMargin: Profile.barHeight + 16
-            width: Math.min(parent.width - 32, Profile.isTablet ? 580 : 520)
-            height: Math.min(parent.height - Profile.barHeight - Profile.navBarHeight - 32, Profile.isTablet ? 520 : 480)
-            opacity: root.active ? 1.0 : 0.0
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: Profile.barHeight + 16
+        width: Math.min(parent.width - 32, Profile.isTablet ? 580 : 520)
+        height: Math.min(parent.height - Profile.barHeight - Profile.navBarHeight - 32, Profile.isTablet ? 520 : 480)
+        chamferTL: false
+        chamferTR: true
+        chamferBL: true
+        chamferBR: false
+        chamferSize: Theme.chamferLg
+        fillColor: Theme.flintBase
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        insetHairline: true
+        topSparkActive: true
+        sparkColor: Theme.sparkAmber
+        opacity: root.active ? 1.0 : 0.0
 
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Theme.motionStandard
-                    easing.type: Easing.OutCubic
-                }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.motionStandard
+                easing.type: Easing.OutCubic
             }
-            radius: 22
-            elevation: "panel"
+        }
 
             Column {
                 anchors.fill: parent
@@ -105,19 +114,20 @@ OverlayPanelWindow {
 
                         Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 8
-                            height: 8
-                            radius: 4
-                            color: (root.isSaving || root.isDirty) ? Theme.accent : Theme.inkMuted
+                            width: 7
+                            height: 7
+                            radius: 0
+                            color: (root.isSaving || root.isDirty) ? Theme.sparkAmber : Theme.flintTextMuted
                         }
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Quick Note"
-                            color: Theme.inkHi
-                            font.family: Theme.fontSans
-                            font.pixelSize: 15
-                            font.weight: Font.DemiBold
+                            text: "QUICK NOTE"
+                            color: Theme.chalkText
+                            font.family: Theme.fontMono
+                            font.pixelSize: 12
+                            font.weight: Font.Bold
+                            font.letterSpacing: 1.0
                         }
                     }
 
@@ -181,14 +191,13 @@ OverlayPanelWindow {
                     }
                 }
 
-                // Scrollable Markdown Editor
-                Rectangle {
+                // Scrollable Markdown Editor inside RecessedWell
+                RecessedWell {
                     width: parent.width
                     height: Math.max(120, parent.height - 96)
-                    radius: 14
-                    color: Theme.surfaceTonal
-                    border.width: 1
-                    border.color: noteEdit.activeFocus ? Theme.accent : Theme.hairline
+                    fillColor: Theme.flintWell
+                    topBorderColor: noteEdit.activeFocus ? Theme.sparkAmber : Theme.wellBorder
+                    bottomBorderColor: noteEdit.activeFocus ? Theme.sparkAmber : Theme.wellCatchlight
                     clip: true
 
                     Flickable {
@@ -216,9 +225,9 @@ OverlayPanelWindow {
                             height: Math.max(editorFlick.height, contentHeight + 16)
                             wrapMode: TextEdit.Wrap
                             selectByMouse: true
-                            color: Theme.inkHi
-                            selectionColor: Theme.accent
-                            selectedTextColor: Theme.accentFg
+                            color: Theme.chalkText
+                            selectionColor: Theme.chalkSurface
+                            selectedTextColor: Theme.inkOnChalk
                             font.family: Theme.fontMono
                             font.pixelSize: 14
                             onActiveFocusChanged: {
@@ -252,19 +261,21 @@ OverlayPanelWindow {
                     Text {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.isSaving ? "Saving…" : (root.isDirty ? "Unsaved" : "Saved")
-                        color: Theme.inkMuted
-                        font.family: Theme.fontSans
-                        font.pixelSize: 11
+                        text: root.isSaving ? "SAVING…" : (root.isDirty ? "UNSAVED" : "SAVED")
+                        color: (root.isSaving || root.isDirty) ? Theme.sparkAmber : Theme.flintTextMuted
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                        font.letterSpacing: 0.6
                     }
 
                     Text {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        text: (root.noteStats.lines || 0) + " lines · " + (root.noteStats.chars || 0) + " chars"
-                        color: Theme.inkMuted
+                        text: (root.noteStats.lines || 0) + " LINES · " + (root.noteStats.chars || 0) + " CHARS"
+                        color: Theme.flintTextMuted
                         font.family: Theme.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: 10
+                        font.features: ({ "tnum": 1 })
                     }
                 }
             }

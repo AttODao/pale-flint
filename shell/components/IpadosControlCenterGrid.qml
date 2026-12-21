@@ -3,11 +3,11 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../core"
 
-// iPadOS-style 1-screen no-scroll modular Control Center grid sized cleanly for
+// Architectural Mineral 1-screen no-scroll modular Control Center grid sized cleanly for
 // both 1600x1068 landscape and 1068x1600 portrait inside QuickSettingsShade.
 // - Row 1: 2x2 Connectivity module + MPRIS Media card
-// - Row 2: 2x2 square quick tiles + Brightness/Volume VerticalPillSliders & mixer toggle
-// - Row 3: Compact icon tile strip
+// - Row 2: 2x2 square quick tiles (dark-only mineral indicator) + Brightness/Volume ChannelSliders & mixer toggle
+// - Row 3: Compact chamfered icon tile strip
 Item {
     id: root
 
@@ -53,6 +53,7 @@ Item {
     readonly property bool refreshRateVisible: !!(displayModeService && displayModeService.available && displayModeService.availableRates && displayModeService.availableRates.length > 1)
     readonly property bool chargeLimitVisible: !!(chargeLimitService && chargeLimitService.supported)
     readonly property bool hasMediaPlayer: !!(mprisService && mprisService.hasPlayer)
+    readonly property int streamCount: (audioService && audioService.appStreams) ? audioService.appStreams.length : 0
 
     implicitWidth: 392
     implicitHeight: gridCol.implicitHeight
@@ -86,21 +87,27 @@ Item {
         Column {
             anchors.centerIn: parent
             anchors.horizontalCenterOffset: cell.expandable ? -6 : 0
-            spacing: 3
+            spacing: 4
 
-            Rectangle {
+            ChamferSurface {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: 42
-                height: 42
-                radius: 21
-                color: cell.checked ? Theme.accent : Theme.surfaceHigh
-                border.width: 1
-                border.color: cell.checked ? Theme.accent : Theme.hairline
+                height: 40
+                chamferTL: false
+                chamferTR: true
+                chamferBL: false
+                chamferBR: false
+                chamferSize: Theme.chamferSm
+                fillColor: cell.checked ? Theme.chalkSurface : Theme.flintWell
+                borderColor: cell.checked ? Theme.chalkSurface : Theme.hairlineOuter
+                borderWidth: Theme.borderWidth
+                cornerNotch: cell.checked
+                sparkColor: Theme.sparkAmber
 
                 Text {
                     anchors.centerIn: parent
                     text: cell.iconText
-                    color: cell.checked ? Theme.accentFg : Theme.inkHi
+                    color: cell.checked ? Theme.inkOnChalk : Theme.chalkText
                     font.family: Theme.fontMono
                     font.pixelSize: 18
                 }
@@ -109,11 +116,12 @@ Item {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(implicitWidth, cell.width - (cell.expandable ? 18 : 6))
-                text: cell.labelText
-                color: Theme.inkMuted
-                font.family: Theme.fontSans
+                text: String(cell.labelText || "").toUpperCase()
+                color: cell.checked ? Theme.chalkText : Theme.flintTextMuted
+                font.family: Theme.fontMono
                 font.pixelSize: 10
-                font.weight: Font.Medium
+                font.weight: Font.DemiBold
+                font.letterSpacing: 0.6
                 elide: Text.ElideRight
             }
         }
@@ -129,7 +137,7 @@ Item {
             Text {
                 anchors.centerIn: parent
                 text: "󰅀"
-                color: Theme.inkMuted
+                color: Theme.flintTextMuted
                 font.family: Theme.fontMono
                 font.pixelSize: 13
             }
@@ -143,7 +151,7 @@ Item {
         }
     }
 
-    component SquareTile: Rectangle {
+    component SquareTile: ChamferSurface {
         id: sqTile
 
         property string iconText: ""
@@ -152,12 +160,18 @@ Item {
 
         signal tapped()
 
-        radius: 20
-        color: sqTap.pressed
+        chamferTL: false
+        chamferTR: true
+        chamferBL: false
+        chamferBR: false
+        chamferSize: Theme.chamferMd
+        fillColor: sqTap.pressed
             ? Theme.surfacePress
-            : (sqTile.checked ? Theme.accent : Theme.surfaceTonal)
-        border.width: 1
-        border.color: sqTile.checked ? Theme.accent : Theme.hairline
+            : (sqTile.checked ? Theme.chalkSurface : Theme.flintPlate)
+        borderColor: sqTile.checked ? Theme.chalkSurface : Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        cornerNotch: sqTile.checked
+        sparkColor: Theme.sparkAmber
 
         Column {
             anchors.centerIn: parent
@@ -166,7 +180,7 @@ Item {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: sqTile.iconText
-                color: sqTile.checked ? Theme.accentFg : Theme.inkHi
+                color: sqTile.checked ? Theme.inkOnChalk : Theme.chalkText
                 font.family: Theme.fontMono
                 font.pixelSize: 20
             }
@@ -175,11 +189,12 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(implicitWidth, sqTile.width - 10)
                 horizontalAlignment: Text.AlignHCenter
-                text: sqTile.labelText
-                color: sqTile.checked ? Theme.accentFg : Theme.inkMuted
-                font.family: Theme.fontSans
+                text: String(sqTile.labelText || "").toUpperCase()
+                color: sqTile.checked ? Theme.inkOnChalk : Theme.flintTextMuted
+                font.family: Theme.fontMono
                 font.pixelSize: 10
-                font.weight: Font.Medium
+                font.weight: Font.DemiBold
+                font.letterSpacing: 0.6
                 elide: Text.ElideRight
             }
         }
@@ -191,7 +206,7 @@ Item {
         }
     }
 
-    component StripIconButton: Rectangle {
+    component StripIconButton: ChamferSurface {
         id: stripBtn
 
         property string iconText: ""
@@ -202,12 +217,18 @@ Item {
 
         width: 44
         height: 44
-        radius: 15
-        color: stripTap.pressed
+        chamferTL: false
+        chamferTR: true
+        chamferBL: false
+        chamferBR: false
+        chamferSize: Theme.chamferSm
+        fillColor: stripTap.pressed
             ? Theme.surfacePress
-            : (stripBtn.checked ? Theme.accent : Theme.surfaceHigh)
-        border.width: 1
-        border.color: stripBtn.checked ? Theme.accent : Theme.hairline
+            : (stripBtn.checked ? Theme.chalkSurface : Theme.flintWell)
+        borderColor: stripBtn.checked ? Theme.chalkSurface : Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        cornerNotch: stripBtn.checked
+        sparkColor: Theme.sparkAmber
 
         Accessible.role: Accessible.Button
         Accessible.name: stripBtn.accessibleLabel
@@ -215,7 +236,7 @@ Item {
         Text {
             anchors.centerIn: parent
             text: stripBtn.iconText
-            color: stripBtn.checked ? Theme.accentFg : Theme.inkHi
+            color: stripBtn.checked ? Theme.inkOnChalk : Theme.chalkText
             font.family: Theme.fontMono
             font.pixelSize: 18
         }
@@ -237,13 +258,20 @@ Item {
             width: parent.width
             spacing: root.moduleGap
 
-            Surface {
+            ChamferSurface {
                 id: connModule
                 objectName: "ipadosConnModule"
                 width: root.colWidth
                 height: 152
-                radius: 24
-                elevation: "tonal"
+                chamferTL: false
+                chamferTR: true
+                chamferBL: false
+                chamferBR: false
+                chamferSize: Theme.chamferMd
+                fillColor: Theme.flintPlate
+                borderColor: Theme.hairlineOuter
+                borderWidth: Theme.borderWidth
+                insetHairline: true
 
                 Grid {
                     anchors.fill: parent
@@ -304,13 +332,22 @@ Item {
                 }
             }
 
-            Surface {
+            ChamferSurface {
                 id: mediaCard
                 objectName: "ipadosMediaCard"
                 width: root.rightColWidth
                 height: 152
-                radius: 24
-                elevation: "tonal"
+                chamferTL: false
+                chamferTR: true
+                chamferBL: false
+                chamferBR: false
+                chamferSize: Theme.chamferMd
+                fillColor: Theme.flintPlate
+                borderColor: Theme.hairlineOuter
+                borderWidth: Theme.borderWidth
+                insetHairline: true
+                topSparkActive: !!(root.mprisService && root.mprisService.isPlaying)
+                sparkColor: Theme.sparkAmber
 
                 Column {
                     anchors.fill: parent
@@ -324,12 +361,15 @@ Item {
                         Rectangle {
                             width: 40
                             height: 40
-                            radius: 10
-                            color: root.hasMediaPlayer ? Theme.accent : Theme.surfaceHigh
+                            radius: 0
+                            color: root.hasMediaPlayer ? Theme.flintWell : Theme.flintBase
+                            border.width: Theme.borderWidth
+                            border.color: (root.mprisService && root.mprisService.isPlaying) ? Theme.sparkAmber : Theme.hairlineOuter
                             clip: true
 
                             Image {
                                 anchors.fill: parent
+                                anchors.margins: 1
                                 source: (root.mprisService && root.mprisService.trackArtUrl)
                                     ? String(root.mprisService.trackArtUrl)
                                     : ""
@@ -342,7 +382,7 @@ Item {
                                 anchors.centerIn: parent
                                 visible: !(root.hasMediaPlayer && root.mprisService && root.mprisService.trackArtUrl && String(root.mprisService.trackArtUrl).length > 0)
                                 text: "󰎈"
-                                color: root.hasMediaPlayer ? Theme.accentFg : Theme.inkMuted
+                                color: root.hasMediaPlayer ? Theme.sparkAmber : Theme.flintTextMuted
                                 font.family: Theme.fontMono
                                 font.pixelSize: 16
                             }
@@ -359,8 +399,8 @@ Item {
                                     ? ((root.mprisService && root.mprisService.trackTitle && String(root.mprisService.trackTitle).length > 0)
                                         ? String(root.mprisService.trackTitle)
                                         : ((root.mprisService && root.mprisService.identity) ? String(root.mprisService.identity) : "Now Playing"))
-                                    : "No Media"
-                                color: root.hasMediaPlayer ? Theme.inkHi : Theme.inkMuted
+                                    : "NO MEDIA"
+                                color: root.hasMediaPlayer ? Theme.chalkText : Theme.flintTextMuted
                                 font.family: Theme.fontSans
                                 font.pixelSize: 13
                                 font.weight: Font.DemiBold
@@ -371,10 +411,11 @@ Item {
                                 width: parent.width
                                 text: root.hasMediaPlayer && root.mprisService
                                     ? String(root.mprisService.trackArtist || root.mprisService.trackAlbum || "")
-                                    : "Idle"
-                                color: Theme.inkMuted
-                                font.family: Theme.fontSans
-                                font.pixelSize: 11
+                                    : "IDLE"
+                                color: Theme.flintTextMuted
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                font.letterSpacing: 0.6
                                 elide: Text.ElideRight
                             }
                         }
@@ -394,6 +435,7 @@ Item {
                             iconText: "󰒮"
                             variant: "tonal"
                             buttonSize: 40
+                            radius: Theme.chamferSm
                             enabled: root.hasMediaPlayer
                             opacity: root.hasMediaPlayer ? 1.0 : 0.45
                             accessibleLabel: "Previous track"
@@ -405,6 +447,7 @@ Item {
                             iconText: (root.mprisService && root.mprisService.isPlaying) ? "󰏤" : "󰐊"
                             variant: root.hasMediaPlayer ? "accent" : "tonal"
                             buttonSize: 40
+                            radius: Theme.chamferSm
                             enabled: root.hasMediaPlayer
                             opacity: root.hasMediaPlayer ? 1.0 : 0.45
                             accessibleLabel: "Play or pause"
@@ -416,6 +459,7 @@ Item {
                             iconText: "󰒭"
                             variant: "tonal"
                             buttonSize: 40
+                            radius: Theme.chamferSm
                             enabled: root.hasMediaPlayer
                             opacity: root.hasMediaPlayer ? 1.0 : 0.45
                             accessibleLabel: "Next track"
@@ -426,7 +470,7 @@ Item {
             }
         }
 
-        // Row 2: 2x2 Square Quick Tiles + Brightness/Volume VerticalPillSliders & Mixer pill
+        // Row 2: 2x2 Square Quick Tiles + Brightness/Volume ChannelSliders & Mixer button
         Row {
             width: parent.width
             spacing: root.moduleGap
@@ -467,14 +511,46 @@ Item {
                     onTapped: Config.setStateValue("nightlight.enabled", !root.nightlightEnabled)
                 }
 
-                SquareTile {
+                // Dark-only mineral indicator (Light/Dark toggle removed).
+                RecessedWell {
                     objectName: "ipadosThemeModeTile"
                     width: parent.tileW
                     height: parent.tileH
-                    iconText: Theme.isDark ? "󰖔" : "󰖙"
-                    labelText: Theme.isDark ? "Dark" : "Light"
-                    checked: Theme.isLight
-                    onTapped: Theme.toggleMode()
+                    chamferTR: true
+                    chamferSize: Theme.chamferMd
+                    fillColor: Theme.flintWell
+
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 4
+
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 6
+                            height: 6
+                            radius: 0
+                            color: Theme.sparkAmber
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "DARK"
+                            color: Theme.chalkText
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                            font.letterSpacing: 0.8
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "MINERAL"
+                            color: Theme.flintTextMuted
+                            font.family: Theme.fontMono
+                            font.pixelSize: 9
+                            font.letterSpacing: 0.6
+                        }
+                    }
                 }
 
                 SquareTile {
@@ -495,11 +571,13 @@ Item {
                 height: 152
                 spacing: root.sliderGap
 
-                VerticalPillSlider {
+                ChannelSlider {
                     id: brightnessSlider
                     objectName: "ipadosBrightnessSlider"
+                    orientation: Qt.Vertical
                     width: root.sliderWidth
                     height: 152
+                    cornerChamfer: Theme.chamferMd
                     iconText: "󰃠"
                     interactive: root.brightnessService !== null
                     value: root.brightnessService ? root.brightnessService.brightness : 0.7
@@ -508,11 +586,13 @@ Item {
                     }
                 }
 
-                VerticalPillSlider {
+                ChannelSlider {
                     id: volumeSlider
                     objectName: "ipadosVolumeSlider"
+                    orientation: Qt.Vertical
                     width: root.sliderWidth
                     height: 152
+                    cornerChamfer: Theme.chamferMd
                     iconText: (root.audioService && root.audioService.muted) ? "󰝟" : "󰕾"
                     interactive: root.audioService !== null
                     value: root.audioService ? root.audioService.volume : 0.5
@@ -521,17 +601,23 @@ Item {
                     }
                 }
 
-                Rectangle {
+                ChamferSurface {
                     id: mixerToggleBtn
                     objectName: "ipadosMixerToggleBtn"
                     width: root.mixerBtnWidth
                     height: 152
-                    radius: 19
-                    color: mixerTap.pressed
+                    chamferTL: false
+                    chamferTR: true
+                    chamferBL: false
+                    chamferBR: false
+                    chamferSize: Theme.chamferMd
+                    fillColor: mixerTap.pressed
                         ? Theme.surfacePress
-                        : (root.mixerExpanded ? Theme.accent : Theme.surfaceTonal)
-                    border.width: 1
-                    border.color: root.mixerExpanded ? Theme.accent : Theme.hairline
+                        : (root.mixerExpanded ? Theme.chalkSurface : Theme.flintPlate)
+                    borderColor: root.mixerExpanded ? Theme.chalkSurface : Theme.hairlineOuter
+                    borderWidth: Theme.borderWidth
+                    cornerNotch: root.mixerExpanded
+                    sparkColor: Theme.sparkAmber
 
                     Column {
                         anchors.centerIn: parent
@@ -540,7 +626,7 @@ Item {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "󰓃"
-                            color: root.mixerExpanded ? Theme.accentFg : Theme.inkHi
+                            color: root.mixerExpanded ? Theme.inkOnChalk : Theme.chalkText
                             font.family: Theme.fontMono
                             font.pixelSize: 16
                         }
@@ -548,33 +634,28 @@ Item {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: root.mixerExpanded ? "󰅃" : "󰅀"
-                            color: root.mixerExpanded ? Theme.accentFg : Theme.inkMuted
+                            color: root.mixerExpanded ? Theme.inkOnChalk : Theme.flintTextMuted
                             font.family: Theme.fontMono
                             font.pixelSize: 14
                         }
                     }
 
-                    Rectangle {
-                        visible: !!(root.audioService && root.audioService.appStreams && root.audioService.appStreams.length > 0)
+                    InlayBadge {
+                        visible: root.streamCount > 0
                         anchors.top: parent.top
                         anchors.right: parent.right
-                        anchors.topMargin: 6
-                        anchors.rightMargin: 6
-                        width: 16
-                        height: 16
-                        radius: 8
-                        color: root.mixerExpanded ? Theme.accentFg : Theme.accent
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: (root.audioService && root.audioService.appStreams)
-                                ? String(root.audioService.appStreams.length)
-                                : ""
-                            color: root.mixerExpanded ? Theme.accent : Theme.accentFg
-                            font.family: Theme.fontMono
-                            font.pixelSize: 10
-                            font.weight: Font.Bold
-                        }
+                        anchors.topMargin: 5
+                        anchors.rightMargin: 5
+                        text: String(root.streamCount)
+                        active: !root.mixerExpanded
+                        showCornerNotch: false
+                        chamferSize: Theme.chamferSm
+                        horizontalPadding: 4
+                        verticalPadding: 1
+                        fontPixelSize: 9
+                        inactiveFillColor: Theme.flintWell
+                        inactiveTextColor: Theme.sparkAmber
+                        borderColor: Theme.sparkAmber
                     }
 
                     TapHandler {
@@ -587,12 +668,18 @@ Item {
         }
 
         // Row 3: Compact Icon Tile Strip
-        Surface {
+        ChamferSurface {
             objectName: "ipadosTileStrip"
             width: parent.width
             height: 58
-            radius: 20
-            elevation: "tonal"
+            chamferTL: false
+            chamferTR: true
+            chamferBL: false
+            chamferBR: false
+            chamferSize: Theme.chamferMd
+            fillColor: Theme.flintPlate
+            borderColor: Theme.hairlineOuter
+            borderWidth: Theme.borderWidth
 
             Row {
                 anchors.centerIn: parent

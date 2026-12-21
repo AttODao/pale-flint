@@ -21,12 +21,6 @@ OverlayPanelWindow {
     onDismissRequested: root.close()
 
     readonly property bool autoRotateEnabled: !Config.tablet || Config.tablet.autoRotate !== false
-    readonly property string blurSetting: {
-        const b = Config.theme ? Config.theme.blur : null;
-        if (b === true) return "on";
-        if (b === false) return "off";
-        return "auto";
-    }
 
     readonly property var defaultQsTiles: Profile.isTablet
         ? QuickSettingsLayoutModel.DEFAULT_TABLET_TILES
@@ -67,14 +61,23 @@ OverlayPanelWindow {
         Config.setStateValue("quickSettings.tiles", cur);
     }
 
-    Surface {
+    ChamferSurface {
         anchors.horizontalCenter: parent.horizontalCenter
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.verticalCenterOffset: -Math.round(Profile.navBarHeight / 2)
-            width: Math.min(parent.width - 32, 480)
-            height: Math.min(parent.height - 96 - Profile.navBarHeight, settingsCol.implicitHeight + 40)
-            radius: 22
-            elevation: "panel"
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: -Math.round(Profile.navBarHeight / 2)
+        width: Math.min(parent.width - 32, 480)
+        height: Math.min(parent.height - 96 - Profile.navBarHeight, settingsCol.implicitHeight + 40)
+        chamferTL: false
+        chamferTR: true
+        chamferBL: true
+        chamferBR: false
+        chamferSize: Theme.chamferLg
+        fillColor: Theme.flintBase
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        insetHairline: true
+        topSparkActive: true
+        sparkColor: Theme.sparkAmber
 
             Flickable {
                 anchors.fill: parent
@@ -106,11 +109,12 @@ OverlayPanelWindow {
                         Text {
                             anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Settings"
-                            color: Theme.inkHi
-                            font.family: Theme.fontSans
-                            font.pixelSize: 16
-                            font.weight: Font.DemiBold
+                            text: "SETTINGS"
+                            color: Theme.chalkText
+                            font.family: Theme.fontMono
+                            font.pixelSize: 13
+                            font.weight: Font.Bold
+                            font.letterSpacing: 1.0
                         }
 
                         IconButton {
@@ -118,54 +122,60 @@ OverlayPanelWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             iconText: "✕"
                             variant: "ghost"
+                            radius: Theme.chamferSm
                             buttonSize: 34
                             accessibleLabel: "Close settings"
                             onClicked: root.close()
                         }
                     }
 
-                    SegmentedChoiceRow {
+                    // Dark-only mineral theme indicator (Light/Dark toggle removed)
+                    RecessedWell {
                         width: parent.width
-                        title: "Appearance"
-                        optionWidth: 96
-                        fontSize: 13
-                        currentValue: Theme.mode
-                        options: [
-                            { value: "dark", label: "Dark" },
-                            { value: "light", label: "Light" }
-                        ]
-                        onSelected: function(v) { Theme.setMode(v); }
+                        height: 36
+                        fillColor: Theme.flintWell
+
+                        Row {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 8
+
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 6
+                                height: 6
+                                radius: 0
+                                color: Theme.sparkAmber
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "ARCHITECTURAL MINERAL // DARK"
+                                color: Theme.chalkText
+                                font.family: Theme.fontMono
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                font.letterSpacing: 0.8
+                            }
+                        }
                     }
 
                     SegmentedChoiceRow {
                         width: parent.width
                         title: "Palette Preset"
-                        optionWidth: 120
-                        fontSize: 13
+                        optionWidth: 112
+                        fontSize: Theme.px(11)
+                        monospace: true
                         currentValue: Theme.preset
                         options: [
+                            { value: "architectural-mineral", label: "Mineral" },
                             { value: "monochrome", label: "Monochrome" },
                             { value: "everforest", label: "Everforest" }
                         ]
                         onSelected: function(v) {
                             Config.setStateValue("theme.customPalettePath", "");
                             Config.setStateValue("theme.preset", v);
-                        }
-                    }
-
-                    SegmentedChoiceRow {
-                        width: parent.width
-                        title: "Backdrop Blur"
-                        optionWidth: 84
-                        fontSize: 13
-                        currentValue: root.blurSetting
-                        options: [
-                            { value: "auto", label: "Auto" },
-                            { value: "on", label: "On" },
-                            { value: "off", label: "Off" }
-                        ]
-                        onSelected: function(v) {
-                            Config.setStateValue("theme.blur", v === "on" ? true : (v === "off" ? false : null));
                         }
                     }
 
@@ -243,26 +253,31 @@ OverlayPanelWindow {
                             spacing: 8
 
                             Text {
-                                text: "Extra Dim Intensity"
-                                color: Theme.inkMuted
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
+                                text: "EXTRA DIM INTENSITY"
+                                color: Theme.flintTextMuted
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
                                 font.weight: Font.DemiBold
+                                font.letterSpacing: 0.8
                             }
 
                             Text {
                                 text: root.extraDimOverlay
                                     ? (Math.round(root.extraDimOverlay.dimIntensity * 100) + "%")
                                     : "35%"
-                                color: Theme.inkHi
+                                color: Theme.chalkText
                                 font.family: Theme.fontMono
-                                font.pixelSize: 12
+                                font.pixelSize: 11
+                                font.features: ({ "tnum": 1 })
                             }
                         }
 
-                        PillSlider {
+                        ChannelSlider {
                             width: parent.width
+                            height: 40
+                            orientation: Qt.Horizontal
                             iconText: "󰃞"
+                            label: "DIM"
                             value: root.extraDimOverlay
                                 ? Math.max(0.0, Math.min(1.0, (root.extraDimOverlay.dimIntensity - 0.10) / 0.65))
                                 : 0.38
@@ -397,26 +412,31 @@ OverlayPanelWindow {
                             Text {
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: "Surface Opacity"
-                                color: Theme.inkMuted
-                                font.family: Theme.fontSans
-                                font.pixelSize: Theme.px(12)
+                                text: "SURFACE OPACITY"
+                                color: Theme.flintTextMuted
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
                                 font.weight: Font.DemiBold
+                                font.letterSpacing: 0.8
                             }
 
                             Text {
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: Math.round(Theme.surfaceOpacity * 100) + "%"
-                                color: Theme.inkHi
+                                color: Theme.chalkText
                                 font.family: Theme.fontMono
-                                font.pixelSize: Theme.px(12)
+                                font.pixelSize: 11
+                                font.features: ({ "tnum": 1 })
                             }
                         }
 
-                        PillSlider {
+                        ChannelSlider {
                             width: parent.width
+                            height: 40
+                            orientation: Qt.Horizontal
                             iconText: "󰗘"
+                            label: "OPACITY"
                             value: Math.max(0.0, Math.min(1.0, (Theme.surfaceOpacity - 0.65) / 0.35))
                             onMoved: function(v) {
                                 const op = 0.65 + Math.max(0.0, Math.min(1.0, v)) * 0.35;
@@ -431,11 +451,12 @@ OverlayPanelWindow {
                         spacing: 6
 
                         Text {
-                            text: "Quick Settings Tiles"
-                            color: Theme.inkMuted
-                            font.family: Theme.fontSans
-                            font.pixelSize: Theme.px(12)
+                            text: "QUICK SETTINGS TILES"
+                            color: Theme.flintTextMuted
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
                             font.weight: Font.DemiBold
+                            font.letterSpacing: 0.8
                         }
 
                         Flow {
@@ -444,31 +465,20 @@ OverlayPanelWindow {
 
                             Repeater {
                                 model: root.allQsTileIds
-                                delegate: Rectangle {
+                                delegate: InlayBadge {
                                     id: qsTileChip
                                     required property string modelData
                                     readonly property bool enabledTile: root.activeQsTiles.indexOf(modelData) !== -1
-                                    height: 30
-                                    width: qsChipTxt.implicitWidth + 20
-                                    radius: Theme.radiusPill
-                                    color: enabledTile ? Theme.accent : Theme.surfaceTonal
-                                    border.width: 1
-                                    border.color: enabledTile ? Theme.accent : Theme.hairline
-
-                                    Text {
-                                        id: qsChipTxt
-                                        anchors.centerIn: parent
-                                        text: QuickSettingsLayoutModel.tileLabel(qsTileChip.modelData)
-                                        color: qsTileChip.enabledTile ? Theme.accentFg : Theme.inkMuted
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: Theme.px(11)
-                                        font.weight: Font.Medium
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: root.toggleQsTile(qsTileChip.modelData)
-                                    }
+                                    text: QuickSettingsLayoutModel.tileLabel(qsTileChip.modelData)
+                                    uppercase: false
+                                    active: qsTileChip.enabledTile
+                                    showCornerNotch: qsTileChip.enabledTile
+                                    chamferSize: Theme.chamferSm
+                                    fontPixelSize: Theme.px(11)
+                                    horizontalPadding: 10
+                                    verticalPadding: 6
+                                    clickable: true
+                                    onClicked: root.toggleQsTile(qsTileChip.modelData)
                                 }
                             }
                         }

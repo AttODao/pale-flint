@@ -68,7 +68,7 @@ Surface {
     readonly property bool scanning: !!(networkService && networkService.scanning)
 
     elevation: "tonal"
-    radius: Theme.radiusMd
+    radius: Theme.chamferMd
     implicitHeight: drawerCol.implicitHeight + 20
 
     function _submitPassword() {
@@ -129,32 +129,37 @@ Surface {
                 anchors.left: parent.left
                 anchors.leftMargin: 4
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Wi-Fi"
-                color: Theme.inkHi
-                font.family: Theme.fontSans
-                font.pixelSize: 13
-                font.weight: Font.DemiBold
+                text: "WI-FI"
+                color: Theme.chalkText
+                font.family: Theme.fontMono
+                font.pixelSize: 11
+                font.weight: Font.Bold
+                font.letterSpacing: 0.8
             }
 
-            Rectangle {
+            ChamferSurface {
                 id: scanBtn
                 objectName: "wifiScanBtn"
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 height: Profile.isTablet ? 40 : 30
                 width: Math.max(Profile.isTablet ? 78 : 64, scanLabel.implicitWidth + 24)
-                radius: Math.round(height / 2)
-                color: scanTap.pressed
+                chamferTL: false
+                chamferTR: true
+                chamferBL: false
+                chamferBR: false
+                chamferSize: Theme.chamferSm
+                fillColor: scanTap.pressed
                     ? Theme.surfacePress
-                    : ((!Profile.isTablet && scanHover.hovered) ? Theme.surfaceHigh : Theme.surfaceSolid)
-                border.width: 1
-                border.color: Theme.hairline
+                    : ((!Profile.isTablet && scanHover.hovered) ? Theme.surfaceHigh : Theme.flintWell)
+                borderColor: Theme.hairlineOuter
+                borderWidth: Theme.borderWidth
 
                 Text {
                     id: scanLabel
                     anchors.centerIn: parent
                     text: root.scanning ? "スキャン中..." : "スキャン"
-                    color: Theme.inkHi
+                    color: Theme.chalkText
                     font.family: Theme.fontSans
                     font.pixelSize: 12
                     font.weight: Font.Medium
@@ -200,16 +205,20 @@ Surface {
         }
 
         // Inline WPA password prompt
-        Rectangle {
+        ChamferSurface {
             id: pwBox
             objectName: "wifiPasswordBox"
             visible: root.passwordPromptSsid.length > 0
             width: parent.width
             implicitHeight: pwCol.implicitHeight + 16
-            radius: Theme.radiusSm
-            color: Theme.surfaceSolid
-            border.width: 1
-            border.color: Theme.hairline
+            chamferTL: false
+            chamferTR: true
+            chamferBL: false
+            chamferBR: false
+            chamferSize: Theme.chamferSm
+            fillColor: Theme.flintBase
+            borderColor: Theme.hairlineOuter
+            borderWidth: Theme.borderWidth
 
             Column {
                 id: pwCol
@@ -222,7 +231,7 @@ Surface {
                 Text {
                     width: parent.width
                     text: root.passwordPromptSsid + " のパスワード"
-                    color: Theme.inkHi
+                    color: Theme.chalkText
                     font.family: Theme.fontSans
                     font.pixelSize: 12
                     font.weight: Font.Medium
@@ -233,13 +242,12 @@ Surface {
                     width: parent.width
                     spacing: 6
 
-                    Rectangle {
+                    RecessedWell {
                         width: parent.width - showPwBtn.width - 6
                         height: Profile.isTablet ? 48 : 38
-                        radius: Theme.radiusSm
-                        color: Theme.surfaceTonal
-                        border.width: pwInput.activeFocus ? 2 : 1
-                        border.color: pwInput.activeFocus ? Theme.focusRing : Theme.hairline
+                        fillColor: Theme.flintWell
+                        topBorderColor: pwInput.activeFocus ? Theme.sparkAmber : Theme.wellBorder
+                        bottomBorderColor: pwInput.activeFocus ? Theme.sparkAmber : Theme.wellCatchlight
 
                         TextInput {
                             id: pwInput
@@ -248,7 +256,7 @@ Surface {
                             anchors.leftMargin: 10
                             anchors.rightMargin: 10
                             verticalAlignment: TextInput.AlignVCenter
-                            color: Theme.inkHi
+                            color: Theme.chalkText
                             font.family: Theme.fontSans
                             font.pixelSize: 13
                             echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
@@ -267,26 +275,30 @@ Surface {
                             anchors.leftMargin: 10
                             anchors.verticalCenter: parent.verticalCenter
                             text: "WPA パスワード"
-                            color: Theme.inkFaint
+                            color: Theme.flintTextMuted
                             font.family: Theme.fontSans
                             font.pixelSize: 12
                         }
                     }
 
-                    Rectangle {
+                    ChamferSurface {
                         id: showPwBtn
                         objectName: "wifiShowPwBtn"
                         width: Profile.isTablet ? 48 : 38
                         height: Profile.isTablet ? 48 : 38
-                        radius: Theme.radiusSm
-                        color: showPwTap.pressed ? Theme.surfacePress : Theme.surfaceTonal
-                        border.width: 1
-                        border.color: Theme.hairline
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: showPwTap.pressed ? Theme.surfacePress : Theme.flintPlate
+                        borderColor: Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
 
                         Text {
                             anchors.centerIn: parent
                             text: root.showPassword ? "󰈉" : "󰈈"
-                            color: Theme.inkHi
+                            color: Theme.chalkText
                             font.family: Theme.fontMono
                             font.pixelSize: 16
                         }
@@ -303,20 +315,24 @@ Surface {
                     anchors.right: parent.right
                     spacing: 8
 
-                    Rectangle {
+                    ChamferSurface {
                         id: cancelPwBtn
                         objectName: "wifiCancelPwBtn"
                         height: Profile.isTablet ? 44 : 34
                         width: 84
-                        radius: Math.round(height / 2)
-                        color: cancelPwTap.pressed ? Theme.surfacePress : Theme.surfaceTonal
-                        border.width: 1
-                        border.color: Theme.hairline
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: cancelPwTap.pressed ? Theme.surfacePress : Theme.flintPlate
+                        borderColor: Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
 
                         Text {
                             anchors.centerIn: parent
                             text: "キャンセル"
-                            color: Theme.inkHi
+                            color: Theme.chalkText
                             font.family: Theme.fontSans
                             font.pixelSize: 12
                         }
@@ -332,21 +348,29 @@ Surface {
                         }
                     }
 
-                    Rectangle {
+                    ChamferSurface {
                         id: connectBtn
                         objectName: "wifiConnectBtn"
                         height: Profile.isTablet ? 44 : 34
                         width: 84
-                        radius: Math.round(height / 2)
-                        color: connectTap.pressed ? Theme.accentHover : Theme.accent
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: connectTap.pressed ? Theme.chalkText : Theme.chalkSurface
+                        borderColor: Theme.chalkSurface
+                        borderWidth: Theme.borderWidth
+                        cornerNotch: true
+                        sparkColor: Theme.sparkAmber
 
                         Text {
                             anchors.centerIn: parent
                             text: "接続"
-                            color: Theme.accentFg
+                            color: Theme.inkOnChalk
                             font.family: Theme.fontSans
                             font.pixelSize: 12
-                            font.weight: Font.Medium
+                            font.weight: Font.DemiBold
                         }
 
                         TapHandler {
@@ -386,7 +410,7 @@ Surface {
                 Repeater {
                     model: root.entries
 
-                    delegate: Rectangle {
+                    delegate: ChamferSurface {
                         id: netCard
                         required property var modelData
                         required property int index
@@ -399,14 +423,20 @@ Surface {
 
                         width: netListCol.width
                         implicitHeight: netCardCol.implicitHeight
-                        radius: Theme.radiusSm
-                        color: netCard.isActive
-                            ? Theme.accent
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: netCard.isActive
+                            ? Theme.chalkSurface
                             : (rowTap.pressed
                                 ? Theme.surfacePress
-                                : ((!Profile.isTablet && rowHover.hovered) ? Theme.surfaceHigh : "transparent"))
-                        border.width: netCard.isActive ? 0 : 1
-                        border.color: Theme.hairline
+                                : ((!Profile.isTablet && rowHover.hovered) ? Theme.surfaceHigh : Theme.flintWell))
+                        borderColor: netCard.isActive ? Theme.chalkSurface : Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
+                        cornerNotch: netCard.isActive
+                        sparkColor: Theme.sparkAmber
 
                         Column {
                             id: netCardCol
@@ -436,7 +466,7 @@ Surface {
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
                                             text: NetworkListModel.signalIcon(netCard.sigPct)
-                                            color: netCard.isActive ? Theme.accentFg : Theme.inkMuted
+                                            color: netCard.isActive ? Theme.inkOnChalk : Theme.flintTextMuted
                                             font.family: Theme.fontMono
                                             font.pixelSize: 16
                                         }
@@ -445,7 +475,7 @@ Surface {
                                             anchors.verticalCenter: parent.verticalCenter
                                             width: Math.max(40, parent.width - 54)
                                             text: netCard.ssid
-                                            color: netCard.isActive ? Theme.accentFg : Theme.inkHi
+                                            color: netCard.isActive ? Theme.inkOnChalk : Theme.chalkText
                                             font.family: Theme.fontSans
                                             font.pixelSize: 13
                                             font.weight: netCard.isActive ? Font.DemiBold : Font.Normal
@@ -464,30 +494,27 @@ Surface {
                                             visible: netCard.isSecured
                                             anchors.verticalCenter: parent.verticalCenter
                                             text: "󰌾"
-                                            color: netCard.isActive ? Theme.accentFg : Theme.inkMuted
+                                            color: netCard.isActive ? Theme.inkOnChalk : Theme.flintTextMuted
                                             font.family: Theme.fontMono
                                             font.pixelSize: 13
                                         }
 
-                                        Rectangle {
+                                        InlayBadge {
                                             visible: netCard.isActive || netCard.isSaved
                                             anchors.verticalCenter: parent.verticalCenter
-                                            height: 20
-                                            width: badgeText.implicitWidth + 12
-                                            radius: 10
-                                            color: netCard.isActive
-                                                ? Qt.rgba(Theme.accentFg.r, Theme.accentFg.g, Theme.accentFg.b, 0.2)
-                                                : Theme.surfaceHigh
-
-                                            Text {
-                                                id: badgeText
-                                                anchors.centerIn: parent
-                                                text: netCard.isActive ? "接続済み" : "保存済み"
-                                                color: netCard.isActive ? Theme.accentFg : Theme.inkMuted
-                                                font.family: Theme.fontSans
-                                                font.pixelSize: 10
-                                                font.weight: Font.Medium
-                                            }
+                                            text: netCard.isActive ? "接続済み" : "保存済み"
+                                            uppercase: false
+                                            active: netCard.isActive
+                                            showCornerNotch: false
+                                            chamferSize: Theme.chamferSm
+                                            fontPixelSize: 10
+                                            horizontalPadding: 6
+                                            verticalPadding: 2
+                                            activeFillColor: Theme.flintBase
+                                            activeTextColor: Theme.chalkSurface
+                                            inactiveFillColor: Theme.flintPlate
+                                            inactiveTextColor: Theme.flintTextMuted
+                                            borderColor: netCard.isActive ? Theme.flintBase : Theme.hairlineOuter
                                         }
                                     }
 
@@ -511,16 +538,15 @@ Surface {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: Profile.isTablet ? 48 : 38
                                     height: parent.height
-                                    topRightRadius: Theme.radiusSm
-                                    bottomRightRadius: Theme.radiusSm
+                                    radius: 0
                                     color: forgetSavedTap.pressed
-                                        ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.24)
+                                        ? Qt.rgba(Theme.dangerOxide.r, Theme.dangerOxide.g, Theme.dangerOxide.b, 0.24)
                                         : "transparent"
 
                                     Text {
                                         anchors.centerIn: parent
                                         text: "󰆴"
-                                        color: Theme.inkMuted
+                                        color: forgetSavedTap.pressed ? Theme.dangerOxide : Theme.flintTextMuted
                                         font.family: Theme.fontMono
                                         font.pixelSize: 15
                                     }
@@ -552,20 +578,24 @@ Surface {
                                 bottomPadding: 8
                                 spacing: 8
 
-                                Rectangle {
+                                ChamferSurface {
                                     id: disconnectBtn
                                     objectName: "wifiDisconnectBtn_" + netCard.index
                                     height: Profile.isTablet ? 44 : 32
                                     width: Math.max(88, Math.floor((netCardCol.width - 28) / 2))
-                                    radius: Math.round(height / 2)
-                                    color: discTap.pressed
-                                        ? Qt.rgba(Theme.accentFg.r, Theme.accentFg.g, Theme.accentFg.b, 0.3)
-                                        : Qt.rgba(Theme.accentFg.r, Theme.accentFg.g, Theme.accentFg.b, 0.16)
+                                    chamferTL: false
+                                    chamferTR: true
+                                    chamferBL: false
+                                    chamferBR: false
+                                    chamferSize: Theme.chamferSm
+                                    fillColor: discTap.pressed ? Theme.surfacePress : Theme.flintBase
+                                    borderColor: Theme.flintBase
+                                    borderWidth: Theme.borderWidth
 
                                     Text {
                                         anchors.centerIn: parent
                                         text: "切断"
-                                        color: Theme.accentFg
+                                        color: Theme.chalkText
                                         font.family: Theme.fontSans
                                         font.pixelSize: 12
                                         font.weight: Font.Medium
@@ -583,20 +613,24 @@ Surface {
                                     }
                                 }
 
-                                Rectangle {
+                                ChamferSurface {
                                     id: forgetActiveBtn
                                     objectName: "wifiForgetBtn_" + netCard.index
                                     height: Profile.isTablet ? 44 : 32
                                     width: Math.max(88, Math.floor((netCardCol.width - 28) / 2))
-                                    radius: Math.round(height / 2)
-                                    color: forgetActiveTap.pressed
-                                        ? Qt.rgba(Theme.accentFg.r, Theme.accentFg.g, Theme.accentFg.b, 0.3)
-                                        : Qt.rgba(Theme.accentFg.r, Theme.accentFg.g, Theme.accentFg.b, 0.16)
+                                    chamferTL: false
+                                    chamferTR: true
+                                    chamferBL: false
+                                    chamferBR: false
+                                    chamferSize: Theme.chamferSm
+                                    fillColor: forgetActiveTap.pressed ? Theme.dangerBg : Theme.flintBase
+                                    borderColor: forgetActiveTap.pressed ? Theme.dangerOxide : Theme.flintBase
+                                    borderWidth: Theme.borderWidth
 
                                     Text {
                                         anchors.centerIn: parent
                                         text: "削除"
-                                        color: Theme.accentFg
+                                        color: forgetActiveTap.pressed ? Theme.dangerOxide : Theme.chalkText
                                         font.family: Theme.fontSans
                                         font.pixelSize: 12
                                         font.weight: Font.Medium

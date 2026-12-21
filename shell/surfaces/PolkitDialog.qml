@@ -2,7 +2,7 @@ import QtQuick
 import "../core"
 import "../components"
 
-// Centered monochrome Polkit authentication modal backed by PolkitService.
+// Centered high-contrast Architectural Mineral Polkit authentication modal backed by PolkitService.
 OverlayPanelWindow {
     id: root
 
@@ -34,12 +34,21 @@ OverlayPanelWindow {
         }
     }
 
-    Surface {
+    ChamferSurface {
         anchors.centerIn: parent
         width: Profile.isTablet ? 420 : 380
         implicitHeight: modalColumn.implicitHeight + 40
-        radius: Theme.radiusLg
-        elevation: "solid"
+        chamferTL: false
+        chamferTR: true
+        chamferBL: true
+        chamferBR: false
+        chamferSize: Theme.chamferLg
+        fillColor: Theme.flintBase
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        insetHairline: true
+        topSparkActive: true
+        sparkColor: Theme.sparkAmber
 
         Column {
             id: modalColumn
@@ -53,17 +62,25 @@ OverlayPanelWindow {
                 width: parent.width
                 spacing: 12
 
-                Rectangle {
+                ChamferSurface {
                     width: 40
                     height: 40
-                    radius: 20
-                    color: Theme.accent
+                    chamferTL: false
+                    chamferTR: true
+                    chamferBL: false
+                    chamferBR: false
+                    chamferSize: Theme.chamferSm
+                    fillColor: Theme.chalkSurface
+                    borderColor: Theme.chalkSurface
+                    borderWidth: Theme.borderWidth
+                    cornerNotch: true
+                    sparkColor: Theme.sparkAmber
                     anchors.verticalCenter: parent.verticalCenter
 
                     Text {
                         anchors.centerIn: parent
                         text: "󰌾"
-                        color: Theme.accentFg
+                        color: Theme.inkOnChalk
                         font.family: Theme.fontMono
                         font.pixelSize: 18
                     }
@@ -79,7 +96,7 @@ OverlayPanelWindow {
                         text: (root.polkitService && root.polkitService.message.length > 0)
                             ? root.polkitService.message
                             : "Authentication required"
-                        color: Theme.inkHi
+                        color: Theme.chalkText
                         font.family: Theme.fontSans
                         font.pixelSize: 14
                         font.weight: Font.DemiBold
@@ -90,7 +107,7 @@ OverlayPanelWindow {
                         visible: !!(root.polkitService && root.polkitService.actionId.length > 0)
                         width: parent.width
                         text: root.polkitService ? root.polkitService.actionId : ""
-                        color: Theme.inkMuted
+                        color: Theme.flintTextMuted
                         font.family: Theme.fontMono
                         font.pixelSize: 11
                         elide: Text.ElideRight
@@ -98,14 +115,13 @@ OverlayPanelWindow {
                 }
             }
 
-            // Password / PIN input field.
-            Rectangle {
+            // Password / PIN input field in RecessedWell with sparkAmber focus border.
+            RecessedWell {
                 width: parent.width
                 height: Profile.isTablet ? 48 : 42
-                radius: Theme.radiusSm
-                color: Theme.surfaceTonal
-                border.width: passwordInput.activeFocus ? 2 : 1
-                border.color: passwordInput.activeFocus ? Theme.focusRing : Theme.hairline
+                fillColor: Theme.flintWell
+                topBorderColor: passwordInput.activeFocus ? Theme.sparkAmber : Theme.wellBorder
+                bottomBorderColor: passwordInput.activeFocus ? Theme.sparkAmber : Theme.wellCatchlight
 
                 TextInput {
                     id: passwordInput
@@ -113,8 +129,10 @@ OverlayPanelWindow {
                     anchors.leftMargin: 12
                     anchors.rightMargin: 12
                     verticalAlignment: TextInput.AlignVCenter
-                    color: Theme.inkHi
-                    font.family: Theme.fontSans
+                    color: Theme.chalkText
+                    selectionColor: Theme.chalkSurface
+                    selectedTextColor: Theme.inkOnChalk
+                    font.family: Theme.fontMono
                     font.pixelSize: 14
                     echoMode: (root.polkitService && root.polkitService.responseVisible)
                         ? TextInput.Normal
@@ -131,7 +149,7 @@ OverlayPanelWindow {
                     text: (root.polkitService && root.polkitService.inputPrompt.length > 0)
                         ? root.polkitService.inputPrompt
                         : "Password"
-                    color: Theme.inkFaint
+                    color: Theme.flintTextMuted
                     font.family: Theme.fontSans
                     font.pixelSize: 13
                 }
@@ -142,7 +160,7 @@ OverlayPanelWindow {
                 visible: !!(root.polkitService && root.polkitService.supplementaryMessage.length > 0)
                 width: parent.width
                 text: root.polkitService ? root.polkitService.supplementaryMessage : ""
-                color: (root.polkitService && root.polkitService.supplementaryIsError) ? Theme.danger : Theme.inkMuted
+                color: (root.polkitService && root.polkitService.supplementaryIsError) ? Theme.dangerOxide : Theme.flintTextMuted
                 font.family: Theme.fontSans
                 font.pixelSize: 12
                 wrapMode: Text.WordWrap
@@ -153,21 +171,26 @@ OverlayPanelWindow {
                 anchors.right: parent.right
                 spacing: 10
 
-                Rectangle {
+                ChamferSurface {
                     height: Profile.isTablet ? 44 : 36
                     width: 96
-                    radius: Theme.radiusPill
-                    color: cancelArea.pressed ? Theme.surfacePress : Theme.surfaceTonal
-                    border.width: 1
-                    border.color: Theme.hairline
+                    chamferTL: false
+                    chamferTR: true
+                    chamferBL: false
+                    chamferBR: false
+                    chamferSize: Theme.chamferSm
+                    fillColor: cancelArea.pressed ? Theme.surfacePress : Theme.flintPlate
+                    borderColor: Theme.hairlineOuter
+                    borderWidth: Theme.borderWidth
 
                     Text {
                         anchors.centerIn: parent
-                        text: "Cancel"
-                        color: Theme.ink
-                        font.family: Theme.fontSans
-                        font.pixelSize: 13
-                        font.weight: Font.Medium
+                        text: "CANCEL"
+                        color: Theme.chalkText
+                        font.family: Theme.fontMono
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 0.6
                     }
 
                     MouseArea {
@@ -178,19 +201,28 @@ OverlayPanelWindow {
                     }
                 }
 
-                Rectangle {
+                ChamferSurface {
                     height: Profile.isTablet ? 44 : 36
                     width: 108
-                    radius: Theme.radiusPill
-                    color: confirmArea.pressed ? Theme.accentHover : Theme.accent
+                    chamferTL: false
+                    chamferTR: true
+                    chamferBL: false
+                    chamferBR: false
+                    chamferSize: Theme.chamferSm
+                    fillColor: confirmArea.pressed ? Theme.chalkText : Theme.chalkSurface
+                    borderColor: Theme.chalkSurface
+                    borderWidth: Theme.borderWidth
+                    cornerNotch: true
+                    sparkColor: Theme.sparkAmber
 
                     Text {
                         anchors.centerIn: parent
-                        text: "Confirm"
-                        color: Theme.accentFg
-                        font.family: Theme.fontSans
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
+                        text: "CONFIRM"
+                        color: Theme.inkOnChalk
+                        font.family: Theme.fontMono
+                        font.pixelSize: 11
+                        font.weight: Font.Bold
+                        font.letterSpacing: 0.6
                     }
 
                     MouseArea {

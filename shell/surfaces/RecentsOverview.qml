@@ -9,7 +9,7 @@ import "../components"
 
 // Tablet Recents Overview: iPadOS-style responsive App Switcher grid of live window cards
 // using ScreencopyView (graceful fallback to AppIcon card on MockAdapter or no screencopy).
-// Smooth open/close overlay transition, swipe-up-to-dismiss physics, floating glass action pill.
+// Smooth open/close overlay transition, swipe-up-to-dismiss physics, matte mineral action strip.
 // Respects Profile.navBarHeight.
 OverlayPanelWindow {
     id: root

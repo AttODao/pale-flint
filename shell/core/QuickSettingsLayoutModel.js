@@ -29,8 +29,7 @@ var DEFAULT_DESKTOP_TILES = [
     "quickNote",
     "refreshRate",
     "chargeLimit",
-    "extraDim",
-    "themeMode"
+    "extraDim"
 ];
 
 var DEFAULT_TILES = DEFAULT_TABLET_TILES;
@@ -78,7 +77,7 @@ var _TILE_LABELS = {
     "osk": "futaba OSK",
     "autoOsk": "Auto OSK",
     "recorder": "Recorder",
-    "themeMode": "Dark / Light"
+    "themeMode": "Mineral Dark"
 };
 
 function _toNameList(names) {

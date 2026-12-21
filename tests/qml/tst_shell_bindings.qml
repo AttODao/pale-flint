@@ -568,4 +568,57 @@ TestCase {
             verify(!fracPixelRe.test(src), m3QmlFiles[k] + " must not use fractional font.pixelSize");
         }
     }
+
+    function test_waveM4SecondarySurfacesDarkOnlyAndMineral() {
+        const m4Files = [
+            "../../shell/components/IpadosControlCenterGrid.qml",
+            "../../shell/surfaces/QuickSettingsShade.qml",
+            "../../shell/components/QuickSettingsTileGrid.qml",
+            "../../shell/components/QuickSlidersAndMixer.qml",
+            "../../shell/surfaces/ControlCenter.qml",
+            "../../shell/components/WifiDrawer.qml",
+            "../../shell/components/BluetoothDrawer.qml",
+            "../../shell/components/ConnectivityDrawers.qml",
+            "../../shell/surfaces/NotificationShade.qml",
+            "../../shell/surfaces/NotificationToasts.qml",
+            "../../shell/surfaces/CalendarPopover.qml",
+            "../../shell/surfaces/TailscalePopup.qml",
+            "../../shell/surfaces/AttosJobsPanel.qml",
+            "../../shell/surfaces/Launcher.qml",
+            "../../shell/surfaces/RecentsOverview.qml",
+            "../../shell/surfaces/RecentsOverviewContent.qml",
+            "../../shell/surfaces/WindowSwitcher.qml",
+            "../../shell/surfaces/ClipboardPanel.qml",
+            "../../shell/surfaces/QuickNotePanel.qml",
+            "../../shell/surfaces/SettingsPanel.qml",
+            "../../shell/surfaces/SessionMenu.qml",
+            "../../shell/surfaces/PolkitDialog.qml",
+            "../../shell/surfaces/OsdOverlay.qml",
+            "../../shell/surfaces/ScreenshotPreviewToast.qml",
+            "../../shell/surfaces/AppLaunchOverlay.qml",
+            "../../shell/surfaces/AppLaunchOverlayContent.qml",
+            "../../shell/surfaces/WallpaperLayer.qml",
+            "../../shell/surfaces/ExtraDimOverlay.qml"
+        ];
+        const fracPixelRe = /font\.pixelSize:\s*[0-9]+\.[0-9]+/;
+        const pillRadiusRe = /radius:\s*Math\.round\((height|width)\s*\/\s*2\)|Theme\.radiusPill/;
+        const lightToggleRe = /Theme\.toggleMode\(|Theme\.setMode\(|Theme\.isLight/;
+        for (let i = 0; i < m4Files.length; i++) {
+            const path = m4Files[i];
+            const src = _readRelativeFile(path);
+            verify(src.length > 0, "Failed to read " + path);
+            verify(src.indexOf("Array.isArray(") < 0, path + " must not use Array.isArray");
+            verify(!fracPixelRe.test(src), path + " must not use fractional font.pixelSize");
+            verify(!pillRadiusRe.test(src), path + " must not use pill radii");
+            verify(!lightToggleRe.test(src), path + " must not expose Light/Dark theme toggles");
+            verify(src.indexOf("MultiEffect") < 0, path + " must not apply blur effects");
+            verify(src.indexOf("Flickable.StopAtBounds") < 0, path + " must not use StopAtBounds");
+        }
+
+        const settingsSrc = _readRelativeFile("../../shell/surfaces/SettingsPanel.qml");
+        verify(settingsSrc.indexOf("ARCHITECTURAL MINERAL // DARK") >= 0,
+               "SettingsPanel must show dark-only mineral indicator");
+        verify(settingsSrc.indexOf("label: \"Light\"") < 0,
+               "SettingsPanel must remove Light mode toggle option");
+    }
 }

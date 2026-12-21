@@ -518,6 +518,8 @@ Item {
                         : null
                     readonly property var appInfo: root.appRegistry ? root.appRegistry.byId(cardWrap.appId) : null
                     readonly property bool isClosing: root.isAddressClosing(cardWrap.address)
+                    readonly property bool isFocused: !!(cardWrap.windowObj && (cardWrap.windowObj.focused || cardWrap.windowObj.active
+                        || (CompositorAdapter.activeToplevel && CompositorAdapter.activeToplevel.address === cardWrap.address)))
 
                     property real dragOffsetY: 0
                     property bool _dragCanceled: false
@@ -623,8 +625,8 @@ Item {
                                 }
                             }
 
-                            // Rounded live preview card with floating bottom-right glass action pill
-                            Surface {
+                            // Architectural Mineral preview card with topSparkActive on focused window
+                            ChamferSurface {
                                 id: previewBox
                                 objectName: "recentsPreview_" + cardWrap.index
                                 anchors.top: cardHeader.bottom
@@ -632,8 +634,16 @@ Item {
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.bottom: parent.bottom
-                                radius: 20
-                                elevation: "panel"
+                                chamferTL: false
+                                chamferTR: true
+                                chamferBL: false
+                                chamferBR: false
+                                chamferSize: Theme.chamferLg
+                                fillColor: Theme.flintBase
+                                borderColor: cardWrap.isFocused ? Theme.sparkAmber : Theme.hairlineOuter
+                                borderWidth: Theme.borderWidth
+                                topSparkActive: cardWrap.isFocused
+                                sparkColor: Theme.sparkAmber
                                 clip: true
 
                                 ScreencopyView {
@@ -730,8 +740,8 @@ Item {
                                     }
                                 }
 
-                                // Subtle floating glass pill overlay in bottom-right corner
-                                Surface {
+                                // Matte chamfered mineral action strip in bottom-right corner (zero blur/glass)
+                                ChamferSurface {
                                     id: actionPill
                                     objectName: "recentsActionPill_" + cardWrap.index
                                     anchors.right: parent.right
@@ -739,9 +749,14 @@ Item {
                                     anchors.margins: 10
                                     width: actionRow.implicitWidth + 12
                                     height: 46
-                                    radius: 23
-                                    elevation: "high"
-                                    opacity: 0.94
+                                    chamferTL: false
+                                    chamferTR: true
+                                    chamferBL: false
+                                    chamferBR: false
+                                    chamferSize: Theme.chamferSm
+                                    fillColor: Theme.flintBase
+                                    borderColor: Theme.hairlineOuter
+                                    borderWidth: Theme.borderWidth
 
                                     // Block background pill taps from falling through to previewTap
                                     MouseArea {

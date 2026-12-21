@@ -55,12 +55,21 @@ Item {
         }
     }
 
-    Surface {
+    ChamferSurface {
         id: pill
         objectName: "appLaunchPill"
         anchors.fill: parent
-        radius: Theme.radiusLg
-        elevation: "high"
+        chamferTL: false
+        chamferTR: true
+        chamferBL: true
+        chamferBR: false
+        chamferSize: Theme.chamferMd
+        fillColor: Theme.flintBase
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        insetHairline: true
+        topSparkActive: true
+        sparkColor: Theme.sparkAmber
         opacity: root.active ? 1.0 : 0.0
 
         Behavior on opacity {
@@ -100,7 +109,7 @@ Item {
                     objectName: "appLaunchNameText"
                     width: parent.width
                     text: root.appName
-                    color: Theme.inkHi
+                    color: Theme.chalkText
                     font.family: Theme.fontSans
                     font.pixelSize: 14
                     font.weight: Font.DemiBold
@@ -111,18 +120,18 @@ Item {
                     objectName: "appLaunchSubtitleText"
                     width: parent.width
                     text: root.subtitle
-                    color: Theme.inkMuted
-                    font.family: Theme.fontSans
-                    font.pixelSize: 11
+                    color: Theme.flintTextMuted
+                    font.family: Theme.fontMono
+                    font.pixelSize: 10
+                    font.letterSpacing: 0.4
                     elide: Text.ElideRight
                 }
 
-                Rectangle {
+                RecessedWell {
                     id: progressTrack
                     width: parent.width
                     height: 4
-                    radius: 2
-                    color: Theme.trackBg
+                    fillColor: Theme.flintWell
                     clip: true
 
                     Rectangle {
@@ -130,8 +139,8 @@ Item {
                         objectName: "appLaunchProgressBar"
                         width: Math.max(24, Math.round(progressTrack.width * 0.36))
                         height: progressTrack.height
-                        radius: 2
-                        color: Theme.accent
+                        radius: 0
+                        color: Theme.sparkAmber
                         x: Theme.reducedMotion
                             ? Math.round((progressTrack.width - width) / 2)
                             : -width

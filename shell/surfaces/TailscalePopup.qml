@@ -4,7 +4,8 @@ import QtQuick
 import "../core"
 import "../components"
 
-// Tailscale peer & exit node modal popup matching pale-flint-v2.html.
+// Tailscale peer & exit node modal popup (Architectural Mineral).
+// Uses sparkAmber connected diamond, RecessedWell peer list, tabular mono IPs.
 OverlayPanelWindow {
     id: root
 
@@ -18,136 +19,164 @@ OverlayPanelWindow {
         active = true;
     }
 
-    Surface {
+    ChamferSurface {
         anchors.centerIn: parent
         width: Math.min(parent.width - 32, 440)
-            height: Math.min(parent.height - 80 - Profile.navBarHeight, contentCol.implicitHeight + 40)
-            radius: 24
-            elevation: "panel"
+        height: Math.min(parent.height - 80 - Profile.navBarHeight, contentCol.implicitHeight + 40)
+        chamferTL: false
+        chamferTR: true
+        chamferBL: true
+        chamferBR: false
+        chamferSize: Theme.chamferLg
+        fillColor: Theme.flintBase
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        insetHairline: true
+        topSparkActive: !!(root.tailscaleService && root.tailscaleService.connected)
+        sparkColor: Theme.sparkAmber
 
-            Column {
-                id: contentCol
-                anchors.fill: parent
-                anchors.margins: 20
-                spacing: 14
+        Column {
+            id: contentCol
+            anchors.fill: parent
+            anchors.margins: 20
+            spacing: 14
 
-                // Header
-                Item {
-                    width: parent.width
-                    height: 34
+            // Header
+            Item {
+                width: parent.width
+                height: 34
 
-                    Row {
-                        anchors.left: parent.left
+                Row {
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 10
+
+                    Rectangle {
+                        width: 8
+                        height: 8
+                        radius: 0
+                        rotation: 45
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 8
-
-                        Rectangle {
-                            width: 8
-                            height: 8
-                            radius: 4
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: (root.tailscaleService && root.tailscaleService.connected) ? Theme.ok : Theme.inkMuted
-                        }
-
-                        Text {
-                            text: "Tailscale"
-                            color: Theme.inkHi
-                            font.family: Theme.fontSans
-                            font.pixelSize: 15
-                            font.weight: Font.DemiBold
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
+                        color: (root.tailscaleService && root.tailscaleService.connected)
+                            ? Theme.sparkAmber
+                            : Theme.flintTextMuted
                     }
 
-                    Row {
-                        anchors.right: parent.right
+                    Text {
+                        text: "TAILSCALE"
+                        color: Theme.chalkText
+                        font.family: Theme.fontMono
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
+                        font.letterSpacing: 1.0
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
-
-                        Rectangle {
-                            id: toggleBtn
-                            readonly property bool isUp: !!(root.tailscaleService && root.tailscaleService.connected)
-                            height: 32
-                            width: toggleLbl.implicitWidth + 22
-                            radius: 16
-                            color: isUp ? Theme.accent : Theme.surfaceTonal
-
-                            Text {
-                                id: toggleLbl
-                                anchors.centerIn: parent
-                                text: toggleBtn.isUp ? "Connected" : "Disconnected"
-                                color: toggleBtn.isUp ? Theme.accentFg : Theme.inkMuted
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
-                                font.weight: Font.Medium
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: {
-                                    if (root.tailscaleService) root.tailscaleService.toggleUp();
-                                }
-                            }
-                        }
-
-                        IconButton {
-                            iconText: "✕"
-                            buttonSize: 32
-                            onClicked: root.close()
-                        }
                     }
                 }
 
-                // Clear active exit node banner if one is selected
-                Rectangle {
-                    visible: !!(root.tailscaleService && root.tailscaleService.activeExitNodeName.length > 0)
-                    width: parent.width
-                    height: 38
-                    radius: 12
-                    color: Theme.surfaceTonal
+                Row {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
 
-                    Text {
-                        anchors.left: parent.left
-                        anchors.leftMargin: 12
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "Exit Node: " + (root.tailscaleService ? root.tailscaleService.activeExitNodeName : "")
-                        color: Theme.inkHi
-                        font.family: Theme.fontSans
-                        font.pixelSize: 13
-                        font.weight: Font.Medium
-                    }
-
-                    Rectangle {
-                        anchors.right: parent.right
-                        anchors.rightMargin: 8
-                        anchors.verticalCenter: parent.verticalCenter
-                        height: 26
-                        width: clearLbl.implicitWidth + 18
-                        radius: 13
-                        color: Theme.surfaceHigh
+                    ChamferSurface {
+                        id: toggleBtn
+                        readonly property bool isUp: !!(root.tailscaleService && root.tailscaleService.connected)
+                        height: 32
+                        width: toggleLbl.implicitWidth + 22
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: isUp ? Theme.chalkSurface : Theme.flintPlate
+                        borderColor: isUp ? Theme.chalkSurface : Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
+                        cornerNotch: isUp
+                        sparkColor: Theme.sparkAmber
 
                         Text {
-                            id: clearLbl
+                            id: toggleLbl
                             anchors.centerIn: parent
-                            text: "Clear"
-                            color: Theme.ink
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
+                            text: toggleBtn.isUp ? "CONNECTED" : "DISCONNECTED"
+                            color: toggleBtn.isUp ? Theme.inkOnChalk : Theme.flintTextMuted
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 0.6
                         }
 
                         MouseArea {
                             anchors.fill: parent
                             onClicked: {
-                                if (root.tailscaleService) root.tailscaleService.clearExitNode();
+                                if (root.tailscaleService) root.tailscaleService.toggleUp();
                             }
                         }
                     }
+
+                    IconButton {
+                        iconText: "✕"
+                        radius: Theme.chamferSm
+                        buttonSize: 32
+                        onClicked: root.close()
+                    }
+                }
+            }
+
+            // Clear active exit node banner if one is selected
+            ChamferSurface {
+                visible: !!(root.tailscaleService && root.tailscaleService.activeExitNodeName.length > 0)
+                width: parent.width
+                height: 38
+                chamferTL: false
+                chamferTR: true
+                chamferBL: false
+                chamferBR: false
+                chamferSize: Theme.chamferSm
+                fillColor: Theme.flintPlate
+                borderColor: Theme.sparkAmber
+                borderWidth: Theme.borderWidth
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "EXIT NODE: " + (root.tailscaleService ? root.tailscaleService.activeExitNodeName : "")
+                    color: Theme.chalkText
+                    font.family: Theme.fontMono
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
                 }
 
-                // Peers list
+                InlayBadge {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "CLEAR"
+                    active: false
+                    showCornerNotch: false
+                    chamferSize: Theme.chamferSm
+                    fontPixelSize: 10
+                    horizontalPadding: 8
+                    verticalPadding: 3
+                    inactiveFillColor: Theme.flintWell
+                    inactiveTextColor: Theme.chalkText
+                    borderColor: Theme.hairlineOuter
+                    clickable: true
+                    onClicked: {
+                        if (root.tailscaleService) root.tailscaleService.clearExitNode();
+                    }
+                }
+            }
+
+            // Peers list inside RecessedWell
+            RecessedWell {
+                width: parent.width
+                height: Math.min(336, Math.max(64, peersCol.implicitHeight + 16))
+                fillColor: Theme.flintWell
+
                 Flickable {
-                    width: parent.width
-                    height: Math.min(320, Math.max(48, peersCol.implicitHeight))
+                    anchors.fill: parent
+                    anchors.margins: 8
                     contentHeight: peersCol.implicitHeight
                     clip: true
                     boundsBehavior: Flickable.DragAndOvershootBounds
@@ -165,69 +194,82 @@ OverlayPanelWindow {
                     Column {
                         id: peersCol
                         width: parent.width
-                        spacing: 8
+                        spacing: 6
 
                         Text {
                             visible: !root.tailscaleService || root.tailscaleService.peers.length === 0
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
-                            topPadding: 10
+                            topPadding: 14
                             text: (root.tailscaleService && root.tailscaleService.available)
-                                ? "No peers found"
-                                : "Tailscale unavailable"
-                            color: Theme.inkMuted
-                            font.family: Theme.fontSans
-                            font.pixelSize: 13
+                                ? "NO PEERS FOUND"
+                                : "TAILSCALE UNAVAILABLE"
+                            color: Theme.flintTextMuted
+                            font.family: Theme.fontMono
+                            font.pixelSize: 11
+                            font.letterSpacing: 0.6
                         }
 
                         Repeater {
                             model: root.tailscaleService ? root.tailscaleService.peers : []
 
-                            Rectangle {
+                            ChamferSurface {
                                 id: peerRow
                                 required property var modelData
                                 readonly property bool isExitActive: !!modelData.exitNodeActive
                                 readonly property bool canBeExit: !!modelData.exitNodeOption
 
                                 width: peersCol.width
-                                height: 46
-                                radius: 14
-                                color: isExitActive
-                                    ? Theme.accent
-                                    : (peerArea.pressed ? Theme.surfacePress : (peerArea.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal))
+                                height: 44
+                                chamferTL: false
+                                chamferTR: true
+                                chamferBL: false
+                                chamferBR: false
+                                chamferSize: Theme.chamferSm
+                                fillColor: isExitActive
+                                    ? Theme.chalkSurface
+                                    : (peerArea.pressed ? Theme.surfacePress : (peerArea.containsMouse ? Theme.surfaceHigh : Theme.flintPlate))
+                                borderColor: isExitActive ? Theme.chalkSurface : Theme.hairlineOuter
+                                borderWidth: Theme.borderWidth
+                                cornerNotch: isExitActive
+                                sparkColor: Theme.sparkAmber
 
                                 Row {
                                     anchors.left: parent.left
-                                    anchors.leftMargin: 14
+                                    anchors.leftMargin: 12
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 10
 
                                     Rectangle {
-                                        width: 8
-                                        height: 8
-                                        radius: 4
+                                        width: 7
+                                        height: 7
+                                        radius: 0
+                                        rotation: 45
                                         anchors.verticalCenter: parent.verticalCenter
-                                        color: peerRow.modelData.online ? Theme.ok : Theme.inkMuted
+                                        color: peerRow.isExitActive
+                                            ? Theme.inkOnChalk
+                                            : (peerRow.modelData.online ? Theme.sparkAmber : Theme.flintTextMuted)
                                     }
 
                                     Text {
                                         text: peerRow.modelData.name
-                                            + (peerRow.isExitActive ? " (Exit Node)" : (peerRow.canBeExit ? " · Exit" : ""))
-                                        color: peerRow.isExitActive ? Theme.accentFg : Theme.inkHi
+                                            + (peerRow.isExitActive ? " (EXIT NODE)" : (peerRow.canBeExit ? " · EXIT" : ""))
+                                        color: peerRow.isExitActive ? Theme.inkOnChalk : Theme.chalkText
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 14
+                                        font.pixelSize: 13
                                         font.weight: peerRow.isExitActive ? Font.DemiBold : Font.Normal
                                     }
                                 }
 
                                 Text {
                                     anchors.right: parent.right
-                                    anchors.rightMargin: 14
+                                    anchors.rightMargin: 12
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: peerRow.modelData.ip
-                                    color: peerRow.isExitActive ? Theme.accentFg : Theme.inkMuted
+                                    color: peerRow.isExitActive ? Theme.inkOnChalk : Theme.flintTextMuted
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 12
+                                    font.pixelSize: 11
+                                    font.features: ({ "tnum": 1 })
                                 }
 
                                 MouseArea {
@@ -249,5 +291,6 @@ OverlayPanelWindow {
                     }
                 }
             }
+        }
     }
 }

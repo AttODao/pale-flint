@@ -3,8 +3,8 @@ import Quickshell.Io
 import "../core"
 import "../components"
 
-// Centered icon-only 4-action power/session modal: Lock / Suspend / Reboot / Poweroff.
-// Lock routes through sessionLockRequested() (wired to IpcRouter / LockScreen in Wave 5).
+// Centered Architectural Mineral 4-action power/session modal: Lock / Suspend / Reboot / Poweroff.
+// dangerOxide is reserved for destructive/power actions (Reboot, Poweroff).
 OverlayPanelWindow {
     id: root
 
@@ -23,12 +23,21 @@ OverlayPanelWindow {
         id: powerProc
     }
 
-    Surface {
+    ChamferSurface {
         anchors.centerIn: parent
         implicitWidth: actionsRow.implicitWidth + 36
         implicitHeight: actionsRow.implicitHeight + 32
-        radius: Theme.radiusLg
-        elevation: "high"
+        chamferTL: false
+        chamferTR: true
+        chamferBL: true
+        chamferBR: false
+        chamferSize: Theme.chamferLg
+        fillColor: Theme.flintBase
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        insetHairline: true
+        topSparkActive: true
+        sparkColor: Theme.sparkAmber
 
         Row {
             id: actionsRow
@@ -38,6 +47,7 @@ OverlayPanelWindow {
             IconButton {
                 iconText: "󰌾"
                 variant: "accent"
+                radius: Theme.chamferSm
                 buttonSize: Profile.isTablet ? 64 : 56
                 accessibleLabel: "Lock"
                 onClicked: {
@@ -49,6 +59,7 @@ OverlayPanelWindow {
             IconButton {
                 iconText: "󰤄"
                 variant: "tonal"
+                radius: Theme.chamferSm
                 buttonSize: Profile.isTablet ? 64 : 56
                 accessibleLabel: "Suspend"
                 onClicked: root._runSystemctl("suspend")
@@ -56,7 +67,8 @@ OverlayPanelWindow {
 
             IconButton {
                 iconText: "󰜉"
-                variant: "tonal"
+                variant: "danger"
+                radius: Theme.chamferSm
                 buttonSize: Profile.isTablet ? 64 : 56
                 accessibleLabel: "Reboot"
                 onClicked: root._runSystemctl("reboot")
@@ -64,7 +76,8 @@ OverlayPanelWindow {
 
             IconButton {
                 iconText: "󰐥"
-                variant: "tonal"
+                variant: "danger"
+                radius: Theme.chamferSm
                 buttonSize: Profile.isTablet ? 64 : 56
                 accessibleLabel: "Poweroff"
                 onClicked: root._runSystemctl("poweroff")

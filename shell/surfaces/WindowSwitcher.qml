@@ -169,14 +169,23 @@ OverlayPanelWindow {
             }
         }
 
-        Surface {
+        ChamferSurface {
             anchors.centerIn: parent
             implicitWidth: Math.min(parent.width - 64, cardRow.implicitWidth + 32)
             implicitHeight: cardRow.implicitHeight + 32
             width: implicitWidth
             height: implicitHeight
-            radius: 22
-            elevation: "panel"
+            chamferTL: false
+            chamferTR: true
+            chamferBL: true
+            chamferBR: false
+            chamferSize: Theme.chamferLg
+            fillColor: Theme.flintBase
+            borderColor: Theme.hairlineOuter
+            borderWidth: Theme.borderWidth
+            insetHairline: true
+            topSparkActive: true
+            sparkColor: Theme.sparkAmber
 
             Flickable {
                 anchors.fill: parent
@@ -202,7 +211,7 @@ OverlayPanelWindow {
                     Repeater {
                         model: root.orderedWindows
 
-                        delegate: Rectangle {
+                        delegate: ChamferSurface {
                             id: swCard
                             required property var modelData
                             required property int index
@@ -215,21 +224,27 @@ OverlayPanelWindow {
 
                             width: 210
                             height: 160
-                            radius: 14
-                            color: isOn ? Theme.accent : Theme.surfaceTonal
-                            border.width: 1
-                            border.color: isOn ? Theme.focusRing : Theme.hairline
+                            chamferTL: false
+                            chamferTR: true
+                            chamferBL: false
+                            chamferBR: false
+                            chamferSize: Theme.chamferMd
+                            fillColor: isOn ? Theme.chalkSurface : Theme.flintPlate
+                            borderColor: isOn ? Theme.sparkAmber : Theme.hairlineOuter
+                            borderWidth: Theme.borderWidth
+                            cornerNotch: isOn
+                            topSparkActive: isOn
+                            sparkColor: Theme.sparkAmber
 
                             Column {
                                 anchors.fill: parent
                                 anchors.margins: 10
                                 spacing: 8
 
-                                Rectangle {
+                                RecessedWell {
                                     width: parent.width
                                     height: 108
-                                    radius: 9
-                                    color: Theme.surfaceSolid
+                                    fillColor: Theme.flintWell
                                     clip: true
 
                                     ScreencopyView {
@@ -253,10 +268,10 @@ OverlayPanelWindow {
                                 Text {
                                     width: parent.width
                                     text: swCard.winTitle
-                                    color: swCard.isOn ? Theme.accentFg : Theme.inkHi
+                                    color: swCard.isOn ? Theme.inkOnChalk : Theme.chalkText
                                     font.family: Theme.fontSans
                                     font.pixelSize: 13
-                                    font.weight: Font.Medium
+                                    font.weight: swCard.isOn ? Font.DemiBold : Font.Medium
                                     elide: Text.ElideRight
                                 }
                             }

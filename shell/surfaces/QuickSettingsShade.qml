@@ -6,7 +6,7 @@ import "../core/ListUtil.js" as ListUtil
 import "../core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
 import "../components"
 
-// Tablet Right Split Shade: thick 44px PillSliders + 2-column M3 full-pill ToggleTiles.
+// Tablet Right Split Shade: Architectural Mineral ChamferSurface over solid Theme.scrim (zero blur).
 // Swipe left or tap header toggle to switch smoothly to NotificationShade.
 OverlayPanelWindow {
     id: root
@@ -87,7 +87,7 @@ OverlayPanelWindow {
         else open();
     }
 
-    Surface {
+    ChamferSurface {
         id: shade
         anchors.top: parent.top
         anchors.right: parent.right
@@ -95,8 +95,17 @@ OverlayPanelWindow {
         anchors.rightMargin: 16
         width: Math.min(parent.width - 32, 432)
         height: Math.min(parent.height - 64 - Profile.navBarHeight, contentCol.implicitHeight + 40)
-        radius: 26
-        elevation: "panel"
+        chamferTL: false
+        chamferTR: true
+        chamferBL: true
+        chamferBR: false
+        chamferSize: Theme.chamferLg
+        fillColor: Theme.flintBase
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        insetHairline: true
+        topSparkActive: true
+        sparkColor: Theme.sparkAmber
         transformOrigin: Item.TopRight
         scale: root.active ? 1.0 : 0.94
         opacity: root.active ? 1.0 : 0.0
@@ -169,11 +178,12 @@ OverlayPanelWindow {
                     Text {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Quick Settings"
-                        color: Theme.inkHi
-                        font.family: Theme.fontSans
-                        font.pixelSize: 15
-                        font.weight: Font.DemiBold
+                        text: "QUICK SETTINGS"
+                        color: Theme.chalkText
+                        font.family: Theme.fontMono
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
+                        font.letterSpacing: 1.0
                     }
 
                     IconButton {
@@ -181,6 +191,7 @@ OverlayPanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         iconText: "󰂚"
                         variant: "tonal"
+                        radius: Theme.chamferSm
                         buttonSize: 40
                         accessibleLabel: "Switch to Notifications"
                         onClicked: {

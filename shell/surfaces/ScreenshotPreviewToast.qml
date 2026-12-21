@@ -7,8 +7,8 @@ import "../core"
 import "../components"
 import "../core/ScreenshotPreviewModel.js" as Model
 
-// Floating monochrome screenshot preview toast with live thumbnail and
-// 44px touch action buttons (Copy, Annotate, Delete, Dismiss).
+// Floating Architectural Mineral screenshot preview toast with chamfered thumbnail frame
+// and 44px touch action buttons (Copy, Annotate, Delete, Dismiss).
 PanelWindow {
     id: root
 
@@ -78,11 +78,20 @@ PanelWindow {
         }
     }
 
-    Surface {
+    ChamferSurface {
         id: card
         anchors.fill: parent
-        radius: 18
-        elevation: "panel"
+        chamferTL: false
+        chamferTR: true
+        chamferBL: false
+        chamferBR: false
+        chamferSize: Theme.chamferMd
+        fillColor: Theme.flintBase
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        insetHairline: true
+        topSparkActive: true
+        sparkColor: Theme.sparkAmber
         opacity: root.isVisible ? 1.0 : 0.0
 
         Behavior on opacity {
@@ -137,42 +146,36 @@ PanelWindow {
             anchors.margins: 12
             spacing: 10
 
-            // Live thumbnail + mode badge
+            // Live thumbnail + chamfered InlayBadge mode tag
             Rectangle {
                 width: parent.width
                 height: 138
-                radius: 12
-                color: Theme.surfaceTonal
-                border.width: 1
-                border.color: Theme.hairline
+                radius: 0
+                color: Theme.flintWell
+                border.width: Theme.borderWidth
+                border.color: Theme.hairlineOuter
                 clip: true
 
                 Image {
                     anchors.fill: parent
+                    anchors.margins: 1
                     source: root.imagePath ? ("file://" + root.imagePath) : ""
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     cache: false
                 }
 
-                Rectangle {
+                InlayBadge {
                     anchors.top: parent.top
                     anchors.left: parent.left
                     anchors.margins: 8
-                    height: 22
-                    width: badgeLabel.implicitWidth + 14
-                    radius: 11
-                    color: Theme.accent
-
-                    Text {
-                        id: badgeLabel
-                        anchors.centerIn: parent
-                        text: root.captureMode.toUpperCase()
-                        color: Theme.accentFg
-                        font.family: Theme.fontMono
-                        font.pixelSize: 10
-                        font.weight: Font.Bold
-                    }
+                    text: root.captureMode
+                    active: true
+                    showCornerNotch: true
+                    chamferSize: Theme.chamferSm
+                    fontPixelSize: 10
+                    horizontalPadding: 8
+                    verticalPadding: 3
                 }
             }
 
@@ -184,6 +187,7 @@ PanelWindow {
                 IconButton {
                     iconText: "󰆏"
                     variant: "tonal"
+                    radius: Theme.chamferSm
                     buttonSize: 44
                     accessibleLabel: "Copy screenshot"
                     onClicked: {
@@ -196,6 +200,7 @@ PanelWindow {
                 IconButton {
                     iconText: "󰏫"
                     variant: "accent"
+                    radius: Theme.chamferSm
                     buttonSize: 44
                     accessibleLabel: "Annotate screenshot"
                     onClicked: {
@@ -208,7 +213,8 @@ PanelWindow {
 
                 IconButton {
                     iconText: "󰆴"
-                    variant: "tonal"
+                    variant: "danger"
+                    radius: Theme.chamferSm
                     buttonSize: 44
                     accessibleLabel: "Delete screenshot"
                     onClicked: {
@@ -222,6 +228,7 @@ PanelWindow {
                 IconButton {
                     iconText: "󰅖"
                     variant: "ghost"
+                    radius: Theme.chamferSm
                     buttonSize: 44
                     accessibleLabel: "Dismiss preview"
                     onClicked: root.dismiss()

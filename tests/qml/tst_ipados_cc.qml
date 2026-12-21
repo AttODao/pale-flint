@@ -313,6 +313,12 @@ Item {
             compare(mockDisplayMode.currentHz, 120);
             mouseClick(_findByObjectName(ccGrid, "ipadosStripChargeLimit"));
             compare(mockChargeLimit.enabled, true);
+
+            // Dark-only mineral indicator must not toggle Theme.mode.
+            const prevMode = Theme.mode;
+            mouseClick(_findByObjectName(ccGrid, "ipadosThemeModeTile"));
+            compare(Theme.mode, prevMode);
+            compare(Theme.isDark, true);
         }
     }
 }

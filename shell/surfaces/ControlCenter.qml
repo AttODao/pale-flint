@@ -6,7 +6,7 @@ import "../core/ListUtil.js" as ListUtil
 import "../core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
 import "../components"
 
-// Desktop / Laptop anchored top-right Control Center (GNOME 48 + Material 3).
+// Desktop / Laptop anchored top-right Control Center (Architectural Mineral).
 // Segmented tabs: main | calendar | system.
 OverlayPanelWindow {
     id: root
@@ -126,7 +126,7 @@ OverlayPanelWindow {
         else open(tab || "main");
     }
 
-    Surface {
+    ChamferSurface {
         id: panel
         anchors.top: parent.top
         anchors.right: parent.right
@@ -134,8 +134,17 @@ OverlayPanelWindow {
         anchors.rightMargin: 12
         width: 396
         height: Math.min(parent.height - 64, mainCol.implicitHeight + 36)
-        radius: 20
-        elevation: "panel"
+        chamferTL: false
+        chamferTR: true
+        chamferBL: true
+        chamferBR: false
+        chamferSize: Theme.chamferLg
+        fillColor: Theme.flintBase
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        insetHairline: true
+        topSparkActive: true
+        sparkColor: Theme.sparkAmber
         opacity: root.active ? 1.0 : 0.0
 
         Behavior on opacity {
@@ -175,21 +184,21 @@ OverlayPanelWindow {
                     Text {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.activeTab === "calendar" ? "Calendar"
-                            : (root.activeTab === "system" ? "System" : "Control Center")
-                        color: Theme.inkHi
-                        font.family: Theme.fontSans
-                        font.pixelSize: 15
-                        font.weight: Font.DemiBold
+                        text: root.activeTab === "calendar" ? "CALENDAR"
+                            : (root.activeTab === "system" ? "SYSTEM" : "CONTROL CENTER")
+                        color: Theme.chalkText
+                        font.family: Theme.fontMono
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
+                        font.letterSpacing: 1.0
                     }
 
-                    Rectangle {
+                    RecessedWell {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         height: 36
                         width: segRow.implicitWidth + 6
-                        radius: 18
-                        color: Theme.surfaceTonal
+                        fillColor: Theme.flintWell
 
                         Row {
                             id: segRow
@@ -203,20 +212,28 @@ OverlayPanelWindow {
                                     { id: "system", icon: "󰍛" }
                                 ]
 
-                                delegate: Rectangle {
+                                delegate: ChamferSurface {
                                     id: tabBtn
                                     required property var modelData
                                     readonly property bool isOn: root.activeTab === tabBtn.modelData.id
 
                                     width: 36
                                     height: 30
-                                    radius: 15
-                                    color: isOn ? Theme.accent : "transparent"
+                                    chamferTL: false
+                                    chamferTR: true
+                                    chamferBL: false
+                                    chamferBR: false
+                                    chamferSize: Theme.chamferSm
+                                    fillColor: isOn ? Theme.chalkSurface : Theme.flintPlate
+                                    borderColor: isOn ? Theme.chalkSurface : Theme.hairlineOuter
+                                    borderWidth: Theme.borderWidth
+                                    cornerNotch: isOn
+                                    sparkColor: Theme.sparkAmber
 
                                     Text {
                                         anchors.centerIn: parent
                                         text: tabBtn.modelData.icon
-                                        color: tabBtn.isOn ? Theme.accentFg : Theme.inkMuted
+                                        color: tabBtn.isOn ? Theme.inkOnChalk : Theme.flintTextMuted
                                         font.family: Theme.fontMono
                                         font.pixelSize: 14
                                     }
@@ -284,12 +301,18 @@ OverlayPanelWindow {
                     }
 
                     // Audio output sink picker
-                    Surface {
+                    ChamferSurface {
                         visible: root.audioService !== null && root.audioService.sinks.length > 0
                         width: parent.width
                         implicitHeight: sinkCol.implicitHeight + 20
-                        elevation: "tonal"
-                        radius: Theme.radiusMd
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferMd
+                        fillColor: Theme.flintPlate
+                        borderColor: Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
 
                         Column {
                             id: sinkCol
@@ -297,21 +320,22 @@ OverlayPanelWindow {
                             anchors.right: parent.right
                             anchors.top: parent.top
                             anchors.margins: 10
-                            spacing: 4
+                            spacing: 6
 
                             Text {
-                                text: "Audio Output"
-                                color: Theme.inkMuted
-                                font.family: Theme.fontSans
-                                font.pixelSize: 11
+                                text: "AUDIO OUTPUT"
+                                color: Theme.flintTextMuted
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
                                 font.weight: Font.DemiBold
-                                leftPadding: 6
+                                font.letterSpacing: 0.8
+                                leftPadding: 4
                             }
 
                             Repeater {
                                 model: root.audioService ? root.audioService.sinks : []
 
-                                delegate: Rectangle {
+                                delegate: ChamferSurface {
                                     id: sinkRow
                                     required property var modelData
                                     readonly property bool isDefault: root.audioService
@@ -319,8 +343,16 @@ OverlayPanelWindow {
 
                                     width: sinkCol.width
                                     height: 34
-                                    radius: 10
-                                    color: isDefault ? Theme.accent : "transparent"
+                                    chamferTL: false
+                                    chamferTR: true
+                                    chamferBL: false
+                                    chamferBR: false
+                                    chamferSize: Theme.chamferSm
+                                    fillColor: isDefault ? Theme.chalkSurface : Theme.flintWell
+                                    borderColor: isDefault ? Theme.chalkSurface : Theme.hairlineOuter
+                                    borderWidth: Theme.borderWidth
+                                    cornerNotch: isDefault
+                                    sparkColor: Theme.sparkAmber
 
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
@@ -329,9 +361,10 @@ OverlayPanelWindow {
                                         anchors.leftMargin: 10
                                         anchors.rightMargin: 10
                                         text: String(sinkRow.modelData.description || sinkRow.modelData.nickname || sinkRow.modelData.name || "Output")
-                                        color: sinkRow.isDefault ? Theme.accentFg : Theme.ink
+                                        color: sinkRow.isDefault ? Theme.inkOnChalk : Theme.chalkText
                                         font.family: Theme.fontSans
-                                        font.pixelSize: 13
+                                        font.pixelSize: 12
+                                        font.weight: sinkRow.isDefault ? Font.DemiBold : Font.Normal
                                         elide: Text.ElideRight
                                     }
 
@@ -384,12 +417,18 @@ OverlayPanelWindow {
                         }
                     }
 
-                    Surface {
+                    ChamferSurface {
                         visible: root.powerService && root.powerService.hasBattery
                         width: parent.width
-                        implicitHeight: 48
-                        elevation: "tonal"
-                        radius: Theme.radiusMd
+                        implicitHeight: 50
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferMd
+                        fillColor: Theme.flintPlate
+                        borderColor: Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
 
                         Row {
                             anchors.fill: parent
@@ -400,19 +439,34 @@ OverlayPanelWindow {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: root.powerService ? root.powerService.batteryIcon : "󰁹"
-                                color: Theme.inkHi
+                                color: (root.powerService && root.powerService.isCharging) ? Theme.sparkAmber : Theme.chalkText
                                 font.family: Theme.fontMono
                                 font.pixelSize: 18
+                            }
+
+                            SegmentedMeter {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 60
+                                height: 6
+                                segments: 5
+                                gap: 2
+                                value: root.powerService ? Math.max(0, Math.min(1, Number(root.powerService.percentage || 0) / 100.0)) : 0
+                                low: !!(root.powerService && Number(root.powerService.percentage || 0) <= 15 && !root.powerService.isCharging)
+                                fillColor: (root.powerService && root.powerService.isCharging) ? Theme.sparkAmber : Theme.chalkSurface
+                                emptyColor: Theme.hairlineInner
+                                lowColor: Theme.dangerOxide
                             }
 
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: root.powerService
-                                    ? (Math.round(root.powerService.percentage) + "%" + (root.powerService.isCharging ? " · Charging" : ""))
+                                    ? (Math.round(root.powerService.percentage) + "%" + (root.powerService.isCharging ? " · CHARGING" : ""))
                                     : ""
-                                color: Theme.inkHi
-                                font.family: Theme.fontSans
-                                font.pixelSize: 13
+                                color: Theme.chalkText
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                                font.features: ({ "tnum": 1 })
                             }
                         }
                     }

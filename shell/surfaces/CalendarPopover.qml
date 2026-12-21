@@ -5,12 +5,10 @@ import "../core"
 import "../components"
 import "../core/CalendarModel.js" as CalendarModel
 
-// Apple Calendar / Material 3 Date Picker view matching pale-flint-v2.html:
-// - 40x40px circular day cells
-// - Today (unselected): 1.5px crisp circular outline ring (inkHi dark / #211E55 light)
-// - Selected / Focused: solid #211E55 circle + 2px-offset clean focus halo ring
-// - Event indicator: 4px circular dot centered below numeral (never an underline bar)
-// - Hairline separator + chronological agenda list (ready for Wave 5 CalDavService)
+// Architectural Mineral Calendar date picker view:
+// - Chamfered 40x40 day cells (chalkSurface + inkOnChalk active, sparkAmber today frame)
+// - Square 4x4 sparkAmber event dots below tabular mono day numerals
+// - Hairline separator + chronological agenda list (ready for CalDavService)
 Item {
     id: root
 
@@ -149,7 +147,7 @@ Item {
         width: parent.width
         spacing: 14
 
-        // Header: Month label + 今日 pill + < > chevrons
+        // Header: Month label + 今日 chamfer button + < > chevrons
         Item {
             width: parent.width
             height: 32
@@ -158,10 +156,11 @@ Item {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 text: CalendarModel.formatMonthTitle(root.displayYear, root.displayMonth)
-                color: Theme.inkHi
-                font.family: Theme.fontSans
-                font.pixelSize: 15
-                font.weight: Font.DemiBold
+                color: Theme.chalkText
+                font.family: Theme.fontMono
+                font.pixelSize: 14
+                font.weight: Font.Bold
+                font.features: ({ "tnum": 1 })
             }
 
             Row {
@@ -169,22 +168,28 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 4
 
-                Rectangle {
+                ChamferSurface {
                     id: todayBtn
                     anchors.verticalCenter: parent.verticalCenter
                     height: 28
-                    width: todayLbl.implicitWidth + 22
-                    radius: 14
-                    color: todayMouse.pressed ? Theme.surfacePress : (todayMouse.containsMouse ? Theme.surfaceHigh : Theme.surfaceTonal)
+                    width: todayLbl.implicitWidth + 20
+                    chamferTL: false
+                    chamferTR: true
+                    chamferBL: false
+                    chamferBR: false
+                    chamferSize: Theme.chamferSm
+                    fillColor: todayMouse.pressed ? Theme.surfacePress : (todayMouse.containsMouse ? Theme.surfaceHigh : Theme.flintPlate)
+                    borderColor: Theme.hairlineOuter
+                    borderWidth: Theme.borderWidth
 
                     Text {
                         id: todayLbl
                         anchors.centerIn: parent
                         text: "今日"
-                        color: Theme.ink
+                        color: Theme.chalkText
                         font.family: Theme.fontSans
-                        font.pixelSize: 12
-                        font.weight: Font.Medium
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
                     }
 
                     MouseArea {
@@ -200,6 +205,7 @@ Item {
                 IconButton {
                     iconText: "‹"
                     variant: "tonal"
+                    radius: Theme.chamferSm
                     buttonSize: 32
                     accessibleLabel: "Previous month"
                     onClicked: root.stepMonth(-1)
@@ -208,6 +214,7 @@ Item {
                 IconButton {
                     iconText: "›"
                     variant: "tonal"
+                    radius: Theme.chamferSm
                     buttonSize: 32
                     accessibleLabel: "Next month"
                     onClicked: root.stepMonth(1)
@@ -215,7 +222,7 @@ Item {
             }
         }
 
-        // Weekday labels + 6x7 circular day grid (with wheel & horizontal swipe month stepping)
+        // Weekday labels + 6x7 chamfered day grid (with wheel & horizontal swipe month stepping)
         Column {
             id: calendarGridArea
             width: parent.width
@@ -265,11 +272,11 @@ Item {
                         Text {
                             anchors.centerIn: parent
                             text: wdItem.modelData.label
-                            color: wdItem.modelData.isSunday ? Theme.danger : Theme.inkMuted
-                            opacity: wdItem.modelData.isSunday ? 0.85 : 1.0
-                            font.family: Theme.fontSans
-                            font.pixelSize: 11
+                            color: wdItem.modelData.isSunday ? Theme.dangerOxide : Theme.flintTextMuted
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
                             font.weight: Font.DemiBold
+                            font.letterSpacing: 0.6
                         }
                     }
                 }
@@ -294,54 +301,50 @@ Item {
                         width: Math.floor(parent.width / 7)
                         height: 44
 
-                        // 2px-offset focus halo ring around the 40x40 selected circle
-                        Rectangle {
-                            visible: cellSlot.isSel
-                            anchors.centerIn: parent
-                            width: 47
-                            height: 47
-                            radius: 23.5
-                            color: "transparent"
-                            border.width: 1.5
-                            border.color: Theme.focusRing
-                        }
-
-                        // 40x40 circular day cell
-                        Rectangle {
-                            id: dayCircle
+                        // 40x40 chamfered mineral day cell
+                        ChamferSurface {
+                            id: dayCell
                             anchors.centerIn: parent
                             width: 40
                             height: 40
-                            radius: 20
-
-                            color: {
-                                if (cellSlot.isSel) return Theme.accent;
+                            chamferTL: false
+                            chamferTR: true
+                            chamferBL: false
+                            chamferBR: false
+                            chamferSize: Theme.chamferSm
+                            fillColor: {
+                                if (cellSlot.isSel) return Theme.chalkSurface;
                                 if (!cellSlot.isOut && cellMouse.containsMouse) return Theme.surfaceHigh;
                                 return "transparent";
                             }
-
-                            border.width: cellSlot.isTodayUnselected ? 1.5 : 0
-                            border.color: Theme.isLight ? Theme.accent : Theme.inkHi
+                            borderColor: {
+                                if (cellSlot.isSel) return Theme.chalkSurface;
+                                if (cellSlot.isTodayUnselected) return Theme.sparkAmber;
+                                if (!cellSlot.isOut && cellMouse.containsMouse) return Theme.hairlineOuter;
+                                return "transparent";
+                            }
+                            borderWidth: (cellSlot.isSel || cellSlot.isTodayUnselected || (!cellSlot.isOut && cellMouse.containsMouse)) ? Theme.borderWidth : 0
+                            cornerNotch: cellSlot.isSel
+                            sparkColor: Theme.sparkAmber
 
                             Text {
                                 anchors.centerIn: parent
-                                anchors.verticalCenterOffset: cellSlot.modelData.hasEvents ? -2 : 0
+                                anchors.verticalCenterOffset: cellSlot.modelData.hasEvents ? -3 : 0
                                 text: String(cellSlot.modelData.day)
                                 color: {
-                                    if (cellSlot.isSel) return Theme.accentFg;
-                                    if (cellSlot.isTodayUnselected) return Theme.isLight ? Theme.accent : Theme.inkHi;
-                                    if (cellSlot.isOut) return Theme.inkFaint;
-                                    return Theme.ink;
+                                    if (cellSlot.isSel) return Theme.inkOnChalk;
+                                    if (cellSlot.isTodayUnselected) return Theme.sparkAmber;
+                                    if (cellSlot.isOut) return Theme.flintTextMuted;
+                                    return Theme.chalkText;
                                 }
-                                opacity: cellSlot.isOut ? 0.55 : 1.0
-                                font.family: Theme.fontSans
+                                opacity: cellSlot.isOut ? 0.45 : 1.0
+                                font.family: Theme.fontMono
                                 font.pixelSize: 13
-                                font.weight: cellSlot.isTodayUnselected
-                                    ? Font.Bold
-                                    : (cellSlot.isSel ? Font.DemiBold : Font.Medium)
+                                font.weight: (cellSlot.isTodayUnselected || cellSlot.isSel) ? Font.Bold : Font.Medium
+                                font.features: ({ "tnum": 1 })
                             }
 
-                            // 4px circular event indicator dot centered below numeral
+                            // 4x4 square event indicator dot centered below numeral
                             Rectangle {
                                 visible: !!cellSlot.modelData.hasEvents
                                 anchors.horizontalCenter: parent.horizontalCenter
@@ -349,10 +352,10 @@ Item {
                                 anchors.bottomMargin: 5
                                 width: 4
                                 height: 4
-                                radius: 2
+                                radius: 0
                                 color: cellSlot.isSel
-                                    ? "#D9F4F4F8"
-                                    : (cellSlot.modelData.eventColor ? cellSlot.modelData.eventColor : Theme.calEventDot)
+                                    ? Theme.inkOnChalk
+                                    : (cellSlot.modelData.eventColor ? cellSlot.modelData.eventColor : Theme.sparkAmber)
                             }
 
                             MouseArea {
@@ -371,7 +374,7 @@ Item {
         Rectangle {
             width: parent.width
             height: 1
-            color: Theme.hairline
+            color: Theme.hairlineOuter
         }
 
         // Chronological agenda list for selected day
@@ -390,28 +393,29 @@ Item {
 
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 7
-                        height: 7
-                        radius: 3.5
-                        color: evRow.modelData.color || Theme.accent
+                        width: 6
+                        height: 6
+                        radius: 0
+                        color: evRow.modelData.color || Theme.sparkAmber
                     }
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 44
                         text: String(evRow.modelData.startTime || "終日")
-                        color: Theme.inkMuted
+                        color: Theme.flintTextMuted
                         font.family: Theme.fontMono
-                        font.pixelSize: 12
+                        font.pixelSize: 11
+                        font.features: ({ "tnum": 1 })
                     }
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         width: Math.max(80, parent.width - 75)
                         text: String(evRow.modelData.title || "")
-                        color: Theme.inkHi
+                        color: Theme.chalkText
                         font.family: Theme.fontSans
-                        font.pixelSize: 14
+                        font.pixelSize: 13
                         elide: Text.ElideRight
                     }
                 }
@@ -421,9 +425,9 @@ Item {
                 visible: root.selectedEvents.length === 0
                 width: parent.width
                 text: "予定なし"
-                color: Theme.inkMuted
+                color: Theme.flintTextMuted
                 font.family: Theme.fontSans
-                font.pixelSize: 13
+                font.pixelSize: 12
             }
         }
     }

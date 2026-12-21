@@ -8,8 +8,8 @@ import "../core"
 // Wallpaper coexistence layer:
 // - When Config.wallpaper.mode === "external" (default; e.g. linux-wallpaperengine
 //   on attodesk or neowall on attolap), creates ZERO Wayland layer surface.
-// - When Config.wallpaper.mode === "builtin", renders Monochrome + subtle #211E55
-//   horizon wash or Config.wallpaper.path image on WlrLayer.Background.
+// - When Config.wallpaper.mode === "builtin", renders Architectural Mineral canvas
+//   with a subtle sparkAmber horizon wash or Config.wallpaper.path image on WlrLayer.Background.
 Scope {
     id: root
 
@@ -47,7 +47,7 @@ Scope {
                             GradientStop { position: 0.68; color: Theme.canvas }
                             GradientStop {
                                 position: 1.0
-                                color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.isLight ? 0.12 : 0.24)
+                                color: Qt.rgba(Theme.sparkAmber.r, Theme.sparkAmber.g, Theme.sparkAmber.b, 0.10)
                             }
                         }
                     }

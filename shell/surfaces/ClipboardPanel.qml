@@ -80,14 +80,23 @@ OverlayPanelWindow {
         onTriggered: searchInput.forceActiveFocus()
     }
 
-    Surface {
+    ChamferSurface {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
         anchors.verticalCenterOffset: -Math.round(Profile.navBarHeight / 2)
         width: Math.min(parent.width - 32, Profile.isTablet ? 560 : 480)
         height: Math.min(parent.height - 96 - Profile.navBarHeight, 560)
-        radius: Profile.isTablet ? 24 : 20
-        elevation: "panel"
+        chamferTL: false
+        chamferTR: true
+        chamferBL: true
+        chamferBR: false
+        chamferSize: Theme.chamferLg
+        fillColor: Theme.flintBase
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        insetHairline: true
+        topSparkActive: true
+        sparkColor: Theme.sparkAmber
 
         Column {
             anchors.fill: parent
@@ -102,11 +111,12 @@ OverlayPanelWindow {
                 Text {
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Clipboard"
-                    color: Theme.inkHi
-                    font.family: Theme.fontSans
-                    font.pixelSize: 15
-                    font.weight: Font.DemiBold
+                    text: "CLIPBOARD"
+                    color: Theme.chalkText
+                    font.family: Theme.fontMono
+                    font.pixelSize: 12
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1.0
                 }
 
                 IconButton {
@@ -114,6 +124,7 @@ OverlayPanelWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     iconText: "󰩺"
                     variant: "tonal"
+                    radius: Theme.chamferSm
                     buttonSize: 34
                     accessibleLabel: "Clear clipboard history"
                     onClicked: {
@@ -123,13 +134,12 @@ OverlayPanelWindow {
             }
 
             // Search box
-            Rectangle {
+            RecessedWell {
                 width: parent.width
                 height: 42
-                radius: 12
-                color: Theme.surfaceTonal
-                border.width: 1
-                border.color: searchInput.activeFocus ? Theme.focusRing : Theme.hairline
+                fillColor: Theme.flintWell
+                topBorderColor: searchInput.activeFocus ? Theme.sparkAmber : Theme.wellBorder
+                bottomBorderColor: searchInput.activeFocus ? Theme.sparkAmber : Theme.wellCatchlight
 
                 TextInput {
                     id: searchInput
@@ -139,9 +149,11 @@ OverlayPanelWindow {
                     verticalAlignment: Text.AlignVCenter
                     text: root.queryText
                     onTextChanged: root.queryText = text
-                    color: Theme.inkHi
-                    font.family: Theme.fontSans
-                    font.pixelSize: 14
+                    color: Theme.chalkText
+                    selectionColor: Theme.chalkSurface
+                    selectedTextColor: Theme.inkOnChalk
+                    font.family: Theme.fontMono
+                    font.pixelSize: 13
                     clip: true
 
                     Keys.onEscapePressed: root.close()
@@ -177,128 +189,148 @@ OverlayPanelWindow {
                 }
             }
 
-            // Entries list
-            ListView {
-                id: clipList
+            // Entries list inside RecessedWell
+            RecessedWell {
                 width: parent.width
                 height: parent.height - 102
-                clip: true
-                spacing: 8
-                boundsBehavior: Flickable.DragAndOvershootBounds
-                boundsMovement: Flickable.FollowBoundsBehavior
-                flickDeceleration: Theme.flickDeceleration
-                maximumFlickVelocity: Theme.flickMaxVelocity
-                rebound: Transition {
-                    NumberAnimation {
-                        properties: "x,y"
-                        duration: Theme.elasticReboundMs
-                        easing.type: Easing.OutQuint
-                    }
-                }
-                model: root.filteredEntries
+                fillColor: Theme.flintWell
 
-                delegate: Surface {
-                    id: clipCard
-                    required property var modelData
-                    required property int index
-
-                    readonly property bool isSelected: clipCard.index === root.selectedIndex
-                    readonly property bool isPinned: !!clipCard.modelData.pinned
-
-                    width: clipList.width
-                    implicitHeight: clipRow.implicitHeight + 20
-                    height: implicitHeight
-                    elevation: "tonal"
-                    radius: Theme.radiusMd
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: clipCard.radius
-                        color: clipCard.isSelected ? Theme.accent : "transparent"
-                        opacity: clipCard.isSelected ? 0.14 : 0.0
-                    }
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: clipCard.radius
-                        color: "transparent"
-                        border.width: clipCard.isSelected ? 1 : 0
-                        border.color: Theme.focusRing
-                    }
-
-                    Row {
-                        id: clipRow
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 8
-                        spacing: 8
-
-                        Image {
-                            visible: clipCard.modelData.type === "image" && !!clipCard.modelData.imagePath
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 56
-                            height: 44
-                            fillMode: Image.PreserveAspectCrop
-                            source: clipCard.modelData.imagePath ? ("file://" + clipCard.modelData.imagePath) : ""
+                ListView {
+                    id: clipList
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    clip: true
+                    spacing: 6
+                    boundsBehavior: Flickable.DragAndOvershootBounds
+                    boundsMovement: Flickable.FollowBoundsBehavior
+                    flickDeceleration: Theme.flickDeceleration
+                    maximumFlickVelocity: Theme.flickMaxVelocity
+                    rebound: Transition {
+                        NumberAnimation {
+                            properties: "x,y"
+                            duration: Theme.elasticReboundMs
+                            easing.type: Easing.OutQuint
                         }
+                    }
+                    model: root.filteredEntries
 
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(80, parent.width - (clipCard.modelData.type === "image" ? 148 : 84))
-                            text: String(clipCard.modelData.preview || clipCard.modelData.text || "")
-                            color: Theme.inkHi
-                            font.family: Theme.fontSans
-                            font.pixelSize: 13
-                            maximumLineCount: 2
-                            wrapMode: Text.Wrap
-                            elide: Text.ElideRight
-                        }
+                    delegate: ChamferSurface {
+                        id: clipCard
+                        required property var modelData
+                        required property int index
 
-                        IconButton {
+                        readonly property bool isSelected: clipCard.index === root.selectedIndex
+                        readonly property bool isPinned: !!clipCard.modelData.pinned
+
+                        width: clipList.width
+                        implicitHeight: clipRow.implicitHeight + 20
+                        height: implicitHeight
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: clipCard.isSelected ? Theme.chalkSurface : Theme.flintPlate
+                        borderColor: clipCard.isSelected ? Theme.sparkAmber : Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
+                        cornerNotch: clipCard.isSelected
+                        sparkColor: Theme.sparkAmber
+
+                        Row {
+                            id: clipRow
+                            anchors.left: parent.left
+                            anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            iconText: clipCard.isPinned ? "󰐃" : "󰤱"
-                            variant: clipCard.isPinned ? "accent" : "ghost"
-                            buttonSize: 32
-                            accessibleLabel: clipCard.isPinned ? "Unpin entry" : "Pin entry"
-                            onClicked: {
-                                if (root.clipboardService) root.clipboardService.togglePin(clipCard.modelData.id);
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 8
+                            spacing: 8
+
+                            Image {
+                                visible: clipCard.modelData.type === "image" && !!clipCard.modelData.imagePath
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 56
+                                height: 44
+                                fillMode: Image.PreserveAspectCrop
+                                source: clipCard.modelData.imagePath ? ("file://" + clipCard.modelData.imagePath) : ""
+                            }
+
+                            Column {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.max(80, parent.width - (clipCard.modelData.type === "image" ? 148 : 84))
+                                spacing: 4
+
+                                InlayBadge {
+                                    visible: clipCard.isPinned
+                                    text: "PIN"
+                                    active: true
+                                    showCornerNotch: false
+                                    chamferSize: Theme.chamferSm
+                                    fontPixelSize: 9
+                                    horizontalPadding: 6
+                                    verticalPadding: 1
+                                    activeFillColor: clipCard.isSelected ? Theme.flintBase : Theme.sparkAmber
+                                    activeTextColor: clipCard.isSelected ? Theme.sparkAmber : Theme.inkOnChalk
+                                    borderColor: clipCard.isSelected ? Theme.flintBase : Theme.sparkAmber
+                                }
+
+                                Text {
+                                    width: parent.width
+                                    text: String(clipCard.modelData.preview || clipCard.modelData.text || "")
+                                    color: clipCard.isSelected ? Theme.inkOnChalk : Theme.chalkText
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 12
+                                    maximumLineCount: 2
+                                    wrapMode: Text.Wrap
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            IconButton {
+                                anchors.verticalCenter: parent.verticalCenter
+                                iconText: clipCard.isPinned ? "󰐃" : "󰤱"
+                                variant: clipCard.isPinned ? "accent" : "ghost"
+                                radius: Theme.chamferSm
+                                buttonSize: 32
+                                accessibleLabel: clipCard.isPinned ? "Unpin entry" : "Pin entry"
+                                onClicked: {
+                                    if (root.clipboardService) root.clipboardService.togglePin(clipCard.modelData.id);
+                                }
+                            }
+
+                            IconButton {
+                                anchors.verticalCenter: parent.verticalCenter
+                                iconText: "✕"
+                                variant: "ghost"
+                                radius: Theme.chamferSm
+                                buttonSize: 32
+                                accessibleLabel: "Delete entry"
+                                onClicked: {
+                                    if (root.clipboardService) root.clipboardService.deleteEntry(clipCard.modelData.id);
+                                }
                             }
                         }
 
-                        IconButton {
-                            anchors.verticalCenter: parent.verticalCenter
-                            iconText: "✕"
-                            variant: "ghost"
-                            buttonSize: 32
-                            accessibleLabel: "Delete entry"
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.rightMargin: 84
                             onClicked: {
-                                if (root.clipboardService) root.clipboardService.deleteEntry(clipCard.modelData.id);
+                                root.selectedIndex = clipCard.index;
+                                if (root.clipboardService) root.clipboardService.copyEntry(clipCard.modelData.id);
+                                root.close();
                             }
                         }
                     }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.rightMargin: 84
-                        onClicked: {
-                            root.selectedIndex = clipCard.index;
-                            if (root.clipboardService) root.clipboardService.copyEntry(clipCard.modelData.id);
-                            root.close();
-                        }
-                    }
                 }
-            }
 
-            Text {
-                visible: root.filteredEntries.length === 0
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: "Clipboard is empty"
-                color: Theme.inkMuted
-                font.family: Theme.fontSans
-                font.pixelSize: 13
+                Text {
+                    visible: root.filteredEntries.length === 0
+                    anchors.centerIn: parent
+                    text: "CLIPBOARD IS EMPTY"
+                    color: Theme.flintTextMuted
+                    font.family: Theme.fontMono
+                    font.pixelSize: 11
+                    font.letterSpacing: 0.8
+                }
             }
         }
     }

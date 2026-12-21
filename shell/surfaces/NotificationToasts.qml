@@ -8,7 +8,8 @@ import "../core/ListUtil.js" as ListUtil
 import "../compositor"
 import "../components"
 
-// Top-right clean monochrome notification toast stack (respects DND & fullscreen).
+// Top-right Architectural Mineral chamfered notification toast banners (respects DND & fullscreen).
+// 2px sparkAmber top/left bar (dangerOxide for critical urgency), zero blur, zero pill radii.
 PanelWindow {
     id: root
 
@@ -123,7 +124,7 @@ PanelWindow {
         Repeater {
             id: toastRepeater
             model: root.toastList
-            delegate: Surface {
+            delegate: ChamferSurface {
                 id: toastCard
                 required property var modelData
 
@@ -131,6 +132,7 @@ PanelWindow {
                 property real swipeY: 0
                 property real entryOffsetY: Profile.isTablet ? -24 : 0
                 property bool swiping: false
+                readonly property bool isCritical: modelData.urgency === 2 || modelData.urgency === "critical"
                 readonly property bool cardHovered: !Profile.isTablet && hoverHandler.hovered
 
                 onCardHoveredChanged: root._setCardHovered(toastCard.modelData.id, cardHovered)
@@ -159,9 +161,28 @@ PanelWindow {
                 }
                 width: toastColumn.width
                 implicitHeight: cardContent.implicitHeight + 22
-                radius: Theme.radiusMd
-                elevation: "panel"
+                chamferTL: false
+                chamferTR: true
+                chamferBL: false
+                chamferBR: false
+                chamferSize: Theme.chamferMd
+                fillColor: Theme.flintBase
+                borderColor: toastCard.isCritical ? Theme.dangerOxide : Theme.hairlineOuter
+                borderWidth: Theme.borderWidth
+                topSparkActive: true
+                sparkColor: toastCard.isCritical ? Theme.dangerOxide : Theme.sparkAmber
                 opacity: Math.max(0.15, 1.0 - Math.max(Math.max(0, swipeX) / 180.0, Math.max(0, -swipeY) / 100.0))
+
+                // 2px left accent bar (sparkAmber / dangerOxide)
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.topMargin: 1
+                    anchors.bottomMargin: 1
+                    width: Theme.sparkLineWidth
+                    color: toastCard.isCritical ? Theme.dangerOxide : Theme.sparkAmber
+                }
 
                 Behavior on swipeX {
                     enabled: !toastCard.swiping
@@ -270,17 +291,18 @@ PanelWindow {
 
                             Text {
                                 width: parent.width
-                                text: toastCard.modelData.appName
-                                color: Theme.inkMuted
-                                font.family: Theme.fontSans
-                                font.pixelSize: 11
+                                text: String(toastCard.modelData.appName || "").toUpperCase()
+                                color: Theme.flintTextMuted
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                font.letterSpacing: 0.6
                                 elide: Text.ElideRight
                             }
 
                             Text {
                                 width: parent.width
                                 text: toastCard.modelData.summary
-                                color: Theme.inkHi
+                                color: Theme.chalkText
                                 font.family: Theme.fontSans
                                 font.pixelSize: 13
                                 font.weight: Font.DemiBold
@@ -293,7 +315,7 @@ PanelWindow {
                                 visible: toastCard.modelData.body && toastCard.modelData.body.length > 0
                                 width: parent.width
                                 text: toastCard.modelData.body
-                                color: Theme.ink
+                                color: Theme.flintTextMuted
                                 font.family: Theme.fontSans
                                 font.pixelSize: 12
                                 wrapMode: Text.WordWrap
@@ -305,6 +327,7 @@ PanelWindow {
                         IconButton {
                             iconText: "󰅖"
                             variant: "ghost"
+                            radius: Theme.chamferSm
                             buttonSize: 28
                             accessibleLabel: "Dismiss"
                             onClicked: {
@@ -322,23 +345,27 @@ PanelWindow {
 
                         Repeater {
                             model: root._actionsList(toastCard.modelData.actions)
-                            delegate: Rectangle {
+                            delegate: ChamferSurface {
                                 id: actBtn
                                 required property var modelData
                                 readonly property int parentNotifId: toastCard.modelData.id
 
                                 height: 28
                                 width: actText.implicitWidth + 18
-                                radius: Theme.radiusPill
-                                color: actArea.pressed ? Theme.surfacePress : Theme.surfaceTonal
-                                border.width: 1
-                                border.color: Theme.hairline
+                                chamferTL: false
+                                chamferTR: true
+                                chamferBL: false
+                                chamferBR: false
+                                chamferSize: Theme.chamferSm
+                                fillColor: actArea.pressed ? Theme.surfacePress : Theme.flintPlate
+                                borderColor: Theme.hairlineOuter
+                                borderWidth: Theme.borderWidth
 
                                 Text {
                                     id: actText
                                     anchors.centerIn: parent
                                     text: actBtn.modelData.text || actBtn.modelData.identifier
-                                    color: Theme.inkHi
+                                    color: Theme.chalkText
                                     font.family: Theme.fontSans
                                     font.pixelSize: 11
                                     font.weight: Font.Medium

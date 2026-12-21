@@ -9,8 +9,8 @@ import "../components"
 import "../core/AppSearch.js" as AppSearch
 import "../core/LauncherCustomModel.js" as LauncherCustom
 
-// Unified Spotlight-style Launcher: Apps, /emo, /svc, /snip, custom /prefixes, and safe Calc.
-// Centered 600px (PC) / 720px (tablet) overlay with keyboard & touch navigation.
+// Unified Spotlight-style Launcher (Architectural Mineral): Apps, /emo, /svc, /snip, custom /prefixes, and safe Calc.
+// Centered 600px (PC) / 720px (tablet) chamfered overlay with RecessedWell search & Pale Chalk selection inlay.
 OverlayPanelWindow {
     id: root
 
@@ -342,7 +342,7 @@ OverlayPanelWindow {
                 easing.type: Easing.OutQuint
             }
         }
-        radius: Profile.isTablet ? 26 : 22
+        radius: Theme.chamferLg
         elevation: "panel"
 
         Column {
@@ -354,13 +354,12 @@ OverlayPanelWindow {
             spacing: 12
 
             // Search input bar
-            Rectangle {
+            RecessedWell {
                 width: parent.width
                 height: 48
-                radius: 14
-                color: Theme.surfaceTonal
-                border.width: 1
-                border.color: searchInput.activeFocus ? Theme.focusRing : Theme.hairline
+                fillColor: Theme.flintWell
+                topBorderColor: searchInput.activeFocus ? Theme.sparkAmber : Theme.wellBorder
+                bottomBorderColor: searchInput.activeFocus ? Theme.sparkAmber : Theme.wellCatchlight
 
                 Row {
                     anchors.fill: parent
@@ -375,7 +374,7 @@ OverlayPanelWindow {
                             : (root.effectiveMode === "emoji" ? "󰞅"
                             : (root.effectiveMode === "svc" ? "󰒓"
                             : (root.effectiveMode === "calc" ? "󰪚" : "󰍉"))))
-                        color: Theme.inkMuted
+                        color: searchInput.activeFocus ? Theme.sparkAmber : Theme.flintTextMuted
                         font.family: Theme.fontMono
                         font.pixelSize: Theme.px(18)
                     }
@@ -394,9 +393,9 @@ OverlayPanelWindow {
                             root.queryText = text;
                             root.selectedIndex = 0;
                         }
-                        color: Theme.inkHi
-                        selectionColor: Theme.accent
-                        selectedTextColor: Theme.accentFg
+                        color: Theme.chalkText
+                        selectionColor: Theme.chalkSurface
+                        selectedTextColor: Theme.inkOnChalk
                         font.family: Theme.fontSans
                         font.pixelSize: 16
                         clip: true
@@ -469,24 +468,30 @@ OverlayPanelWindow {
                 }
             }
 
-            // Mode selector pills
+            // Mode selector badges
             Row {
                 spacing: 6
 
                 Repeater {
                     model: root.modePills
 
-                    delegate: Rectangle {
+                    delegate: ChamferSurface {
                         id: modePill
                         required property var modelData
                         readonly property bool isOn: root.effectiveMode === modePill.modelData.id
 
                         height: Profile.isTablet ? 34 : 30
-                        width: pillRow.implicitWidth + 24
-                        radius: Math.round(height / 2)
-                        color: isOn ? Theme.accent : (pillMouse.pressed ? Theme.surfacePress : Theme.surfaceTonal)
-                        border.width: 1
-                        border.color: Theme.hairline
+                        width: pillRow.implicitWidth + 22
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: isOn ? Theme.chalkSurface : (pillMouse.pressed ? Theme.surfacePress : Theme.flintPlate)
+                        borderColor: isOn ? Theme.chalkSurface : Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
+                        cornerNotch: isOn
+                        sparkColor: Theme.sparkAmber
 
                         Row {
                             id: pillRow
@@ -496,18 +501,19 @@ OverlayPanelWindow {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: modePill.modelData.icon
-                                color: modePill.isOn ? Theme.accentFg : Theme.inkMuted
+                                color: modePill.isOn ? Theme.inkOnChalk : Theme.flintTextMuted
                                 font.family: Theme.fontMono
                                 font.pixelSize: Theme.px(13)
                             }
 
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: modePill.modelData.label
-                                color: modePill.isOn ? Theme.accentFg : Theme.inkMuted
-                                font.family: Theme.fontSans
-                                font.pixelSize: Theme.px(12)
-                                font.weight: Font.Medium
+                                text: String(modePill.modelData.label || "").toUpperCase()
+                                color: modePill.isOn ? Theme.inkOnChalk : Theme.flintTextMuted
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.px(11)
+                                font.weight: Font.DemiBold
+                                font.letterSpacing: 0.6
                             }
                         }
 
@@ -519,15 +525,21 @@ OverlayPanelWindow {
                     }
                 }
 
-                // Active custom prefix pill hint
-                Rectangle {
+                // Active custom prefix badge hint
+                ChamferSurface {
                     visible: root.customMatch.matched
                     height: Profile.isTablet ? 34 : 30
-                    width: customPillRow.implicitWidth + 24
-                    radius: Math.round(height / 2)
-                    color: Theme.accent
-                    border.width: 1
-                    border.color: Theme.hairline
+                    width: customPillRow.implicitWidth + 22
+                    chamferTL: false
+                    chamferTR: true
+                    chamferBL: false
+                    chamferBR: false
+                    chamferSize: Theme.chamferSm
+                    fillColor: Theme.chalkSurface
+                    borderColor: Theme.chalkSurface
+                    borderWidth: Theme.borderWidth
+                    cornerNotch: true
+                    sparkColor: Theme.sparkAmber
 
                     Row {
                         id: customPillRow
@@ -537,7 +549,7 @@ OverlayPanelWindow {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: String((root.customMatch.commandDef && root.customMatch.commandDef.icon) || "󰘳")
-                            color: Theme.accentFg
+                            color: Theme.inkOnChalk
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.px(13)
                         }
@@ -545,10 +557,10 @@ OverlayPanelWindow {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.customMatch.token + (root.customMatch.commandDef && root.customMatch.commandDef.label ? (" · " + root.customMatch.commandDef.label) : "")
-                            color: Theme.accentFg
-                            font.family: Theme.fontSans
-                            font.pixelSize: Theme.px(12)
-                            font.weight: Font.Medium
+                            color: Theme.inkOnChalk
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.px(11)
+                            font.weight: Font.DemiBold
                         }
                     }
                 }
@@ -577,7 +589,7 @@ OverlayPanelWindow {
                 }
                 model: root.resultItems
 
-                delegate: Rectangle {
+                delegate: ChamferSurface {
                     id: rowItem
                     required property var modelData
                     required property int index
@@ -593,8 +605,16 @@ OverlayPanelWindow {
 
                     width: listView.width
                     height: 48
-                    radius: 12
-                    color: isSelected ? Theme.accent : (rowMouse.containsMouse ? Theme.surfaceTonal : "transparent")
+                    chamferTL: false
+                    chamferTR: true
+                    chamferBL: false
+                    chamferBR: false
+                    chamferSize: Theme.chamferSm
+                    fillColor: isSelected ? Theme.chalkSurface : (rowMouse.containsMouse ? Theme.surfaceHigh : "transparent")
+                    borderColor: isSelected ? Theme.chalkSurface : (rowMouse.containsMouse ? Theme.hairlineOuter : "transparent")
+                    borderWidth: (isSelected || rowMouse.containsMouse) ? Theme.borderWidth : 0
+                    cornerNotch: isSelected
+                    sparkColor: Theme.sparkAmber
 
                     Row {
                         anchors.fill: parent
@@ -602,7 +622,7 @@ OverlayPanelWindow {
                         anchors.rightMargin: 12
                         spacing: 12
 
-                        // Left visual: AppIcon / Emoji / Slash / Custom / Snippet / Service status dot / Calc '='
+                        // Left visual: Colored AppIcon / Emoji / Slash / Custom / Snippet / Service dot / Calc '='
                         AppIcon {
                             visible: rowItem.isAppRow
                             anchors.verticalCenter: parent.verticalCenter
@@ -615,13 +635,19 @@ OverlayPanelWindow {
                             iconSize: 32
                         }
 
-                        Rectangle {
+                        ChamferSurface {
                             visible: !rowItem.isAppRow
                             anchors.verticalCenter: parent.verticalCenter
                             width: 32
                             height: 32
-                            radius: 9
-                            color: rowItem.isSelected ? Theme.accentHover : Theme.surfaceTonal
+                            chamferTL: false
+                            chamferTR: true
+                            chamferBL: false
+                            chamferBR: false
+                            chamferSize: Theme.chamferSm
+                            fillColor: rowItem.isSelected ? Theme.flintBase : Theme.flintWell
+                            borderColor: rowItem.isSelected ? Theme.flintBase : Theme.hairlineOuter
+                            borderWidth: Theme.borderWidth
 
                             Text {
                                 anchors.centerIn: parent
@@ -635,10 +661,10 @@ OverlayPanelWindow {
                                                 ? "󰆏"
                                                 : (root.effectiveMode === "emoji"
                                                     ? String(rowItem.modelData.char || "")
-                                                    : (rowItem.modelData.activeState === "active" ? "●" : "○")))))
+                                                    : (rowItem.modelData.activeState === "active" ? "◆" : "◇")))))
                                 color: (root.effectiveMode === "svc" && !rowItem.isSlashHint)
-                                    ? (rowItem.modelData.activeState === "active" ? Theme.ok : Theme.inkMuted)
-                                    : (rowItem.isSelected ? Theme.accentFg : Theme.inkHi)
+                                    ? (rowItem.modelData.activeState === "active" ? Theme.sparkAmber : Theme.flintTextMuted)
+                                    : Theme.chalkText
                                 font.family: (rowItem.isSlashHint || rowItem.isCustomRow || rowItem.isSnippetRow) ? Theme.fontMono : Theme.fontSans
                                 font.pixelSize: (root.effectiveMode === "emoji" && !rowItem.isSlashHint) ? 18 : 14
                             }
@@ -657,10 +683,11 @@ OverlayPanelWindow {
                                     : (rowItem.isCalcRow
                                         ? (rowItem.modelData.ok ? String(rowItem.modelData.formatted) : String(rowItem.modelData.error))
                                         : String(rowItem.modelData.name || ""))
-                                color: rowItem.isSelected ? Theme.accentFg : Theme.inkHi
+                                color: rowItem.isSelected ? Theme.inkOnChalk : Theme.chalkText
                                 font.family: rowItem.isCalcRow ? Theme.fontMono : Theme.fontSans
                                 font.pixelSize: rowItem.isCalcRow ? 16 : 14
-                                font.weight: Font.Medium
+                                font.weight: rowItem.isSelected ? Font.DemiBold : Font.Medium
+                                font.features: rowItem.isCalcRow ? ({ "tnum": 1 }) : ({})
                                 elide: Text.ElideRight
                             }
 
@@ -680,7 +707,7 @@ OverlayPanelWindow {
                                                     : (root.effectiveMode === "svc"
                                                         ? String(rowItem.modelData.description || "")
                                                         : String(rowItem.modelData.category || ""))))))
-                                color: rowItem.isSelected ? Theme.accentFg : Theme.inkMuted
+                                color: rowItem.isSelected ? Theme.inkOnChalk : Theme.flintTextMuted
                                 opacity: rowItem.isSelected ? 0.78 : 1.0
                                 font.family: Theme.fontSans
                                 font.pixelSize: 11
@@ -701,10 +728,10 @@ OverlayPanelWindow {
                                         : (rowItem.isSnippetRow
                                             ? "copy"
                                             : (rowItem.isAppRow ? String(rowItem.modelData.id || "") : "copy"))))
-                            color: rowItem.isSelected ? Theme.accentFg : Theme.inkMuted
-                            opacity: 0.7
+                            color: rowItem.isSelected ? Theme.inkOnChalk : Theme.flintTextMuted
+                            opacity: 0.78
                             font.family: Theme.fontMono
-                            font.pixelSize: 11
+                            font.pixelSize: 10
                             elide: Text.ElideLeft
                             width: 72
                             horizontalAlignment: Text.AlignRight

@@ -33,7 +33,7 @@ Surface {
     readonly property int rowHeight: Profile.isTablet ? 48 : 38
 
     elevation: "tonal"
-    radius: Theme.radiusMd
+    radius: Theme.chamferMd
     implicitHeight: drawerCol.implicitHeight + 20
 
     function _handleDeviceTap(dev) {
@@ -73,32 +73,39 @@ Surface {
                 anchors.left: parent.left
                 anchors.leftMargin: 4
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Bluetooth"
-                color: Theme.inkHi
-                font.family: Theme.fontSans
-                font.pixelSize: 13
-                font.weight: Font.DemiBold
+                text: "BLUETOOTH"
+                color: Theme.chalkText
+                font.family: Theme.fontMono
+                font.pixelSize: 11
+                font.weight: Font.Bold
+                font.letterSpacing: 0.8
             }
 
-            Rectangle {
+            ChamferSurface {
                 id: scanBtn
                 objectName: "btScanBtn"
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 height: Profile.isTablet ? 40 : 30
                 width: Math.max(Profile.isTablet ? 78 : 64, scanLabel.implicitWidth + 24)
-                radius: Math.round(height / 2)
-                color: scanTap.pressed
+                chamferTL: false
+                chamferTR: true
+                chamferBL: false
+                chamferBR: false
+                chamferSize: Theme.chamferSm
+                fillColor: scanTap.pressed
                     ? Theme.surfacePress
-                    : (root.discovering ? Theme.accent : Theme.surfaceSolid)
-                border.width: root.discovering ? 0 : 1
-                border.color: Theme.hairline
+                    : (root.discovering ? Theme.chalkSurface : Theme.flintWell)
+                borderColor: root.discovering ? Theme.chalkSurface : Theme.hairlineOuter
+                borderWidth: Theme.borderWidth
+                cornerNotch: root.discovering
+                sparkColor: Theme.sparkAmber
 
                 Text {
                     id: scanLabel
                     anchors.centerIn: parent
                     text: root.discovering ? "停止" : "スキャン"
-                    color: root.discovering ? Theme.accentFg : Theme.inkHi
+                    color: root.discovering ? Theme.inkOnChalk : Theme.chalkText
                     font.family: Theme.fontSans
                     font.pixelSize: 12
                     font.weight: Font.Medium
@@ -165,7 +172,7 @@ Surface {
                 Repeater {
                     model: root.devices
 
-                    delegate: Rectangle {
+                    delegate: ChamferSurface {
                         id: btCard
                         required property var modelData
                         required property int index
@@ -178,14 +185,20 @@ Surface {
 
                         width: btListCol.width
                         height: root.rowHeight
-                        radius: Theme.radiusSm
-                        color: btCard.isConnected
-                            ? Theme.accent
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: btCard.isConnected
+                            ? Theme.chalkSurface
                             : (devTap.pressed
                                 ? Theme.surfacePress
-                                : ((!Profile.isTablet && devHover.hovered) ? Theme.surfaceHigh : "transparent"))
-                        border.width: btCard.isConnected ? 0 : 1
-                        border.color: Theme.hairline
+                                : ((!Profile.isTablet && devHover.hovered) ? Theme.surfaceHigh : Theme.flintWell))
+                        borderColor: btCard.isConnected ? Theme.chalkSurface : Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
+                        cornerNotch: btCard.isConnected
+                        sparkColor: Theme.sparkAmber
 
                         Item {
                             id: devHit
@@ -207,7 +220,7 @@ Surface {
                                     objectName: "btIcon_" + btCard.index
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: btCard.devIcon
-                                    color: btCard.isConnected ? Theme.accentFg : Theme.inkMuted
+                                    color: btCard.isConnected ? Theme.inkOnChalk : Theme.flintTextMuted
                                     font.family: Theme.fontMono
                                     font.pixelSize: 16
                                 }
@@ -216,7 +229,7 @@ Surface {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: Math.max(40, parent.width - 28)
                                     text: btCard.devName
-                                    color: btCard.isConnected ? Theme.accentFg : Theme.inkHi
+                                    color: btCard.isConnected ? Theme.inkOnChalk : Theme.chalkText
                                     font.family: Theme.fontSans
                                     font.pixelSize: 13
                                     font.weight: btCard.isConnected ? Font.DemiBold : Font.Normal
@@ -224,27 +237,24 @@ Surface {
                                 }
                             }
 
-                            Rectangle {
+                            InlayBadge {
                                 id: btBadge
                                 anchors.right: parent.right
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
-                                height: 20
-                                width: btBadgeText.implicitWidth + 12
-                                radius: 10
-                                color: btCard.isConnected
-                                    ? Qt.rgba(Theme.accentFg.r, Theme.accentFg.g, Theme.accentFg.b, 0.2)
-                                    : Theme.surfaceHigh
-
-                                Text {
-                                    id: btBadgeText
-                                    anchors.centerIn: parent
-                                    text: btCard.badgeText
-                                    color: btCard.isConnected ? Theme.accentFg : Theme.inkMuted
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 10
-                                    font.weight: Font.Medium
-                                }
+                                text: btCard.badgeText
+                                uppercase: false
+                                active: btCard.isConnected
+                                showCornerNotch: false
+                                chamferSize: Theme.chamferSm
+                                fontPixelSize: 10
+                                horizontalPadding: 6
+                                verticalPadding: 2
+                                activeFillColor: Theme.flintBase
+                                activeTextColor: Theme.chalkSurface
+                                inactiveFillColor: Theme.flintPlate
+                                inactiveTextColor: Theme.flintTextMuted
+                                borderColor: btCard.isConnected ? Theme.flintBase : Theme.hairlineOuter
                             }
 
                             HoverHandler {
@@ -267,16 +277,17 @@ Surface {
                             anchors.verticalCenter: parent.verticalCenter
                             width: Profile.isTablet ? 48 : 38
                             height: parent.height
-                            topRightRadius: Theme.radiusSm
-                            bottomRightRadius: Theme.radiusSm
+                            radius: 0
                             color: forgetTap.pressed
-                                ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.24)
+                                ? Qt.rgba(Theme.dangerOxide.r, Theme.dangerOxide.g, Theme.dangerOxide.b, 0.24)
                                 : "transparent"
 
                             Text {
                                 anchors.centerIn: parent
                                 text: "󰆴"
-                                color: btCard.isConnected ? Theme.accentFg : Theme.inkMuted
+                                color: forgetTap.pressed
+                                    ? Theme.dangerOxide
+                                    : (btCard.isConnected ? Theme.inkOnChalk : Theme.flintTextMuted)
                                 font.family: Theme.fontMono
                                 font.pixelSize: 15
                             }
@@ -310,18 +321,22 @@ Surface {
             width: parent.width
             height: unnamedToggleBtn.height
 
-            Rectangle {
+            ChamferSurface {
                 id: unnamedToggleBtn
                 objectName: "btToggleUnnamedBtn"
                 anchors.left: parent.left
                 height: Profile.isTablet ? 36 : 28
                 width: Math.min(parent.width, unnamedToggleLabel.implicitWidth + 24)
-                radius: Math.round(height / 2)
-                color: unnamedToggleTap.pressed
+                chamferTL: false
+                chamferTR: true
+                chamferBL: false
+                chamferBR: false
+                chamferSize: Theme.chamferSm
+                fillColor: unnamedToggleTap.pressed
                     ? Theme.surfacePress
-                    : (root.showUnnamedDevices ? Theme.surfaceHigh : Theme.surfaceSolid)
-                border.width: 1
-                border.color: Theme.hairline
+                    : (root.showUnnamedDevices ? Theme.surfaceHigh : Theme.flintWell)
+                borderColor: Theme.hairlineOuter
+                borderWidth: Theme.borderWidth
 
                 Text {
                     id: unnamedToggleLabel
@@ -330,7 +345,7 @@ Surface {
                     text: root.showUnnamedDevices
                         ? "名前なしを隠す"
                         : ("名前なしを表示 (+" + root.hiddenUnnamedCount + ")")
-                    color: Theme.inkMuted
+                    color: Theme.flintTextMuted
                     font.family: Theme.fontSans
                     font.pixelSize: 11
                     font.weight: Font.Medium

@@ -5,9 +5,9 @@ import "../core"
 import "../core/AttosJobsModel.js" as AttosJobsModel
 import "../components"
 
-// attos-jobs & shutdown-hold modal panel matching pale-flint-v2.html:
-// - Red shutdown-hold banner with countdown and two-step "全停止" confirmation
-// - Per-job rows with two-step stop confirmation
+// attos-jobs & shutdown-hold modal panel (Architectural Mineral):
+// - dangerOxide shutdown-hold banner with tabular countdown and two-step "全停止" confirmation
+// - RecessedWell job rows with sparkAmber active dots and two-step stop confirmation
 // - Pause / Resume toggle with two-step confirmation
 OverlayPanelWindow {
     id: root
@@ -46,172 +46,215 @@ OverlayPanelWindow {
         onTriggered: root.confirmKey = ""
     }
 
-    Surface {
+    ChamferSurface {
         anchors.centerIn: parent
         width: Math.min(parent.width - 32, 540)
-            height: Math.min(parent.height - 80 - Profile.navBarHeight, contentCol.implicitHeight + 40)
-            radius: 24
-            elevation: "panel"
+        height: Math.min(parent.height - 80 - Profile.navBarHeight, contentCol.implicitHeight + 40)
+        chamferTL: false
+        chamferTR: true
+        chamferBL: true
+        chamferBR: false
+        chamferSize: Theme.chamferLg
+        fillColor: Theme.flintBase
+        borderColor: (root.attosJobsService && root.attosJobsService.preparingForShutdown)
+            ? Theme.dangerOxide
+            : Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        insetHairline: true
+        topSparkActive: true
+        sparkColor: (root.attosJobsService && root.attosJobsService.preparingForShutdown)
+            ? Theme.dangerOxide
+            : Theme.sparkAmber
 
-            Column {
-                id: contentCol
-                anchors.fill: parent
-                anchors.margins: 20
-                spacing: 14
+        Column {
+            id: contentCol
+            anchors.fill: parent
+            anchors.margins: 20
+            spacing: 14
 
-                // Header
-                Item {
-                    width: parent.width
-                    height: 36
+            // Header
+            Item {
+                width: parent.width
+                height: 36
 
-                    Row {
-                        anchors.left: parent.left
+                Row {
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+
+                    Rectangle {
+                        width: 7
+                        height: 7
+                        radius: 0
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 8
-
-                        Text {
-                            text: "▣"
-                            color: (root.attosJobsService && root.attosJobsService.preparingForShutdown)
-                                ? Theme.danger
-                                : Theme.inkHi
-                            font.family: Theme.fontSans
-                            font.pixelSize: 15
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-
-                        Text {
-                            text: "attos-jobs" + (root.attosJobsService && root.attosJobsService.host ? (" (" + root.attosJobsService.host + ")") : "")
-                            color: Theme.inkHi
-                            font.family: Theme.fontSans
-                            font.pixelSize: 15
-                            font.weight: Font.DemiBold
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
+                        color: (root.attosJobsService && root.attosJobsService.preparingForShutdown)
+                            ? Theme.dangerOxide
+                            : ((root.attosJobsService && root.attosJobsService.count > 0) ? Theme.sparkAmber : Theme.flintTextMuted)
                     }
 
-                    Row {
-                        anchors.right: parent.right
+                    Text {
+                        text: "ATTOS-JOBS" + (root.attosJobsService && root.attosJobsService.host ? (" // " + String(root.attosJobsService.host).toUpperCase()) : "")
+                        color: Theme.chalkText
+                        font.family: Theme.fontMono
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
+                        font.letterSpacing: 1.0
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
-
-                        // Pause / Resume two-step button
-                        Rectangle {
-                            id: pauseBtn
-                            readonly property bool isPaused: !!(root.attosJobsService && root.attosJobsService.paused)
-                            readonly property bool confirming: root.confirmKey === "pause-toggle"
-                            height: 34
-                            width: confirming ? (pauseLbl.implicitWidth + 24) : 34
-                            radius: 17
-                            color: confirming ? Theme.accent : (pauseArea.pressed ? Theme.surfacePress : Theme.surfaceTonal)
-
-                            Text {
-                                id: pauseLbl
-                                anchors.centerIn: parent
-                                text: pauseBtn.confirming
-                                    ? (pauseBtn.isPaused ? "Confirm Resume" : "Confirm Pause")
-                                    : (pauseBtn.isPaused ? "▶" : "⏸")
-                                color: pauseBtn.confirming ? Theme.accentFg : Theme.ink
-                                font.family: Theme.fontSans
-                                font.pixelSize: pauseBtn.confirming ? 12 : 14
-                                font.weight: Font.Medium
-                            }
-
-                            MouseArea {
-                                id: pauseArea
-                                anchors.fill: parent
-                                onClicked: {
-                                    if (!root.attosJobsService) return;
-                                    root._requestConfirmed("pause-toggle", function() {
-                                        if (pauseBtn.isPaused) root.attosJobsService.resume();
-                                        else root.attosJobsService.pause();
-                                    });
-                                }
-                            }
-                        }
-
-                        IconButton {
-                            iconText: "✕"
-                            buttonSize: 34
-                            onClicked: root.close()
-                        }
                     }
                 }
 
-                // Red shutdown-hold banner
-                Rectangle {
-                    visible: !!(root.attosJobsService && root.attosJobsService.preparingForShutdown)
-                    width: parent.width
-                    height: 46
-                    radius: 14
-                    color: Theme.dangerBg
+                Row {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
 
-                    Text {
-                        anchors.left: parent.left
-                        anchors.leftMargin: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: {
-                            const sec = root.attosJobsService ? root.attosJobsService.shutdownCountdownSec : 0;
-                            return sec > 0
-                                ? ("電源オフ待機中 · " + AttosJobsModel.formatDuration(sec))
-                                : "電源オフ待機中 (shutdown-hold)";
-                        }
-                        color: Theme.danger
-                        font.family: Theme.fontSans
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
-                    }
-
-                    Rectangle {
-                        id: stopAllBtn
-                        readonly property bool confirming: root.confirmKey === "stop-all"
-                        anchors.right: parent.right
-                        anchors.rightMargin: 10
-                        anchors.verticalCenter: parent.verticalCenter
-                        height: 30
-                        width: stopAllLbl.implicitWidth + 24
-                        radius: 15
-                        color: confirming ? Theme.danger : Theme.accent
+                    // Pause / Resume two-step button
+                    ChamferSurface {
+                        id: pauseBtn
+                        readonly property bool isPaused: !!(root.attosJobsService && root.attosJobsService.paused)
+                        readonly property bool confirming: root.confirmKey === "pause-toggle"
+                        height: 34
+                        width: confirming ? (pauseLbl.implicitWidth + 24) : 34
+                        chamferTL: false
+                        chamferTR: true
+                        chamferBL: false
+                        chamferBR: false
+                        chamferSize: Theme.chamferSm
+                        fillColor: confirming ? Theme.chalkSurface : (pauseArea.pressed ? Theme.surfacePress : Theme.flintPlate)
+                        borderColor: confirming ? Theme.chalkSurface : Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
+                        cornerNotch: confirming
+                        sparkColor: Theme.sparkAmber
 
                         Text {
-                            id: stopAllLbl
+                            id: pauseLbl
                             anchors.centerIn: parent
-                            text: stopAllBtn.confirming ? "本当に全停止" : "全停止"
-                            color: Theme.accentFg
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
+                            text: pauseBtn.confirming
+                                ? (pauseBtn.isPaused ? "CONFIRM RESUME" : "CONFIRM PAUSE")
+                                : (pauseBtn.isPaused ? "▶" : "⏸")
+                            color: pauseBtn.confirming ? Theme.inkOnChalk : Theme.chalkText
+                            font.family: Theme.fontMono
+                            font.pixelSize: pauseBtn.confirming ? 10 : 14
                             font.weight: Font.DemiBold
                         }
 
                         MouseArea {
+                            id: pauseArea
                             anchors.fill: parent
                             onClicked: {
                                 if (!root.attosJobsService) return;
-                                root._requestConfirmed("stop-all", function() {
-                                    root.attosJobsService.stopAll();
+                                root._requestConfirmed("pause-toggle", function() {
+                                    if (pauseBtn.isPaused) root.attosJobsService.resume();
+                                    else root.attosJobsService.pause();
                                 });
                             }
                         }
                     }
-                }
 
-                // Empty state
+                    IconButton {
+                        iconText: "✕"
+                        radius: Theme.chamferSm
+                        buttonSize: 34
+                        onClicked: root.close()
+                    }
+                }
+            }
+
+            // dangerOxide shutdown-hold banner
+            ChamferSurface {
+                visible: !!(root.attosJobsService && root.attosJobsService.preparingForShutdown)
+                width: parent.width
+                height: 46
+                chamferTL: false
+                chamferTR: true
+                chamferBL: false
+                chamferBR: false
+                chamferSize: Theme.chamferSm
+                fillColor: Theme.dangerBg
+                borderColor: Theme.dangerOxide
+                borderWidth: Theme.borderWidth
+                topSparkActive: true
+                sparkColor: Theme.dangerOxide
+
                 Text {
-                    visible: !root.attosJobsService || root.attosJobsService.count === 0
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    topPadding: 12
-                    bottomPadding: 12
-                    text: "実行中のジョブはありません"
-                    color: Theme.inkMuted
-                    font.family: Theme.fontSans
-                    font.pixelSize: 13
+                    anchors.left: parent.left
+                    anchors.leftMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: {
+                        const sec = root.attosJobsService ? root.attosJobsService.shutdownCountdownSec : 0;
+                        return sec > 0
+                            ? ("電源オフ待機中 · " + AttosJobsModel.formatDuration(sec))
+                            : "電源オフ待機中 (shutdown-hold)";
+                    }
+                    color: Theme.dangerOxide
+                    font.family: Theme.fontMono
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    font.features: ({ "tnum": 1 })
                 }
 
-                // Running jobs list
+                ChamferSurface {
+                    id: stopAllBtn
+                    readonly property bool confirming: root.confirmKey === "stop-all"
+                    anchors.right: parent.right
+                    anchors.rightMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 30
+                    width: stopAllLbl.implicitWidth + 24
+                    chamferTL: false
+                    chamferTR: true
+                    chamferBL: false
+                    chamferBR: false
+                    chamferSize: Theme.chamferSm
+                    fillColor: confirming ? Theme.dangerOxide : Theme.chalkSurface
+                    borderColor: confirming ? Theme.dangerOxide : Theme.chalkSurface
+                    borderWidth: Theme.borderWidth
+
+                    Text {
+                        id: stopAllLbl
+                        anchors.centerIn: parent
+                        text: stopAllBtn.confirming ? "本当に全停止" : "全停止"
+                        color: stopAllBtn.confirming ? Theme.chalkText : Theme.inkOnChalk
+                        font.family: Theme.fontSans
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            if (!root.attosJobsService) return;
+                            root._requestConfirmed("stop-all", function() {
+                                root.attosJobsService.stopAll();
+                            });
+                        }
+                    }
+                }
+            }
+
+            // Empty state
+            Text {
+                visible: !root.attosJobsService || root.attosJobsService.count === 0
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                topPadding: 12
+                bottomPadding: 12
+                text: "実行中のジョブはありません"
+                color: Theme.flintTextMuted
+                font.family: Theme.fontSans
+                font.pixelSize: 13
+            }
+
+            // Running jobs list inside RecessedWell
+            RecessedWell {
+                visible: !!(root.attosJobsService && root.attosJobsService.count > 0)
+                width: parent.width
+                height: Math.min(336, jobsCol.implicitHeight + 16)
+                fillColor: Theme.flintWell
+
                 Flickable {
-                    visible: !!(root.attosJobsService && root.attosJobsService.count > 0)
-                    width: parent.width
-                    height: Math.min(320, jobsCol.implicitHeight)
+                    anchors.fill: parent
+                    anchors.margins: 8
                     contentHeight: jobsCol.implicitHeight
                     clip: true
                     boundsBehavior: Flickable.DragAndOvershootBounds
@@ -229,48 +272,54 @@ OverlayPanelWindow {
                     Column {
                         id: jobsCol
                         width: parent.width
-                        spacing: 8
+                        spacing: 6
 
                         Repeater {
                             model: root.attosJobsService ? root.attosJobsService.items : []
 
-                            Rectangle {
+                            ChamferSurface {
                                 id: rowRect
                                 required property var modelData
                                 readonly property string key: "stop:" + modelData.id
                                 readonly property bool confirming: root.confirmKey === key
 
                                 width: jobsCol.width
-                                height: Math.max(54, metaCol.implicitHeight + 22)
-                                radius: 14
-                                color: Theme.surfaceTonal
+                                height: Math.max(54, metaCol.implicitHeight + 20)
+                                chamferTL: false
+                                chamferTR: true
+                                chamferBL: false
+                                chamferBR: false
+                                chamferSize: Theme.chamferSm
+                                fillColor: Theme.flintPlate
+                                borderColor: rowRect.confirming ? Theme.dangerOxide : Theme.hairlineOuter
+                                borderWidth: Theme.borderWidth
 
                                 Row {
                                     anchors.fill: parent
-                                    anchors.leftMargin: 14
+                                    anchors.leftMargin: 12
                                     anchors.rightMargin: 10
                                     spacing: 12
 
-                                    Text {
+                                    Rectangle {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: rowRect.modelData.kind === "session" ? "▸" : "⌘"
-                                        color: Theme.inkMuted
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 15
+                                        width: 6
+                                        height: 6
+                                        radius: 0
+                                        color: Theme.sparkAmber
                                     }
 
                                     Column {
                                         id: metaCol
                                         anchors.verticalCenter: parent.verticalCenter
-                                        width: parent.width - 36 - stopBtn.width - 24
+                                        width: parent.width - 28 - stopBtn.width - 24
                                         spacing: 2
 
                                         Text {
                                             width: parent.width
                                             text: rowRect.modelData.title
-                                            color: Theme.inkHi
+                                            color: Theme.chalkText
                                             font.family: Theme.fontSans
-                                            font.pixelSize: 14
+                                            font.pixelSize: 13
                                             font.weight: Font.DemiBold
                                             elide: Text.ElideRight
                                         }
@@ -278,27 +327,34 @@ OverlayPanelWindow {
                                         Text {
                                             width: parent.width
                                             text: rowRect.modelData.subtitle
-                                            color: Theme.inkMuted
-                                            font.family: Theme.fontSans
-                                            font.pixelSize: 12
+                                            color: Theme.flintTextMuted
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 11
+                                            font.features: ({ "tnum": 1 })
                                             elide: Text.ElideRight
                                         }
                                     }
 
-                                    Rectangle {
+                                    ChamferSurface {
                                         id: stopBtn
                                         visible: rowRect.modelData.stoppable
                                         anchors.verticalCenter: parent.verticalCenter
                                         height: 34
                                         width: rowRect.confirming ? (stopLbl.implicitWidth + 22) : 34
-                                        radius: 17
-                                        color: rowRect.confirming ? Theme.danger : (stopArea.pressed ? Theme.surfacePress : Theme.surfaceHigh)
+                                        chamferTL: false
+                                        chamferTR: true
+                                        chamferBL: false
+                                        chamferBR: false
+                                        chamferSize: Theme.chamferSm
+                                        fillColor: rowRect.confirming ? Theme.dangerOxide : (stopArea.pressed ? Theme.surfacePress : Theme.flintWell)
+                                        borderColor: rowRect.confirming ? Theme.dangerOxide : Theme.hairlineOuter
+                                        borderWidth: Theme.borderWidth
 
                                         Text {
                                             id: stopLbl
                                             anchors.centerIn: parent
                                             text: rowRect.confirming ? "停止" : "✕"
-                                            color: rowRect.confirming ? Theme.accentFg : Theme.ink
+                                            color: Theme.chalkText
                                             font.family: Theme.fontSans
                                             font.pixelSize: rowRect.confirming ? 12 : 13
                                             font.weight: Font.Medium
@@ -321,5 +377,6 @@ OverlayPanelWindow {
                     }
                 }
             }
+        }
     }
 }

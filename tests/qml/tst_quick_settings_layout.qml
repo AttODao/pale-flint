@@ -144,6 +144,11 @@ Item {
             const winMeta = tileGrid._tileMeta("windowed");
             compare(winMeta.title, QuickSettingsLayoutModel.tileLabel("windowed"));
 
+            const themeMeta = tileGrid._tileMeta("themeMode");
+            compare(themeMeta.visible, false);
+            compare(themeMeta.onToggle, null);
+            verify(QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES.indexOf("themeMode") === -1);
+
             const xhr = new XMLHttpRequest();
             xhr.open("GET", Qt.resolvedUrl("../../shell/surfaces/ControlCenter.qml"), false);
             xhr.send();

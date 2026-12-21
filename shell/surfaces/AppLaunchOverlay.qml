@@ -5,8 +5,8 @@ import Quickshell
 import Quickshell.Wayland
 import "../core"
 
-// Non-blocking glass pill overlay shown while a newly launched app is starting up.
-// Tap the pill to dismiss immediately; auto-dismisses on CompositorAdapter.toplevelOpened
+// Non-blocking matte Architectural Mineral launch splash shown while a newly launched app is starting up.
+// Tap the plate to dismiss immediately; auto-dismisses on CompositorAdapter.toplevelOpened
 // or after an 8000ms safety timeout.
 PanelWindow {
     id: root
