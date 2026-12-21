@@ -6,6 +6,7 @@ DisplayPage 1.0 DisplayPage.qml
 AudioNotificationsPage 1.0 AudioNotificationsPage.qml
 NetworkPage 1.0 NetworkPage.qml
 AppearancePage 1.0 AppearancePage.qml
+CaptureSection 1.0 CaptureSection.qml
 ShellLayoutPage 1.0 ShellLayoutPage.qml
 TabletWindowingPage 1.0 TabletWindowingPage.qml
 SystemPowerPage 1.0 SystemPowerPage.qml

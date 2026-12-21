@@ -114,11 +114,50 @@ TestCase {
         compare(ovFiltered.length, 1);
         compare(ovFiltered[0].id, "theme.reducedMotion");
 
-        // tabletOnly gating
+        // tabletOnly gating (strictly hardware-tablet items hidden on PC)
         const tabletYes = SettingsModel.filterItems("osk", false, {}, true, { isMineral: true });
-        compare(tabletYes.length, 1);
+        verify(tabletYes.length >= 2);
         const tabletNo = SettingsModel.filterItems("osk", false, {}, false, { isMineral: true });
         compare(tabletNo.length, 0);
+
+        // No Wave S4 placeholder descriptions left in any category
+        for (let j = 0; j < allItems.length; j++) {
+            verify(allItems[j].description.indexOf("Wave S4") === -1,
+                   "No Wave S4 placeholder should remain: " + allItems[j].id);
+        }
+
+        // Every one of the 7 categories has indexed search items on tablet context
+        const cats = SettingsModel.CATEGORIES;
+        for (let c = 0; c < cats.length; c++) {
+            const cid = cats[c].id;
+            const inCat = allItems.filter(function(item) { return item.categoryId === cid; });
+            verify(inCat.length >= 3, "Category " + cid + " should have >= 3 search items");
+        }
+
+        // Capture items are visible on both tablet and PC, routing to tablet on tablet and system on PC
+        const recTablet = SettingsModel.filterItems("recorder", false, {}, true, { isMineral: true });
+        compare(recTablet.length, 1);
+        compare(recTablet[0].categoryId, "tablet");
+        const recDesktop = SettingsModel.filterItems("recorder", false, {}, false, { isMineral: true });
+        compare(recDesktop.length, 1);
+        compare(recDesktop[0].categoryId, "system");
+
+        // Categories 5-7 keyword checks
+        const bgAudioHits = SettingsModel.filterItems("bgm", false, {}, true, { isMineral: true });
+        compare(bgAudioHits.length, 1);
+        compare(bgAudioHits[0].configKey, "tablet.muteHiddenApps");
+
+        const caffeineHits = SettingsModel.filterItems("caffeine", false, {}, false, { isMineral: true });
+        compare(caffeineHits.length, 1);
+        compare(caffeineHits[0].categoryId, "system");
+
+        const qsTileHits = SettingsModel.filterItems("並び替え", false, {}, false, { isMineral: true });
+        compare(qsTileHits.length, 1);
+        compare(qsTileHits[0].configKey, "quickSettings.tiles");
+
+        const dockPinHits = SettingsModel.filterItems("ピン留め", false, {}, false, { isMineral: true });
+        compare(dockPinHits.length, 1);
+        compare(dockPinHits[0].configKey, "dock.pinned");
 
         // legacyOnly gating in Architectural Mineral
         const mineralLegacy = SettingsModel.filterItems("surfaceOpacity", false, {}, true, { isMineral: true });

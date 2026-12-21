@@ -377,7 +377,10 @@ Grid {
             }
             onLongPressed: {
                 if (!isCustom) {
-                    grid.openSettingsPageRequested(QuickSettingsLayoutModel.settingsPageForTile(tileId));
+                    const page = QuickSettingsLayoutModel.settingsPageForTile(tileId);
+                    if (page) {
+                        grid.openSettingsPageRequested(page);
+                    }
                 }
             }
         }

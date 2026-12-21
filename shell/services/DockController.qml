@@ -30,7 +30,7 @@ QtObject {
     readonly property bool smartAutoHide: !!(Config.dock && Config.dock.smartAutoHide === true)
     readonly property bool reserveSpace: !!(Config.dock && Config.dock.reserveSpace === true)
     readonly property bool showRecentsDivider: !Config.dock || Config.dock.showRecentsDivider !== false
-    readonly property int maxRecentApps: (Config.dock && typeof Config.dock.maxRecentApps === "number" && Config.dock.maxRecentApps > 0)
+    readonly property int maxRecentApps: (Config.dock && typeof Config.dock.maxRecentApps === "number" && Config.dock.maxRecentApps >= 0)
         ? Math.round(Config.dock.maxRecentApps)
         : 3
     readonly property bool showAppLibraryButton: !Config.dock || Config.dock.showAppLibraryButton !== false

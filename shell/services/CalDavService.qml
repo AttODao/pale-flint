@@ -20,9 +20,13 @@ QtObject {
 
     property var events: []
     property bool refreshing: false
+    property string lastSyncTime: ""
+    property string lastSyncSummary: "未同期"
 
     property int _queueIndex: 0
     property var _pendingEvents: []
+    property int _runOkCount: 0
+    property int _runFailCount: 0
     property var _sourceHealth: ({}) // sourceName -> "ok" | "fail"
 
     Component.onCompleted: {
@@ -34,16 +38,21 @@ QtObject {
     function refresh() {
         if (!enabled || sources.length === 0) {
             events = [];
+            lastSyncSummary = enabled ? "ソース未設定" : "無効";
             return;
         }
         if (refreshing) return;
         refreshing = true;
         _queueIndex = 0;
         _pendingEvents = [];
+        _runOkCount = 0;
+        _runFailCount = 0;
         _fetchNext();
     }
 
     function _recordSourceTransition(sourceName, ok, detail) {
+        if (ok) _runOkCount += 1;
+        else _runFailCount += 1;
         const prev = _sourceHealth[sourceName];
         const next = ok ? "ok" : "fail";
         if (prev !== next) {
@@ -59,6 +68,19 @@ QtObject {
     function _fetchNext() {
         if (_queueIndex >= sources.length) {
             events = _pendingEvents.slice();
+            const now = new Date();
+            const hh = now.getHours() < 10 ? ("0" + now.getHours()) : String(now.getHours());
+            const mm = now.getMinutes() < 10 ? ("0" + now.getMinutes()) : String(now.getMinutes());
+            lastSyncTime = hh + ":" + mm;
+            if (_runFailCount === 0 && _runOkCount > 0) {
+                lastSyncSummary = "成功 (" + _runOkCount + "件 · " + lastSyncTime + ")";
+            } else if (_runOkCount > 0 && _runFailCount > 0) {
+                lastSyncSummary = "一部失敗 (OK " + _runOkCount + " / NG " + _runFailCount + " · " + lastSyncTime + ")";
+            } else if (_runFailCount > 0) {
+                lastSyncSummary = "失敗 (" + _runFailCount + "件 · " + lastSyncTime + ")";
+            } else {
+                lastSyncSummary = "スキップ (" + lastSyncTime + ")";
+            }
             refreshing = false;
             return;
         }

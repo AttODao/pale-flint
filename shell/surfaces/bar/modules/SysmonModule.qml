@@ -12,13 +12,18 @@ RecessedWell {
     readonly property var cfg: (Config.bar && Config.bar.sysmon) ? Config.bar.sysmon : ({})
     readonly property bool showCpu: cfg.showCpu !== false
     readonly property bool showMem: cfg.showMemory !== false
+    readonly property bool showTemp: cfg.showTemp !== false
+    readonly property bool hasTempReading: !!(sysmonService && sysmonService.hasTemp)
+    readonly property int tempCelsius: sysmonService ? Math.round(sysmonService.tempCelsius) : -1
+    readonly property bool showTempItem: showTemp && hasTempReading
+    readonly property bool highTemp: tempCelsius >= 85
     readonly property bool showSparklines: !bar || bar.showSparklines !== false
     readonly property int cpuVal: sysmonService ? Math.max(0, Math.min(100, Math.round(sysmonService.cpuPercent))) : 0
     readonly property real memGiB: sysmonService ? Number(sysmonService.memUsedGiB || 0) : 0
     readonly property int memPct: sysmonService ? Math.max(0, Math.min(100, Math.round(sysmonService.memPercent))) : 0
     readonly property bool highCpu: cpuVal >= 85
     readonly property bool highMem: memPct >= 85
-    readonly property bool moduleVisible: sysmonService !== null && (showCpu || showMem)
+    readonly property bool moduleVisible: sysmonService !== null && (showCpu || showMem || showTempItem)
 
     implicitWidth: (showSparklines ? sparkRow.implicitWidth : compactRow.implicitWidth) + 14
     implicitHeight: Profile.isTablet ? 28 : 24
@@ -62,6 +67,25 @@ RecessedWell {
             sparkWidth: 38
             sparkHeight: 16
         }
+
+        Rectangle {
+            visible: (root.showCpu || root.showMem) && root.showTempItem
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.borderWidth
+            height: 14
+            color: Theme.hairlineInner
+        }
+
+        Text {
+            visible: root.showTempItem
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.tempCelsius + "°C"
+            color: root.highTemp ? Theme.dangerOxide : (root.tempCelsius >= 70 ? Theme.sparkAmber : Theme.chalkText)
+            font.family: Theme.fontMono
+            font.pixelSize: Theme.px(10)
+            font.weight: Font.DemiBold
+            font.features: ({ "tnum": 1 })
+        }
     }
 
     Row {
@@ -86,6 +110,17 @@ RecessedWell {
             anchors.verticalCenter: parent.verticalCenter
             text: "MEM " + root.memGiB.toFixed(1) + "G"
             color: root.highMem ? Theme.dangerOxide : Theme.chalkText
+            font.family: Theme.fontMono
+            font.pixelSize: Theme.px(10)
+            font.weight: Font.DemiBold
+            font.features: ({ "tnum": 1 })
+        }
+
+        Text {
+            visible: root.showTempItem
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.tempCelsius + "°C"
+            color: root.highTemp ? Theme.dangerOxide : (root.tempCelsius >= 70 ? Theme.sparkAmber : Theme.chalkText)
             font.family: Theme.fontMono
             font.pixelSize: Theme.px(10)
             font.weight: Font.DemiBold

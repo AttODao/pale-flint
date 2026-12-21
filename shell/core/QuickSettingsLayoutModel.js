@@ -87,6 +87,30 @@ var _TILE_LABELS = {
     "recorder": "画面録画"
 };
 
+var _TILE_ICONS = {
+    "wifi": "󰤨",
+    "bluetooth": "󰂯",
+    "nightlight": "󰖔",
+    "windowed": "󰕮",
+    "gameMode": "󰊗",
+    "rotationLock": "󰑓",
+    "refreshRate": "󰍹",
+    "chargeLimit": "󰂄",
+    "extraDim": "󰃞",
+    "quickNote": "󰎚",
+    "droidloom": "󰀲",
+    "convergence": "󰍹",
+    "navBarMode": "󰍜",
+    "dnd": "󰂛",
+    "caffeine": "󰅶",
+    "powerProfile": "󰾅",
+    "clipboard": "󰅌",
+    "tailscale": "󰖂",
+    "osk": "󰌌",
+    "autoOsk": "󰌌",
+    "recorder": "󰑋"
+};
+
 var _IPADOS_PINNED_TILES = {
     "wifi": true,
     "bluetooth": true,
@@ -332,6 +356,139 @@ function tileLabel(tileId) {
         return s.slice(7).trim() || s;
     }
     return _TILE_LABELS[s] || s;
+}
+
+function tileIcon(tileId) {
+    var s = String(tileId || "").trim();
+    if (s.indexOf("custom:") === 0) {
+        return "󰐱";
+    }
+    return _TILE_ICONS[s] || "󰒓";
+}
+
+function _allAvailableTileIds(customTileNames, defaultTiles) {
+    var defaults = ListUtil.isListLike(defaultTiles) ? ListUtil.toArray(defaultTiles) : DEFAULT_TILES;
+    var customList = _toNameList(customTileNames);
+    var out = [];
+    var seen = {};
+    var i;
+    for (i = 0; i < defaults.length; i++) {
+        var dId = String(defaults[i] || "").trim();
+        if (!dId || seen[dId]) continue;
+        seen[dId] = true;
+        out.push(dId);
+    }
+    for (i = 0; i < KNOWN_BUILTINS.length; i++) {
+        var bId = KNOWN_BUILTINS[i];
+        if (seen[bId]) continue;
+        seen[bId] = true;
+        out.push(bId);
+    }
+    for (i = 0; i < customList.length; i++) {
+        var cId = "custom:" + customList[i];
+        if (seen[cId]) continue;
+        seen[cId] = true;
+        out.push(cId);
+    }
+    return out;
+}
+
+function _canonicalizeEditableTileId(tileId, customTileNames) {
+    var s = String(tileId || "").trim();
+    if (!s) return "";
+    var builtinSet = _toSet(KNOWN_BUILTINS);
+    if (s.indexOf("custom:") === 0) {
+        var cName = s.slice(7).trim();
+        var customSet = _toSet(_toNameList(customTileNames));
+        return (cName.length > 0 && customSet[cName]) ? ("custom:" + cName) : "";
+    }
+    return builtinSet[s] ? s : "";
+}
+
+function effectiveActiveTileIds(configuredTiles, customTileNames, hiddenTiles, defaultTiles) {
+    var resolved = resolveTileOrder(configuredTiles, customTileNames, hiddenTiles, defaultTiles);
+    var out = [];
+    for (var i = 0; i < resolved.length; i++) {
+        if (resolved[i] && resolved[i].id) {
+            out.push(String(resolved[i].id));
+        }
+    }
+    return out;
+}
+
+function hiddenTileIds(configuredTiles, customTileNames, hiddenTiles, defaultTiles) {
+    var activeIds = effectiveActiveTileIds(configuredTiles, customTileNames, hiddenTiles, defaultTiles);
+    var activeSet = _toSet(activeIds);
+    var allIds = _allAvailableTileIds(customTileNames, defaultTiles);
+    var out = [];
+    for (var i = 0; i < allIds.length; i++) {
+        if (!activeSet[allIds[i]]) {
+            out.push(allIds[i]);
+        }
+    }
+    return out;
+}
+
+function moveTile(list, index, delta) {
+    var arr = ListUtil.toArray(list).slice();
+    var idx = Math.floor(Number(index));
+    var step = Math.floor(Number(delta));
+    if (!isFinite(idx) || !isFinite(step) || idx < 0 || idx >= arr.length || step === 0) {
+        return arr;
+    }
+    var target = Math.max(0, Math.min(arr.length - 1, idx + step));
+    if (target === idx) {
+        return arr;
+    }
+    var moved = arr.splice(idx, 1)[0];
+    arr.splice(target, 0, moved);
+    return arr;
+}
+
+function toggleTileVisibility(activeList, hiddenList, tileId, visible, customTileNames, defaultTiles) {
+    var canonical = _canonicalizeEditableTileId(tileId, customTileNames);
+    var active = effectiveActiveTileIds(activeList, customTileNames, [], defaultTiles);
+    var hidden = [];
+    var rawHidden = ListUtil.toArray(hiddenList);
+    var hiddenSeen = {};
+    var i;
+    for (i = 0; i < rawHidden.length; i++) {
+        var hRaw = String(rawHidden[i] || "").trim();
+        if (!hRaw || hiddenSeen[hRaw]) continue;
+        var hCanon = _canonicalizeEditableTileId(hRaw, customTileNames);
+        if (!hCanon || hiddenSeen[hCanon]) continue;
+        hiddenSeen[hCanon] = true;
+        hidden.push(hCanon);
+    }
+
+    if (!canonical) {
+        return { tiles: active, hiddenTiles: hidden };
+    }
+
+    var activeIdx = active.indexOf(canonical);
+    var wantVisible = (visible === undefined || visible === null) ? (activeIdx === -1) : !!visible;
+
+    if (wantVisible) {
+        var nextHidden = [];
+        for (i = 0; i < hidden.length; i++) {
+            if (hidden[i] !== canonical) nextHidden.push(hidden[i]);
+        }
+        if (activeIdx === -1) {
+            active.push(canonical);
+        }
+        return { tiles: active, hiddenTiles: nextHidden };
+    }
+
+    if (activeIdx >= 0) {
+        if (active.length <= 1) {
+            return { tiles: active, hiddenTiles: hidden };
+        }
+        active.splice(activeIdx, 1);
+    }
+    if (hidden.indexOf(canonical) === -1) {
+        hidden.push(canonical);
+    }
+    return { tiles: active, hiddenTiles: hidden };
 }
 
 function resolveLayoutMode(configuredLayout, isTablet) {

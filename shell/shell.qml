@@ -1509,6 +1509,7 @@ ShellRoot {
         caldavService: calDavSvc
         customTileService: customTileSvc
         dockController: homeDockCtrl
+        convergenceService: convergenceSvc
         notificationService: notificationSvc
         appRegistry: appRegistrySvc
         tabletWindowService: tabletWindowSvc

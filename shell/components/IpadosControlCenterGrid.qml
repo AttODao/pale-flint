@@ -832,6 +832,7 @@ Item {
                         expandable: true
                         onToggled: if (root.networkService) root.networkService.setWifiEnabled(!root.wifiEnabled)
                         onExpanded: root.expandDrawerRequested("wifi")
+                        onLongPressed: root.openSettingsPageRequested("network")
                     }
 
                     ConnectivityCell {
@@ -846,6 +847,7 @@ Item {
                         expandable: true
                         onToggled: if (root.bluetoothService) root.bluetoothService.setEnabled(!root.btEnabled)
                         onExpanded: root.expandDrawerRequested("bluetooth")
+                        onLongPressed: root.openSettingsPageRequested("network")
                     }
 
                     ConnectivityCell {

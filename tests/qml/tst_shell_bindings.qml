@@ -179,7 +179,7 @@ TestCase {
         const migratedPanels = [
             "AttosJobsPanel", "ClipboardPanel", "ControlCenter", "Launcher",
             "NotificationShade", "PolkitDialog", "QuickNotePanel", "QuickSettingsShade",
-            "RecentsOverview", "SessionMenu", "SettingsPanel", "TailscalePopup",
+            "RecentsOverview", "SessionMenu", "TailscalePopup",
             "WindowSwitcher"
         ];
         for (let i = 0; i < migratedPanels.length; i++) {
@@ -245,7 +245,7 @@ TestCase {
             "../../shell/surfaces/QuickNotePanel.qml",
             "../../shell/surfaces/QuickSettingsShade.qml",
             "../../shell/surfaces/RecentsOverviewContent.qml",
-            "../../shell/surfaces/SettingsPanel.qml",
+            "../../shell/surfaces/settings/SettingsView.qml",
             "../../shell/surfaces/TailscalePopup.qml",
             "../../shell/surfaces/WindowSwitcher.qml"
         ];
@@ -595,7 +595,7 @@ TestCase {
             "../../shell/surfaces/WindowSwitcher.qml",
             "../../shell/surfaces/ClipboardPanel.qml",
             "../../shell/surfaces/QuickNotePanel.qml",
-            "../../shell/surfaces/SettingsPanel.qml",
+            "../../shell/surfaces/SettingsWindow.qml",
             "../../shell/surfaces/SessionMenu.qml",
             "../../shell/surfaces/PolkitDialog.qml",
             "../../shell/surfaces/OsdOverlay.qml",
@@ -620,11 +620,11 @@ TestCase {
             verify(src.indexOf("Flickable.StopAtBounds") < 0, path + " must not use StopAtBounds");
         }
 
-        const settingsSrc = _readRelativeFile("../../shell/surfaces/SettingsPanel.qml");
-        verify(settingsSrc.indexOf("ARCHITECTURAL MINERAL // DARK") >= 0,
-               "SettingsPanel must show dark-only mineral indicator");
-        verify(settingsSrc.indexOf("label: \"Light\"") < 0,
-               "SettingsPanel must remove Light mode toggle option");
+        const appSrc = _readRelativeFile("../../shell/surfaces/settings/AppearancePage.qml");
+        verify(appSrc.indexOf("ARCHITECTURAL MINERAL // DARK") >= 0,
+               "AppearancePage must show dark-only mineral indicator");
+        verify(appSrc.indexOf("label: \"Light\"") < 0,
+               "AppearancePage must remove Light mode toggle option");
     }
 
     function test_waveM5AuthGreeterDarkOnlyAndMineral() {
@@ -1009,6 +1009,7 @@ TestCase {
             "../../shell/surfaces/settings/AudioNotificationsPage.qml",
             "../../shell/surfaces/settings/NetworkPage.qml",
             "../../shell/surfaces/settings/AppearancePage.qml",
+            "../../shell/surfaces/settings/CaptureSection.qml",
             "../../shell/surfaces/settings/ShellLayoutPage.qml",
             "../../shell/surfaces/settings/TabletWindowingPage.qml",
             "../../shell/surfaces/settings/SystemPowerPage.qml"
@@ -1026,7 +1027,79 @@ TestCase {
             verify(!lightToggleRe.test(src), path + " must not expose Light/Dark theme toggles");
             verify(src.indexOf("MultiEffect") < 0, path + " must not apply blur effects");
             verify(src.indexOf("Flickable.StopAtBounds") < 0, path + " must not use StopAtBounds");
+            verify(src.indexOf("WAVE S4") < 0 && src.indexOf("Wave S4") < 0, path + " must not contain Wave S4 stub placeholders");
         }
+
+        // Legacy SettingsPanel.qml must be cleanly removed with zero dangling references
+        verify(_readRelativeFile("../../shell/surfaces/SettingsPanel.qml").length === 0,
+               "Legacy shell/surfaces/SettingsPanel.qml must be deleted");
+        const surfacesQmldir = _readRelativeFile("../../shell/surfaces/qmldir");
+        verify(surfacesQmldir.indexOf("SettingsPanel") < 0,
+               "shell/surfaces/qmldir must remove SettingsPanel entry");
+        verify(surfacesQmldir.indexOf("SettingsWindow") >= 0,
+               "shell/surfaces/qmldir must register SettingsWindow");
+
+        const settingsQmldir = _readRelativeFile("../../shell/surfaces/settings/qmldir");
+        verify(settingsQmldir.indexOf("CaptureSection") >= 0);
+        verify(settingsQmldir.indexOf("ShellLayoutPage") >= 0);
+        verify(settingsQmldir.indexOf("TabletWindowingPage") >= 0);
+        verify(settingsQmldir.indexOf("SystemPowerPage") >= 0);
+
+        // Pages 5-7 & QS deep-link invariants
+        const shellPageSrc = _readRelativeFile("../../shell/surfaces/settings/ShellLayoutPage.qml");
+        verify(shellPageSrc.indexOf("bar.position") >= 0);
+        verify(shellPageSrc.indexOf("bar.tabletAlwaysVisible") >= 0);
+        verify(shellPageSrc.indexOf("bar.clockFormat") >= 0);
+        verify(shellPageSrc.indexOf("bar.privacyIndicator") >= 0);
+        verify(shellPageSrc.indexOf("bar.sysmon.showCpu") >= 0);
+        verify(shellPageSrc.indexOf("bar.sysmon.showMemory") >= 0);
+        verify(shellPageSrc.indexOf("bar.sysmon.showTemp") >= 0);
+        verify(shellPageSrc.indexOf("Config.clearStateValue(\"dock.pinned\")") >= 0);
+        verify(shellPageSrc.indexOf("QuickSettingsLayoutModel.moveTile(") >= 0);
+        verify(shellPageSrc.indexOf("QuickSettingsLayoutModel.toggleTileVisibility(") >= 0);
+        verify(shellPageSrc.indexOf("themeMode") < 0, "ShellLayoutPage must not reference dead themeMode");
+
+        const tabletPageSrc = _readRelativeFile("../../shell/surfaces/settings/TabletWindowingPage.qml");
+        verify(tabletPageSrc.indexOf("tablet.muteHiddenApps") >= 0);
+        verify(tabletPageSrc.indexOf("tablet.defaultWindowMode") >= 0);
+        verify(tabletPageSrc.indexOf("tablet.slideOver.edge") >= 0);
+        verify(tabletPageSrc.indexOf("tablet.freeform.stashEdge") >= 0);
+        verify(tabletPageSrc.indexOf("convergence.autoSwitch") >= 0);
+        verify(tabletPageSrc.indexOf("convergence.tabletTargetMode") >= 0);
+        verify(tabletPageSrc.indexOf("convergence.keepTabletGestures") >= 0);
+        verify(tabletPageSrc.indexOf("tablet.osk.autoShow") >= 0);
+        verify(tabletPageSrc.indexOf("tablet.osk.hideOnPhysicalKeyboard") >= 0);
+        verify(tabletPageSrc.indexOf("tablet.gameMode.requireDoubleSwipe") >= 0);
+        verify(tabletPageSrc.indexOf("tablet.gameMode.blockFullscreenGestures") >= 0);
+        verify(tabletPageSrc.indexOf("tablet.gameMode.suppressToasts") >= 0);
+        verify(tabletPageSrc.indexOf("tablet.gameMode.autoOnFullscreen") >= 0);
+        verify(tabletPageSrc.indexOf("CaptureSection {") >= 0);
+
+        const sysPageSrc = _readRelativeFile("../../shell/surfaces/settings/SystemPowerPage.qml");
+        verify(sysPageSrc.indexOf("Config.listSettingOverrides()") >= 0);
+        verify(sysPageSrc.indexOf("Config.clearAllSettingOverrides()") >= 0);
+        verify(sysPageSrc.indexOf("idle.lockAfterSec") >= 0);
+        verify(sysPageSrc.indexOf("idle.screenOffAfterSec") >= 0);
+        verify(sysPageSrc.indexOf("idle.suspendAfterSec") >= 0);
+        verify(sysPageSrc.indexOf("idle.suspendOnAc") >= 0);
+        verify(sysPageSrc.indexOf("CaptureSection {") >= 0);
+        verify(sysPageSrc.indexOf("MANAGED BY NIX") >= 0);
+
+        const capSrc = _readRelativeFile("../../shell/surfaces/settings/CaptureSection.qml");
+        verify(capSrc.indexOf("integrations.recorder.source") >= 0);
+        verify(capSrc.indexOf("integrations.screenshot.previewToast") >= 0);
+
+        const ipadosSrc = _readRelativeFile("../../shell/components/IpadosControlCenterGrid.qml");
+        verify((ipadosSrc.match(/onLongPressed:\s*root\.openSettingsPageRequested\("network"\)/g) || []).length >= 3,
+               "IpadosControlCenterGrid Wi-Fi, BT, and Tailscale cells must deep-link to network");
+
+        const qsGridSrc = _readRelativeFile("../../shell/components/QuickSettingsTileGrid.qml");
+        verify(qsGridSrc.indexOf("if (page) {") >= 0 && qsGridSrc.indexOf("grid.openSettingsPageRequested(page)") >= 0,
+               "QuickSettingsTileGrid must guard empty settingsPageForTile on long-press");
+
+        const dockCtrlSrc = _readRelativeFile("../../shell/services/DockController.qml");
+        verify(dockCtrlSrc.indexOf("Config.dock.maxRecentApps >= 0") >= 0,
+               "DockController must honor maxRecentApps === 0");
 
         const viewSrc = _readRelativeFile("../../shell/surfaces/settings/SettingsView.qml");
         verify(viewSrc.indexOf("Flickable.DragAndOvershootBounds") >= 0);
@@ -1034,6 +1107,8 @@ TestCase {
         verify(viewSrc.indexOf("Theme.flickDeceleration") >= 0);
         verify(viewSrc.indexOf("Theme.flickMaxVelocity") >= 0);
         verify(viewSrc.indexOf("Theme.elasticReboundMs") >= 0);
+        verify((viewSrc.match(/highlightItemId:\s*root\.highlightItemId/g) || []).length === 7,
+               "SettingsView must pass highlightItemId to all 7 category pages");
 
         const appPageSrc = _readRelativeFile("../../shell/surfaces/settings/AppearancePage.qml");
         verify(appPageSrc.indexOf("visible: !Theme.isMineral") >= 0,

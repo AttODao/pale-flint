@@ -32,6 +32,7 @@ Scope {
     property var caldavService: null
     property var customTileService: null
     property var dockController: null
+    property var convergenceService: null
     property var notificationService: null
     property var appRegistry: null
     property var tabletWindowService: null
@@ -66,6 +67,7 @@ Scope {
         caldavService: root.caldavService,
         customTileService: root.customTileService,
         dockController: root.dockController,
+        convergenceService: root.convergenceService,
         notificationService: root.notificationService,
         appRegistry: root.appRegistry,
         tabletWindowService: root.tabletWindowService,

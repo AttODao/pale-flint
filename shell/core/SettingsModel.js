@@ -424,49 +424,258 @@ var SEARCH_ITEMS = [
         legacyOnly: true
     },
 
-    // Category 5: Shell / Bar / Dock (Wave S4 placeholder)
+    // Category 5: Shell / Bar / Dock / Quick Settings
     {
-        id: "shell.bar",
+        id: "bar.position",
         categoryId: "shell",
-        label: "ステータスバー",
-        description: "バーの位置・時計形式・モジュール構成 (Wave S4)",
+        label: "バーの位置",
+        description: "ステータスバーを上端または下端に配置します (PC)",
         configKey: "bar.position",
-        keywords: "bar status clock position ステータスバー 時計 位置",
+        keywords: "bar position top bottom ステータスバー 位置 上 下",
         tabletOnly: false,
         nixReadOnly: false,
         legacyOnly: false
     },
     {
-        id: "shell.dock",
+        id: "bar.tabletAlwaysVisible",
         categoryId: "shell",
-        label: "ドック",
-        description: "表示・自動隠蔽・最近使ったアプリ (Wave S4)",
+        label: "タブレットスリムバー常時表示",
+        description: "全画面モード中もスリムなステータスバーを表示し続けます",
+        configKey: "bar.tabletAlwaysVisible",
+        keywords: "tablet slim bar always visible スリムバー 常時表示 ステータスバー",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "bar.clockFormat",
+        categoryId: "shell",
+        label: "時計のフォーマット",
+        description: "ステータスバーの時刻・日付表示形式を選択します",
+        configKey: "bar.clockFormat",
+        keywords: "clock time date format seconds 時計 時刻 日付 秒 フォーマット",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "bar.hideClockOnHome",
+        categoryId: "shell",
+        label: "ホーム画面でバー時計を隠す",
+        description: "ホームの大型時計ウィジェット表示中は重複するバー時計を非表示にします",
+        configKey: "bar.hideClockOnHome",
+        keywords: "clock home hide duplicate 時計 ホーム 重複 非表示",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "bar.privacyIndicator",
+        categoryId: "shell",
+        label: "プライバシーインジケーター",
+        description: "マイク使用中・画面録画中にバーのインジケータードットを表示します",
+        configKey: "bar.privacyIndicator",
+        keywords: "privacy indicator dot mic camera recording プライバシー ドット マイク 録画",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "bar.sysmon.showCpu",
+        categoryId: "shell",
+        label: "Sysmon: CPU 表示",
+        description: "ステータスバーの Sysmon モジュールに CPU 使用率を表示します",
+        configKey: "bar.sysmon.showCpu",
+        keywords: "sysmon cpu usage monitor モニター 使用率",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "bar.sysmon.showMemory",
+        categoryId: "shell",
+        label: "Sysmon: RAM 表示",
+        description: "ステータスバーの Sysmon モジュールにメモリ使用量を表示します",
+        configKey: "bar.sysmon.showMemory",
+        keywords: "sysmon ram memory usage メモリ 使用量",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "bar.sysmon.showTemp",
+        categoryId: "shell",
+        label: "Sysmon: 温度表示",
+        description: "センサー取得時に温度 (°C) を Sysmon に表示します",
+        configKey: "bar.sysmon.showTemp",
+        keywords: "sysmon temp temperature thermal celsius 温度 サーマル",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "dock.mode",
+        categoryId: "shell",
+        label: "ドックの表示・自動非表示",
+        description: "常時表示・スマート自動非表示・自動非表示・OFF を切り替えます",
         configKey: "dock.enabled",
-        keywords: "dock pin autohide ドック ピン 自動",
+        keywords: "dock visibility autohide smart off ドック 表示 自動非表示 スマート",
         tabletOnly: false,
         nixReadOnly: false,
         legacyOnly: false
     },
     {
-        id: "shell.quickSettings",
+        id: "dock.reserveSpace",
         categoryId: "shell",
-        label: "クイック設定タイル",
-        description: "タイルの表示・並び替え (Wave S4)",
+        label: "ドック領域を予約",
+        description: "常時表示ドックの領域をウィンドウ配置から除外します (PC)",
+        configKey: "dock.reserveSpace",
+        keywords: "dock reserve space exclusive zone ドック 領域 予約",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "dock.maxRecentApps",
+        categoryId: "shell",
+        label: "ドックの最近使ったアプリ数",
+        description: "タブレットのドックに表示する最近のアプリ最大件数 (0–5)",
+        configKey: "dock.maxRecentApps",
+        keywords: "dock recent apps count max ドック 最近 アプリ 件数",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "dock.pinned",
+        categoryId: "shell",
+        label: "Dock ピン留めを Nix 既定値に戻す",
+        description: "実行時に変更したピン留め配列を破棄し Nix 構成へ戻します",
+        configKey: "dock.pinned",
+        keywords: "dock pinned reset nix default ピン留め リセット 既定値",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "quickSettings.layout",
+        categoryId: "shell",
+        label: "クイック設定レイアウト",
+        description: "自動 (auto)・iPadOS・Material スタイルを切り替えます",
+        configKey: "quickSettings.layout",
+        keywords: "quick settings layout ipados material auto クイック設定 レイアウト",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "quickSettings.tiles",
+        categoryId: "shell",
+        label: "クイック設定タイルエディタ",
+        description: "タイルの表示・非表示と並び順を編集し Nix 配列に戻せます",
         configKey: "quickSettings.tiles",
-        keywords: "quick settings tiles layout クイック設定 タイル 並び替え",
+        keywords: "quick settings tiles reorder editor hide show クイック設定 タイル 並び替え 編集",
         tabletOnly: false,
         nixReadOnly: false,
         legacyOnly: false
     },
 
-    // Category 6: Tablet & Windowing (Wave S4 placeholder)
+    // Category 6: Tablet & Windowing (+ Capture shared on PC via desktopCategoryId)
     {
         id: "tablet.displayMode",
         categoryId: "tablet",
         label: "タブレット表示モード",
-        description: "全画面 / ウィンドウモード切替 (Wave S4)",
+        description: "全画面 (Fullscreen) とウィンドウモード (Windowed) を切り替えます",
         configKey: "tablet.displayMode",
-        keywords: "tablet windowed fullscreen mode タブレット ウィンドウ 全画面",
+        keywords: "tablet windowed fullscreen mode タブレット ウィンドウ 全画面 表示モード",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "tablet.defaultWindowMode",
+        categoryId: "tablet",
+        label: "既定のウィンドウモード",
+        description: "全画面タブレットで新規アプリを開く際の配置 (最大化 / フリーフォーム)",
+        configKey: "tablet.defaultWindowMode",
+        keywords: "default window mode maximized freeform 最大化 フリーフォーム ウィンドウ",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "tablet.muteHiddenApps",
+        categoryId: "tablet",
+        label: "裏アプリの音声を自動ミュート",
+        description: "裏にあるアプリの音声を自動ミュート（オフでBGM再生を維持）",
+        configKey: "tablet.muteHiddenApps",
+        keywords: "mute hidden background audio bgm バックグラウンド 消音 ミュート 音声",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "tablet.slideOver.edge",
+        categoryId: "tablet",
+        label: "Slide Over の端",
+        description: "Slide Over ドロワーを配置する画面端 (左端 / 右端)",
+        configKey: "tablet.slideOver.edge",
+        keywords: "slide over edge left right スライドオーバー 端 左 右",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "tablet.freeform.stashEdge",
+        categoryId: "tablet",
+        label: "フリーフォーム退避の端",
+        description: "スタッシュタブを収納する画面端 (左端 / 右端)",
+        configKey: "tablet.freeform.stashEdge",
+        keywords: "freeform stash edge left right スタッシュ 退避 端 左 右",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "convergence.autoSwitch",
+        categoryId: "tablet",
+        label: "コンバージェンス自動切替",
+        description: "物理キーボード・マウス接続時にモードを自動で切り替えます",
+        configKey: "convergence.autoSwitch",
+        keywords: "convergence auto switch keyboard pointer コンバージェンス 自動切替 物理",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "convergence.tabletTargetMode",
+        categoryId: "tablet",
+        label: "コンバージェンス時の目標モード",
+        description: "周辺機器接続時の移行先 (ウィンドウモード / ラップトップ)",
+        configKey: "convergence.tabletTargetMode",
+        keywords: "convergence target mode windowed laptop コンバージェンス 移行先 ラップトップ",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "convergence.keepTabletGestures",
+        categoryId: "tablet",
+        label: "タブレットジェスチャーを維持",
+        description: "ラップトップ密度へ移行中もタッチジェスチャーを有効のままにします",
+        configKey: "convergence.keepTabletGestures",
+        keywords: "convergence keep tablet gestures ジェスチャー 維持",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "convergence.override",
+        categoryId: "tablet",
+        label: "手動プロファイル上書き",
+        description: "自動検出を上書きしてプロファイルを固定します",
+        configKey: "convergence.override",
+        keywords: "profile convergence override manual auto tablet laptop desktop プロファイル 手動 上書き",
         tabletOnly: true,
         nixReadOnly: false,
         legacyOnly: false
@@ -475,9 +684,20 @@ var SEARCH_ITEMS = [
         id: "tablet.navBarMode",
         categoryId: "tablet",
         label: "ナビゲーションバー",
-        description: "ジェスチャー / 3 ボタン切替 (Wave S4)",
+        description: "ジェスチャー操作と 3 ボタンバーを切り替えます",
         configKey: "tablet.navBarMode",
-        keywords: "gesture nav bar buttons ジェスチャー ナビ ボタン",
+        keywords: "gesture nav bar buttons ジェスチャー ナビ ボタン 3ボタン",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "tablet.autoRotate",
+        categoryId: "tablet",
+        label: "画面の自動回転",
+        description: "加速度センサーに応じて画面の向きを自動で切り替えます",
+        configKey: "tablet.autoRotate",
+        keywords: "auto rotate rotation lock orientation 自動回転 回転ロック 向き",
         tabletOnly: true,
         nixReadOnly: false,
         legacyOnly: false
@@ -485,45 +705,102 @@ var SEARCH_ITEMS = [
     {
         id: "tablet.osk.autoShow",
         categoryId: "tablet",
-        label: "ソフトウェアキーボード自動表示",
-        description: "futaba OSK の自動表示・物理キーボード抑制 (Wave S4)",
+        label: "futaba 自動 OSK 表示",
+        description: "テキスト入力フォーカス時にソフトウェアキーボードを自動表示します",
         configKey: "tablet.osk.autoShow",
-        keywords: "osk keyboard futaba キーボード 自動",
+        keywords: "osk keyboard futaba auto show キーボード 自動表示",
         tabletOnly: true,
         nixReadOnly: false,
         legacyOnly: false
     },
     {
-        id: "tablet.muteHiddenApps",
+        id: "tablet.osk.hideOnPhysicalKeyboard",
         categoryId: "tablet",
-        label: "非表示アプリの自動消音",
-        description: "バックグラウンドアプリの音声を自動ミュート (Wave S4)",
-        configKey: "tablet.muteHiddenApps",
-        keywords: "mute hidden background audio バックグラウンド 消音 ミュート",
+        label: "物理キーボード接続時に OSK を隠す",
+        description: "ハードウェアキーボード接続時は自動 OSK 表示を抑制します",
+        configKey: "tablet.osk.hideOnPhysicalKeyboard",
+        keywords: "osk keyboard physical hide キーボード 物理 非表示 抑制",
         tabletOnly: true,
         nixReadOnly: false,
         legacyOnly: false
     },
-
-    // Category 7: System / Power / Nix (Wave S4 placeholder)
     {
-        id: "system.powerProfile",
-        categoryId: "system",
-        label: "電源プロファイル",
-        description: "省電力・バランス・パフォーマンス切替 (Wave S4)",
-        configKey: "",
-        keywords: "power profile saver balanced performance 電源 プロファイル 省電力",
+        id: "tablet.gameMode.requireDoubleSwipe",
+        categoryId: "tablet",
+        label: "ゲームモード: ダブルスワイプ確認",
+        description: "誤操作防止のため端スワイプを 2 回連続時のみ実行します",
+        configKey: "tablet.gameMode.requireDoubleSwipe",
+        keywords: "game mode double swipe guard ゲームモード ダブルスワイプ 誤操作",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "tablet.gameMode.blockFullscreenGestures",
+        categoryId: "tablet",
+        label: "ゲームモード: 全画面ジェスチャー遮断",
+        description: "ゲームモード中は 3 本指スワイプなどの全画面ジェスチャーを無効化します",
+        configKey: "tablet.gameMode.blockFullscreenGestures",
+        keywords: "game mode block fullscreen gestures ゲームモード 全画面 ジェスチャー 遮断",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "tablet.gameMode.suppressToasts",
+        categoryId: "tablet",
+        label: "ゲームモード: 通知トースト抑制",
+        description: "プレイ中に非緊急の通知バナーを表示しないようにします",
+        configKey: "tablet.gameMode.suppressToasts",
+        keywords: "game mode suppress toasts notification ゲームモード 通知 トースト 抑制",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "tablet.gameMode.autoOnFullscreen",
+        categoryId: "tablet",
+        label: "ゲームモード: 全画面で自動有効化",
+        description: "任意の全画面アプリで自動的にゲームモードガードを有効にします",
+        configKey: "tablet.gameMode.autoOnFullscreen",
+        keywords: "game mode auto fullscreen ゲームモード 全画面 自動",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "integrations.recorder.source",
+        categoryId: "tablet",
+        desktopCategoryId: "system",
+        label: "画面録画の入力ソース",
+        description: "フォーカス中ウィンドウまたはポータル選択を指定します",
+        configKey: "integrations.recorder.source",
+        keywords: "recorder screen capture source focused portal 録画 ソース フォーカス ポータル",
         tabletOnly: false,
         nixReadOnly: false,
         legacyOnly: false
     },
     {
-        id: "system.idle",
+        id: "integrations.screenshot.previewToast",
+        categoryId: "tablet",
+        desktopCategoryId: "system",
+        label: "スクリーンショットプレビュートースト",
+        description: "撮影後にサムネイル付きアクション通知を表示します",
+        configKey: "integrations.screenshot.previewToast",
+        keywords: "screenshot preview toast capture スクリーンショット プレビュー トースト 通知",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+
+    // Category 7: System / Power / Nix
+    {
+        id: "system.powerProfile",
         categoryId: "system",
-        label: "アイドル・スリープ時間",
-        description: "ロック・DPMS・サスペンドまでの秒数 (Wave S4)",
-        configKey: "idle.lockAfterSec",
-        keywords: "idle lock dpms suspend timeout アイドル スリープ ロック",
+        label: "電源プロファイル",
+        description: "省電力・バランス・高性能を切り替えます",
+        configKey: "",
+        keywords: "power profile saver balanced performance 電源 プロファイル 省電力 高性能",
         tabletOnly: false,
         nixReadOnly: false,
         legacyOnly: false
@@ -531,10 +808,65 @@ var SEARCH_ITEMS = [
     {
         id: "system.chargeLimit",
         categoryId: "system",
-        label: "充電上限",
-        description: "バッテリー保護のための充電上限 (Wave S4)",
+        label: "充電上限・保全モード",
+        description: "バッテリー保護のための充電上限 ON/OFF と閾値 (75–90%)",
         configKey: "tablet.power.chargeLimitPercent",
-        keywords: "charge limit battery 充電上限 バッテリー 保護",
+        keywords: "charge limit battery conservation 75 80 85 90 充電上限 バッテリー 保護",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "system.caffeine",
+        categoryId: "system",
+        label: "Caffeine (スリープ抑止)",
+        description: "アイドルロック・画面オフ・サスペンドを一時的に抑止します",
+        configKey: "",
+        keywords: "caffeine idle inhibitor keep awake sleep スリープ抑止 アイドル カフェイン",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "idle.lockAfterSec",
+        categoryId: "system",
+        label: "自動ロックまでの時間",
+        description: "無操作後に画面をロックする秒数",
+        configKey: "idle.lockAfterSec",
+        keywords: "idle lock timeout seconds アイドル ロック 自動ロック 時間",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "idle.screenOffAfterSec",
+        categoryId: "system",
+        label: "画面オフまでの時間 (DPMS)",
+        description: "無操作後にディスプレイ電源を切る秒数",
+        configKey: "idle.screenOffAfterSec",
+        keywords: "idle screen off dpms timeout アイドル 画面オフ スリープ 時間",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "idle.suspendAfterSec",
+        categoryId: "system",
+        label: "自動サスペンドまでの時間",
+        description: "無操作後にシステムをサスペンドする秒数",
+        configKey: "idle.suspendAfterSec",
+        keywords: "idle suspend sleep timeout アイドル サスペンド スリープ 時間",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "idle.suspendOnAc",
+        categoryId: "system",
+        label: "AC 電源接続時の自動サスペンド",
+        description: "充電中でもアイドルタイムアウトでサスペンドするか選択します",
+        configKey: "idle.suspendOnAc",
+        keywords: "idle suspend ac charger power 充電 ac サスペンド",
         tabletOnly: false,
         nixReadOnly: false,
         legacyOnly: false
@@ -543,11 +875,33 @@ var SEARCH_ITEMS = [
         id: "system.overrides",
         categoryId: "system",
         label: "Nix オーバーライド一覧",
-        description: "state.json の全変更を確認・一括リセット (Wave S4)",
+        description: "state.json の全変更を確認し個別または一括で Nix 既定値へ戻します",
         configKey: "",
-        keywords: "nix override reset default オーバーライド リセット 既定値",
+        keywords: "nix override reset default state.json オーバーライド リセット 既定値",
         tabletOnly: false,
         nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "system.caldavSync",
+        categoryId: "system",
+        label: "CalDAV カレンダー同期",
+        description: "Nix 管理の CalDAV 状態確認と手動同期",
+        configKey: "",
+        keywords: "caldav calendar sync refresh カレンダー 同期",
+        tabletOnly: false,
+        nixReadOnly: true,
+        legacyOnly: false
+    },
+    {
+        id: "system.managedByNix",
+        categoryId: "system",
+        label: "MANAGED BY NIX 診断情報",
+        description: "設定・状態ファイルパス、壁紙モード、バージョン、プロファイル",
+        configKey: "",
+        keywords: "managed by nix config state path wallpaper version profile パス 壁紙 バージョン",
+        tabletOnly: false,
+        nixReadOnly: true,
         legacyOnly: false
     }
 ];
@@ -654,8 +1008,12 @@ function filterItems(query, onlyOverridden, overrideSet, isTabletContext, option
         var isItemOverridden = !!(item.configKey && ovSet[item.configKey]);
         if (onlyOverridden && !isItemOverridden) continue;
 
+        var effectiveCategoryId = (!isTabletContext && item.desktopCategoryId)
+            ? item.desktopCategoryId
+            : item.categoryId;
+        var cat = getCategory(effectiveCategoryId);
+
         if (tokens.length > 0) {
-            var cat = getCategory(item.categoryId);
             var haystack = (
                 item.label + " " +
                 item.description + " " +
@@ -676,8 +1034,8 @@ function filterItems(query, onlyOverridden, overrideSet, isTabletContext, option
 
         out.push({
             id: item.id,
-            categoryId: item.categoryId,
-            categoryTitle: getCategory(item.categoryId).shortTitle,
+            categoryId: effectiveCategoryId,
+            categoryTitle: cat ? cat.shortTitle : "",
             label: item.label,
             description: item.description,
             configKey: item.configKey,

@@ -263,6 +263,132 @@ Item {
             compare(QuickSettingsLayoutModel.tileLabel("caffeine"), "スリープ抑止");
             compare(QuickSettingsLayoutModel.tileLabel("powerProfile"), "電源プロファイル");
             compare(QuickSettingsLayoutModel.tileLabel("custom:vpn"), "vpn");
+            verify(QuickSettingsLayoutModel.tileIcon("wifi").length > 0);
+            verify(QuickSettingsLayoutModel.tileIcon("custom:vpn").length > 0);
+        }
+
+        function test_reorder_and_toggle_tile_visibility_helpers() {
+            const movedDown = QuickSettingsLayoutModel.moveTile(["wifi", "bluetooth", "dnd"], 0, 1);
+            compare(movedDown, ["bluetooth", "wifi", "dnd"]);
+
+            const movedUp = QuickSettingsLayoutModel.moveTile(["wifi", "bluetooth", "dnd"], 2, -1);
+            compare(movedUp, ["wifi", "dnd", "bluetooth"]);
+
+            // Out-of-bounds moves are clamped/no-op without mutating input
+            const src = ["wifi", "bluetooth"];
+            const clampUp = QuickSettingsLayoutModel.moveTile(src, 0, -1);
+            compare(clampUp, ["wifi", "bluetooth"]);
+            compare(src, ["wifi", "bluetooth"]);
+            const clampDown = QuickSettingsLayoutModel.moveTile(src, 1, 1);
+            compare(clampDown, ["wifi", "bluetooth"]);
+            const invalidIdx = QuickSettingsLayoutModel.moveTile(src, 9, -1);
+            compare(invalidIdx, ["wifi", "bluetooth"]);
+
+            // Active/hidden pool split with custom tiles and zero themeMode
+            const active = QuickSettingsLayoutModel.effectiveActiveTileIds(
+                ["wifi", "bluetooth", "themeMode"],
+                { vpn: {} },
+                ["dnd"],
+                QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES
+            );
+            compare(active, ["wifi", "bluetooth"]);
+
+            const hidden = QuickSettingsLayoutModel.hiddenTileIds(
+                ["wifi", "bluetooth"],
+                { vpn: {} },
+                ["dnd"],
+                QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES
+            );
+            verify(hidden.indexOf("wifi") === -1);
+            verify(hidden.indexOf("bluetooth") === -1);
+            verify(hidden.indexOf("dnd") !== -1);
+            verify(hidden.indexOf("caffeine") !== -1);
+            verify(hidden.indexOf("custom:vpn") !== -1);
+            verify(hidden.indexOf("themeMode") === -1);
+
+            // Hide removes from active and adds to hidden
+            const hideRes = QuickSettingsLayoutModel.toggleTileVisibility(
+                ["wifi", "bluetooth", "dnd"],
+                [],
+                "bluetooth",
+                false,
+                { vpn: {} },
+                QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES
+            );
+            compare(hideRes.tiles, ["wifi", "dnd"]);
+            compare(hideRes.hiddenTiles, ["bluetooth"]);
+
+            // Show removes from hidden and appends to active
+            const showRes = QuickSettingsLayoutModel.toggleTileVisibility(
+                hideRes.tiles,
+                hideRes.hiddenTiles,
+                "bluetooth",
+                true,
+                { vpn: {} },
+                QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES
+            );
+            compare(showRes.tiles, ["wifi", "dnd", "bluetooth"]);
+            compare(showRes.hiddenTiles, []);
+
+            // Cannot hide the last remaining active tile
+            const guardRes = QuickSettingsLayoutModel.toggleTileVisibility(
+                ["wifi"],
+                ["bluetooth"],
+                "wifi",
+                false,
+                {},
+                QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES
+            );
+            compare(guardRes.tiles, ["wifi"]);
+            compare(guardRes.hiddenTiles, ["bluetooth"]);
+
+            // Legacy themeMode cannot be toggled into active or hidden lists
+            const themeRes = QuickSettingsLayoutModel.toggleTileVisibility(
+                ["wifi", "bluetooth"],
+                [],
+                "themeMode",
+                true,
+                {},
+                QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES
+            );
+            compare(themeRes.tiles, ["wifi", "bluetooth"]);
+            compare(themeRes.hiddenTiles, []);
+
+            // Custom tile toggle round-trip
+            const customHide = QuickSettingsLayoutModel.toggleTileVisibility(
+                ["wifi", "custom:vpn"],
+                [],
+                "custom:vpn",
+                false,
+                { vpn: {} },
+                QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES
+            );
+            compare(customHide.tiles, ["wifi"]);
+            compare(customHide.hiddenTiles, ["custom:vpn"]);
+
+            const customShow = QuickSettingsLayoutModel.toggleTileVisibility(
+                customHide.tiles,
+                customHide.hiddenTiles,
+                "custom:vpn",
+                true,
+                { vpn: {} },
+                QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES
+            );
+            compare(customShow.tiles, ["wifi", "custom:vpn"]);
+            compare(customShow.hiddenTiles, []);
+
+            // Default (empty configured list) expands defaults when hiding a tile
+            const fromDefault = QuickSettingsLayoutModel.toggleTileVisibility(
+                [],
+                [],
+                "wifi",
+                false,
+                {},
+                QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES
+            );
+            verify(fromDefault.tiles.indexOf("wifi") === -1);
+            compare(fromDefault.tiles.length, QuickSettingsLayoutModel.DEFAULT_DESKTOP_TILES.length - 1);
+            compare(fromDefault.hiddenTiles, ["wifi"]);
         }
 
         function test_quick_sliders_mute_overdrive_and_devices() {

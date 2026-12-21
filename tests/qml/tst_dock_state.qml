@@ -307,6 +307,11 @@ TestCase {
         compare(dockCtrl.maxRecentApps, 3);
         compare(dockCtrl.showAppLibraryButton, true);
 
+        Config.setStateValue("dock.maxRecentApps", 0);
+        compare(dockCtrl.maxRecentApps, 0);
+        Config.clearStateValue("dock.maxRecentApps");
+        compare(dockCtrl.maxRecentApps, 3);
+
         // 1 unpinned running window (Files) + 2 non-running recents (mpv, gimp) = 3 total in recent section.
         const running = [
             { address: "0xfiles", className: "org.gnome.Nautilus", title: "Files", workspaceId: 1 }

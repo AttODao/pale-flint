@@ -799,6 +799,7 @@ Rectangle {
         id: shellPageComp
         ShellLayoutPage {
             ctx: root.ctx
+            highlightItemId: root.highlightItemId
         }
     }
 
@@ -806,6 +807,7 @@ Rectangle {
         id: tabletPageComp
         TabletWindowingPage {
             ctx: root.ctx
+            highlightItemId: root.highlightItemId
         }
     }
 
@@ -813,6 +815,7 @@ Rectangle {
         id: systemPageComp
         SystemPowerPage {
             ctx: root.ctx
+            highlightItemId: root.highlightItemId
         }
     }
 }

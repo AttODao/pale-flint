@@ -328,7 +328,9 @@ PanelWindow {
     }
 
     Timer {
-        interval: 10000
+        interval: (root.configuredClockFormat.indexOf("ss") >= 0 || root.configuredClockFormat.indexOf("%S") >= 0)
+            ? 1000
+            : 10000
         repeat: true
         running: true
         onTriggered: root._updateClock()
