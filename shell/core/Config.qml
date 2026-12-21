@@ -196,7 +196,7 @@ QtObject {
                 height: null,
                 clockFormat: "HH:mm",
                 privacyIndicator: true,
-                hideClockOnHome: true,
+                hideClockOnHome: false,
                 tabletAlwaysVisible: false,
                 tabletSlimHeight: 28,
                 tabletHorizontalMargin: 20,

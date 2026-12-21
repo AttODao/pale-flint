@@ -325,10 +325,14 @@ Item {
             verify(statusBarSrc.indexOf("Profile.isTabletDevice") >= 0);
 
             const badgeSrc = _readRelativeFile("../../shell/surfaces/bar/modules/WindowedBadgeModule.qml");
+            verify(badgeSrc.indexOf('"HOME"') >= 0);
+            verify(badgeSrc.indexOf('"FULL"') >= 0);
             verify(badgeSrc.indexOf('"CONVERGED"') >= 0);
             verify(badgeSrc.indexOf('"WINDOWED"') >= 0);
             verify(badgeSrc.indexOf('"LAPTOP"') >= 0);
             verify(badgeSrc.indexOf("Profile.setConvergenceOverride(\"tablet\")") >= 0);
+            verify(badgeSrc.indexOf('Profile.setTabletDisplayMode("fullscreen")') >= 0);
+            verify(badgeSrc.indexOf('Profile.setTabletDisplayMode("windowed")') >= 0);
 
             const bgAudioSrc = _readRelativeFile("../../shell/services/BackgroundAudioService.qml");
             verify(bgAudioSrc.indexOf("onStashChanged()") >= 0);

@@ -8,10 +8,10 @@ Item {
 
     property var bar: null
     readonly property bool moduleVisible: true
-    readonly property bool isWindowed: Profile.isTabletWindowed
+    readonly property bool isTab: Profile.isTablet
 
     implicitWidth: launcherBadge.implicitWidth
-    implicitHeight: isWindowed ? 28 : 22
+    implicitHeight: isTab ? 28 : 22
     width: implicitWidth
     height: implicitHeight
 
@@ -26,9 +26,9 @@ Item {
         chamferBL: false
         chamferBR: false
         chamferSize: Theme.chamferSm
-        fontPixelSize: Theme.px(root.isWindowed ? 11 : 10)
-        horizontalPadding: root.isWindowed ? 10 : 8
-        verticalPadding: root.isWindowed ? 5 : 3
+        fontPixelSize: Theme.px(root.isTab ? 11 : 10)
+        horizontalPadding: root.isTab ? 10 : 8
+        verticalPadding: root.isTab ? 5 : 3
         clickable: true
         onClicked: if (root.bar) root.bar.launcherRequested()
     }

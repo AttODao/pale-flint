@@ -55,7 +55,7 @@ accent = #e0a35c
 
 From `shell/core/ThemeTokens.js` and `shell/core/MotionTokens.js`:
 - **Chamfers**: `chamferLg: 10`, `chamferMd: 6`, `chamferSm: 4`, `innerInset: 3`, `borderWidth: 1`, `sparkLineWidth: 2`.
-- **Bar & Island**: Desktop bar `34px` (`islandDrop: 5`), Tablet bar `42px` (`islandDrop: 6`, opt-in slim bar `tabletSlimHeight: 28`).
+- **Bar & Island**: Desktop bar `34px` (`islandDrop: 5`), Tablet bar `42px` (`islandDrop: 6`) unified across Windowed, Home, Fullscreen Peek, and Fullscreen Always-Visible modes.
 - **Touch targets**: `touchTargetMin` `26px` (desktop) / `40px` (tablet); interactive buttons respect `Profile.minTouchTarget` (`32px` PC / `48px` tablet).
 - **Motion**: `snapFastMs: 80` (`Easing.OutCubic`), `panelTransitionMs: 130` (`Easing.OutQuart`), `sliderJumpMs: 90`, `motionEmphasized: 180`, elastic overscroll `DEFAULT_ELASTIC_REBOUND_MS = 320`, `FLICK_DECELERATION = 1800`, `FLICK_MAX_VELOCITY = 3600` (animations drop to `0` under `reducedMotion`).
 
@@ -78,7 +78,8 @@ Core primitives:
 ### StatusBar & Stepped Center Island (`shell/surfaces/StatusBar.qml`, `shell/core/BarLayoutModel.js`)
 - 3-zone Architectural Mineral layout with an overhanging Stepped Center Island (`computeIslandDrop`, `computeIslandWidth`, `computeOverhangMaskRect`) embedding `MediaMiniCluster` when no separate center `mpris` module is configured.
 - Sparkline visibility collapses gracefully on narrow viewports/portrait (`shouldShowSparklines`).
-- Preserves tablet auto-hide (`tabletAlwaysVisible = false`) with pull-down peek overlay and floating `[•••]` trigger, plus opt-in `28px` slim bar when `tabletAlwaysVisible = true`.
+- Unifies Tablet Home, Fullscreen Peek, Fullscreen Always-Visible, and Windowed modes onto the same 42px `flintBase` strip + `1px` `hairlineOuter` border + `SteppedCenterIsland` (`hideClockOnHome` defaults to `false`; `[•••]` embeds inside the island during Peek / Always-Visible Fullscreen apps; `HOME`/`FULL`/`WINDOWED` badge toggles display mode).
+- Preserves tablet auto-hide (`tabletAlwaysVisible = false`) with `StatusBarPeekTrigger` pull-down peek overlay and floating `[•••]` trigger; `tabletAlwaysVisible = true` keeps the unified 42px bar visible outside Game Mode / true fullscreen (`tabletSlimHeight` / `tabletHorizontalMargin` retained in Nix schema for compatibility).
 
 ### Dock Customization & Reorder (`shell/surfaces/Dock.qml`, `shell/services/DockController.qml`, `shell/core/DockReorderModel.js`)
 - Pinned apps are persisted in `stateData.dock.pinned` (seeded from `Config.dock.pinned`) and can be pinned/unpinned from the Home drawer context menu.

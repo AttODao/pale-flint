@@ -120,18 +120,18 @@ TestCase {
 
         const statusBarSrc = _readRelativeFile("../../shell/surfaces/StatusBar.qml");
         verify(statusBarSrc.length > 0);
-        verify(statusBarSrc.indexOf("statusBarMultitaskPill") >= 0);
+        verify(statusBarSrc.indexOf("statusBarMultitaskPill") < 0);
         verify(statusBarSrc.indexOf("peekMultitaskPill") >= 0);
         verify(statusBarSrc.indexOf("showPeekMultitaskPill") >= 0);
         verify(statusBarSrc.indexOf("dragThreshold: Profile.isTabletWindowed ? 14 : 6") >= 0);
         verify(statusBarSrc.indexOf("multitaskRequested") >= 0);
-        const slimVisIdx = statusBarSrc.indexOf('id: statusBarMultitaskPillVisual');
-        verify(slimVisIdx >= 0);
-        const slimVisBlock = statusBarSrc.slice(slimVisIdx, statusBarSrc.indexOf("chamferTL:", slimVisIdx));
-        verify(slimVisBlock.indexOf("width: 72") >= 0);
-        verify(slimVisBlock.indexOf("height: 28") >= 0);
+        const peekPillIdx = statusBarSrc.indexOf('id: peekMultitaskPill');
+        verify(peekPillIdx >= 0);
+        const peekPillBlock = statusBarSrc.slice(peekPillIdx, statusBarSrc.indexOf("chamferTL:", peekPillIdx));
+        verify(peekPillBlock.indexOf("width: 72") >= 0);
+        verify(peekPillBlock.indexOf("height: 24") >= 0);
         const statusBarNorm = statusBarSrc.replace(/\s+/g, " ");
-        verify(statusBarNorm.indexOf("useTabletSlimBar && !root.isHomeVisible && root.hasActiveToplevel && !root.gameModeActive") >= 0);
+        verify(statusBarNorm.indexOf("(root.tabletPeekActive || root.tabletAlwaysVisible) && !root.isHomeVisible && root.hasActiveToplevel && !root.gameModeActive") >= 0);
 
         // Wave W3 touch targets, icon consistency, and WindowedBadge invariants.
         const wsSrc = _readRelativeFile("../../shell/surfaces/bar/modules/WorkspacesModule.qml");
@@ -176,9 +176,10 @@ TestCase {
 
         const winTitleSrc = _readRelativeFile("../../shell/surfaces/bar/modules/WindowTitleModule.qml");
         verify(winTitleSrc.length > 0);
-        verify(winTitleSrc.indexOf("hideForMultitaskPill") >= 0);
-        verify(winTitleSrc.indexOf("bar.useTabletSlimBar") >= 0);
-        verify(winTitleSrc.indexOf("!hideForMultitaskPill") >= 0);
+        verify(winTitleSrc.indexOf("hideForMultitaskPill") < 0);
+        verify(winTitleSrc.indexOf("useTabletSlimBar") < 0);
+        verify(winTitleSrc.indexOf("!hideOnTabletHome") >= 0);
+        verify(winTitleSrc.indexOf("horizontalAlignment: Text.AlignLeft") >= 0);
 
         // Wave M2 Architectural Mineral checks.
         verify(menuSrc.indexOf("ChamferSurface {") >= 0);

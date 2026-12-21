@@ -15,8 +15,8 @@ import "bar"
 import "bar/modules"
 
 // Unified adaptive top StatusBar rendering the 3-zone Architectural Mineral bar with
-// SteppedCenterIsland overhang Region mask on PC / tablet windowed / peek overlay,
-// while preserving attopad tablet fullscreen auto-hide/peek and optional 28px slim bar.
+// SteppedCenterIsland overhang Region mask across PC, Tablet Windowed, Tablet Home,
+// Tablet Fullscreen Peek, and Tablet Fullscreen Always-Visible modes.
 PanelWindow {
     id: root
 
@@ -168,12 +168,17 @@ PanelWindow {
     readonly property int tabletHorizontalMargin: (Config.bar && typeof Config.bar.tabletHorizontalMargin === "number" && Config.bar.tabletHorizontalMargin >= 0)
         ? Config.bar.tabletHorizontalMargin
         : 20
-    readonly property bool useTabletSlimBar: Profile.isTabletFullscreen && root.tabletAlwaysVisible
+    readonly property bool useTabletSlimBar: false
 
-    readonly property bool showCenterIsland: !root.useTabletSlimBar && !(Profile.isTabletFullscreen && root.isHomeVisible)
+    readonly property bool hasVisibleCenterContent: !Profile.isTabletFullscreen
+        || !root.isHomeVisible
+        || root.showTabletHomeClock
+        || root.hasMediaPlayer
+        || root.centerModules.length > 1
+    readonly property bool showCenterIsland: root.hasVisibleCenterContent
     readonly property bool showPeekMultitaskPill: root.showCenterIsland
         && Profile.isTabletFullscreen
-        && root.tabletPeekActive
+        && (root.tabletPeekActive || root.tabletAlwaysVisible)
         && !root.isHomeVisible
         && root.hasActiveToplevel
         && !root.gameModeActive
@@ -206,7 +211,7 @@ PanelWindow {
         ? Config.bar.height
         : ThemeTokens.BAR_HEIGHT_DESKTOP
     readonly property int barBaseHeight: Profile.isTablet
-        ? (root.useTabletSlimBar ? root.tabletSlimHeight : ThemeTokens.BAR_HEIGHT_TABLET)
+        ? ThemeTokens.BAR_HEIGHT_TABLET
         : (monitorLayout.compactBar ? Math.max(28, configuredBarHeight - 8) : configuredBarHeight)
 
     readonly property var barState: BarLayoutModel.computeStatusBarState({
@@ -256,7 +261,7 @@ PanelWindow {
     implicitHeight: root.barBaseHeight + (root.showCenterIsland ? (root.islandDrop + 2) : 0)
     exclusiveZone: root.barState.exclusiveZone
 
-    readonly property bool hideClockOnHome: !Config.bar || Config.bar.hideClockOnHome !== false
+    readonly property bool hideClockOnHome: !!(Config.bar && Config.bar.hideClockOnHome === true)
     readonly property bool showTabletHomeClock: !(Profile.isTabletFullscreen && root.isHomeVisible && hideClockOnHome)
     readonly property string configuredClockFormat: (Config.bar && typeof Config.bar.clockFormat === "string")
         ? Config.bar.clockFormat.trim()
@@ -360,10 +365,10 @@ PanelWindow {
         anchors.right: parent.right
         y: root.barAtBottom ? (root.showCenterIsland ? (root.islandDrop + 2) : 0) : 0
         height: root.barBaseHeight
-        color: (Profile.isTabletFullscreen && root.isHomeVisible) ? "transparent" : Theme.flintBase
+        color: Theme.flintBase
 
         Rectangle {
-            visible: !(Profile.isTabletFullscreen && root.isHomeVisible)
+            visible: true
             anchors.left: parent.left
             anchors.right: parent.right
             y: root.barAtBottom ? 0 : (parent.height - height)
@@ -442,25 +447,12 @@ PanelWindow {
                 onHotCornerTriggered: function(action) { root.hotCornerTriggered(action); }
             }
 
-            Item {
-                visible: Profile.isTabletFullscreen
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                width: Math.max(180, leftSlotRow.implicitWidth + 24)
-
-                TapHandler {
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: root.notificationsRequested()
-                }
-            }
-
             Row {
                 id: leftSlotRow
                 anchors.left: parent.left
-                anchors.leftMargin: root.useTabletSlimBar ? root.tabletHorizontalMargin : (Profile.isTabletFullscreen ? 14 : (Profile.isTabletWindowed ? 10 : 8))
+                anchors.leftMargin: Profile.isTablet ? 10 : 8
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Profile.isTabletWindowed ? 8 : 6
+                spacing: Profile.isTablet ? 8 : 6
 
                 Repeater {
                     model: root.leftModules
@@ -468,7 +460,8 @@ PanelWindow {
                 }
             }
 
-            // Flat center slot row used only on tablet slim bar / tablet Home (no island overhang).
+            // Fallback center slot row used only when center island is collapsed on Home
+            // (explicit hideClockOnHome: true with no active media player).
             Row {
                 id: flatCenterRow
                 visible: !root.showCenterIsland
@@ -481,73 +474,9 @@ PanelWindow {
                 }
             }
 
-            // Embedded chamfered `[•••]` multitask button for 28px slim bar mode.
-            Item {
-                id: statusBarMultitaskPill
-                objectName: "statusBarMultitaskPill"
-                z: 1
-                anchors.centerIn: parent
-                visible: root.useTabletSlimBar
-                    && !root.isHomeVisible
-                    && root.hasActiveToplevel
-                    && !root.gameModeActive
-                width: 72
-                height: Math.max(28, barContent.height)
-
-                ChamferSurface {
-                    id: statusBarMultitaskPillVisual
-                    objectName: "statusBarMultitaskPillVisual"
-                    anchors.centerIn: parent
-                    width: 72
-                    height: 28
-                    chamferTL: false
-                    chamferTR: true
-                    chamferBL: false
-                    chamferBR: true
-                    chamferSize: Theme.chamferSm
-                    fillColor: root.multitaskActive
-                        ? Theme.chalkSurface
-                        : (statusBarMultitaskTap.pressed ? Theme.surfacePress : Theme.flintPlate)
-                    borderColor: root.multitaskActive ? Theme.chalkSurface : Theme.hairlineOuter
-                    borderWidth: Theme.borderWidth
-                    cornerNotch: root.multitaskActive
-                    sparkColor: Theme.sparkAmber
-                    scale: statusBarMultitaskTap.pressed ? 0.94 : 1.0
-
-                    Behavior on scale {
-                        NumberAnimation {
-                            duration: Theme.snapFastMs
-                            easing.type: Easing.OutCubic
-                        }
-                    }
-
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: 4
-
-                        Repeater {
-                            model: 3
-                            delegate: Rectangle {
-                                width: 3
-                                height: 3
-                                radius: 0
-                                color: root.multitaskActive ? Theme.inkOnChalk : Theme.chalkText
-                            }
-                        }
-                    }
-                }
-
-                TapHandler {
-                    id: statusBarMultitaskTap
-                    objectName: "statusBarMultitaskTap"
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: root.multitaskRequested()
-                }
-            }
-
             Row {
                 anchors.right: parent.right
-                anchors.rightMargin: root.useTabletSlimBar ? root.tabletHorizontalMargin : (Profile.isTablet ? 10 : 8)
+                anchors.rightMargin: Profile.isTablet ? 10 : 8
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Profile.isTablet ? 8 : 6
 
@@ -617,8 +546,8 @@ PanelWindow {
                 color: Theme.hairlineInner
             }
 
-            // Embedded `[•••]` multitask button shown inside peeked SteppedCenterIsland
-            // while floating MultitaskMenu pillWindow is hidden to prevent overlap.
+            // Embedded `[•••]` multitask button shown inside SteppedCenterIsland on
+            // peeked or always-visible Fullscreen while floating MultitaskMenu pillWindow is hidden.
             Item {
                 id: peekMultitaskPill
                 objectName: "peekMultitaskPill"
@@ -630,7 +559,7 @@ PanelWindow {
                 ChamferSurface {
                     anchors.centerIn: parent
                     width: 52
-                    height: 20
+                    height: 24
                     chamferTL: false
                     chamferTR: true
                     chamferBL: false

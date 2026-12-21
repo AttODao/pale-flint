@@ -138,13 +138,15 @@ TestCase {
     }
 
     function test_default_freeform_rect_and_auto_resize_on_toggle() {
-        const rect = Stash.computeDefaultFreeformRect(1600, 1068, 40, 52, 16);
+        const topH = Profile.barHeight;
+        compare(topH, 42);
+        const rect = Stash.computeDefaultFreeformRect(1600, 1068, topH, 52, 16);
         const availW = 1600 - 32;
-        const availH = 1068 - 40 - 52 - 32;
+        const availH = 1068 - topH - 52 - 32;
         compare(rect.width, Math.round(availW * 0.62));
         compare(rect.height, Math.round(availH * 0.68));
         compare(rect.x, Math.round(16 + (availW - rect.width) / 2));
-        compare(rect.y, Math.round(40 + 16 + (availH - rect.height) / 2));
+        compare(rect.y, Math.round(topH + 16 + (availH - rect.height) / 2));
 
         // >= 85% / maximized / unknown size trigger default Freeform rect; small floating does not.
         verify(Stash.shouldApplyDefaultFreeformRect(1560, 960, 1600, 1000, false));

@@ -2,31 +2,27 @@ import QtQuick
 import "../../../core"
 
 // Tabular mono clock: HH:mm | DDD DD MMM with 1px vertical hairlineInner divider.
-// Falls back to custom clockFormat if configured; compact HH:mm on slim tablet bar.
+// Falls back to custom clockFormat if configured.
 Item {
     id: root
 
     property var bar: null
-    readonly property bool isTabFs: Profile.isTabletFullscreen
-    readonly property bool isSlimBar: isTabFs && !!(bar && bar.useTabletSlimBar)
     readonly property bool useCustom: !!(bar && bar.usesCustomClockFormat)
-    readonly property bool showSplitParts: !isSlimBar && !useCustom
+    readonly property bool showSplitParts: !useCustom
     readonly property string timeStr: bar ? String(bar.clockTimeText || bar.clockText || "") : ""
     readonly property string dateStr: bar ? String(bar.clockDateText || "") : ""
     readonly property string fallbackStr: bar ? String(bar.dateClockText || timeStr) : ""
-    readonly property bool moduleVisible: !isTabFs || !!(bar && bar.showTabletHomeClock)
+    readonly property bool moduleVisible: !Profile.isTabletFullscreen || !!(bar && bar.showTabletHomeClock)
 
-    implicitWidth: clockRow.implicitWidth + (isTabFs ? 4 : 12)
-    implicitHeight: isTabFs ? 22 : (Profile.isTabletWindowed ? 26 : 24)
+    implicitWidth: clockRow.implicitWidth + 12
+    implicitHeight: Profile.isTablet ? 26 : 24
     width: implicitWidth
     height: implicitHeight
 
     Rectangle {
         anchors.fill: parent
         radius: 0
-        color: isTabFs
-            ? "transparent"
-            : (clockTap.pressed ? Theme.surfacePress : (clockHover.hovered ? Theme.flintPlate : "transparent"))
+        color: clockTap.pressed ? Theme.surfacePress : (clockHover.hovered ? Theme.flintPlate : "transparent")
     }
 
     Row {
@@ -68,7 +64,7 @@ Item {
         Text {
             visible: !root.showSplitParts
             anchors.verticalCenter: parent.verticalCenter
-            text: root.isSlimBar ? root.timeStr : root.fallbackStr
+            text: root.fallbackStr
             color: Theme.chalkText
             font.family: Theme.fontMono
             font.pixelSize: Profile.isTablet ? 12 : Theme.px(11)
@@ -87,9 +83,7 @@ Item {
         id: clockTap
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: {
-            if (!root.bar) return;
-            if (root.isTabFs) root.bar.notificationsRequested();
-            else root.bar.calendarRequested();
+            if (root.bar) root.bar.calendarRequested();
         }
     }
 }

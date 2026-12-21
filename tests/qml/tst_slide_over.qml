@@ -190,7 +190,7 @@ TestCase {
         verify(gap >= 0 && gap <= 6, "Expected flush SlideOverBar gap <= 6px, got " + gap);
         compare(rect.y, 64);
 
-        // Slim bar mode with reserved space uses slim barHeight (28px).
+        // Always-visible tablet bar with reserved space uses unified barHeight (42px).
         Config.loadConfigObject({
             profile: "tablet",
             bar: { tabletAlwaysVisible: true, tabletSlimHeight: 28, tabletReserveSpace: true },
@@ -200,7 +200,7 @@ TestCase {
                 slideOver: { enable: true, edge: "right", widthRatio: 0.28, minWidth: 340, maxWidth: 440, margin: 16 }
             }
         });
-        compare(svc.effectiveTopInset, 28);
+        compare(svc.effectiveTopInset, 42);
         compare(svc.drawerRect.y - (svc.drawerRect.barY + 48), 0);
 
         // Explicit topBarInsetOverride wins (e.g. StatusBar hidden in trueFullscreen).

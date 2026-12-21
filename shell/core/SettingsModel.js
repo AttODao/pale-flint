@@ -439,8 +439,8 @@ var SEARCH_ITEMS = [
     {
         id: "bar.tabletAlwaysVisible",
         categoryId: "shell",
-        label: "タブレットスリムバー常時表示",
-        description: "全画面モード中もスリムなステータスバーを表示し続けます",
+        label: "タブレット上部バー常時表示",
+        description: "全画面モード中も上部バーを常時表示します (ゲームモード時は自動非表示)",
         configKey: "bar.tabletAlwaysVisible",
         keywords: "tablet slim bar always visible スリムバー 常時表示 ステータスバー",
         tabletOnly: true,

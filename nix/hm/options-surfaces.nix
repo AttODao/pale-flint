@@ -208,32 +208,32 @@ in
 
       hideClockOnHome = lib.mkOption {
         type = lib.types.bool;
-        default = true;
-        description = "Hide the duplicate top-bar clock on Tablet Fullscreen HomeScreen while the large Clock widget is visible.";
+        default = false;
+        description = "Hide the top-bar clock on Tablet Fullscreen HomeScreen while the large Clock widget is visible.";
       };
 
       tabletAlwaysVisible = lib.mkOption {
         type = lib.types.bool;
         default = false;
-        description = "Keep a slim status bar visible during Tablet Fullscreen (auto-hidden while Game Mode is active).";
+        description = "Keep the unified 42px Architectural Mineral status bar visible during Tablet Fullscreen (auto-hidden while Game Mode or true fullscreen is active).";
       };
 
       tabletSlimHeight = lib.mkOption {
         type = lib.types.ints.positive;
         default = 28;
-        description = "Height in logical pixels of the always-visible slim status bar in Tablet Fullscreen.";
+        description = "Legacy option retained for compatibility; Tablet status bar now uses unified 42px height across all modes.";
       };
 
       tabletHorizontalMargin = lib.mkOption {
         type = lib.types.ints.unsigned;
         default = 20;
-        description = "Left and right horizontal margin in logical pixels for the slim Tablet Fullscreen status bar.";
+        description = "Legacy option retained for compatibility; Tablet status bar now uses unified 10px horizontal margins across all modes.";
       };
 
       tabletReserveSpace = lib.mkOption {
         type = lib.types.bool;
         default = true;
-        description = "Reserve top exclusive zone for the always-visible slim Tablet Fullscreen status bar when not on Home.";
+        description = "Reserve top exclusive zone for the always-visible Tablet Fullscreen status bar when not on Home.";
       };
 
       hotCorners = {

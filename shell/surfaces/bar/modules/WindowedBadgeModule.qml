@@ -18,11 +18,11 @@ Item {
             ? "CONVERGED"
             : (isWindowed ? "WINDOWED" : (isHome ? "HOME" : "FULL")))
     readonly property bool isMultitaskActive: isWindowed || isLaptopOnTablet
-    readonly property bool moduleVisible: isWindowed || isLaptopOnTablet || (!Profile.isTabletFullscreen && isHome)
-    readonly property bool canToggle: isWindowed || isLaptopOnTablet
+    readonly property bool moduleVisible: Profile.isTablet || isLaptopOnTablet
+    readonly property bool canToggle: Profile.isTablet || isLaptopOnTablet
 
     implicitWidth: badge.implicitWidth
-    implicitHeight: (isWindowed || isLaptopOnTablet) ? 28 : 22
+    implicitHeight: (Profile.isTablet || isLaptopOnTablet) ? 28 : 22
     width: implicitWidth
     height: implicitHeight
 
@@ -46,6 +46,8 @@ Item {
                 Profile.setConvergenceOverride("tablet");
             } else if (root.isWindowed) {
                 Profile.setTabletDisplayMode("fullscreen");
+            } else if (Profile.isTabletFullscreen) {
+                Profile.setTabletDisplayMode("windowed");
             }
         }
     }

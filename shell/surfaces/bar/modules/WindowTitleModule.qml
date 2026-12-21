@@ -21,14 +21,13 @@ Item {
         return rawTitle.length > 0 ? rawTitle : appLabel;
     }
     readonly property bool hideOnTabletHome: Profile.isTabletFullscreen && !!(bar && bar.isHomeVisible)
-    readonly property bool hideForMultitaskPill: Profile.isTabletFullscreen && !!(bar && bar.useTabletSlimBar && !bar.isHomeVisible)
-    readonly property bool moduleVisible: !hideOnTabletHome && !hideForMultitaskPill && titleText.length > 0
-    readonly property real maxTitleWidth: Profile.isTabletFullscreen
-        ? ((bar && bar.width > 0) ? Math.min(300, bar.width * 0.34) : 240)
-        : (Profile.isTabletWindowed ? 220 : 280)
+    readonly property bool moduleVisible: !hideOnTabletHome && titleText.length > 0
+    readonly property real maxTitleWidth: Profile.isTablet
+        ? (Profile.isPortrait ? 150 : 220)
+        : 280
 
     implicitWidth: Math.min(maxTitleWidth, titleContent.implicitWidth + 16)
-    implicitHeight: Profile.isTabletWindowed ? 28 : 22
+    implicitHeight: Profile.isTablet ? 28 : 22
     width: implicitWidth
     height: implicitHeight
 
@@ -63,7 +62,7 @@ Item {
                 font.weight: Font.Medium
                 elide: Text.ElideRight
                 maximumLineCount: 1
-                horizontalAlignment: Profile.isTabletFullscreen ? Text.AlignHCenter : Text.AlignLeft
+                horizontalAlignment: Text.AlignLeft
             }
         }
     }

@@ -410,9 +410,9 @@ Item {
             compare(pcSlots.right, BarLayoutModel.DEFAULT_RIGHT);
 
             const fsSlots = BarLayoutModel.defaultSlotsForProfile(true, false);
-            compare(fsSlots.left, ["clock", "notifications"]);
-            compare(fsSlots.center, ["windowTitle"]);
-            compare(fsSlots.right, ["osk", "privacy", "systemCluster"]);
+            compare(fsSlots.left, ["launcher", "windowTitle"]);
+            compare(fsSlots.center, ["clock"]);
+            compare(fsSlots.right, ["windowedBadge", "osk", "privacy", "systemCluster"]);
 
             const winSlots = BarLayoutModel.defaultSlotsForProfile(false, true);
             compare(winSlots.left, ["launcher", "workspaces", "windowTitle"]);
@@ -458,6 +458,20 @@ Item {
             verify(statusBarSrc.indexOf("BarLayoutModel.computeOverhangMaskRect(") !== -1);
             verify(statusBarSrc.indexOf("MediaMiniCluster {") !== -1);
             verify(statusBarSrc.indexOf("radiusPill") < 0);
+            verify(statusBarSrc.indexOf("color: Theme.flintBase") !== -1);
+            verify(statusBarSrc.indexOf('? "transparent" : Theme.flintBase') < 0);
+            verify(statusBarSrc.indexOf("visible: !(Profile.isTabletFullscreen && root.isHomeVisible)") < 0);
+            verify(statusBarSrc.indexOf("readonly property bool useTabletSlimBar: false") !== -1);
+            verify(statusBarSrc.indexOf("readonly property bool showCenterIsland: root.hasVisibleCenterContent") !== -1);
+            verify(statusBarSrc.indexOf("statusBarMultitaskPill") < 0);
+            verify(statusBarSrc.indexOf("Math.max(180, leftSlotRow.implicitWidth + 24)") < 0);
+            verify(statusBarSrc.indexOf("Config.bar && Config.bar.hideClockOnHome === true") !== -1);
+            const statusBarNorm = statusBarSrc.replace(/\s+/g, " ");
+            verify(statusBarNorm.indexOf("barBaseHeight: Profile.isTablet ? ThemeTokens.BAR_HEIGHT_TABLET") !== -1);
+            verify(statusBarNorm.indexOf("anchors.leftMargin: Profile.isTablet ? 10 : 8") !== -1);
+            verify(statusBarNorm.indexOf("anchors.rightMargin: Profile.isTablet ? 10 : 8") !== -1);
+            verify(statusBarNorm.indexOf("spacing: Profile.isTablet ? 8 : 6") !== -1);
+            verify(statusBarNorm.indexOf("(root.tabletPeekActive || root.tabletAlwaysVisible)") !== -1);
 
             const modFiles = [
                 "LauncherModule", "WorkspacesModule", "WindowedBadgeModule", "WindowTitleModule",
@@ -465,6 +479,7 @@ Item {
                 "TailscaleModule", "PrivacyModule", "RecordingModule", "NotificationsModule",
                 "AttosJobsModule", "OskModule", "BrightnessModule"
             ];
+            const modSources = {};
             for (let i = 0; i < modFiles.length; i++) {
                 const mxhr = new XMLHttpRequest();
                 mxhr.open("GET", Qt.resolvedUrl("../../shell/surfaces/bar/modules/" + modFiles[i] + ".qml"), false);
@@ -472,7 +487,39 @@ Item {
                 const msrc = String(mxhr.responseText || "");
                 verify(msrc.length > 0, "Failed to read " + modFiles[i]);
                 verify(msrc.indexOf("radiusPill") < 0, modFiles[i] + " must not use radiusPill");
+                modSources[modFiles[i]] = msrc;
             }
+
+            // Unified tablet module sizing and behavior across Windowed, Home, and Fullscreen.
+            const launcherSrc = modSources["LauncherModule"];
+            verify(launcherSrc.indexOf("readonly property bool isTab: Profile.isTablet") !== -1);
+            verify(launcherSrc.indexOf("implicitHeight: isTab ? 28 : 22") !== -1);
+            verify(launcherSrc.indexOf("horizontalPadding: root.isTab ? 10 : 8") !== -1);
+            verify(launcherSrc.indexOf("verticalPadding: root.isTab ? 5 : 3") !== -1);
+
+            const titleSrc = modSources["WindowTitleModule"];
+            verify(titleSrc.indexOf("implicitHeight: Profile.isTablet ? 28 : 22") !== -1);
+            verify(titleSrc.indexOf("horizontalAlignment: Text.AlignLeft") !== -1);
+            verify(titleSrc.indexOf("Profile.isPortrait ? 150 : 220") !== -1);
+            verify(titleSrc.indexOf("hideOnTabletHome") !== -1);
+            verify(titleSrc.indexOf("hideForMultitaskPill") < 0);
+
+            const clockSrc = modSources["ClockModule"];
+            verify(clockSrc.indexOf("isTabFs") < 0);
+            verify(clockSrc.indexOf("isSlimBar") < 0);
+            verify(clockSrc.indexOf("implicitWidth: clockRow.implicitWidth + 12") !== -1);
+            verify(clockSrc.indexOf("implicitHeight: Profile.isTablet ? 26 : 24") !== -1);
+            verify(clockSrc.indexOf("root.bar.calendarRequested()") !== -1);
+            verify(clockSrc.indexOf("bar.showTabletHomeClock") !== -1);
+
+            const badgeSrc = modSources["WindowedBadgeModule"];
+            verify(badgeSrc.indexOf("readonly property bool moduleVisible: Profile.isTablet || isLaptopOnTablet") !== -1);
+            verify(badgeSrc.indexOf("readonly property bool canToggle: Profile.isTablet || isLaptopOnTablet") !== -1);
+            verify(badgeSrc.indexOf("implicitHeight: (Profile.isTablet || isLaptopOnTablet) ? 28 : 22") !== -1);
+            verify(badgeSrc.indexOf('Profile.setTabletDisplayMode("windowed")') !== -1);
+
+            const notifSrc = modSources["NotificationsModule"];
+            verify(notifSrc.indexOf("isTabFs") < 0);
 
             const slotXhr = new XMLHttpRequest();
             slotXhr.open("GET", Qt.resolvedUrl("../../shell/surfaces/bar/BarModuleSlot.qml"), false);

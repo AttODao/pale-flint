@@ -39,9 +39,9 @@ var DEFAULT_RIGHT = [
     "power"
 ];
 
-var DEFAULT_TABLET_FULLSCREEN_LEFT = ["clock", "notifications"];
-var DEFAULT_TABLET_FULLSCREEN_CENTER = ["windowTitle"];
-var DEFAULT_TABLET_FULLSCREEN_RIGHT = ["osk", "privacy", "systemCluster"];
+var DEFAULT_TABLET_FULLSCREEN_LEFT = ["launcher", "windowTitle"];
+var DEFAULT_TABLET_FULLSCREEN_CENTER = ["clock"];
+var DEFAULT_TABLET_FULLSCREEN_RIGHT = ["windowedBadge", "osk", "privacy", "systemCluster"];
 
 var DEFAULT_TABLET_WINDOWED_LEFT = ["launcher", "workspaces", "windowTitle"];
 var DEFAULT_TABLET_WINDOWED_CENTER = ["clock"];

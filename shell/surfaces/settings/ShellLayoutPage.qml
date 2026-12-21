@@ -34,7 +34,7 @@ Column {
     readonly property string clockFormat: (Config.bar && typeof Config.bar.clockFormat === "string" && Config.bar.clockFormat.trim().length > 0)
         ? Config.bar.clockFormat.trim()
         : "HH:mm"
-    readonly property bool hideClockOnHome: !Config.bar || Config.bar.hideClockOnHome !== false
+    readonly property bool hideClockOnHome: !!(Config.bar && Config.bar.hideClockOnHome === true)
     readonly property bool privacyIndicatorEnabled: !Config.bar || Config.bar.privacyIndicator !== false
     readonly property bool showCpu: !Config.bar || !Config.bar.sysmon || Config.bar.sysmon.showCpu !== false
     readonly property bool showMemory: !Config.bar || !Config.bar.sysmon || Config.bar.sysmon.showMemory !== false
@@ -204,8 +204,8 @@ Column {
         SettingRow {
             visible: root.isTabletContext
             configKey: "bar.tabletAlwaysVisible"
-            label: "タブレットスリムバー常時表示"
-            description: "全画面モード中もスリムな上部バーを表示します (ゲームモード時は自動非表示)"
+            label: "タブレット上部バー常時表示"
+            description: "全画面モード中も上部バーを常時表示します (ゲームモード時は自動非表示)"
             highlighted: root.highlightItemId === "bar.tabletAlwaysVisible"
 
             SettingToggle {
