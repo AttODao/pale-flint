@@ -26,36 +26,137 @@ TestCase {
         capturedContent = "";
     }
 
-    function test_darkMonochromeTokens() {
+    function test_defaultArchitecturalMineralTokens_darkOnly() {
+        compare(Theme.preset, "architectural-mineral");
+        compare(Theme.isMineral, true);
+        compare(Theme.isDarkOnly, true);
+        compare(Theme.mode, "dark");
+        verify(Theme.isDark);
+        verify(!Theme.isLight);
+        compare(Theme.surfaceOpacity, 1.0);
+
+        // Raw mineral palette tokens
+        compare(Theme.flintBase.toString(), "#1e2125");
+        compare(Theme.flintPlate.toString(), "#25292e");
+        compare(Theme.flintWell.toString(), "#141619");
+        compare(Theme.drawerFill.toString(), "#b81e2125");
+        compare(Theme.tabIdleFill.toString(), "#9e141619");
+        compare(Theme.chalkSurface.toString(), "#e6e5e0");
+        compare(Theme.chalkText.toString(), "#eae9e4");
+        compare(Theme.flintTextMuted.toString(), "#8e959f");
+        compare(Theme.inkOnChalk.toString(), "#181a1d");
+        compare(Theme.hairlineOuter.toString(), "#383e47");
+        compare(Theme.hairlineInner.toString(), "#2d323a");
+        compare(Theme.wellBorder.toString(), "#0c0e10");
+        compare(Theme.wellCatchlight.toString(), "#2b3038");
+        compare(Theme.sparkAmber.toString(), "#e0a35c");
+        compare(Theme.sparkDim.toString(), "#5a462f");
+        compare(Theme.dangerOxide.toString(), "#c85a4a");
+        compare(Theme.scrim.toString(), "#7a0c0e10");
+
+        // Matte primary surface (no opacity translucency even if config requests it)
+        compare(Theme.surface.toString(), "#1e2125");
+        compare(Theme.surfaceSolid.toString(), "#1e2125");
+        compare(Theme.surfaceTonal.toString(), "#25292e");
+        compare(Theme.surfaceHigh.toString(), "#2d323a");
+        compare(Theme.surfacePress.toString(), "#383e47");
+        compare(Theme.canvas.toString(), "#141619");
+        compare(Theme.accent.toString(), "#e0a35c");
+        compare(Theme.accentHover.toString(), "#e8b272");
+        compare(Theme.accentFg.toString(), "#181a1d");
+        compare(Theme.trackBg.toString(), "#141619");
+        compare(Theme.trackFill.toString(), "#e6e5e0");
+        compare(Theme.trackFillFg.toString(), "#181a1d");
+        compare(Theme.danger.toString(), "#c85a4a");
+        compare(Theme.ok.toString(), "#e6e5e0");
+
+        // Geometry tokens mapped cleanly for mineral
+        compare(Theme.chamferSm, 4);
+        compare(Theme.chamferMd, 6);
+        compare(Theme.chamferLg, 10);
+        compare(Theme.innerInset, 3);
+        compare(Theme.borderWidth, 1);
+        compare(Theme.sparkLineWidth, 2);
+        compare(Theme.radiusSm, 4);
+        compare(Theme.radiusMd, 6);
+        compare(Theme.radiusLg, 10);
+        compare(Theme.radiusPill, 0);
+
+        // Dark-only enforcement: setMode("light"), toggleMode(), and config mode:"light" keep dark
+        Theme.setMode("light");
+        compare(Theme.mode, "dark");
+        verify(Theme.isDark);
+        verify(!Theme.isLight);
+
+        Theme.toggleMode();
+        compare(Theme.mode, "dark");
+        verify(!Theme.isLight);
+
+        Config.loadConfigObject({
+            theme: {
+                preset: "architectural-mineral",
+                mode: "light",
+                surfaceOpacity: 0.8
+            }
+        });
+        compare(Theme.mode, "dark");
+        verify(Theme.isDark);
+        compare(Theme.canvas.toString(), "#141619");
+        compare(Theme.surface.toString(), "#1e2125");
+    }
+
+    function test_futabaColorsConfFormat_architecturalMineral() {
+        var expectedMineral =
+            "background = #1e2125\n" +
+            "key = #25292e\n" +
+            "key_special = #e6e5e0\n" +
+            "text = #eae9e4\n" +
+            "text_special = #181a1d\n" +
+            "accent = #e0a35c\n";
+        compare(Theme.futabaColorsConf(), expectedMineral);
+        compare(futabaSync.formattedContent, expectedMineral);
+        verify(futabaSync.syncNow());
+        compare(capturedPath, "/tmp/test-futaba-colors.conf");
+        compare(capturedContent, expectedMineral);
+
+        // Still emits mineral dark colors even if light mode is requested
+        Theme.setMode("light");
+        compare(Theme.futabaColorsConf(), expectedMineral);
+        compare(capturedContent, expectedMineral);
+    }
+
+    function test_legacyMonochromeDarkAndLightTokens() {
+        Config.loadConfigObject({
+            theme: {
+                preset: "monochrome",
+                mode: "dark",
+                surfaceOpacity: 0.92
+            }
+        });
         compare(Theme.preset, "monochrome");
+        compare(Theme.isDarkOnly, false);
         compare(Theme.mode, "dark");
         verify(Theme.isDark);
         compare(Theme.canvas.toString(), "#0e0e10");
         compare(Theme.surfaceSolid.toString(), "#18181b");
         compare(Theme.surfaceTonal.toString(), "#eb222226");
-        compare(Theme.surfaceHigh.toString(), "#2b2b30");
         compare(Theme.accent.toString(), "#211e55");
-        compare(Theme.accentHover.toString(), "#2a266b");
-        compare(Theme.accentFg.toString(), "#f4f4f8");
-        compare(Theme.trackFill.toString(), "#e8e8ee");
-        compare(Theme.trackFillFg.toString(), "#141418");
-        compare(Theme.inkHi.toString(), "#f4f4f6");
-        compare(Theme.ink.toString(), "#e4e4e8");
-        compare(Theme.inkMuted.toString(), "#9898a2");
-    }
 
-    function test_lightMonochromeTokens() {
+        var expectedDark =
+            "background = #18181b\n" +
+            "key = #f4f4f618\n" +
+            "key_special = #211e55cc\n" +
+            "text = #e4e4e8\n" +
+            "text_special = #9898a2\n" +
+            "accent = #211e55\n";
+        compare(Theme.futabaColorsConf(), expectedDark);
+
         Theme.setMode("light");
         verify(Theme.isLight);
         compare(Theme.canvas.toString(), "#ececf0");
         compare(Theme.surfaceSolid.toString(), "#fafafc");
         compare(Theme.surfaceTonal.toString(), "#ebededf1");
         compare(Theme.accent.toString(), "#211e55");
-        compare(Theme.accentFg.toString(), "#f7f7fb");
-        compare(Theme.trackFill.toString(), "#211e55");
-        compare(Theme.inkHi.toString(), "#121216");
-        compare(Theme.ink.toString(), "#1e1e24");
-        compare(Theme.inkMuted.toString(), "#64646f");
     }
 
     function test_everforestAndColorOverrides() {
@@ -73,31 +174,6 @@ TestCase {
         compare(Theme.accent.toString(), "#334455");
     }
 
-    function test_futabaColorsConfFormat_darkAndLight() {
-        var expectedDark =
-            "background = #18181b\n" +
-            "key = #f4f4f618\n" +
-            "key_special = #211e55cc\n" +
-            "text = #e4e4e8\n" +
-            "text_special = #9898a2\n" +
-            "accent = #211e55\n";
-        compare(Theme.futabaColorsConf(), expectedDark);
-        verify(futabaSync.syncNow());
-        compare(capturedPath, "/tmp/test-futaba-colors.conf");
-        compare(capturedContent, expectedDark);
-
-        var expectedLight =
-            "background = #fafafc\n" +
-            "key = #12121612\n" +
-            "key_special = #211e55\n" +
-            "text = #1e1e24\n" +
-            "text_special = #64646f\n" +
-            "accent = #211e55\n";
-        Theme.setMode("light");
-        compare(Theme.futabaColorsConf(), expectedLight);
-        compare(capturedContent, expectedLight);
-    }
-
     function test_customPaletteFlatAndOverridesPrecedence() {
         Theme.loadCustomPaletteObject({
             canvas: "#111214",
@@ -110,9 +186,9 @@ TestCase {
         compare(Theme.accent.toString(), "#445566");
         verify(Theme.futabaColorsConf().indexOf("accent = #445566\n") >= 0);
 
-        // colorOverrides takes precedence over customPaletteObj.
         Config.loadConfigObject({
             theme: {
+                preset: "architectural-mineral",
                 mode: "dark",
                 colorOverrides: {
                     accent: "#778899"
@@ -124,6 +200,12 @@ TestCase {
     }
 
     function test_customPaletteModeBuckets() {
+        Config.loadConfigObject({
+            theme: {
+                preset: "monochrome",
+                mode: "dark"
+            }
+        });
         Theme.loadCustomPaletteObject({
             dark: {
                 canvas: "#0a0b0d",

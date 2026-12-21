@@ -1,35 +1,32 @@
 import QtQuick
 import "../core"
 
-// Tonal glass surface matching GNOME 48 Adwaita & Material 3 elevation hierarchy.
-// Uses luminance steps + hairline divider + subtle top specular highlight (zero neon borders).
-Rectangle {
+// Architectural Mineral plate wrapper delegating rendering to ChamferSurface.
+// Preserves legacy Surface properties (elevation, showTopHighlight, radius) alongside mineral flags.
+ChamferSurface {
     id: root
 
     // "panel" | "tonal" | "high" | "solid"
     property string elevation: "panel"
+    property bool tonal: false
+    property bool elevated: false
+    property bool bordered: true
     property bool showTopHighlight: true
-
-    color: {
-        if (elevation === "tonal") return Theme.surfaceTonal;
-        if (elevation === "high") return Theme.surfaceHigh;
-        if (elevation === "solid") return Theme.surfaceSolid;
-        return Theme.surface;
+    property int radius: Theme.chamferMd
+    property color color: {
+        if (tonal || elevation === "tonal") return Theme.flintPlate;
+        if (elevated || elevation === "high") return Theme.surfaceHigh;
+        if (elevation === "solid") return Theme.flintBase;
+        return Theme.flintBase;
     }
-    radius: Theme.radiusMd
-    border.width: 1
-    border.color: Theme.hairline
+
+    readonly property real _resolvedChamfer: Math.min(Math.max(0, radius), Theme.chamferLg)
+
+    chamferSize: root._resolvedChamfer
+    fillColor: root.color
+    borderColor: Theme.hairlineOuter
+    borderWidth: root.bordered ? Theme.borderWidth : 0
+    insetHairline: root.showTopHighlight && root.width > root._resolvedChamfer * 2 + 12 && root.height > 12
+    insetColor: Theme.hairlineInner
     clip: true
-
-    Rectangle {
-        visible: root.showTopHighlight && root.width > root.radius * 2 + 8
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.topMargin: 1
-        anchors.leftMargin: Math.max(root.radius, 8)
-        anchors.rightMargin: Math.max(root.radius, 8)
-        height: 1
-        color: Theme.hairlineTop
-    }
 }

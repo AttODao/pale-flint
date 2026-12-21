@@ -110,9 +110,9 @@ Item {
             compare(testIconButton.implicitWidth, 32);
             compare(testSlider.implicitHeight, 44);
             compare(testTile.implicitHeight, 56);
-            compare(testTile.color.toString(), Theme.surfaceTonal.toString());
+            compare(testTile.color.toString(), Theme.flintPlate.toString());
             testTile.checked = true;
-            compare(testTile.color.toString(), Theme.accent.toString());
+            compare(testTile.color.toString(), Theme.chalkSurface.toString());
             compare(testAppIcon.monogram, "Z");
         }
 

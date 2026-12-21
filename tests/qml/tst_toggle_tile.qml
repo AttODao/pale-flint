@@ -103,5 +103,12 @@ Item {
             compare(toggledSpy.count, 1);
             compare(toggledSpy.signalArguments[0][0], true);
         }
+
+        function test_mineral_inlay_colors() {
+            tile.checked = false;
+            compare(tile._fillColor.toString(), "#25292e");
+            tile.checked = true;
+            compare(tile._fillColor.toString(), "#e6e5e0");
+        }
     }
 }

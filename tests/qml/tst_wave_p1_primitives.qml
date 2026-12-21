@@ -239,5 +239,12 @@ Item {
             verify(appRegistrySvc.launchWithIntent("footclient", "split"));
             compare(appRegistrySvc._pendingLaunchIntent, null);
         }
+
+        function test_mineralDefaultThemeAndDarkOnlyFlag() {
+            compare(Theme.preset, "architectural-mineral");
+            compare(Theme.isDarkOnly, true);
+            compare(Theme.isMineral, true);
+            compare(Theme.radiusPill, 0);
+        }
     }
 }

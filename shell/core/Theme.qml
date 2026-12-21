@@ -9,13 +9,18 @@ import "FileIO.js" as FileIO
 QtObject {
     id: root
 
-    readonly property string preset: String((Config.theme && Config.theme.preset) || "monochrome")
-    readonly property string mode: String((Config.theme && Config.theme.mode) || "dark")
+    readonly property string preset: String((Config.theme && Config.theme.preset) || "architectural-mineral")
+    readonly property bool isDarkOnly: ThemePalettes.isDarkOnlyPreset(preset)
+    readonly property bool isMineral: preset === "architectural-mineral"
+    readonly property string mode: isDarkOnly ? "dark" : String((Config.theme && Config.theme.mode) || "dark")
     readonly property bool isDark: mode !== "light"
     readonly property bool isLight: mode === "light"
     readonly property bool syncFutaba: !Config.theme || Config.theme.syncFutaba !== false
     readonly property bool reducedMotion: !!(Config.theme && Config.theme.reducedMotion === true)
     readonly property var _motion: MotionTokens.resolveMotion(reducedMotion)
+    readonly property int snapFastMs: _motion.snapFastMs
+    readonly property int panelTransitionMs: _motion.panelTransitionMs
+    readonly property int sliderJumpMs: _motion.sliderJumpMs
     readonly property int motionFast: _motion.fastMs
     readonly property int motionStandard: _motion.standardMs
     readonly property int motionEmphasized: _motion.emphasizeMs
@@ -28,13 +33,14 @@ QtObject {
     )
     readonly property string radiusStyle: String((Config.theme && Config.theme.radiusStyle) || "rounded")
     readonly property var _radii: ThemeTokens.resolveRadii(radiusStyle)
+    readonly property var _chamfers: ThemeTokens.resolveChamfers(radiusStyle)
     readonly property string density: String((Config.theme && Config.theme.density) || "comfortable")
     readonly property var _density: ThemeTokens.resolveDensity(density)
     readonly property real densityScale: _density.scale
     readonly property int densityPad: _density.pad
     readonly property int densityGap: _density.gap
     readonly property real surfaceOpacity: ThemeTokens.clampSurfaceOpacity(
-        (Config.theme && Config.theme.surfaceOpacity !== undefined) ? Config.theme.surfaceOpacity : 0.92
+        (Config.theme && Config.theme.surfaceOpacity !== undefined) ? Config.theme.surfaceOpacity : ThemeTokens.DEFAULT_SURFACE_OPACITY
     )
     readonly property string badgeStyle: (Config.theme && Config.theme.badgeStyle === "accent") ? "accent" : "alert"
 
@@ -75,17 +81,39 @@ QtObject {
         _customPaletteData
     )
 
-    // Color tokens matching pale-flint-v2.html & docs/design.md
+    // Architectural Mineral raw tokens (safe fallbacks for legacy presets).
+    readonly property color flintBase: palette.flintBase || palette.surfaceSolid
+    readonly property color flintPlate: palette.flintPlate || palette.surfaceTonal
+    readonly property color flintWell: palette.flintWell || palette.canvas
+    readonly property color drawerFill: palette.drawerFill || palette.surface
+    readonly property color tabIdleFill: palette.tabIdleFill || palette.surfaceTonal
+    readonly property color chalkSurface: palette.chalkSurface || palette.trackFill
+    readonly property color chalkText: palette.chalkText || palette.inkHi
+    readonly property color flintTextMuted: palette.flintTextMuted || palette.inkMuted
+    readonly property color inkOnChalk: palette.inkOnChalk || palette.trackFillFg
+    readonly property color hairlineOuter: palette.hairlineOuter || palette.hairline
+    readonly property color hairlineInner: palette.hairlineInner || palette.hairlineTop
+    readonly property color wellBorder: palette.wellBorder || palette.hairline
+    readonly property color wellCatchlight: palette.wellCatchlight || palette.hairlineTop
+    readonly property color sparkAmber: palette.sparkAmber || palette.accent
+    readonly property color sparkDim: palette.sparkDim || palette.trackBg
+    readonly property color dangerOxide: palette.dangerOxide || palette.danger
+
+    // Semantic color tokens (matte primary surfaces for architectural-mineral).
     readonly property color canvas: palette.canvas
-    readonly property color surface: ThemeTokens.applyOpacityToColor(
-        Profile.blurEnabled ? palette.surface : palette.surfaceOpaque,
-        surfaceOpacity
-    )
+    readonly property color surface: isMineral
+        ? palette.surfaceOpaque
+        : ThemeTokens.applyOpacityToColor(
+            Profile.blurEnabled ? palette.surface : palette.surfaceOpaque,
+            surfaceOpacity
+        )
     readonly property color surfaceSolid: palette.surfaceSolid
-    readonly property color surfaceTonal: ThemeTokens.applyOpacityToColor(
-        palette.surfaceTonal,
-        surfaceOpacity
-    )
+    readonly property color surfaceTonal: isMineral
+        ? palette.surfaceTonal
+        : ThemeTokens.applyOpacityToColor(
+            palette.surfaceTonal,
+            surfaceOpacity
+        )
     readonly property color surfaceHigh: palette.surfaceHigh
     readonly property color surfacePress: palette.surfacePress
     readonly property color hairline: palette.hairline
@@ -112,10 +140,18 @@ QtObject {
     readonly property color scrim: palette.scrim
 
     // Shared geometry/typography tokens
-    readonly property int radiusSm: _radii.sm
-    readonly property int radiusMd: _radii.md
-    readonly property int radiusLg: _radii.lg
-    readonly property int radiusPill: _radii.pill
+    readonly property int chamferSm: _chamfers.sm
+    readonly property int chamferMd: _chamfers.md
+    readonly property int chamferLg: _chamfers.lg
+    readonly property int innerInset: _chamfers.innerInset
+    readonly property int borderWidth: _chamfers.borderWidth
+    readonly property int sparkLineWidth: _chamfers.sparkLineWidth
+    readonly property int islandDrop: Profile.isTablet ? _chamfers.islandDropTablet : _chamfers.islandDropDesktop
+    readonly property int touchTargetMin: Profile.isTablet ? ThemeTokens.TOUCH_TARGET_MIN_TABLET : ThemeTokens.TOUCH_TARGET_MIN_DESKTOP
+    readonly property int radiusSm: isMineral ? _chamfers.sm : _radii.sm
+    readonly property int radiusMd: isMineral ? _chamfers.md : _radii.md
+    readonly property int radiusLg: isMineral ? _chamfers.lg : _radii.lg
+    readonly property int radiusPill: isMineral ? _chamfers.pill : _radii.pill
     readonly property string fontSans: (Config.theme && Config.theme.fonts && Config.theme.fonts.sans)
         ? String(Config.theme.fonts.sans)
         : "Noto Sans CJK JP"
@@ -128,6 +164,9 @@ QtObject {
     }
 
     function setMode(nextMode) {
+        if (isDarkOnly) {
+            return;
+        }
         if (nextMode === "dark" || nextMode === "light") {
             Config.setStateValue("theme.mode", nextMode);
         }

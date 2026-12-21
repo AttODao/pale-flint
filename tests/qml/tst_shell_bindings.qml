@@ -421,4 +421,51 @@ TestCase {
         const ipadosCcSrc = _readRelativeFile("../../shell/components/IpadosControlCenterGrid.qml");
         verify(ipadosCcSrc.indexOf("Array.isArray(") < 0, "IpadosControlCenterGrid.qml must not use Array.isArray");
     }
+
+    function test_waveM1MineralRegistryAndInvariants() {
+        const coreQmldir = _readRelativeFile("../../shell/core/qmldir");
+        verify(coreQmldir.indexOf("ChamferGeometry 1.0 ChamferGeometry.js") >= 0,
+               "shell/core/qmldir must register ChamferGeometry.js");
+
+        const compQmldir = _readRelativeFile("../../shell/components/qmldir");
+        const mineralComponents = [
+            "ChamferSurface",
+            "RecessedWell",
+            "InlayBadge",
+            "SparklineReadout",
+            "SegmentedMeter",
+            "ChannelSlider",
+            "MediaMiniCluster"
+        ];
+        for (let i = 0; i < mineralComponents.length; i++) {
+            const name = mineralComponents[i];
+            verify(compQmldir.indexOf(name + " 1.0 " + name + ".qml") >= 0,
+                   "shell/components/qmldir must register " + name);
+        }
+
+        const chamferJs = _readRelativeFile("../../shell/core/ChamferGeometry.js");
+        verify(chamferJs.length > 0 && chamferJs.indexOf("Array.isArray(") < 0,
+               "ChamferGeometry.js must not use Array.isArray");
+        verify(chamferJs.indexOf("import Quickshell") < 0,
+               "ChamferGeometry.js must stay pure JS with zero Quickshell imports");
+
+        const checkedQmls = [
+            "ChamferSurface", "RecessedWell", "InlayBadge", "SparklineReadout",
+            "SegmentedMeter", "ChannelSlider", "MediaMiniCluster",
+            "Surface", "ToggleTile", "IconButton", "PopupScrim",
+            "SegmentedChoiceRow", "ShadeFooterBar", "PeripheralBatteryStrip",
+            "AppIcon", "PillSlider", "VerticalPillSlider"
+        ];
+        const fracPixelRe = /font\.pixelSize:\s*[0-9]+\.[0-9]+/;
+        for (let j = 0; j < checkedQmls.length; j++) {
+            const src = _readRelativeFile("../../shell/components/" + checkedQmls[j] + ".qml");
+            verify(src.length > 0, "Failed to read component " + checkedQmls[j]);
+            verify(src.indexOf("Array.isArray(") < 0, checkedQmls[j] + ".qml must not use Array.isArray");
+            verify(!fracPixelRe.test(src), checkedQmls[j] + ".qml must not use fractional font.pixelSize");
+        }
+
+        const appIconSrc = _readRelativeFile("../../shell/components/AppIcon.qml");
+        verify(appIconSrc.indexOf("ColorOverlay") < 0 && appIconSrc.indexOf("Desaturate") < 0 && appIconSrc.indexOf("layer.effect") < 0,
+               "AppIcon.qml must preserve original colored icons with zero monochrome filters");
+    }
 }

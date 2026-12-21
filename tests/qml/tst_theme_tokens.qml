@@ -27,7 +27,20 @@ TestCase {
         }
     }
 
-    function test_radii_density_and_opacity_helpers() {
+    function test_chamfers_radii_density_and_opacity_helpers() {
+        compare(ThemeTokens.DEFAULT_SURFACE_OPACITY, 1.0);
+
+        const chamfers = ThemeTokens.resolveChamfers("rounded");
+        compare(chamfers.sm, 4);
+        compare(chamfers.md, 6);
+        compare(chamfers.lg, 10);
+        compare(chamfers.innerInset, 3);
+        compare(chamfers.borderWidth, 1);
+        compare(chamfers.sparkLineWidth, 2);
+        compare(chamfers.islandDropDesktop, 5);
+        compare(chamfers.islandDropTablet, 6);
+        compare(chamfers.pill, 0);
+
         const sharp = ThemeTokens.resolveRadii("sharp");
         compare(sharp.sm, 4);
         compare(sharp.md, 8);
@@ -55,13 +68,28 @@ TestCase {
         compare(ThemeTokens.clampSurfaceOpacity(0.2), 0.65);
         compare(ThemeTokens.clampSurfaceOpacity(1.5), 1.0);
         compare(ThemeTokens.clampSurfaceOpacity(0.88), 0.88);
+        compare(ThemeTokens.clampSurfaceOpacity(NaN), 1.0);
 
         compare(ThemeTokens.applyOpacityToColor("#141417", 1.0), "#ff141417");
     }
 
     function test_theme_singleton_reacts_to_config_and_state() {
+        // Default architectural-mineral exposes chamfer geometry on radiusSm/Md/Lg/Pill
+        compare(Theme.preset, "architectural-mineral");
+        compare(Theme.chamferSm, 4);
+        compare(Theme.chamferMd, 6);
+        compare(Theme.chamferLg, 10);
+        compare(Theme.radiusSm, 4);
+        compare(Theme.radiusMd, 6);
+        compare(Theme.radiusLg, 10);
+        compare(Theme.radiusPill, 0);
+        compare(Theme.islandDrop, 5);
+        compare(Theme.touchTargetMin, 26);
+
         Config.loadConfigObject({
+            profile: "tablet",
             theme: {
+                preset: "monochrome",
                 fonts: { sans: "Noto Sans", mono: "JetBrains Mono" },
                 fontScale: 1.1,
                 radiusStyle: "sharp",
@@ -70,6 +98,8 @@ TestCase {
             }
         });
 
+        compare(Theme.islandDrop, 6);
+        compare(Theme.touchTargetMin, 40);
         compare(Theme.fontSans, "Noto Sans");
         compare(Theme.fontMono, "JetBrains Mono");
         compare(Theme.fontScale, 1.1);

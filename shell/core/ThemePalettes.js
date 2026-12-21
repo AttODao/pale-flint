@@ -1,9 +1,64 @@
 .pragma library
 
-// Exact color palettes matching docs/mock/pale-flint-v2.html & docs/design.md.
-// Pure Neutral Monochrome + Deep Indigo #211E55 (no lavender glow borders).
+// Architectural Mineral (dark-only default) plus legacy monochrome & everforest presets.
 
 var PRESETS = {
+    "architectural-mineral": {
+        dark: {
+            // Raw Architectural Mineral tokens
+            flintBase: "#1E2125",
+            flintPlate: "#25292E",
+            flintWell: "#141619",
+            drawerFill: "#b81e2125",     // rgba(30, 33, 37, 0.72) — zero blur
+            tabIdleFill: "#9e141619",    // rgba(20, 22, 25, 0.62) — zero blur
+            chalkSurface: "#E6E5E0",
+            chalkText: "#EAE9E4",
+            flintTextMuted: "#8E959F",
+            inkOnChalk: "#181A1D",
+            hairlineOuter: "#383E47",
+            hairlineInner: "#2D323A",
+            wellBorder: "#0C0E10",
+            wellCatchlight: "#2B3038",
+            sparkAmber: "#E0A35C",
+            sparkDim: "#5A462F",
+            dangerOxide: "#C85A4A",
+
+            // Semantic compatibility keys for all surfaces
+            canvas: "#141619",
+            surface: "#1E2125",
+            surfaceOpaque: "#1E2125",
+            surfaceSolid: "#1E2125",
+            surfaceTonal: "#25292E",
+            surfaceHigh: "#2D323A",
+            surfacePress: "#383E47",
+            hairline: "#383E47",
+            hairlineTop: "#2D323A",
+            accent: "#E0A35C",
+            accentHover: "#E8B272",
+            accentFg: "#181A1D",
+            inkHi: "#EAE9E4",
+            ink: "#EAE9E4",
+            inkMuted: "#8E959F",
+            inkFaint: "#616873",
+            trackBg: "#141619",
+            trackFill: "#E6E5E0",
+            trackFillFg: "#181A1D",
+            focusRing: "#E0A35C",
+            calEventDot: "#E0A35C",
+            danger: "#C85A4A",
+            dangerBg: "#29C85A4A",
+            ok: "#E6E5E0",
+            scrim: "#7a0c0e10",          // rgba(12, 14, 16, 0.48) — solid dim, NO blur
+            futaba: {
+                background: "#1e2125",
+                key: "#25292e",
+                key_special: "#e6e5e0",
+                text: "#eae9e4",
+                text_special: "#181a1d",
+                accent: "#e0a35c"
+            }
+        }
+    },
     monochrome: {
         dark: {
             canvas: "#0e0e10",
@@ -169,10 +224,15 @@ function _mergeTokens(target, src) {
     }
 }
 
+function isDarkOnlyPreset(presetName) {
+    var preset = PRESETS[presetName] || PRESETS["architectural-mineral"];
+    return !preset.light;
+}
+
 function resolvePalette(presetName, mode, overrides, customPaletteObj) {
-    var preset = PRESETS[presetName] || PRESETS.monochrome;
-    var variantKey = (mode === "light") ? "light" : "dark";
-    var variant = preset[variantKey];
+    var preset = PRESETS[presetName] || PRESETS["architectural-mineral"];
+    var variantKey = (preset.light && mode === "light") ? "light" : "dark";
+    var variant = preset[variantKey] || preset.dark;
     var result = {};
     var key;
     for (key in variant) {
@@ -207,7 +267,7 @@ function resolvePalette(presetName, mode, overrides, customPaletteObj) {
 }
 
 function formatFutabaColors(palette) {
-    var f = (palette && palette.futaba) ? palette.futaba : PRESETS.monochrome.dark.futaba;
+    var f = (palette && palette.futaba) ? palette.futaba : PRESETS["architectural-mineral"].dark.futaba;
     return [
         "background = " + f.background,
         "key = " + f.key,

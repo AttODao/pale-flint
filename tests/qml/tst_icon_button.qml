@@ -60,5 +60,16 @@ Item {
             compare(btn.implicitWidth, 32);
             compare(btn.implicitHeight, 32);
         }
+
+        function test_mineral_variant_colors() {
+            btn.variant = "tonal";
+            btn.active = false;
+            compare(btn._fillColor.toString(), "#25292e");
+            btn.variant = "accent";
+            compare(btn._fillColor.toString(), "#e6e5e0");
+            btn.variant = "tonal";
+            btn.active = true;
+            compare(btn._fillColor.toString(), "#e6e5e0");
+        }
     }
 }

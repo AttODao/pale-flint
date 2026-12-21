@@ -1,8 +1,8 @@
 import QtQuick
 import "../core"
 
-// Touch-safe outside-tap dismiss backdrop for popups, shades, and overlay dock.
-// Never relies on pointer hover/leave.
+// Solid dim outside-tap dismiss backdrop for popups, shades, and overlay dock.
+// Uses Architectural Mineral scrim (#7a0c0e10) with zero blur.
 Rectangle {
     id: root
 

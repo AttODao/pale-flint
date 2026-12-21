@@ -1,7 +1,8 @@
 import QtQuick
 import "../core"
 
-// Squircle app icon with restrained monochrome/tonal fallback + optional badge.
+// Chamfered Architectural Mineral frame housing the original colored Papirus / Android app icon.
+// Never applies monochrome or grayscale filters to app artwork.
 Item {
     id: root
 
@@ -23,26 +24,26 @@ Item {
         return tail.charAt(0).toUpperCase();
     }
 
-    Rectangle {
-        id: squircle
+    ChamferSurface {
+        id: frame
+        objectName: "appIconFrame"
         anchors.fill: parent
-        radius: Math.round(root.iconSize * 0.24)
-        color: Theme.surfaceTonal
-        gradient: img.visible ? null : fallbackGradient
-        border.width: 1
-        border.color: Theme.hairline
-        clip: true
-
-        Gradient {
-            id: fallbackGradient
-            GradientStop { position: 0.0; color: Theme.surfaceHigh }
-            GradientStop { position: 1.0; color: Theme.surfaceTonal }
-        }
+        chamferTL: true
+        chamferTR: true
+        chamferBL: true
+        chamferBR: true
+        chamferSize: Theme.chamferMd
+        fillColor: img.visible ? Theme.flintWell : Theme.flintPlate
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        cornerNotch: root.isAndroid
+        sparkColor: Theme.sparkAmber
 
         Image {
             id: img
+            objectName: "appIconImage"
             anchors.fill: parent
-            anchors.margins: Math.round(root.iconSize * 0.14)
+            anchors.margins: Math.max(2, Math.round(root.iconSize * 0.14))
             source: root.iconSource
             fillMode: Image.PreserveAspectFit
             smooth: true
@@ -53,14 +54,14 @@ Item {
             visible: !img.visible
             anchors.centerIn: parent
             text: root.monogram
-            color: Theme.inkHi
-            font.family: Theme.fontSans
+            color: Theme.chalkText
+            font.family: Theme.fontMono
             font.pixelSize: Math.round(root.iconSize * 0.42)
-            font.weight: Font.Medium
+            font.weight: Font.DemiBold
         }
     }
 
-    Rectangle {
+    ChamferSurface {
         visible: root.badgeCount > 0
         anchors.top: parent.top
         anchors.right: parent.right
@@ -68,23 +69,29 @@ Item {
         anchors.rightMargin: -3
         width: Math.max(18, badgeText.implicitWidth + 8)
         height: 18
-        radius: 9
-        color: Theme.badgeStyle === "accent" ? Theme.accent : Theme.danger
-        border.width: 1
-        border.color: Theme.hairlineTop
+        chamferTL: false
+        chamferTR: true
+        chamferBL: false
+        chamferBR: false
+        chamferSize: Theme.chamferSm
+        fillColor: Theme.badgeStyle === "accent" ? Theme.accent : Theme.danger
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
 
         Text {
             id: badgeText
             anchors.centerIn: parent
             text: root.badgeCount > 99 ? "99+" : String(root.badgeCount)
-            color: Theme.accentFg
-            font.family: Theme.fontSans
+            color: Theme.badgeStyle === "accent" ? Theme.inkOnChalk : Theme.chalkText
+            font.family: Theme.fontMono
             font.pixelSize: 10
             font.weight: Font.Bold
+            font.features: ({ "tnum": 1 })
         }
     }
 
     Rectangle {
+        objectName: "appIconAndroidBadge"
         visible: root.isAndroid
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -92,15 +99,15 @@ Item {
         anchors.bottomMargin: -2
         width: 14
         height: 14
-        radius: 7
-        color: Theme.surfaceHigh
-        border.width: 1
-        border.color: Theme.hairline
+        radius: 0
+        color: Theme.flintBase
+        border.width: Theme.borderWidth
+        border.color: Theme.sparkAmber
 
         Text {
             anchors.centerIn: parent
             text: "A"
-            color: Theme.ok
+            color: Theme.sparkAmber
             font.family: Theme.fontMono
             font.pixelSize: 9
             font.weight: Font.Bold

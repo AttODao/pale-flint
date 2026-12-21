@@ -61,7 +61,7 @@ QtObject {
                 keepTabletGestures: true
             },
             theme: {
-                preset: "monochrome",
+                preset: "architectural-mineral",
                 mode: "dark",
                 syncFutaba: true,
                 reducedMotion: false,
@@ -73,7 +73,7 @@ QtObject {
                 fontScale: 1.0,
                 radiusStyle: "rounded",
                 density: "comfortable",
-                surfaceOpacity: 0.92,
+                surfaceOpacity: 1.0,
                 badgeStyle: "alert",
                 customPalettePath: "",
                 colorOverrides: {}

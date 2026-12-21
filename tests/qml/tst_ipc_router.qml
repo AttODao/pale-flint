@@ -142,10 +142,18 @@ Item {
         }
 
         function test_singleSourceSideEffectsAndSkipGuardOpt() {
+            // Default architectural-mineral preset is dark-only.
+            verify(router.dispatch("theme", "light", []));
+            compare(Theme.mode, "dark");
+            compare(themeSpy.count, 1);
+            compare(themeSpy.signalArguments[0][0], "dark");
+
+            // Legacy dual-mode preset still switches light/dark via IPC.
+            Config.loadConfigObject({ theme: { preset: "monochrome", mode: "dark" } });
             verify(router.dispatch("theme", "light", []));
             compare(Theme.mode, "light");
-            compare(themeSpy.count, 1);
-            compare(themeSpy.signalArguments[0][0], "light");
+            compare(themeSpy.count, 2);
+            compare(themeSpy.signalArguments[1][0], "light");
 
             verify(router.dispatch("theme", "toggle", []));
             compare(Theme.mode, "dark");

@@ -6,7 +6,20 @@ var DEFAULT_FONT_SCALE = 1.0;
 
 var MIN_SURFACE_OPACITY = 0.65;
 var MAX_SURFACE_OPACITY = 1.0;
-var DEFAULT_SURFACE_OPACITY = 0.92;
+var DEFAULT_SURFACE_OPACITY = 1.0;
+
+var CHAMFER_SM = 4;
+var CHAMFER_MD = 6;
+var CHAMFER_LG = 10;
+var INNER_INSET = 3;
+var BORDER_WIDTH = 1;
+var SPARK_LINE_WIDTH = 2;
+var ISLAND_DROP_DESKTOP = 5;
+var ISLAND_DROP_TABLET = 6;
+var BAR_HEIGHT_DESKTOP = 34;
+var BAR_HEIGHT_TABLET = 42;
+var TOUCH_TARGET_MIN_DESKTOP = 26;
+var TOUCH_TARGET_MIN_TABLET = 40;
 
 function clampFontScale(v) {
     var n = Number(v);
@@ -31,6 +44,21 @@ function resolveRadii(style) {
         return { sm: 14, md: 22, lg: 28, pill: 999 };
     }
     return { sm: 10, md: 16, lg: 24, pill: 999 };
+}
+
+function resolveChamfers(style) {
+    void style;
+    return {
+        sm: CHAMFER_SM,
+        md: CHAMFER_MD,
+        lg: CHAMFER_LG,
+        innerInset: INNER_INSET,
+        borderWidth: BORDER_WIDTH,
+        sparkLineWidth: SPARK_LINE_WIDTH,
+        islandDropDesktop: ISLAND_DROP_DESKTOP,
+        islandDropTablet: ISLAND_DROP_TABLET,
+        pill: 0
+    };
 }
 
 function resolveDensity(density) {

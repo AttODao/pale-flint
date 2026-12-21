@@ -103,8 +103,8 @@ in
     theme = {
       palette = lib.mkOption {
         type = lib.types.str;
-        default = "monochrome-indigo";
-        description = "Theme palette name (built-in: monochrome-indigo, monochrome, everforest, or a key from customPalettes).";
+        default = "architectural-mineral";
+        description = "Theme palette name (built-in: architectural-mineral [dark-only], monochrome-indigo, monochrome, everforest, or a key from customPalettes).";
       };
 
       mode = lib.mkOption {
@@ -185,7 +185,7 @@ in
 
       surfaceOpacity = lib.mkOption {
         type = lib.types.float;
-        default = 0.92;
+        default = 1.0;
         description = "Surface opacity multiplier clamped to [0.65, 1.0].";
       };
 

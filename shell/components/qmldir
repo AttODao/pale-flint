@@ -21,3 +21,10 @@ AuthScreenScaffold 1.0 AuthScreenScaffold.qml
 SegmentedChoiceRow 1.0 SegmentedChoiceRow.qml
 VerticalPillSlider 1.0 VerticalPillSlider.qml
 IpadosControlCenterGrid 1.0 IpadosControlCenterGrid.qml
+ChamferSurface 1.0 ChamferSurface.qml
+RecessedWell 1.0 RecessedWell.qml
+InlayBadge 1.0 InlayBadge.qml
+SparklineReadout 1.0 SparklineReadout.qml
+SegmentedMeter 1.0 SegmentedMeter.qml
+ChannelSlider 1.0 ChannelSlider.qml
+MediaMiniCluster 1.0 MediaMiniCluster.qml

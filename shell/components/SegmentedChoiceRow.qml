@@ -2,8 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../core"
+import "../core/ListUtil.js" as ListUtil
 
-// Reusable labeled row of segmented pill buttons used in SettingsPanel.
+// RecessedWell tray containing chamfered InlayBadge choices (zero pill radii).
 Column {
     id: root
 
@@ -11,67 +12,81 @@ Column {
     property var options: []
     property var currentValue: null
     property var isSelectedFn: null
-    property int optionHeight: 36
+    property int optionHeight: 34
     property int optionWidth: 0
-    property int horizontalPadding: 24
+    property int horizontalPadding: 20
     property bool monospace: false
-    property int fontSize: Theme.px(12)
+    property int fontSize: Theme.px(11)
     property bool useAccentText: false
     property bool accentBorder: false
 
     signal selected(var value)
 
+    readonly property var _optionList: ListUtil.isListLike(root.options) ? ListUtil.toArray(root.options) : []
+
     spacing: 6
 
     Text {
         visible: root.title.length > 0
-        text: root.title
-        color: Theme.inkMuted
-        font.family: Theme.fontSans
-        font.pixelSize: root.accentBorder ? Theme.px(12) : 12
+        text: String(root.title || "").toUpperCase()
+        color: Theme.flintTextMuted
+        font.family: Theme.fontMono
+        font.pixelSize: 10
         font.weight: Font.DemiBold
+        font.letterSpacing: 0.8
     }
 
-    Row {
-        spacing: 8
+    RecessedWell {
+        id: tray
+        width: optionRow.implicitWidth + 6
+        height: root.optionHeight + 6
+        fillColor: Theme.flintWell
+        topBorderColor: Theme.wellBorder
+        bottomBorderColor: Theme.wellCatchlight
 
-        Repeater {
-            model: root.options
+        Row {
+            id: optionRow
+            anchors.centerIn: parent
+            spacing: 4
 
-            delegate: Rectangle {
-                id: optPill
-                required property var modelData
-                readonly property var optValue: (typeof modelData === "object" && modelData !== null && Object.prototype.hasOwnProperty.call(modelData, "value"))
-                    ? modelData.value
-                    : modelData
-                readonly property string optLabel: (typeof modelData === "object" && modelData !== null && Object.prototype.hasOwnProperty.call(modelData, "label"))
-                    ? String(modelData.label)
-                    : String(modelData)
-                readonly property bool isOn: (typeof root.isSelectedFn === "function")
-                    ? !!root.isSelectedFn(optValue, root.currentValue)
-                    : (root.currentValue === optValue)
+            Repeater {
+                model: root._optionList
 
-                height: root.optionHeight
-                width: root.optionWidth > 0 ? root.optionWidth : (optText.implicitWidth + root.horizontalPadding)
-                radius: Math.round(root.optionHeight / 2)
-                color: isOn ? Theme.accent : (optTap.pressed ? Theme.surfacePress : Theme.surfaceTonal)
-                border.width: 1
-                border.color: (root.accentBorder && isOn) ? Theme.accent : Theme.hairline
+                delegate: Item {
+                    id: optWrap
+                    required property var modelData
+                    readonly property var optValue: (typeof modelData === "object" && modelData !== null && Object.prototype.hasOwnProperty.call(modelData, "value"))
+                        ? modelData.value
+                        : modelData
+                    readonly property string optLabel: (typeof modelData === "object" && modelData !== null && Object.prototype.hasOwnProperty.call(modelData, "label"))
+                        ? String(modelData.label)
+                        : String(modelData)
+                    readonly property bool isOn: (typeof root.isSelectedFn === "function")
+                        ? !!root.isSelectedFn(optValue, root.currentValue)
+                        : (root.currentValue === optValue)
 
-                Text {
-                    id: optText
-                    anchors.centerIn: parent
-                    text: optPill.optLabel
-                    color: optPill.isOn ? Theme.accentFg : (root.useAccentText ? Theme.inkHi : Theme.ink)
-                    font.family: root.monospace ? Theme.fontMono : Theme.fontSans
-                    font.pixelSize: root.fontSize
-                    font.weight: Font.Medium
-                }
+                    height: root.optionHeight
+                    width: root.optionWidth > 0 ? root.optionWidth : Math.max(badge.implicitWidth, 40)
 
-                TapHandler {
-                    id: optTap
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: root.selected(optPill.optValue)
+                    InlayBadge {
+                        id: badge
+                        anchors.fill: parent
+                        text: optWrap.optLabel
+                        active: optWrap.isOn
+                        showCornerNotch: optWrap.isOn
+                        chamferSize: Theme.chamferSm
+                        uppercase: root.monospace
+                        fontPixelSize: root.fontSize
+                        horizontalPadding: Math.max(8, Math.round(root.horizontalPadding * 0.5))
+                        verticalPadding: 4
+                        inactiveFillColor: Theme.flintPlate
+                        activeFillColor: Theme.chalkSurface
+                        inactiveTextColor: root.useAccentText ? Theme.chalkText : Theme.flintTextMuted
+                        activeTextColor: Theme.inkOnChalk
+                        borderColor: (root.accentBorder && optWrap.isOn) ? Theme.sparkAmber : (optWrap.isOn ? Theme.chalkSurface : Theme.hairlineOuter)
+                        clickable: true
+                        onClicked: root.selected(optWrap.optValue)
+                    }
                 }
             }
         }
