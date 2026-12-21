@@ -236,6 +236,7 @@ TestCase {
             "../../shell/surfaces/AttosJobsPanel.qml",
             "../../shell/surfaces/ClipboardPanel.qml",
             "../../shell/surfaces/ControlCenter.qml",
+            "../../shell/surfaces/HomeScreenContent.qml",
             "../../shell/surfaces/Launcher.qml",
             "../../shell/surfaces/NotificationShade.qml",
             "../../shell/surfaces/QuickNotePanel.qml",
@@ -521,6 +522,50 @@ TestCase {
             verify(src.length > 0, "Failed to read " + m2QmlFiles[j]);
             verify(src.indexOf("Array.isArray(") < 0, m2QmlFiles[j] + " must not use Array.isArray");
             verify(!fracPixelRe.test(src), m2QmlFiles[j] + " must not use fractional font.pixelSize");
+        }
+    }
+
+    function test_waveM3HomeDrawerDroidloomAndShellBindings() {
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.indexOf("id: homeDockCtrl") >= 0,
+               "shell.qml must instantiate homeDockCtrl for HomeScreen pin toggles");
+        verify(shellSrc.indexOf("dockController: homeDockCtrl") >= 0,
+               "shell.qml must wire dockController into HomeScreen");
+        verify(shellSrc.indexOf("droidloomService: droidloomSvc") >= 0,
+               "shell.qml must wire droidloomService into HomeScreen");
+
+        const homeSrc = _readRelativeFile("../../shell/surfaces/HomeScreen.qml");
+        verify(homeSrc.indexOf("property var dockController: null") >= 0);
+        verify(homeSrc.indexOf("property var droidloomService: null") >= 0);
+        verify(homeSrc.indexOf("dockController: root.dockController") >= 0);
+        verify(homeSrc.indexOf("droidloomService: root.droidloomService") >= 0);
+
+        const homeContentSrc = _readRelativeFile("../../shell/surfaces/HomeScreenContent.qml");
+        verify(homeContentSrc.indexOf("homeQuickActionHighlightTile") >= 0);
+        verify(homeContentSrc.indexOf("homeDrawerTabStrip") >= 0);
+        verify(homeContentSrc.indexOf("homeDrawerGrid") >= 0);
+        verify(homeContentSrc.indexOf("homeDrawerSwipeDrag") >= 0);
+        verify(homeContentSrc.indexOf("Theme.drawerFill") >= 0);
+        verify(homeContentSrc.indexOf("Theme.tabIdleFill") >= 0);
+
+        const drawerJs = _readRelativeFile("../../shell/core/HomeDrawerModel.js");
+        verify(drawerJs.length > 0 && drawerJs.indexOf("Array.isArray(") < 0,
+               "HomeDrawerModel.js must not use Array.isArray");
+        verify(drawerJs.indexOf("import Quickshell") < 0,
+               "HomeDrawerModel.js must stay pure JS with zero Quickshell imports");
+
+        const m3QmlFiles = [
+            "../../shell/surfaces/HomeScreen.qml",
+            "../../shell/surfaces/HomeScreenContent.qml",
+            "../../shell/services/AppRegistry.qml",
+            "../../shell/services/DroidloomService.qml"
+        ];
+        const fracPixelRe = /font\.pixelSize:\s*[0-9]+\.[0-9]+/;
+        for (let k = 0; k < m3QmlFiles.length; k++) {
+            const src = _readRelativeFile(m3QmlFiles[k]);
+            verify(src.length > 0, "Failed to read " + m3QmlFiles[k]);
+            verify(src.indexOf("Array.isArray(") < 0, m3QmlFiles[k] + " must not use Array.isArray");
+            verify(!fracPixelRe.test(src), m3QmlFiles[k] + " must not use fractional font.pixelSize");
         }
     }
 }

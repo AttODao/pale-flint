@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import "../../shell/core"
 import "../../shell/core/HomeLayoutModel.js" as HomeLayoutModel
+import "../../shell/core/HomeDrawerModel.js" as HomeDrawerModel
 import "../../shell/surfaces"
 
 Item {
@@ -57,28 +58,26 @@ Item {
             });
             homeContent.appRegistry = null;
             homeContent.isHomeVisible = true;
-            homeContent.currentPage = 0;
+            homeContent.setActiveTab("ALL");
             homeContent.closeFolder();
             homeContent.closeQuickActions();
             spotlightSpy.clear();
             launchedSpy.clear();
-            wait(260);
+            wait(200);
             waitForItemPolished(homeContent);
         }
 
         function test_contentHidesBehindAppsWithFadeAndZoom() {
             const wrap = _findByObjectName(homeContent, "homeWrap");
-            const dots = _findByObjectName(homeContent, "homePageDots");
+            const drawerSection = _findByObjectName(homeContent, "homeDrawerSection");
             const folderPopup = _findByObjectName(homeContent, "homeFolderPopup");
             verify(wrap !== null);
-            verify(dots !== null);
+            verify(drawerSection !== null);
             verify(folderPopup !== null);
 
             compare(wrap.opacity, 1.0);
             compare(wrap.scale, 1.0);
             compare(wrap.enabled, true);
-            compare(dots.opacity, 1.0);
-            compare(dots.enabled, true);
 
             homeContent.openFolder({
                 isFolder: true,
@@ -86,25 +85,23 @@ Item {
                 name: "Tools",
                 apps: [{ id: "footclient", name: "Foot" }]
             });
-            wait(240);
+            wait(200);
             verify(homeContent.activeFolder !== null);
             compare(folderPopup.opacity, 1.0);
 
             // Animated hide (reducedMotion: false)
             homeContent.isHomeVisible = false;
-            wait(260);
+            wait(220);
             waitForItemPolished(homeContent);
             compare(wrap.opacity, 0.0);
             compare(wrap.scale, 0.96);
             compare(wrap.enabled, false);
-            compare(dots.opacity, 0.0);
-            compare(dots.enabled, false);
             compare(homeContent.activeFolder, null);
             compare(folderPopup.opacity, 0.0);
 
             // Show again and test instant hide with reducedMotion: true
             homeContent.isHomeVisible = true;
-            wait(260);
+            wait(220);
             compare(wrap.opacity, 1.0);
             compare(wrap.scale, 1.0);
 
@@ -117,8 +114,6 @@ Item {
             compare(wrap.opacity, 0.0);
             compare(wrap.scale, 0.96);
             compare(wrap.enabled, false);
-            compare(dots.opacity, 0.0);
-            compare(dots.enabled, false);
         }
 
         function test_homeLayoutModelAcceptsVariantListLikeInputs() {
@@ -172,51 +167,63 @@ Item {
             verify(src.indexOf("signal spotlightRequested()") >= 0);
             verify(src.indexOf("onSpotlightRequested: root.spotlightRequested()") >= 0);
             verify(src.indexOf("content.quickActionApp !== null") >= 0);
+            verify(src.indexOf("property var dockController: null") >= 0);
+            verify(src.indexOf("property var droidloomService: null") >= 0);
         }
 
-        function test_elasticHorizontalListViewPagingSyncAndClamping() {
+        function test_elasticVerticalDrawerGridAndTabSync() {
             Config.loadConfigObject({
                 profile: "tablet",
                 theme: { reducedMotion: true }
             });
             const apps = [];
-            for (let i = 0; i < 20; i++) {
-                apps.push({ id: "app." + i, name: "App " + i, isAndroid: false });
+            for (let i = 0; i < 24; i++) {
+                const code = (i < 10 ? "0" : "") + i;
+                apps.push({
+                    id: "app." + code,
+                    name: "App " + code,
+                    categories: i % 2 === 0 ? ["Development"] : ["WebBrowser"],
+                    isAndroid: false
+                });
             }
             homeContent.appRegistry = { apps: apps };
             wait(30);
             waitForItemPolished(homeContent);
 
-            const pageView = _findByObjectName(homeContent, "homePageListView");
-            verify(pageView !== null);
-            compare(pageView.orientation, ListView.Horizontal);
-            compare(pageView.snapMode, ListView.SnapOneItem);
-            compare(pageView.highlightRangeMode, ListView.StrictlyEnforceRange);
-            compare(pageView.boundsBehavior, Flickable.DragAndOvershootBounds);
-            compare(pageView.boundsMovement, Flickable.FollowBoundsBehavior);
-            compare(pageView.flickDeceleration, Theme.flickDeceleration);
-            compare(pageView.maximumFlickVelocity, Theme.flickMaxVelocity);
-            verify(pageView.count >= 2);
+            const drawerGrid = _findByObjectName(homeContent, "homeDrawerGrid");
+            verify(drawerGrid !== null);
+            compare(drawerGrid.flickableDirection, Flickable.VerticalFlick);
+            compare(drawerGrid.boundsBehavior, Flickable.DragAndOvershootBounds);
+            compare(drawerGrid.boundsMovement, Flickable.FollowBoundsBehavior);
+            compare(drawerGrid.flickDeceleration, Theme.flickDeceleration);
+            compare(drawerGrid.maximumFlickVelocity, Theme.flickMaxVelocity);
+            compare(drawerGrid.count, 24);
+            compare(homeContent.activeTab, "ALL");
             compare(homeContent.currentPage, 0);
-            compare(pageView.currentIndex, 0);
 
             homeContent.nextPage();
             wait(30);
+            compare(homeContent.activeTab, "DEV");
             compare(homeContent.currentPage, 1);
-            compare(pageView.currentIndex, 1);
+            compare(drawerGrid.count, 12);
 
-            // Reverse sync: ListView swipe updates currentPage.
-            pageView.currentIndex = 0;
+            homeContent.prevPage();
             wait(30);
+            compare(homeContent.activeTab, "ALL");
             compare(homeContent.currentPage, 0);
 
-            // Shrinking pages clamps currentPage cleanly.
-            homeContent.nextPage();
-            compare(homeContent.currentPage, 1);
-            homeContent.appRegistry = { apps: [{ id: "solo", name: "Solo", isAndroid: false }] };
+            // prevPage from ALL loops to ANDROID.
+            homeContent.prevPage();
             wait(30);
-            compare(homeContent.currentPage, 0);
-            compare(pageView.currentIndex, 0);
+            compare(homeContent.activeTab, "ANDROID");
+            compare(homeContent.currentPage, 5);
+            compare(drawerGrid.count, 0);
+
+            // currentPage direct write syncs activeTab.
+            homeContent.currentPage = 2;
+            wait(30);
+            compare(homeContent.activeTab, "NET");
+            compare(drawerGrid.count, 12);
         }
 
         function test_spotlightPullOncePerDragAndQuickActionsPopover() {
@@ -251,7 +258,7 @@ Item {
             const qaPopup = _findByObjectName(homeContent, "homeQuickActionPopup");
             verify(qaPopup !== null);
             homeContent.openQuickActions({ id: "footclient", name: "Foot", isFolder: false });
-            wait(220);
+            wait(200);
             verify(homeContent.quickActionApp !== null);
             compare(qaPopup.opacity, 1.0);
 
@@ -274,7 +281,7 @@ Item {
             compare(homeContent.quickActionApp, null);
         }
 
-        function test_homeFolderRealMiniAppIconsQuickActionIconsAndBadgeStyle() {
+        function test_homeMineralDrawerTokensQuickActionIconsAndBadgeStyle() {
             const homeSrc = _readRelativeFile("../../shell/surfaces/HomeScreenContent.qml");
             verify(homeSrc.length > 0);
             verify(homeSrc.indexOf("Array.isArray(") < 0);
@@ -282,12 +289,18 @@ Item {
             verify(homeSrc.indexOf("yAxis.enabled: true") >= 0);
             verify(homeSrc.indexOf("pressAndHoldInterval: 420") >= 0);
             verify(homeSrc.indexOf("scale: tileMouse.pressed ? 0.90 : 1.0") >= 0);
-            verify(homeSrc.indexOf("root._toList(tile.modelData.apps).slice(0, 4)") >= 0);
-            verify(homeSrc.indexOf("iconSize: 20") >= 0);
-            verify(homeSrc.indexOf("badgeCount: 0") >= 0);
-            verify(homeSrc.indexOf("icon: \"󰤼\"") >= 0);
-            verify(homeSrc.indexOf("icon: \"󰯌\"") >= 0);
-            verify(homeSrc.indexOf("icon: \"󰖲\"") >= 0);
+            verify(homeSrc.indexOf("Theme.drawerFill") >= 0);
+            verify(homeSrc.indexOf("Theme.tabIdleFill") >= 0);
+            verify(homeSrc.indexOf("openBottom: true") >= 0);
+            verify(homeSrc.indexOf("topGapStart: root._tabGapStart") >= 0);
+            verify(homeSrc.indexOf("topGapEnd: root._tabGapEnd") >= 0);
+            verify(homeSrc.indexOf("blur") < 0 || homeSrc.toLowerCase().indexOf("zero blur") >= 0);
+            verify(homeSrc.indexOf("radius: 24") < 0 && homeSrc.indexOf("radius: 26") < 0);
+
+            const menuItems = HomeDrawerModel.drawerContextMenuItems({ id: "foot", isAndroid: false }, false);
+            compare(menuItems[0].icon, "󰤼");
+            compare(menuItems[1].icon, "󰯌");
+            compare(menuItems[2].icon, "󰖲");
 
             compare(Theme.badgeStyle, "alert");
             Config.loadConfigObject({ profile: "tablet", theme: { badgeStyle: "accent" } });

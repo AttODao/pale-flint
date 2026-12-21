@@ -1,14 +1,19 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Shapes
 import "../core"
 import "../compositor"
 import "../components"
+import "../core/ListUtil.js" as ListUtil
 import "../core/HomeLayoutModel.js" as HomeLayoutModel
+import "../core/HomeDrawerModel.js" as HomeDrawerModel
 import "../core/DateFormat.js" as DateFormat
+import "../core/ChamferGeometry.js" as ChamferGeometry
 
-// Inner content of Tablet HomeScreen, decoupled from PanelWindow/WlrLayershell so
-// qmltestrunner can verify fade/zoom hiding behind fullscreen apps and Qt6 QVariantList handling.
+// Architectural Mineral Home Screen content, decoupled from PanelWindow/WlrLayershell
+// so qmltestrunner can verify widgets, folder tabs, A->Z drawer, looping swipe,
+// pull-to-Spotlight, and long-press menu z-layering offscreen.
 Item {
     id: root
 
@@ -16,25 +21,40 @@ Item {
     property var mprisService: null
     property var powerService: null
     property var notificationService: null
+    property var dockController: null
+    property var droidloomService: null
     property var calendarEvents: []
     property bool isHomeVisible: true
     property bool tailscaleConnected: false
     property string weatherSummary: ""
     property int attosJobsRunning: 0
 
+    property string activeTab: "ALL"
     property int currentPage: 0
     property var activeFolder: null
     property var quickActionApp: null
-    property bool _syncingPageFromView: false
+    property bool confirmingUninstall: false
+    property string uninstallBannerText: ""
+
+    property var _quickActionAnchorRect: null
+    property real _tabGapStart: -1
+    property real _tabGapEnd: -1
+    property real _tabSlideOffset: 0
+    property bool _syncingTabFromPage: false
+    property bool _syncingPageFromTab: false
     property real _spotlightStartX: 0
     property real _spotlightStartY: 0
     property bool _spotlightFired: false
+    property bool _swipeFired: false
+    property real _swipeStartX: 0
+    property real _swipeStartY: 0
 
     signal calendarRequested()
     signal notificationsRequested()
     signal attosJobsRequested()
     signal spotlightRequested()
     signal appLaunched(string appId)
+    signal launchActionRequested(string appId, string action)
 
     readonly property bool isPortrait: Profile.isPortrait || (height > width && width > 0)
     readonly property bool showAndroidBadge: !Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false
@@ -47,15 +67,11 @@ Item {
         (Config.tablet && Config.tablet.homeGrid) ? Config.tablet.homeGrid : null
     )
 
-    function _toList(val) {
-        if (!val || typeof val === "string" || typeof val.length !== "number") return [];
-        const out = [];
-        for (let i = 0; i < val.length; i++) out.push(val[i]);
-        return out;
-    }
+    readonly property var drawerTabMetrics: HomeDrawerModel.tabMetrics(Profile.isTablet)
+    readonly property var drawerTabs: HomeDrawerModel.TABS
 
     readonly property var configuredWidgets: {
-        const list = Config.tablet ? _toList(Config.tablet.homeWidgets) : [];
+        const list = Config.tablet ? ListUtil.toArray(Config.tablet.homeWidgets) : [];
         return list.length > 0 ? list : HomeLayoutModel.DEFAULT_WIDGETS;
     }
 
@@ -65,44 +81,91 @@ Item {
         isPortrait
     )
 
-    readonly property var persistedFolders: (Config.stateData && Config.stateData.home)
-        ? _toList(Config.stateData.home.folders)
-        : []
+    readonly property var rawApps: appRegistry ? ListUtil.toArray(appRegistry.apps) : []
+    readonly property var tabCounts: HomeDrawerModel.computeTabCounts(rawApps)
+    readonly property var drawerApps: HomeDrawerModel.filterAndSortApps(rawApps, activeTab)
 
-    readonly property var allEntries: HomeLayoutModel.buildHomeEntries(
-        appRegistry ? appRegistry.apps : [],
-        persistedFolders
-    )
-
-    readonly property var pages: HomeLayoutModel.paginateEntries(allEntries, metrics.appsPerPage)
-
-    readonly property var currentEntries: {
-        const idx = Math.max(0, Math.min(currentPage, pages.length - 1));
-        return pages[idx] || [];
+    readonly property bool isQuickActionAppPinned: {
+        if (!quickActionApp || !quickActionApp.id) return false;
+        const appId = String(quickActionApp.id);
+        if (dockController && typeof dockController.isPinned === "function") {
+            const pins = dockController.pinnedApps;
+            return pins !== undefined && !!dockController.isPinned(appId);
+        }
+        return false;
     }
 
-    onPagesChanged: {
-        const maxIdx = Math.max(0, pages.length - 1);
-        if (currentPage > maxIdx) {
-            currentPage = maxIdx;
+    readonly property var contextMenuItems: quickActionApp
+        ? HomeDrawerModel.drawerContextMenuItems(quickActionApp, isQuickActionAppPinned)
+        : []
+
+    readonly property int drawerColumns: Math.max(1, metrics.appColumns)
+    readonly property real mprisProgress: {
+        if (!mprisService || !mprisService.activePlayer) return 0;
+        const p = mprisService.activePlayer;
+        const len = Number(p.length || 0);
+        const pos = Number(p.position || 0);
+        if (!(len > 0) || isNaN(pos)) return 0;
+        return Math.max(0, Math.min(1, pos / len));
+    }
+
+    readonly property var jobsSparkPoints: {
+        const running = Math.max(0, Number(root.attosJobsRunning) || 0);
+        const samples = running > 0 ? [1, 2, 1, 3, Math.min(6, running + 1), running + 2] : [0, 0, 0, 0, 0, 0];
+        return samples;
+    }
+
+    readonly property bool _drawerHasGap: root._tabGapStart >= 0 && root._tabGapEnd > root._tabGapStart
+
+    property string clockTime: DateFormat.formatTime(new Date())
+    property string clockDate: DateFormat.formatJaDate(new Date())
+
+    focus: root.isHomeVisible && (root.activeFolder !== null || root.quickActionApp !== null)
+
+    Keys.onEscapePressed: function(event) {
+        if (root.confirmingUninstall) {
+            root.confirmingUninstall = false;
+            event.accepted = true;
+        } else if (root.quickActionApp !== null) {
+            root.closeQuickActions();
+            event.accepted = true;
+        } else if (root.activeFolder !== null) {
+            root.closeFolder();
+            event.accepted = true;
         }
-        if (pageListView.count > 0 && pageListView.currentIndex !== currentPage) {
-            pageListView.positionViewAtIndex(Math.min(currentPage, pageListView.count - 1), ListView.Beginning);
+    }
+
+    onActiveTabChanged: {
+        const idx = HomeDrawerModel.tabIndex(activeTab);
+        const canonical = HomeDrawerModel.TAB_IDS[idx];
+        if (canonical !== activeTab) {
+            activeTab = canonical;
+            return;
         }
+        if (!_syncingTabFromPage && currentPage !== idx) {
+            _syncingPageFromTab = true;
+            currentPage = idx;
+            _syncingPageFromTab = false;
+        }
+        Qt.callLater(function() {
+            root._scrollActiveTabIntoView();
+            root._updateActiveTabGap();
+        });
     }
 
     onCurrentPageChanged: {
-        const maxIdx = Math.max(0, pages.length - 1);
-        const clamped = Math.max(0, Math.min(currentPage, maxIdx));
+        const maxIdx = HomeDrawerModel.TAB_IDS.length - 1;
+        const clamped = Math.max(0, Math.min(maxIdx, currentPage));
         if (clamped !== currentPage) {
             currentPage = clamped;
             return;
         }
-        if (!root._syncingPageFromView && pageListView.count > clamped && pageListView.currentIndex !== clamped) {
-            if (Theme.reducedMotion) {
-                pageListView.positionViewAtIndex(clamped, ListView.Beginning);
-            } else {
-                pageListView.currentIndex = clamped;
+        if (!_syncingPageFromTab) {
+            const targetTab = HomeDrawerModel.TAB_IDS[clamped];
+            if (activeTab !== targetTab) {
+                _syncingTabFromPage = true;
+                activeTab = targetTab;
+                _syncingTabFromPage = false;
             }
         }
     }
@@ -111,16 +174,34 @@ Item {
         if (!isHomeVisible) {
             activeFolder = null;
             quickActionApp = null;
+            confirmingUninstall = false;
+            _quickActionAnchorRect = null;
             _spotlightFired = false;
+            _swipeFired = false;
         } else {
             const now = new Date();
             clockTime = DateFormat.formatTime(now);
             clockDate = DateFormat.formatJaDate(now);
+            Qt.callLater(root._updateActiveTabGap);
         }
     }
 
-    property string clockTime: DateFormat.formatTime(new Date())
-    property string clockDate: DateFormat.formatJaDate(new Date())
+    onWidthChanged: Qt.callLater(root._updateActiveTabGap)
+    onHeightChanged: Qt.callLater(root._updateActiveTabGap)
+    onDrawerTabMetricsChanged: Qt.callLater(root._updateActiveTabGap)
+
+    Connections {
+        target: (root.droidloomService && typeof root.droidloomService.objectName === "string")
+            ? root.droidloomService
+            : null
+        function onUninstallFinished(appId, ok, message) {
+            if (ok) {
+                root.uninstallBannerText = "";
+            } else {
+                root.uninstallBannerText = String(message || ("Failed to uninstall " + appId + "."));
+            }
+        }
+    }
 
     Timer {
         interval: 15000
@@ -133,8 +214,64 @@ Item {
         }
     }
 
+    NumberAnimation {
+        id: tabSlideAnim
+        target: root
+        property: "_tabSlideOffset"
+        to: 0
+        duration: Theme.snapFastMs
+        easing.type: Easing.OutCubic
+    }
+
+    function setActiveTab(tabId, slideDir) {
+        const nextIdx = HomeDrawerModel.tabIndex(tabId);
+        const nextTab = HomeDrawerModel.TAB_IDS[nextIdx];
+        if (nextTab === activeTab) return false;
+        const prevIdx = HomeDrawerModel.tabIndex(activeTab);
+        const dir = (slideDir !== undefined && slideDir !== 0) ? (slideDir > 0 ? 1 : -1) : (nextIdx > prevIdx ? 1 : -1);
+        tabSlideAnim.stop();
+        _tabSlideOffset = Theme.reducedMotion ? 0 : (dir > 0 ? 22 : -22);
+        activeTab = nextTab;
+        if (drawerGrid) {
+            drawerGrid.contentY = 0;
+        }
+        if (!Theme.reducedMotion && _tabSlideOffset !== 0) {
+            tabSlideAnim.restart();
+        } else {
+            _tabSlideOffset = 0;
+        }
+        return true;
+    }
+
+    function stepTab(delta) {
+        const d = Number(delta) || 0;
+        if (d === 0) return false;
+        return setActiveTab(HomeDrawerModel.stepTabLoop(activeTab, d), d > 0 ? 1 : -1);
+    }
+
+    function handleDrawerSwipe(dx, dy) {
+        if (_swipeFired) return false;
+        const delta = HomeDrawerModel.classifyDrawerSwipe(dx, dy);
+        if (delta !== 0) {
+            _swipeFired = true;
+            stepTab(delta);
+            return true;
+        }
+        return false;
+    }
+
+    function nextPage() {
+        stepTab(1);
+    }
+
+    function prevPage() {
+        stepTab(-1);
+    }
+
     function openFolder(folderEntry) {
         quickActionApp = null;
+        confirmingUninstall = false;
+        _quickActionAnchorRect = null;
         activeFolder = HomeLayoutModel.expandFolder(folderEntry);
     }
 
@@ -142,22 +279,84 @@ Item {
         activeFolder = null;
     }
 
-    function openQuickActions(appEntry) {
+    function openQuickActions(appEntry, anchorRect) {
         if (!appEntry || appEntry.isFolder) return;
         activeFolder = null;
+        confirmingUninstall = false;
+        _quickActionAnchorRect = (anchorRect && anchorRect.width > 0 && anchorRect.height > 0)
+            ? {
+                x: Number(anchorRect.x) || 0,
+                y: Number(anchorRect.y) || 0,
+                width: Number(anchorRect.width) || 0,
+                height: Number(anchorRect.height) || 0
+            }
+            : null;
         quickActionApp = appEntry.app || appEntry;
     }
 
     function closeQuickActions() {
+        confirmingUninstall = false;
+        _quickActionAnchorRect = null;
         quickActionApp = null;
     }
 
-    function nextPage() {
-        if (currentPage < pages.length - 1) currentPage++;
+    function dismissUninstallError() {
+        uninstallBannerText = "";
+        if (droidloomService && typeof droidloomService.clearUninstallError === "function") {
+            droidloomService.clearUninstallError();
+        }
     }
 
-    function prevPage() {
-        if (currentPage > 0) currentPage--;
+    function _scrollActiveTabIntoView() {
+        if (!tabRepeater || !tabFlick) return;
+        const idx = HomeDrawerModel.tabIndex(activeTab);
+        const item = tabRepeater.itemAt(idx);
+        if (!item) return;
+        const left = item.x;
+        const right = item.x + item.width;
+        const maxScroll = Math.max(0, tabFlick.contentWidth - tabFlick.width);
+        if (left < tabFlick.contentX) {
+            tabFlick.contentX = Math.max(0, left);
+        } else if (right > tabFlick.contentX + tabFlick.width) {
+            tabFlick.contentX = Math.min(maxScroll, right - tabFlick.width);
+        }
+    }
+
+    function _updateActiveTabGap() {
+        if (!tabRepeater || !drawerFrame || !tabFlick || drawerFrame.width <= 0) {
+            _tabGapStart = -1;
+            _tabGapEnd = -1;
+            return;
+        }
+        const idx = HomeDrawerModel.tabIndex(activeTab);
+        const item = tabRepeater.itemAt(idx);
+        if (!item || item.width <= 0) {
+            _tabGapStart = -1;
+            _tabGapEnd = -1;
+            return;
+        }
+        const pt = item.mapToItem(drawerFrame, 0, 0);
+        const halfBorder = Theme.borderWidth * 0.5;
+        const leftEdge = pt.x;
+        const rightEdge = pt.x + item.width;
+        const visClipRight = Math.min(drawerFrame.width, tabFlick.x + tabFlick.width);
+        const visClipLeft = Math.max(0, tabFlick.x);
+        if (rightEdge <= visClipLeft + halfBorder || leftEdge >= visClipRight - halfBorder) {
+            _tabGapStart = -1;
+            _tabGapEnd = -1;
+            return;
+        }
+        const clampedLeft = Math.max(visClipLeft, leftEdge);
+        const clampedRight = Math.min(visClipRight, rightEdge);
+        const gs = clampedLeft + (leftEdge >= visClipLeft ? halfBorder : 0);
+        const ge = clampedRight - (rightEdge <= visClipRight ? halfBorder : 0);
+        if (ge <= gs + 1) {
+            _tabGapStart = -1;
+            _tabGapEnd = -1;
+            return;
+        }
+        _tabGapStart = Math.max(halfBorder, gs);
+        _tabGapEnd = Math.min(drawerFrame.width - halfBorder, ge);
     }
 
     function _checkSpotlightPull(dx, dy) {
@@ -187,6 +386,19 @@ Item {
         const target = quickActionApp;
         if (!target) return;
         const appId = String(target.id || "");
+        if (action === "toggle-pin") {
+            if (dockController && typeof dockController.togglePinApp === "function" && appId.length > 0) {
+                dockController.togglePinApp(appId);
+            }
+            closeQuickActions();
+            return;
+        }
+        if (action === "uninstall") {
+            if (target.isAndroid) {
+                confirmingUninstall = true;
+            }
+            return;
+        }
         if (appRegistry && typeof appRegistry.launchWithIntent === "function") {
             appRegistry.launchWithIntent(target, action);
         } else if (appRegistry && typeof appRegistry.launchApp === "function") {
@@ -194,47 +406,32 @@ Item {
         } else if (appId.length > 0) {
             CompositorAdapter.execApp(target.execString || appId);
         }
+        launchActionRequested(appId, action);
         closeQuickActions();
         closeFolder();
         appLaunched(appId);
     }
 
-    // Vertical downward pull anywhere on Home opens Spotlight.
-    DragHandler {
-        id: spotlightDrag
-        objectName: "homeSpotlightDrag"
-        target: null
-        enabled: root.isHomeVisible && root.activeFolder === null && root.quickActionApp === null
-        xAxis.enabled: false
-        yAxis.enabled: true
-        dragThreshold: 12
-        grabPermissions: PointerHandler.CanTakeOverFromAnything
-        acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
-
-        onActiveChanged: {
-            if (active) {
-                root._spotlightStartX = centroid.pressPosition.x;
-                root._spotlightStartY = centroid.pressPosition.y;
-                root._spotlightFired = false;
-                root._checkSpotlightPull(
-                    centroid.position.x - root._spotlightStartX,
-                    centroid.position.y - root._spotlightStartY
-                );
-            } else {
-                root._spotlightFired = false;
-            }
+    function _executeUninstall() {
+        const target = quickActionApp;
+        if (!target || !target.isAndroid) {
+            closeQuickActions();
+            return false;
         }
-
-        onActiveTranslationChanged: {
-            if (!active) return;
-            root._checkSpotlightPull(
-                centroid.position.x - root._spotlightStartX,
-                centroid.position.y - root._spotlightStartY
-            );
+        if (!droidloomService || typeof droidloomService.uninstallApp !== "function") {
+            uninstallBannerText = "Droidloom service unavailable.";
+            closeQuickActions();
+            return false;
         }
+        const ok = !!droidloomService.uninstallApp(target);
+        if (!ok) {
+            uninstallBannerText = String(droidloomService.lastUninstallError || "Failed to start Droidloom uninstall.");
+        }
+        closeQuickActions();
+        return ok;
     }
 
-    // Main content container strictly inset from StatusBar, Dock, and 52px NavBar.
+    // Main content container strictly inset from StatusBar, Dock, and NavBar.
     Item {
         id: homeWrap
         objectName: "homeWrap"
@@ -252,25 +449,71 @@ Item {
 
         Behavior on opacity {
             NumberAnimation {
-                duration: Theme.reducedMotion ? 0 : 180
-                easing.type: Easing.OutCubic
+                duration: Theme.reducedMotion ? 0 : Theme.panelTransitionMs
+                easing.type: Easing.OutQuart
             }
         }
 
         Behavior on scale {
             NumberAnimation {
-                duration: Theme.reducedMotion ? 0 : 200
-                easing.type: Easing.OutCubic
+                duration: Theme.reducedMotion ? 0 : Theme.panelTransitionMs
+                easing.type: Easing.OutQuart
             }
         }
 
-        // ==================== WIDGET ROW ====================
+        // Upper-band pull-to-Spotlight zone (avoids stealing vertical scroll inside drawerGrid).
+        Item {
+            id: upperSpotlightZone
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: drawerSection.top
+            z: 2
+
+            DragHandler {
+                id: spotlightDrag
+                objectName: "homeSpotlightDrag"
+                target: null
+                enabled: root.isHomeVisible && root.activeFolder === null && root.quickActionApp === null
+                xAxis.enabled: false
+                yAxis.enabled: true
+                dragThreshold: 12
+                grabPermissions: PointerHandler.CanTakeOverFromAnything
+                acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
+
+                onActiveChanged: {
+                    if (active) {
+                        root._spotlightStartX = centroid.pressPosition.x;
+                        root._spotlightStartY = centroid.pressPosition.y;
+                        root._spotlightFired = false;
+                        root._checkSpotlightPull(
+                            centroid.position.x - root._spotlightStartX,
+                            centroid.position.y - root._spotlightStartY
+                        );
+                    } else {
+                        root._spotlightFired = false;
+                    }
+                }
+
+                onActiveTranslationChanged: {
+                    if (!active) return;
+                    root._checkSpotlightPull(
+                        centroid.position.x - root._spotlightStartX,
+                        centroid.position.y - root._spotlightStartY
+                    );
+                }
+            }
+        }
+
+        // ==================== UPPER WIDGET BAND ====================
         Item {
             id: widgetArea
+            objectName: "homeWidgetArea"
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
             height: root.widgetPlan.totalHeight
+            z: 3
 
             Repeater {
                 model: root.widgetPlan.items
@@ -284,12 +527,18 @@ Item {
                     width: wSlot.modelData.width
                     height: wSlot.modelData.height
 
-                    // Hero Clock / Date / Tailscale / Battery card (#211E55)
-                    Rectangle {
+                    // Pale Chalk Clock / Date / Tailscale / Battery inlay card
+                    ChamferSurface {
                         visible: wSlot.modelData.id === "clock"
                         anchors.fill: parent
-                        radius: 24
-                        color: Theme.accent
+                        chamferSize: Theme.chamferLg
+                        fillColor: Theme.chalkSurface
+                        borderColor: Theme.chalkSurface
+                        borderWidth: Theme.borderWidth
+                        insetHairline: true
+                        insetColor: Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.14)
+                        cornerNotch: true
+                        sparkColor: Theme.sparkAmber
 
                         MouseArea {
                             anchors.fill: parent
@@ -298,34 +547,47 @@ Item {
 
                         Item {
                             anchors.fill: parent
-                            anchors.leftMargin: 22
-                            anchors.rightMargin: 22
-                            anchors.topMargin: 18
-                            anchors.bottomMargin: 18
+                            anchors.leftMargin: 20
+                            anchors.rightMargin: 20
+                            anchors.topMargin: 16
+                            anchors.bottomMargin: 16
+
+                            Text {
+                                id: clockKicker
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                text: "SYS // LOCAL TIME"
+                                color: Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.68)
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                font.weight: Font.Bold
+                                font.letterSpacing: 0.8
+                            }
 
                             Column {
                                 id: clockLeftCol
                                 anchors.left: parent.left
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Math.max(120, parent.width - clockRightCol.width - 14)
+                                anchors.bottom: parent.bottom
+                                width: Math.max(110, parent.width - clockRightCol.width - 14)
                                 spacing: 4
 
                                 Text {
                                     text: root.clockTime
-                                    color: Theme.accentFg
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 52
-                                    font.weight: Font.Light
+                                    color: Theme.inkOnChalk
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 48
+                                    font.weight: Font.Bold
+                                    font.features: ({ "tnum": 1 })
                                 }
 
                                 Text {
                                     width: parent.width
                                     text: root.clockDate
-                                    color: Theme.accentFg
-                                    opacity: 0.82
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 14
-                                    font.weight: Font.Medium
+                                    color: Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.78)
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    font.features: ({ "tnum": 1 })
                                     elide: Text.ElideRight
                                 }
                             }
@@ -333,9 +595,9 @@ Item {
                             Column {
                                 id: clockRightCol
                                 anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.bottom: parent.bottom
                                 width: Math.min(136, Math.floor(parent.width * 0.42))
-                                spacing: 8
+                                spacing: 6
 
                                 Text {
                                     visible: root.weatherSummary.length > 0
@@ -343,10 +605,10 @@ Item {
                                     width: parent.width
                                     horizontalAlignment: Text.AlignRight
                                     text: root.weatherSummary
-                                    color: Theme.accentFg
-                                    opacity: 0.85
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 13
+                                    color: Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.78)
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 11
+                                    font.features: ({ "tnum": 1 })
                                     elide: Text.ElideRight
                                 }
 
@@ -358,17 +620,20 @@ Item {
                                         anchors.verticalCenter: parent.verticalCenter
                                         width: 7
                                         height: 7
-                                        radius: 4
-                                        color: root.tailscaleConnected ? Theme.accentFg : Theme.inkFaint
+                                        rotation: 45
+                                        color: root.tailscaleConnected
+                                            ? Theme.sparkAmber
+                                            : Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.30)
                                     }
 
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: "Tailscale"
-                                        color: Theme.accentFg
-                                        opacity: 0.82
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 13
+                                        text: "TAILSCALE"
+                                        color: Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.72)
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 10
+                                        font.weight: Font.Bold
+                                        font.letterSpacing: 0.8
                                     }
                                 }
 
@@ -380,67 +645,70 @@ Item {
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: root.powerService ? root.powerService.batteryIcon : "󰁹"
-                                        color: Theme.accentFg
+                                        color: Theme.inkOnChalk
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 14
+                                        font.pixelSize: 13
                                     }
 
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: root.powerService ? (Math.round(root.powerService.percentage) + "%") : ""
-                                        color: Theme.accentFg
-                                        opacity: 0.88
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 13
-                                        font.weight: Font.Medium
+                                        color: Theme.inkOnChalk
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 12
+                                        font.weight: Font.Bold
+                                        font.features: ({ "tnum": 1 })
                                     }
                                 }
 
-                                // Compact peripheral battery chips (up to 2, only when peripherals exist)
                                 Row {
                                     visible: !!(root.powerService && root.powerService.hasPeripheralBatteries)
                                     anchors.right: parent.right
-                                    spacing: 5
+                                    spacing: 4
 
                                     Repeater {
                                         model: (root.powerService && root.powerService.peripheralBatteries)
-                                            ? root._toList(root.powerService.peripheralBatteries).slice(0, 2)
+                                            ? ListUtil.toArray(root.powerService.peripheralBatteries).slice(0, 2)
                                             : []
 
-                                        delegate: Rectangle {
+                                        delegate: ChamferSurface {
                                             id: homePeriphChip
                                             required property var modelData
-                                            width: homePeriphRow.implicitWidth + 12
-                                            height: 22
-                                            radius: 11
-                                            color: homePeriphChip.modelData.low
-                                                ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.35)
-                                                : Qt.rgba(1, 1, 1, 0.14)
-                                            border.width: 1
-                                            border.color: homePeriphChip.modelData.low
-                                                ? Theme.danger
-                                                : Qt.rgba(1, 1, 1, 0.18)
+                                            width: homePeriphRow.implicitWidth + 10
+                                            height: 20
+                                            chamferSize: Theme.chamferSm
+                                            chamferTL: false
+                                            chamferBL: false
+                                            chamferBR: false
+                                            fillColor: homePeriphChip.modelData.low
+                                                ? Theme.dangerOxide
+                                                : Theme.flintBase
+                                            borderColor: homePeriphChip.modelData.low
+                                                ? Theme.dangerOxide
+                                                : Theme.hairlineOuter
+                                            borderWidth: Theme.borderWidth
 
                                             Row {
                                                 id: homePeriphRow
                                                 anchors.centerIn: parent
-                                                spacing: 4
+                                                spacing: 3
 
                                                 Text {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: String(homePeriphChip.modelData.iconText || "󰂯")
-                                                    color: Theme.accentFg
+                                                    color: Theme.chalkText
                                                     font.family: Theme.fontMono
-                                                    font.pixelSize: 11
+                                                    font.pixelSize: 10
                                                 }
 
                                                 Text {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: String(homePeriphChip.modelData.percentage) + "%"
-                                                    color: Theme.accentFg
+                                                    color: Theme.chalkText
                                                     font.family: Theme.fontMono
-                                                    font.pixelSize: 11
-                                                    font.weight: Font.DemiBold
+                                                    font.pixelSize: 10
+                                                    font.weight: Font.Bold
+                                                    font.features: ({ "tnum": 1 })
                                                 }
                                             }
                                         }
@@ -450,12 +718,15 @@ Item {
                         }
                     }
 
-                    // Calendar Agenda card (Radicale AttODao, wired in Wave 5)
-                    Surface {
+                    // Calendar Agenda card (mineral Flint plate)
+                    ChamferSurface {
                         visible: wSlot.modelData.id === "calendar"
                         anchors.fill: parent
-                        radius: 24
-                        elevation: "panel"
+                        chamferSize: Theme.chamferLg
+                        fillColor: Theme.flintBase
+                        borderColor: Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
+                        insetHairline: true
 
                         MouseArea {
                             anchors.fill: parent
@@ -464,68 +735,71 @@ Item {
 
                         Column {
                             anchors.fill: parent
-                            anchors.margins: 20
-                            spacing: 12
+                            anchors.margins: 18
+                            spacing: 10
 
                             Item {
                                 width: parent.width
-                                height: 18
+                                height: 16
 
                                 Text {
                                     anchors.left: parent.left
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "AttODao"
-                                    color: Theme.inkMuted
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 12
-                                    font.weight: Font.DemiBold
+                                    text: "ATTODAO // AGENDA"
+                                    color: Theme.flintTextMuted
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                    font.weight: Font.Bold
+                                    font.letterSpacing: 0.8
                                 }
 
                                 Text {
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "󰃭"
-                                    color: Theme.inkMuted
+                                    color: Theme.sparkAmber
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 15
+                                    font.pixelSize: 14
                                 }
                             }
 
                             Column {
                                 width: parent.width
-                                spacing: 9
+                                spacing: 8
 
                                 Repeater {
-                                    model: root._toList(root.calendarEvents).slice(0, 3)
+                                    model: ListUtil.toArray(root.calendarEvents).slice(0, 3)
 
                                     delegate: Row {
                                         id: agRow
+                                        required property int index
                                         required property var modelData
                                         width: parent.width
-                                        spacing: 10
+                                        spacing: 9
 
                                         Rectangle {
                                             anchors.verticalCenter: parent.verticalCenter
-                                            width: 6
-                                            height: 6
-                                            radius: 3
-                                            color: Theme.isLight ? Theme.accent : Theme.inkHi
+                                            width: 2
+                                            height: 14
+                                            color: agRow.index === 0 ? Theme.sparkAmber : Theme.hairlineOuter
                                         }
 
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
-                                            width: 42
+                                            width: 44
                                             text: String(agRow.modelData.time || "")
-                                            color: Theme.inkMuted
+                                            color: Theme.flintTextMuted
                                             font.family: Theme.fontMono
-                                            font.pixelSize: 12
+                                            font.pixelSize: 11
+                                            font.weight: Font.Bold
+                                            font.features: ({ "tnum": 1 })
                                         }
 
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
-                                            width: Math.max(40, parent.width - 68)
+                                            width: Math.max(40, parent.width - 62)
                                             text: String(agRow.modelData.title || "")
-                                            color: Theme.ink
+                                            color: Theme.chalkText
                                             font.family: Theme.fontSans
                                             font.pixelSize: 13
                                             elide: Text.ElideRight
@@ -534,22 +808,25 @@ Item {
                                 }
 
                                 Text {
-                                    visible: root._toList(root.calendarEvents).length === 0
+                                    visible: ListUtil.toArray(root.calendarEvents).length === 0
                                     text: "No upcoming events"
-                                    color: Theme.inkMuted
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 13
+                                    color: Theme.flintTextMuted
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 11
                                 }
                             }
                         }
                     }
 
                     // MPRIS Media Player card (vertical in landscape, compact horizontal spanning 2 cols in portrait)
-                    Surface {
+                    ChamferSurface {
                         visible: wSlot.modelData.id === "mpris"
                         anchors.fill: parent
-                        radius: 24
-                        elevation: "panel"
+                        chamferSize: Theme.chamferLg
+                        fillColor: Theme.flintBase
+                        borderColor: Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
+                        insetHairline: true
 
                         readonly property bool compact: !!wSlot.modelData.compactHorizontal
 
@@ -562,25 +839,32 @@ Item {
                         Item {
                             visible: parent.compact
                             anchors.fill: parent
-                            anchors.leftMargin: 18
-                            anchors.rightMargin: 18
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
 
                             Row {
                                 anchors.left: parent.left
                                 anchors.right: compactCtrls.left
                                 anchors.rightMargin: 12
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: 14
+                                spacing: 12
 
-                                Rectangle {
-                                    width: 52
-                                    height: 52
-                                    radius: 14
-                                    color: Theme.accent
+                                RecessedWell {
+                                    width: 48
+                                    height: 48
+                                    chamferTL: true
+                                    chamferTR: true
+                                    chamferBL: true
+                                    chamferBR: true
+                                    chamferSize: Theme.chamferSm
+                                    fillColor: Theme.flintWell
+                                    topBorderColor: Theme.hairlineOuter
+                                    bottomBorderColor: Theme.wellCatchlight
                                     clip: true
 
                                     Image {
                                         anchors.fill: parent
+                                        anchors.margins: 1
                                         source: (root.mprisService && root.mprisService.trackArtUrl) ? root.mprisService.trackArtUrl : ""
                                         fillMode: Image.PreserveAspectCrop
                                         visible: source.toString().length > 0
@@ -590,23 +874,23 @@ Item {
                                         anchors.centerIn: parent
                                         visible: !(root.mprisService && root.mprisService.trackArtUrl)
                                         text: "󰎈"
-                                        color: Theme.accentFg
+                                        color: Theme.sparkAmber
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 22
+                                        font.pixelSize: 20
                                     }
                                 }
 
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: Math.max(60, parent.width - 66)
-                                    spacing: 2
+                                    width: Math.max(60, parent.width - 60)
+                                    spacing: 3
 
                                     Text {
                                         width: parent.width
                                         text: (root.mprisService && root.mprisService.hasPlayer)
                                             ? (root.mprisService.trackTitle || "Now Playing")
                                             : "Media"
-                                        color: Theme.inkHi
+                                        color: Theme.chalkText
                                         font.family: Theme.fontSans
                                         font.pixelSize: 14
                                         font.weight: Font.DemiBold
@@ -618,10 +902,22 @@ Item {
                                         text: (root.mprisService && root.mprisService.hasPlayer)
                                             ? (root.mprisService.trackArtist || root.mprisService.trackAlbum || "")
                                             : "Not playing"
-                                        color: Theme.inkMuted
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 13
+                                        color: Theme.flintTextMuted
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 11
                                         elide: Text.ElideRight
+                                    }
+
+                                    Rectangle {
+                                        width: parent.width
+                                        height: 2
+                                        color: Theme.flintWell
+
+                                        Rectangle {
+                                            width: parent.width * root.mprisProgress
+                                            height: parent.height
+                                            color: Theme.sparkAmber
+                                        }
                                     }
                                 }
                             }
@@ -672,20 +968,21 @@ Item {
                                 Text {
                                     anchors.left: parent.left
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: (root.mprisService && root.mprisService.activePlayer && root.mprisService.activePlayer.identity)
+                                    text: ((root.mprisService && root.mprisService.activePlayer && root.mprisService.activePlayer.identity)
                                         ? String(root.mprisService.activePlayer.identity)
-                                        : "Media"
-                                    color: Theme.inkMuted
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 12
-                                    font.weight: Font.DemiBold
+                                        : "MEDIA").toUpperCase()
+                                    color: Theme.flintTextMuted
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                    font.weight: Font.Bold
+                                    font.letterSpacing: 0.8
                                 }
 
                                 Text {
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "󰎈"
-                                    color: Theme.inkMuted
+                                    color: Theme.sparkAmber
                                     font.family: Theme.fontMono
                                     font.pixelSize: 14
                                 }
@@ -695,15 +992,22 @@ Item {
                                 width: parent.width
                                 spacing: 12
 
-                                Rectangle {
-                                    width: 48
-                                    height: 48
-                                    radius: 13
-                                    color: Theme.accent
+                                RecessedWell {
+                                    width: 44
+                                    height: 44
+                                    chamferTL: true
+                                    chamferTR: true
+                                    chamferBL: true
+                                    chamferBR: true
+                                    chamferSize: Theme.chamferSm
+                                    fillColor: Theme.flintWell
+                                    topBorderColor: Theme.hairlineOuter
+                                    bottomBorderColor: Theme.wellCatchlight
                                     clip: true
 
                                     Image {
                                         anchors.fill: parent
+                                        anchors.margins: 1
                                         source: (root.mprisService && root.mprisService.trackArtUrl) ? root.mprisService.trackArtUrl : ""
                                         fillMode: Image.PreserveAspectCrop
                                         visible: source.toString().length > 0
@@ -713,15 +1017,15 @@ Item {
                                         anchors.centerIn: parent
                                         visible: !(root.mprisService && root.mprisService.trackArtUrl)
                                         text: "󰎈"
-                                        color: Theme.accentFg
+                                        color: Theme.sparkAmber
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 20
+                                        font.pixelSize: 18
                                     }
                                 }
 
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: Math.max(60, parent.width - 60)
+                                    width: Math.max(60, parent.width - 56)
                                     spacing: 2
 
                                     Text {
@@ -729,7 +1033,7 @@ Item {
                                         text: (root.mprisService && root.mprisService.hasPlayer)
                                             ? (root.mprisService.trackTitle || "Now Playing")
                                             : "Not playing"
-                                        color: Theme.inkHi
+                                        color: Theme.chalkText
                                         font.family: Theme.fontSans
                                         font.pixelSize: 14
                                         font.weight: Font.DemiBold
@@ -741,11 +1045,23 @@ Item {
                                         text: (root.mprisService && root.mprisService.hasPlayer)
                                             ? (root.mprisService.trackArtist || root.mprisService.trackAlbum || "")
                                             : ""
-                                        color: Theme.inkMuted
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 12
+                                        color: Theme.flintTextMuted
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 11
                                         elide: Text.ElideRight
                                     }
+                                }
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                height: 2
+                                color: Theme.flintWell
+
+                                Rectangle {
+                                    width: parent.width * root.mprisProgress
+                                    height: parent.height
+                                    color: Theme.sparkAmber
                                 }
                             }
 
@@ -755,7 +1071,7 @@ Item {
                                 IconButton {
                                     iconText: "󰒮"
                                     variant: "tonal"
-                                    buttonSize: 38
+                                    buttonSize: Profile.isTablet ? 40 : 32
                                     accessibleLabel: "Previous track"
                                     onClicked: { if (root.mprisService) root.mprisService.previous(); }
                                 }
@@ -763,7 +1079,7 @@ Item {
                                 IconButton {
                                     iconText: (root.mprisService && root.mprisService.isPlaying) ? "󰏤" : "󰐊"
                                     variant: "accent"
-                                    buttonSize: 38
+                                    buttonSize: Profile.isTablet ? 40 : 32
                                     accessibleLabel: "Play or pause"
                                     onClicked: { if (root.mprisService) root.mprisService.togglePlaying(); }
                                 }
@@ -771,7 +1087,7 @@ Item {
                                 IconButton {
                                     iconText: "󰒭"
                                     variant: "tonal"
-                                    buttonSize: 38
+                                    buttonSize: Profile.isTablet ? 40 : 32
                                     accessibleLabel: "Next track"
                                     onClicked: { if (root.mprisService) root.mprisService.next(); }
                                 }
@@ -779,12 +1095,15 @@ Item {
                         }
                     }
 
-                    // Optional attos-jobs widget
-                    Surface {
+                    // Optional AttOS Jobs widget (mineral plate + sparkAmber status sparkline)
+                    ChamferSurface {
                         visible: wSlot.modelData.id === "attos-jobs"
                         anchors.fill: parent
-                        radius: 24
-                        elevation: "panel"
+                        chamferSize: Theme.chamferLg
+                        fillColor: Theme.flintBase
+                        borderColor: Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
+                        insetHairline: true
 
                         MouseArea {
                             anchors.fill: parent
@@ -793,25 +1112,71 @@ Item {
 
                         Column {
                             anchors.fill: parent
-                            anchors.margins: 20
+                            anchors.margins: 18
                             spacing: 8
 
-                            Text {
-                                text: "attos-jobs"
-                                color: Theme.inkMuted
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
-                                font.weight: Font.DemiBold
+                            Row {
+                                width: parent.width
+                                spacing: 8
+
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 6
+                                    height: 6
+                                    color: root.attosJobsRunning > 0 ? Theme.sparkAmber : Theme.flintTextMuted
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "ATTOS-JOBS"
+                                    color: Theme.flintTextMuted
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                    font.weight: Font.Bold
+                                    font.letterSpacing: 0.8
+                                }
                             }
 
                             Text {
                                 text: root.attosJobsRunning > 0
-                                    ? (root.attosJobsRunning + " active")
-                                    : "Idle"
-                                color: Theme.inkHi
-                                font.family: Theme.fontSans
-                                font.pixelSize: 20
-                                font.weight: Font.DemiBold
+                                    ? (root.attosJobsRunning + " ACTIVE")
+                                    : "IDLE"
+                                color: Theme.chalkText
+                                font.family: Theme.fontMono
+                                font.pixelSize: 18
+                                font.weight: Font.Bold
+                                font.features: ({ "tnum": 1 })
+                            }
+
+                            RecessedWell {
+                                width: parent.width
+                                height: 22
+                                fillColor: Theme.flintWell
+
+                                Shape {
+                                    id: jobsSparkShape
+                                    anchors.fill: parent
+                                    anchors.margins: 3
+
+                                    ShapePath {
+                                        fillColor: "transparent"
+                                        strokeWidth: 2
+                                        strokeColor: root.attosJobsRunning > 0 ? Theme.sparkAmber : Theme.sparkDim
+                                        joinStyle: ShapePath.MiterJoin
+
+                                        PathSvg {
+                                            path: ChamferGeometry.pointsToSvgPath(
+                                                ChamferGeometry.sparklinePoints(
+                                                    root.jobsSparkPoints,
+                                                    Math.max(10, jobsSparkShape.width),
+                                                    Math.max(6, jobsSparkShape.height),
+                                                    12
+                                                ),
+                                                false
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -819,257 +1184,534 @@ Item {
             }
         }
 
-        // ==================== PAGED APP GRID + FOLDERS ====================
+        // ==================== REAL FOLDER TABS + SEMI-TRANSPARENT A->Z DRAWER ====================
         Item {
-            id: gridContainer
+            id: drawerSection
+            objectName: "homeDrawerSection"
             anchors.top: widgetArea.bottom
             anchors.topMargin: root.metrics.sectionGap
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.bottom: pageDots.top
-            anchors.bottomMargin: 12
-            clip: true
+            anchors.bottom: parent.bottom
+            z: 4
 
-            ListView {
-                id: pageListView
-                objectName: "homePageListView"
-                anchors.fill: parent
-                orientation: ListView.Horizontal
-                flickableDirection: Flickable.HorizontalFlick
-                snapMode: ListView.SnapOneItem
-                highlightRangeMode: ListView.StrictlyEnforceRange
-                preferredHighlightBegin: 0
-                preferredHighlightEnd: width
-                highlightMoveDuration: Theme.reducedMotion ? 0 : 280
-                boundsBehavior: Flickable.DragAndOvershootBounds
-                boundsMovement: Flickable.FollowBoundsBehavior
-                flickDeceleration: Theme.flickDeceleration
-                maximumFlickVelocity: Theme.flickMaxVelocity
-                rebound: Transition {
-                    NumberAnimation {
-                        properties: "x,y"
-                        duration: Theme.elasticReboundMs
-                        easing.type: Easing.OutQuint
+            // Folder Tab Strip (active tab sits flush at y = tabStrip.height with openBottom: true)
+            Item {
+                id: tabStrip
+                objectName: "homeDrawerTabStrip"
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: root.drawerTabMetrics.activeH
+                z: 2
+
+                Flickable {
+                    id: tabFlick
+                    objectName: "homeDrawerTabFlick"
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    anchors.right: sortBadge.visible ? sortBadge.left : parent.right
+                    anchors.rightMargin: sortBadge.visible ? 10 : 0
+                    contentWidth: tabRow.implicitWidth
+                    contentHeight: height
+                    flickableDirection: Flickable.HorizontalFlick
+                    boundsBehavior: Flickable.DragAndOvershootBounds
+                    boundsMovement: Flickable.FollowBoundsBehavior
+                    flickDeceleration: Theme.flickDeceleration
+                    maximumFlickVelocity: Theme.flickMaxVelocity
+                    clip: true
+                    interactive: contentWidth > width
+
+                    rebound: Transition {
+                        NumberAnimation {
+                            properties: "x,y"
+                            duration: Theme.elasticReboundMs
+                            easing.type: Easing.OutQuint
+                        }
                     }
-                }
-                clip: true
-                interactive: root.isHomeVisible && root.activeFolder === null && root.quickActionApp === null
-                model: root.pages
 
-                onCurrentIndexChanged: {
-                    if (currentIndex >= 0 && currentIndex < root.pages.length && root.currentPage !== currentIndex) {
-                        root._syncingPageFromView = true;
-                        root.currentPage = currentIndex;
-                        root._syncingPageFromView = false;
-                    }
-                }
+                    onContentXChanged: root._updateActiveTabGap()
+                    onWidthChanged: root._updateActiveTabGap()
 
-                delegate: Item {
-                    id: pageDelegate
-                    required property var modelData
-                    width: pageListView.width
-                    height: pageListView.height
+                    Row {
+                        id: tabRow
+                        anchors.bottom: parent.bottom
+                        height: parent.height
+                        spacing: root.drawerTabMetrics.gap
 
-                    Grid {
-                        id: appGrid
-                        anchors.top: parent.top
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        columns: root.metrics.appColumns
-                        columnSpacing: root.metrics.appColGap
-                        rowSpacing: root.metrics.appRowGap
-
-                        readonly property real cellWidth: Math.max(
-                            72,
-                            Math.floor((width - (columns - 1) * columnSpacing) / Math.max(1, columns))
-                        )
+                        onWidthChanged: root._updateActiveTabGap()
 
                         Repeater {
-                            model: root._toList(pageDelegate.modelData)
+                            id: tabRepeater
+                            model: root.drawerTabs
 
                             delegate: Item {
-                                id: tile
+                                id: tabBtn
                                 required property var modelData
-                                width: appGrid.cellWidth
-                                height: root.metrics.appRowHeight
+                                required property int index
 
-                                Column {
+                                readonly property string tabId: String(tabBtn.modelData.id)
+                                readonly property bool isActive: tabId === root.activeTab
+                                readonly property int tabCount: {
+                                    const c = root.tabCounts[tabId];
+                                    return (typeof c === "number") ? c : 0;
+                                }
+
+                                objectName: "homeDrawerTab_" + tabId
+                                anchors.bottom: parent.bottom
+                                width: Math.max(
+                                    root.drawerTabMetrics.minW,
+                                    tabInnerRow.implicitWidth + root.drawerTabMetrics.padH * 2
+                                )
+                                height: isActive ? root.drawerTabMetrics.activeH : root.drawerTabMetrics.idleH
+
+                                onXChanged: if (isActive) Qt.callLater(root._updateActiveTabGap)
+                                onWidthChanged: if (isActive) Qt.callLater(root._updateActiveTabGap)
+
+                                ChamferSurface {
+                                    anchors.fill: parent
+                                    chamferTL: true
+                                    chamferTR: true
+                                    chamferBL: false
+                                    chamferBR: false
+                                    chamferSize: Theme.chamferSm
+                                    fillColor: tabBtn.isActive ? Theme.drawerFill : Theme.tabIdleFill
+                                    borderColor: tabBtn.isActive ? Theme.hairlineOuter : Theme.hairlineInner
+                                    borderWidth: Theme.borderWidth
+                                    openBottom: true
+                                    topSparkActive: tabBtn.isActive
+                                    sparkColor: Theme.sparkAmber
+                                }
+
+                                Row {
+                                    id: tabInnerRow
                                     anchors.centerIn: parent
+                                    anchors.verticalCenterOffset: tabBtn.isActive ? 1 : 0
                                     spacing: 8
-                                    scale: tileMouse.pressed ? 0.90 : 1.0
-
-                                    Behavior on scale {
-                                        NumberAnimation {
-                                            duration: Theme.motionFast
-                                            easing.type: Easing.OutCubic
-                                        }
-                                    }
-
-                                    // Folder squircle preview (2x2 real mini AppIcons)
-                                    Rectangle {
-                                        objectName: "homeFolderPreview"
-                                        visible: !!tile.modelData.isFolder
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 60
-                                        height: 60
-                                        radius: 16
-                                        color: Theme.surfaceTonal
-                                        border.width: 1
-                                        border.color: Theme.hairline
-
-                                        Grid {
-                                            anchors.fill: parent
-                                            anchors.margins: 8
-                                            columns: 2
-                                            rows: 2
-                                            spacing: 4
-
-                                            Repeater {
-                                                model: root._toList(tile.modelData.apps).slice(0, 4)
-                                                delegate: AppIcon {
-                                                    required property var modelData
-                                                    appId: String((modelData && modelData.id) || "")
-                                                    label: String((modelData && modelData.name) || "")
-                                                    iconSource: String((modelData && modelData.iconSource) || "")
-                                                    iconSize: 20
-                                                    badgeCount: 0
-                                                    isAndroid: false
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // Standard Linux or Droidloom Android app squircle
-                                    AppIcon {
-                                        visible: !tile.modelData.isFolder
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        appId: String(tile.modelData.id || "")
-                                        label: String(tile.modelData.name || "")
-                                        iconSource: String(tile.modelData.iconSource || "")
-                                        iconSize: 60
-                                        isAndroid: root.showAndroidBadge && !!tile.modelData.isAndroid
-                                        badgeCount: root.notificationService
-                                            ? root.notificationService.badgeCountFor(String(tile.modelData.id || ""))
-                                            : 0
-                                    }
 
                                     Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        width: Math.max(72, tile.width - 8)
-                                        horizontalAlignment: Text.AlignHCenter
-                                        text: String(tile.modelData.name || "")
-                                        color: Theme.ink
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 12
-                                        font.weight: Font.Medium
-                                        wrapMode: Text.Wrap
-                                        maximumLineCount: 2
-                                        elide: Text.ElideRight
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: String(tabBtn.modelData.label)
+                                        color: tabBtn.isActive ? Theme.chalkText : Theme.flintTextMuted
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: Math.round(root.drawerTabMetrics.fontPx)
+                                        font.weight: tabBtn.isActive ? Font.Bold : Font.DemiBold
+                                        font.letterSpacing: 0.8
+                                    }
+
+                                    Rectangle {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: Math.max(20, tabCountText.implicitWidth + 10)
+                                        height: Math.round(root.drawerTabMetrics.countPx) + 6
+                                        color: tabBtn.isActive ? Theme.chalkSurface : Theme.flintWell
+                                        border.width: tabBtn.isActive ? 0 : Theme.borderWidth
+                                        border.color: Theme.hairlineInner
+
+                                        Text {
+                                            id: tabCountText
+                                            anchors.centerIn: parent
+                                            text: String(tabBtn.tabCount)
+                                            color: tabBtn.isActive ? Theme.inkOnChalk : Theme.flintTextMuted
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: Math.round(root.drawerTabMetrics.countPx)
+                                            font.weight: Font.Bold
+                                            font.features: ({ "tnum": 1 })
+                                        }
                                     }
                                 }
 
                                 MouseArea {
-                                    id: tileMouse
                                     anchors.fill: parent
-                                    pressAndHoldInterval: 420
-                                    property bool _held: false
-                                    onPressed: _held = false
-                                    onPressAndHold: {
-                                        if (!tile.modelData.isFolder) {
-                                            _held = true;
-                                            root.openQuickActions(tile.modelData);
-                                        }
-                                    }
-                                    onClicked: {
-                                        if (_held) {
-                                            _held = false;
-                                            return;
-                                        }
-                                        if (tile.modelData.isFolder) {
-                                            root.openFolder(tile.modelData);
-                                        } else {
-                                            root._launch(tile.modelData);
-                                        }
-                                    }
+                                    onClicked: root.setActiveTab(tabBtn.tabId)
                                 }
                             }
                         }
                     }
                 }
-            }
-        }
 
-        // ==================== PAGE INDICATOR DOTS ====================
-        Row {
-            id: pageDots
-            objectName: "homePageDots"
-            anchors.bottom: parent.bottom
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 7
-            height: 10
-            opacity: root.isHomeVisible ? 1.0 : 0.0
-            enabled: root.isHomeVisible
+                // Right-aligned A->Z sort readout (hidden on compact portrait widths so tabs keep space).
+                ChamferSurface {
+                    id: sortBadge
+                    visible: !root.isPortrait && parent.width >= 760
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 6
+                    width: sortBadgeRow.implicitWidth + 18
+                    height: Profile.isTablet ? 30 : 24
+                    chamferSize: Theme.chamferSm
+                    fillColor: Theme.flintWell
+                    borderColor: Theme.hairlineOuter
+                    borderWidth: Theme.borderWidth
 
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Theme.reducedMotion ? 0 : 180
-                    easing.type: Easing.OutCubic
+                    Row {
+                        id: sortBadgeRow
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "A→Z"
+                            color: Theme.sparkAmber
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                            font.letterSpacing: 0.8
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "// " + root.drawerApps.length
+                            color: Theme.flintTextMuted
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                            font.features: ({ "tnum": 1 })
+                        }
+                    }
                 }
             }
 
-            Repeater {
-                model: root.pages.length
-                delegate: Rectangle {
-                    id: dotItem
-                    required property int index
-                    width: dotItem.index === root.currentPage ? 20 : 6
-                    height: 6
-                    radius: 3
-                    color: dotItem.index === root.currentPage
-                        ? (Theme.isLight ? Theme.accent : Theme.inkHi)
-                        : Theme.inkFaint
+            // Physically joined semi-transparent drawer body (0px overlap -> zero double-blending seam, zero blur).
+            Item {
+                id: drawerBody
+                objectName: "homeDrawerBody"
+                anchors.top: tabStrip.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                z: 1
 
-                    MouseArea {
+                ChamferSurface {
+                    id: drawerFrame
+                    objectName: "homeDrawerFrame"
+                    anchors.fill: parent
+                    chamferTL: !root._drawerHasGap || root._tabGapStart > Theme.chamferLg
+                    chamferTR: !root._drawerHasGap || root._tabGapEnd < width - Theme.chamferLg
+                    chamferBL: true
+                    chamferBR: true
+                    chamferSize: Theme.chamferLg
+                    fillColor: Theme.drawerFill
+                    borderColor: Theme.hairlineOuter
+                    borderWidth: Theme.borderWidth
+                    insetHairline: false
+                    topGapStart: root._tabGapStart
+                    topGapEnd: root._tabGapEnd
+
+                    onWidthChanged: Qt.callLater(root._updateActiveTabGap)
+                }
+
+                // Looping horizontal swipe anywhere on the drawer body (coexists with vertical GridView scroll).
+                DragHandler {
+                    id: drawerSwipeDrag
+                    objectName: "homeDrawerSwipeDrag"
+                    target: null
+                    enabled: root.isHomeVisible && root.activeFolder === null && root.quickActionApp === null
+                    xAxis.enabled: true
+                    yAxis.enabled: false
+                    dragThreshold: 14
+                    acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
+
+                    onActiveChanged: {
+                        if (active) {
+                            root._swipeStartX = centroid.pressPosition.x;
+                            root._swipeStartY = centroid.pressPosition.y;
+                            root._swipeFired = false;
+                        } else {
+                            if (!root._swipeFired) {
+                                root.handleDrawerSwipe(
+                                    centroid.position.x - root._swipeStartX,
+                                    centroid.position.y - root._swipeStartY
+                                );
+                            }
+                            root._swipeFired = false;
+                        }
+                    }
+
+                    onActiveTranslationChanged: {
+                        if (!active || root._swipeFired) return;
+                        root.handleDrawerSwipe(
+                            centroid.position.x - root._swipeStartX,
+                            centroid.position.y - root._swipeStartY
+                        );
+                    }
+                }
+
+                // Concise error banner when Droidloom uninstall fails.
+                ChamferSurface {
+                    id: uninstallBanner
+                    objectName: "homeUninstallErrorBanner"
+                    visible: root.uninstallBannerText.length > 0
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.topMargin: 12
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 16
+                    height: Math.max(40, uninstallBannerRow.implicitHeight + 16)
+                    chamferSize: Theme.chamferSm
+                    fillColor: Theme.dangerBg
+                    borderColor: Theme.dangerOxide
+                    borderWidth: Theme.borderWidth
+                    z: 5
+
+                    Row {
+                        id: uninstallBannerRow
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 8
+                        spacing: 10
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.max(80, parent.width - 44)
+                            text: root.uninstallBannerText
+                            color: Theme.dangerOxide
+                            font.family: Theme.fontMono
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                        }
+
+                        IconButton {
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconText: "󰅖"
+                            variant: "ghost"
+                            buttonSize: 28
+                            accessibleLabel: "Dismiss uninstall error"
+                            onClicked: root.dismissUninstallError()
+                        }
+                    }
+                }
+
+                Item {
+                    id: drawerGridWrap
+                    anchors.top: uninstallBanner.visible ? uninstallBanner.bottom : parent.top
+                    anchors.topMargin: uninstallBanner.visible ? 8 : 16
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 12
+                    anchors.left: parent.left
+                    anchors.leftMargin: 16
+                    anchors.right: scrollRail.left
+                    anchors.rightMargin: 10
+                    clip: true
+
+                    GridView {
+                        id: drawerGrid
+                        objectName: "homeDrawerGrid"
                         anchors.fill: parent
-                        anchors.margins: -6
-                        onClicked: root.currentPage = dotItem.index
+                        transform: Translate { x: root._tabSlideOffset }
+                        model: root.drawerApps
+                        cellWidth: Math.max(76, Math.floor(width / root.drawerColumns))
+                        cellHeight: root.metrics.appRowHeight
+                        boundsBehavior: Flickable.DragAndOvershootBounds
+                        boundsMovement: Flickable.FollowBoundsBehavior
+                        flickableDirection: Flickable.VerticalFlick
+                        flickDeceleration: Theme.flickDeceleration
+                        maximumFlickVelocity: Theme.flickMaxVelocity
+                        interactive: root.isHomeVisible && root.activeFolder === null && root.quickActionApp === null
+                        clip: true
+
+                        rebound: Transition {
+                            NumberAnimation {
+                                properties: "x,y"
+                                duration: Theme.elasticReboundMs
+                                easing.type: Easing.OutQuint
+                            }
+                        }
+
+                        // Pull-to-Spotlight when overscrolling past contentY <= 0.
+                        onContentYChanged: {
+                            if (dragging && contentY <= -HomeLayoutModel.SPOTLIGHT_PULL_MIN_DY) {
+                                root._checkSpotlightPull(0, -contentY);
+                            }
+                        }
+
+                        onDraggingChanged: {
+                            if (!dragging) {
+                                root._spotlightFired = false;
+                            }
+                        }
+
+                        delegate: Item {
+                            id: tile
+                            required property var modelData
+
+                            width: drawerGrid.cellWidth
+                            height: drawerGrid.cellHeight
+
+                            readonly property bool isHighlighted: root.quickActionApp !== null
+                                && String(root.quickActionApp.id || "") === String(tile.modelData.id || "")
+
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 8
+                                opacity: tile.isHighlighted ? 0.0 : 1.0
+                                scale: tileMouse.pressed ? 0.90 : 1.0
+
+                                Behavior on scale {
+                                    NumberAnimation {
+                                        duration: Theme.snapFastMs
+                                        easing.type: Easing.OutCubic
+                                    }
+                                }
+
+                                // Colored app icon inside Architectural Mineral chamfered frame.
+                                AppIcon {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    appId: String(tile.modelData.id || "")
+                                    label: String(tile.modelData.name || "")
+                                    iconSource: String(tile.modelData.iconSource || "")
+                                    iconSize: Profile.isTablet ? 64 : 56
+                                    isAndroid: root.showAndroidBadge && !!tile.modelData.isAndroid
+                                    badgeCount: root.notificationService
+                                        ? root.notificationService.badgeCountFor(String(tile.modelData.id || ""))
+                                        : 0
+                                }
+
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: Math.max(68, tile.width - 10)
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: String(tile.modelData.name || tile.modelData.id || "")
+                                    color: Theme.chalkText
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 12
+                                    font.weight: Font.Medium
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            MouseArea {
+                                id: tileMouse
+                                anchors.fill: parent
+                                pressAndHoldInterval: 420
+                                property bool _held: false
+                                onPressed: _held = false
+                                onPressAndHold: {
+                                    _held = true;
+                                    const pos = tile.mapToItem(root, 0, 0);
+                                    root.openQuickActions(tile.modelData, {
+                                        x: pos.x,
+                                        y: pos.y,
+                                        width: tile.width,
+                                        height: tile.height
+                                    });
+                                }
+                                onClicked: {
+                                    if (_held) {
+                                        _held = false;
+                                        return;
+                                    }
+                                    root._launch(tile.modelData);
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        objectName: "homeDrawerEmptyLabel"
+                        visible: root.drawerApps.length === 0
+                        anchors.centerIn: parent
+                        text: "NO APPS IN " + root.activeTab
+                        color: Theme.flintTextMuted
+                        font.family: Theme.fontMono
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
+                        font.letterSpacing: 0.8
+                    }
+                }
+
+                // Thin right-edge mineral scroll rail with sparkAmber-topped thumb.
+                Rectangle {
+                    id: scrollRail
+                    objectName: "homeDrawerScrollRail"
+                    anchors.top: drawerGridWrap.top
+                    anchors.bottom: drawerGridWrap.bottom
+                    anchors.right: parent.right
+                    anchors.rightMargin: 10
+                    width: 6
+                    color: Theme.flintWell
+                    border.width: Theme.borderWidth
+                    border.color: Theme.hairlineInner
+                    opacity: drawerGrid.contentHeight > drawerGrid.height + 1 ? 1.0 : 0.35
+
+                    Rectangle {
+                        id: scrollThumb
+                        objectName: "homeDrawerScrollThumb"
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.leftMargin: 1
+                        anchors.rightMargin: 1
+                        readonly property real availH: Math.max(0, parent.height - 2)
+                        readonly property real rawRatio: drawerGrid.visibleArea.heightRatio
+                        readonly property real thumbH: Math.max(20, Math.min(availH, availH * (rawRatio > 0 && rawRatio <= 1 ? rawRatio : 1)))
+                        readonly property real maxTravel: Math.max(0, availH - thumbH)
+                        readonly property real scrollFrac: {
+                            const span = Math.max(0, drawerGrid.contentHeight - drawerGrid.height);
+                            if (span <= 0) return 0;
+                            return Math.max(0, Math.min(1, drawerGrid.contentY / span));
+                        }
+                        y: 1 + maxTravel * scrollFrac
+                        height: thumbH
+                        color: Theme.chalkSurface
+
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: Theme.sparkLineWidth
+                            color: Theme.sparkAmber
+                        }
                     }
                 }
             }
         }
     }
 
-    // ==================== FOLDER POPUP OVERLAY ====================
+    // ==================== FOLDER POPUP OVERLAY (COMPAT) ====================
     PopupScrim {
         anchors.fill: parent
+        z: 10
         active: root.isHomeVisible && root.activeFolder !== null
         onDismissed: root.closeFolder()
     }
 
-    Surface {
+    ChamferSurface {
         id: folderPopup
         objectName: "homeFolderPopup"
+        z: 25
         opacity: (root.isHomeVisible && root.activeFolder !== null) ? 1.0 : 0.0
         visible: opacity > 0.01
         enabled: root.isHomeVisible && root.activeFolder !== null
         anchors.centerIn: parent
         width: Math.min(parent.width - 48, 360)
-        height: folderCol.implicitHeight + 44
-        radius: 26
-        elevation: "panel"
+        height: folderCol.implicitHeight + 40
+        chamferSize: Theme.chamferLg
+        fillColor: Theme.flintBase
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        insetHairline: true
+        topSparkActive: true
 
         Behavior on opacity {
             NumberAnimation {
-                duration: Theme.reducedMotion ? 0 : 180
-                easing.type: Easing.OutCubic
+                duration: Theme.panelTransitionMs
+                easing.type: Easing.OutQuart
             }
         }
 
         Column {
             id: folderCol
             anchors.fill: parent
-            anchors.margins: 22
-            spacing: 16
+            anchors.margins: 20
+            spacing: 14
 
             Item {
                 width: parent.width
@@ -1079,10 +1721,11 @@ Item {
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.activeFolder ? String(root.activeFolder.name || "Folder") : ""
-                    color: Theme.inkHi
-                    font.family: Theme.fontSans
-                    font.pixelSize: 16
-                    font.weight: Font.DemiBold
+                    color: Theme.chalkText
+                    font.family: Theme.fontMono
+                    font.pixelSize: 14
+                    font.weight: Font.Bold
+                    font.letterSpacing: 0.8
                 }
 
                 IconButton {
@@ -1103,7 +1746,7 @@ Item {
                 rowSpacing: 14
 
                 Repeater {
-                    model: root.activeFolder ? root.activeFolder.apps : []
+                    model: root.activeFolder ? ListUtil.toArray(root.activeFolder.apps) : []
                     delegate: Item {
                         id: fTile
                         required property var modelData
@@ -1128,7 +1771,7 @@ Item {
                                 width: 88
                                 horizontalAlignment: Text.AlignHCenter
                                 text: String(fTile.modelData.name || "")
-                                color: Theme.ink
+                                color: Theme.chalkText
                                 font.family: Theme.fontSans
                                 font.pixelSize: 12
                                 elide: Text.ElideRight
@@ -1145,39 +1788,144 @@ Item {
         }
     }
 
-    // ==================== LONG-PRESS QUICK ACTIONS POPOVER ====================
+    // ==================== IPADOS LONG-PRESS CONTEXT MENU (TILE ABOVE SCRIM) ====================
     PopupScrim {
+        id: quickActionScrim
+        objectName: "homeQuickActionScrim"
         anchors.fill: parent
+        z: 10
         active: root.isHomeVisible && root.quickActionApp !== null
         onDismissed: root.closeQuickActions()
     }
 
-    Surface {
-        id: quickActionPopup
-        objectName: "homeQuickActionPopup"
+    // Highlighted tile cloned directly under root at z: 20 so it escapes drawerGrid clip & sits above scrim.
+    ChamferSurface {
+        id: quickActionHighlightTile
+        objectName: "homeQuickActionHighlightTile"
+        z: 20
+        readonly property bool hasAnchor: root._quickActionAnchorRect !== null
+        readonly property real tileW: hasAnchor ? root._quickActionAnchorRect.width : 116
+        readonly property real tileH: hasAnchor ? root._quickActionAnchorRect.height : 112
+        x: hasAnchor
+            ? Math.max(8, Math.min(root.width - tileW - 8, root._quickActionAnchorRect.x))
+            : Math.round((root.width - tileW) * 0.5)
+        y: hasAnchor
+            ? Math.max(8, Math.min(root.height - tileH - 8, root._quickActionAnchorRect.y))
+            : Math.max(24, quickActionPopup.y - tileH - 12)
+        width: tileW
+        height: tileH
         opacity: (root.isHomeVisible && root.quickActionApp !== null) ? 1.0 : 0.0
         visible: opacity > 0.01
-        enabled: root.isHomeVisible && root.quickActionApp !== null
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 32, Math.max(268, quickActionCol.implicitWidth + 36))
-        height: quickActionCol.implicitHeight + 28
-        radius: 26
-        elevation: "panel"
+        scale: (root.isHomeVisible && root.quickActionApp !== null) ? 1.04 : 0.96
+        chamferSize: Theme.chamferMd
+        fillColor: Theme.flintPlate
+        borderColor: Theme.sparkAmber
+        borderWidth: Theme.borderWidth
+        topSparkActive: true
+        sparkColor: Theme.sparkAmber
 
         Behavior on opacity {
             NumberAnimation {
-                duration: Theme.reducedMotion ? 0 : 180
+                duration: Theme.snapFastMs
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        Behavior on scale {
+            NumberAnimation {
+                duration: Theme.snapFastMs
                 easing.type: Easing.OutCubic
             }
         }
 
         Column {
-            id: quickActionCol
             anchors.centerIn: parent
-            spacing: 12
+            spacing: 8
 
-            Row {
+            AppIcon {
                 anchors.horizontalCenter: parent.horizontalCenter
+                appId: root.quickActionApp ? String(root.quickActionApp.id || "") : ""
+                label: root.quickActionApp ? String(root.quickActionApp.name || "") : ""
+                iconSource: root.quickActionApp ? String(root.quickActionApp.iconSource || "") : ""
+                iconSize: Profile.isTablet ? 64 : 56
+                badgeCount: 0
+                isAndroid: root.showAndroidBadge && !!(root.quickActionApp && root.quickActionApp.isAndroid)
+            }
+
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.max(68, quickActionHighlightTile.width - 12)
+                horizontalAlignment: Text.AlignHCenter
+                text: root.quickActionApp ? String(root.quickActionApp.name || root.quickActionApp.id || "") : ""
+                color: Theme.chalkText
+                font.family: Theme.fontSans
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+                maximumLineCount: 1
+                elide: Text.ElideRight
+            }
+        }
+    }
+
+    // Floating mineral context menu popover at z: 30 (above scrim & highlighted tile).
+    ChamferSurface {
+        id: quickActionPopup
+        objectName: "homeQuickActionPopup"
+        z: 30
+        opacity: (root.isHomeVisible && root.quickActionApp !== null) ? 1.0 : 0.0
+        visible: opacity > 0.01
+        enabled: root.isHomeVisible && root.quickActionApp !== null
+        width: Math.min(parent.width - 32, Profile.isTablet ? 276 : 252)
+        height: quickActionCol.implicitHeight + 16
+        x: {
+            if (!root._quickActionAnchorRect) {
+                return Math.round((parent.width - width) * 0.5);
+            }
+            const centerX = root._quickActionAnchorRect.x + root._quickActionAnchorRect.width * 0.5;
+            const preferred = centerX - width * 0.5;
+            return Math.max(16, Math.min(parent.width - width - 16, preferred));
+        }
+        y: {
+            if (!root._quickActionAnchorRect) {
+                return Math.round((parent.height - height) * 0.5);
+            }
+            const belowY = root._quickActionAnchorRect.y + root._quickActionAnchorRect.height + 10;
+            if (belowY + height <= parent.height - 16) {
+                return belowY;
+            }
+            const aboveY = root._quickActionAnchorRect.y - height - 10;
+            if (aboveY >= 16) {
+                return aboveY;
+            }
+            return Math.max(16, Math.min(parent.height - height - 16, Math.round((parent.height - height) * 0.5)));
+        }
+        chamferSize: Theme.chamferMd
+        fillColor: Theme.flintBase
+        borderColor: Theme.hairlineOuter
+        borderWidth: Theme.borderWidth
+        insetHairline: true
+        topSparkActive: true
+        sparkColor: Theme.sparkAmber
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.panelTransitionMs
+                easing.type: Easing.OutQuart
+            }
+        }
+
+        Column {
+            id: quickActionCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 8
+            spacing: 4
+
+            // Header
+            Row {
+                width: parent.width
+                height: 36
                 spacing: 8
 
                 AppIcon {
@@ -1185,57 +1933,189 @@ Item {
                     appId: root.quickActionApp ? String(root.quickActionApp.id || "") : ""
                     label: root.quickActionApp ? String(root.quickActionApp.name || "") : ""
                     iconSource: root.quickActionApp ? String(root.quickActionApp.iconSource || "") : ""
-                    iconSize: 28
+                    iconSize: 26
                     badgeCount: 0
                     isAndroid: false
                 }
 
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, 240)
+                    width: Math.max(40, parent.width - 96)
                     text: root.quickActionApp ? String(root.quickActionApp.name || root.quickActionApp.id || "") : ""
-                    color: Theme.inkHi
+                    color: Theme.chalkText
                     font.family: Theme.fontSans
-                    font.pixelSize: 14
-                    font.weight: Font.DemiBold
+                    font.pixelSize: 13
+                    font.weight: Font.Bold
                     maximumLineCount: 1
                     elide: Text.ElideRight
                 }
+
+                InlayBadge {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: (root.quickActionApp && root.quickActionApp.isAndroid) ? "ANDROID" : "LINUX"
+                    active: !!(root.quickActionApp && root.quickActionApp.isAndroid)
+                    showCornerNotch: false
+                    fontPixelSize: 9
+                    horizontalPadding: 5
+                    verticalPadding: 2
+                }
             }
 
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 14
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Theme.hairlineInner
+            }
+
+            // Standard menu actions
+            Column {
+                visible: !root.confirmingUninstall
+                width: parent.width
+                spacing: 2
 
                 Repeater {
-                    model: [
-                        { action: "split", label: "Split View", icon: "󰤼" },
-                        { action: "slideover", label: "Slide Over", icon: "󰯌" },
-                        { action: "freeform", label: "Launch Floating", icon: "󰖲" }
-                    ]
+                    model: root.contextMenuItems
 
                     delegate: Column {
-                        id: qaBtn
+                        id: ctxEntry
                         required property var modelData
-                        spacing: 6
+                        width: parent.width
+                        spacing: 2
 
-                        IconButton {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            iconText: String(qaBtn.modelData.icon || "")
-                            variant: "tonal"
-                            buttonSize: 48
-                            accessibleLabel: String(qaBtn.modelData.label || "")
-                            onClicked: root._launchQuickAction(String(qaBtn.modelData.action || ""))
+                        Rectangle {
+                            visible: ctxEntry.modelData.action === "toggle-pin" || ctxEntry.modelData.action === "uninstall"
+                            width: parent.width
+                            height: 1
+                            color: Theme.hairlineInner
                         }
 
+                        ChamferSurface {
+                            objectName: "homeQuickActionItem_" + String(ctxEntry.modelData.action || "")
+                            width: parent.width
+                            height: Profile.isTablet ? 44 : 36
+                            chamferSize: Theme.chamferSm
+                            chamferTL: false
+                            chamferBL: false
+                            chamferBR: false
+                            fillColor: ctxMouse.pressed
+                                ? (ctxEntry.modelData.danger ? Theme.dangerBg : Theme.surfacePress)
+                                : (ctxMouse.containsMouse
+                                    ? (ctxEntry.modelData.danger ? Theme.dangerBg : Theme.flintPlate)
+                                    : "transparent")
+                            borderColor: "transparent"
+                            borderWidth: 0
+
+                            Row {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                spacing: 10
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 18
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: String(ctxEntry.modelData.icon || "")
+                                    color: ctxEntry.modelData.danger ? Theme.dangerOxide : Theme.chalkText
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 15
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.max(60, parent.width - 28)
+                                    text: String(ctxEntry.modelData.label || "")
+                                    color: ctxEntry.modelData.danger ? Theme.dangerOxide : Theme.chalkText
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 13
+                                    font.weight: ctxEntry.modelData.danger ? Font.DemiBold : Font.Medium
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            MouseArea {
+                                id: ctxMouse
+                                anchors.fill: parent
+                                hoverEnabled: !Profile.isTablet
+                                onClicked: root._launchQuickAction(String(ctxEntry.modelData.action || ""))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Two-step inline confirmation for Droidloom uninstall
+            Column {
+                id: uninstallConfirmBox
+                objectName: "homeUninstallConfirm"
+                visible: root.confirmingUninstall
+                width: parent.width
+                spacing: 10
+
+                Text {
+                    width: parent.width
+                    text: (root.quickActionApp ? String(root.quickActionApp.name || root.quickActionApp.id || "") : "")
+                        + " をアンインストールしますか？"
+                    color: Theme.chalkText
+                    font.family: Theme.fontSans
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                    wrapMode: Text.Wrap
+                }
+
+                Row {
+                    width: parent.width
+                    spacing: 8
+
+                    ChamferSurface {
+                        objectName: "homeUninstallCancelBtn"
+                        width: Math.floor((parent.width - 8) * 0.44)
+                        height: Profile.isTablet ? 44 : 36
+                        chamferSize: Theme.chamferSm
+                        fillColor: cancelMouse.pressed ? Theme.surfacePress : Theme.flintPlate
+                        borderColor: Theme.hairlineOuter
+                        borderWidth: Theme.borderWidth
+
                         Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: String(qaBtn.modelData.label || "")
-                            color: Theme.ink
+                            anchors.centerIn: parent
+                            text: "キャンセル"
+                            color: Theme.chalkText
                             font.family: Theme.fontSans
-                            font.pixelSize: 11
-                            font.weight: Font.Medium
-                            horizontalAlignment: Text.AlignHCenter
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+
+                        MouseArea {
+                            id: cancelMouse
+                            anchors.fill: parent
+                            onClicked: root.confirmingUninstall = false
+                        }
+                    }
+
+                    ChamferSurface {
+                        objectName: "homeUninstallExecuteBtn"
+                        width: parent.width - Math.floor((parent.width - 8) * 0.44) - 8
+                        height: Profile.isTablet ? 44 : 36
+                        chamferSize: Theme.chamferSm
+                        fillColor: execMouse.pressed
+                            ? Qt.rgba(Theme.dangerOxide.r, Theme.dangerOxide.g, Theme.dangerOxide.b, 0.34)
+                            : Theme.dangerBg
+                        borderColor: Theme.dangerOxide
+                        borderWidth: Theme.borderWidth
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "アンインストール実行"
+                            color: Theme.dangerOxide
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.Bold
+                        }
+
+                        MouseArea {
+                            id: execMouse
+                            anchors.fill: parent
+                            onClicked: root._executeUninstall()
                         }
                     }
                 }

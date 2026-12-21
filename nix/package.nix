@@ -172,6 +172,12 @@ let
         gnused
       ];
     }
+    {
+      name = "pale-flint-droidloom-uninstall";
+      src = "helpers/droidloom-uninstall";
+      interpreter = "${python3}/bin/python3";
+      origShebang = "#!/usr/bin/env python3";
+    }
   ];
 
   qsWrappers = [

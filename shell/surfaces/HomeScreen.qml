@@ -16,12 +16,15 @@ PanelWindow {
     property var mprisService: null
     property var powerService: null
     property var notificationService: null
+    property var dockController: null
+    property var droidloomService: null
     property var calendarEvents: []
     property bool isHomeVisible: true
     property bool tailscaleConnected: false
     property string weatherSummary: ""
     property int attosJobsRunning: 0
 
+    property alias activeTab: content.activeTab
     property alias currentPage: content.currentPage
     property alias activeFolder: content.activeFolder
     property alias quickActionApp: content.quickActionApp
@@ -31,6 +34,7 @@ PanelWindow {
     signal attosJobsRequested()
     signal spotlightRequested()
     signal appLaunched(string appId)
+    signal launchActionRequested(string appId, string action)
 
     visible: Profile.homeScreenEnabled
 
@@ -54,6 +58,14 @@ PanelWindow {
         content.closeFolder();
     }
 
+    function setActiveTab(tabId) {
+        return content.setActiveTab(tabId);
+    }
+
+    function stepTab(delta) {
+        return content.stepTab(delta);
+    }
+
     function nextPage() {
         content.nextPage();
     }
@@ -69,6 +81,8 @@ PanelWindow {
         mprisService: root.mprisService
         powerService: root.powerService
         notificationService: root.notificationService
+        dockController: root.dockController
+        droidloomService: root.droidloomService
         calendarEvents: root.calendarEvents
         isHomeVisible: root.isHomeVisible
         tailscaleConnected: root.tailscaleConnected
@@ -80,5 +94,6 @@ PanelWindow {
         onAttosJobsRequested: root.attosJobsRequested()
         onSpotlightRequested: root.spotlightRequested()
         onAppLaunched: function(appId) { root.appLaunched(appId); }
+        onLaunchActionRequested: function(appId, action) { root.launchActionRequested(appId, action); }
     }
 }

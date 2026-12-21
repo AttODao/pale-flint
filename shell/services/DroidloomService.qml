@@ -21,8 +21,13 @@ Scope {
     property bool running: false
     property bool busy: false
     property bool available: false
+    property bool uninstallBusy: false
+    property string lastUninstallError: ""
     property string statusText: "Stopped"
     property string _statusBuf: ""
+    property string _uninstallAppId: ""
+    property string _uninstallStdout: ""
+    property string _uninstallStderr: ""
     property bool _unitConfirmedAbsent: false
 
     readonly property bool enabled: !Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.enabled !== false
@@ -49,6 +54,7 @@ Scope {
     }
 
     signal statusChanged(bool isRunning)
+    signal uninstallFinished(string appId, bool ok, string message)
 
     function _resolveDesktopDir() {
         const raw = configuredDesktopDir;
@@ -164,6 +170,49 @@ Scope {
         else start();
     }
 
+    function resolveAndroidPackage(appEntry) {
+        if (!appEntry || !appEntry.isAndroid) return "";
+        const directPkg = String(appEntry.androidPackage || "").trim();
+        if (directPkg.length > 0) return directPkg;
+        const appId = String(appEntry.id || "").trim();
+        if (appId.toLowerCase().indexOf("droidloom-") === 0) {
+            return appId.slice("droidloom-".length).trim();
+        }
+        return "";
+    }
+
+    function clearUninstallError() {
+        lastUninstallError = "";
+    }
+
+    function uninstallApp(appEntry) {
+        const appId = (appEntry && appEntry.id) ? String(appEntry.id) : "";
+        if (!appEntry || !appEntry.isAndroid) {
+            const msg = "Only Droidloom Android apps can be uninstalled.";
+            lastUninstallError = msg;
+            uninstallFinished(appId, false, msg);
+            return false;
+        }
+        if (uninstallBusy || uninstallProc.running) {
+            return false;
+        }
+        const pkg = resolveAndroidPackage(appEntry);
+        if (!pkg || pkg.charAt(0) === "-" || pkg.length > 255 || !/^[A-Za-z0-9._-]+$/.test(pkg)) {
+            const errMsg = "Missing or invalid Android package name.";
+            lastUninstallError = errMsg;
+            uninstallFinished(appId, false, errMsg);
+            return false;
+        }
+        lastUninstallError = "";
+        _uninstallStdout = "";
+        _uninstallStderr = "";
+        _uninstallAppId = appId;
+        uninstallBusy = true;
+        uninstallProc.command = ["pale-flint-droidloom-uninstall", pkg];
+        uninstallProc.running = true;
+        return true;
+    }
+
     onAppRegistryChanged: _syncHooks()
     onNotificationServiceChanged: _syncHooks()
     onConfiguredDesktopDirChanged: _syncHooks()
@@ -216,6 +265,48 @@ Scope {
             root.refreshStatus(true);
             if (root.appRegistry) {
                 root.appRegistry.refreshExtraApps();
+            }
+        }
+    }
+
+    Process {
+        id: uninstallProc
+        stdout: SplitParser {
+            onRead: function(line) {
+                const text = String(line || "").trim();
+                if (!text) return;
+                root._uninstallStdout = root._uninstallStdout.length > 0
+                    ? (root._uninstallStdout + "\n" + text)
+                    : text;
+            }
+        }
+        stderr: SplitParser {
+            onRead: function(line) {
+                const text = String(line || "").trim();
+                if (!text) return;
+                root._uninstallStderr = root._uninstallStderr.length > 0
+                    ? (root._uninstallStderr + "\n" + text)
+                    : text;
+            }
+        }
+        onExited: function(exitCode) {
+            const appId = root._uninstallAppId;
+            const outMsg = root._uninstallStdout.trim();
+            const errMsg = root._uninstallStderr.trim();
+            root._uninstallAppId = "";
+            root._uninstallStdout = "";
+            root._uninstallStderr = "";
+            root.uninstallBusy = false;
+            if (exitCode === 0) {
+                root.lastUninstallError = "";
+                if (root.appRegistry && typeof root.appRegistry.refreshExtraApps === "function") {
+                    root.appRegistry.refreshExtraApps();
+                }
+                root.uninstallFinished(appId, true, outMsg || "Uninstalled.");
+            } else {
+                const failure = errMsg || outMsg || ("Uninstall failed (exit " + exitCode + ").");
+                root.lastUninstallError = failure;
+                root.uninstallFinished(appId, false, failure);
             }
         }
     }

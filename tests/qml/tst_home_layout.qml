@@ -113,4 +113,21 @@ TestCase {
         compare(HomeLayoutModel.shouldTriggerSpotlightPull(-40, 48), false); // 48 <= 50
         compare(HomeLayoutModel.shouldTriggerSpotlightPull(40, 51), true);   // 51 > 50
     }
+
+    function test_entries_preserve_categories_and_android_package() {
+        const apps = [
+            {
+                id: "droidloom-moe.low.arc",
+                name: "Arcaea",
+                isAndroid: true,
+                categories: ["X-Droidloom", "Game"],
+                androidPackage: "moe.low.arc"
+            }
+        ];
+        const entries = HomeLayoutModel.buildHomeEntries(apps, []);
+        compare(entries.length, 1);
+        compare(entries[0].isAndroid, true);
+        compare(entries[0].app.androidPackage, "moe.low.arc");
+        compare(entries[0].app.categories, ["X-Droidloom", "Game"]);
+    }
 }

@@ -102,6 +102,7 @@ Scope {
             const isAndroidEntry = entryId.toLowerCase().indexOf("droidloom-") === 0
                 || droidloomCat
                 || execStr.indexOf("droidloomctl") >= 0;
+            const androidPkg = _deriveAndroidPackage(entryId, "", isAndroidEntry);
             result.push({
                 id: entryId,
                 name: String(entry.name || entryId),
@@ -111,9 +112,11 @@ Scope {
                 iconSource: entry.icon ? Quickshell.iconPath(entry.icon, true) : "",
                 execString: execStr,
                 startupWMClass: wmClass,
+                categories: cats,
                 noDisplay: false,
                 pinned: !!pinnedSet[entryId],
                 isAndroid: isAndroidEntry,
+                androidPackage: androidPkg,
                 entry: entry
             });
         }
@@ -123,22 +126,38 @@ Scope {
             const ex = extraList[j];
             if (!ex || !ex.id || seen[ex.id] || ex.noDisplay) continue;
             seen[ex.id] = true;
+            const exId = String(ex.id);
+            const exAndroid = !!ex.isAndroid;
             result.push({
-                id: String(ex.id),
-                name: String(ex.name || ex.id),
+                id: exId,
+                name: String(ex.name || exId),
                 genericName: String(ex.genericName || ""),
                 comment: String(ex.comment || ""),
                 icon: String(ex.icon || ""),
                 iconSource: ex.iconSource || (ex.icon ? Quickshell.iconPath(ex.icon, true) : ""),
                 execString: String(ex.execString || ""),
                 startupWMClass: String(ex.startupWMClass || ex.startupClass || ""),
+                categories: ListUtil.toArray(ex.categories),
                 noDisplay: false,
-                pinned: !!pinnedSet[String(ex.id)],
-                isAndroid: !!ex.isAndroid,
+                pinned: !!pinnedSet[exId],
+                isAndroid: exAndroid,
+                androidPackage: _deriveAndroidPackage(exId, ex.androidPackage, exAndroid),
                 entry: null
             });
         }
         return result;
+    }
+
+    function _deriveAndroidPackage(entryId, explicitPkg, isAndroid) {
+        const directPkg = String(explicitPkg || "").trim();
+        if (directPkg.length > 0) {
+            return directPkg;
+        }
+        const idStr = String(entryId || "").trim();
+        if (isAndroid && idStr.toLowerCase().indexOf("droidloom-") === 0) {
+            return idStr.slice("droidloom-".length).trim();
+        }
+        return "";
     }
 
     signal appLaunched(string appId)
@@ -241,18 +260,33 @@ Scope {
 
         const direct = DesktopEntries.byId(key) || DesktopEntries.heuristicLookup(key);
         if (direct) {
+            const directId = String(direct.id || key);
+            const directExec = String(direct.execString || "");
+            const directCats = ListUtil.toArray(direct.categories);
+            let directDroidloomCat = false;
+            for (let dc = 0; dc < directCats.length; dc++) {
+                if (String(directCats[dc] || "").toLowerCase().indexOf("droidloom") >= 0) {
+                    directDroidloomCat = true;
+                    break;
+                }
+            }
+            const directAndroid = directId.toLowerCase().indexOf("droidloom-") === 0
+                || directDroidloomCat
+                || directExec.indexOf("droidloomctl") >= 0;
             return {
-                id: String(direct.id || key),
+                id: directId,
                 name: String(direct.name || key),
                 genericName: String(direct.genericName || ""),
                 comment: String(direct.comment || ""),
                 icon: String(direct.icon || ""),
                 iconSource: direct.icon ? Quickshell.iconPath(direct.icon, true) : "",
-                execString: String(direct.execString || ""),
+                execString: directExec,
                 startupWMClass: String(direct.startupClass || ""),
+                categories: directCats,
                 noDisplay: !!direct.noDisplay,
                 pinned: pinnedIds.indexOf(key) >= 0,
-                isAndroid: false,
+                isAndroid: directAndroid,
+                androidPackage: _deriveAndroidPackage(directId, "", directAndroid),
                 entry: direct
             };
         }
@@ -477,7 +511,8 @@ Scope {
             "/^Categories=/ && !cats { cats=substr($0, 12) } " +
             "/^X-Droidloom-Managed=/ && !dm { dm=substr($0, 21) } " +
             "/^StartupWMClass=/ && !wm { wm=substr($0, 16) } " +
-            "END { printf \"%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n\", id, name, exec_s, icon, nodisp, cats, dm, wm }" +
+            "/^X-Droidloom-Package=/ && !pkg { pkg=substr($0, 21) } " +
+            "END { printf \"%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n\", id, name, exec_s, icon, nodisp, cats, dm, wm, pkg }" +
             "' \"$f\"; " +
             "done; done",
             "sh"
@@ -495,20 +530,32 @@ Scope {
                 const parts = String(line || "").split("\t");
                 if (parts.length < 3 || !parts[0]) return;
                 if (String(parts[4] || "").toLowerCase() === "true") return;
+                const rawCats = String(parts[5] || "");
+                const rawCatParts = rawCats.split(";");
+                const cats = [];
+                for (let ci = 0; ci < rawCatParts.length; ci++) {
+                    const tok = String(rawCatParts[ci] || "").trim();
+                    if (tok.length > 0) cats.push(tok);
+                }
                 const lowerId = String(parts[0]).toLowerCase();
                 const lowerExec = String(parts[2] || "").toLowerCase();
-                const lowerCats = String(parts[5] || "").toLowerCase();
+                const lowerCats = rawCats.toLowerCase();
                 const lowerDm = String(parts[6] || "").toLowerCase();
+                const explicitPkg = String(parts[8] || "").trim();
+                const isAndroidEntry = lowerId.indexOf("droidloom") >= 0
+                    || lowerExec.indexOf("droidloomctl") >= 0
+                    || lowerCats.indexOf("droidloom") >= 0
+                    || lowerDm === "true"
+                    || explicitPkg.length > 0;
                 root._pendingExtra.push({
                     id: parts[0],
                     name: parts[1] || parts[0],
                     execString: parts[2] || "",
                     icon: parts[3] || "",
                     startupWMClass: parts[7] || "",
-                    isAndroid: lowerId.indexOf("droidloom") >= 0
-                        || lowerExec.indexOf("droidloomctl") >= 0
-                        || lowerCats.indexOf("droidloom") >= 0
-                        || lowerDm === "true"
+                    categories: cats,
+                    androidPackage: root._deriveAndroidPackage(parts[0], explicitPkg, isAndroidEntry),
+                    isAndroid: isAndroidEntry
                 });
             }
         }

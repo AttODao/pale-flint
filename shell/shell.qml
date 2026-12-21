@@ -903,12 +903,19 @@ ShellRoot {
         }
     }
 
+    DockController {
+        id: homeDockCtrl
+        isHomeVisible: root.isHomeVisible
+    }
+
     HomeScreen {
         id: homeScreen
         appRegistry: appRegistrySvc
         mprisService: mprisSvc
         powerService: powerSvc
         notificationService: notificationSvc
+        dockController: homeDockCtrl
+        droidloomService: droidloomSvc
         calendarEvents: calDavSvc.events
         tailscaleConnected: tailscaleSvc.connected
         attosJobsRunning: attosJobsSvc.count

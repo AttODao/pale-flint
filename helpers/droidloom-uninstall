@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Send a Droidloom uninstall request over /run/droidloom/control.sock.
+
+Usage: droidloom-uninstall <package> [--user <uid>]
+
+UNVERIFIED WIRE SCHEMA ASSUMPTION:
+`droidloomctl` does not expose an `uninstall` subcommand. Binary strings in
+`droidloom-0.1.0-67` confirm a JSON `application_action` command on
+`/run/droidloom/control.sock` with action variants including `uninstall`,
+`clear_cache`, `clear_data`, and `restrict_background` (fields include
+`action`, `package`, `user`), NOT confirmed against upstream source or a live
+`droidloomd` daemon. Framing (newline-delimited JSON) and response envelope
+fields (`ok` / `success` / `status` / `error`) are inferred conservatively:
+this helper NEVER silently fakes success and exits non-zero on missing socket,
+permission denied, timeout, empty reply, non-JSON reply, or unconfirmed/error
+responses.
+"""
+
+import argparse
+import json
+import os
+import re
+import socket
+import stat
+import sys
+
+SOCKET_PATH = "/run/droidloom/control.sock"
+PACKAGE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+CONNECT_TIMEOUT_SEC = 5.0
+READ_TIMEOUT_SEC = 15.0
+MAX_RESPONSE_BYTES = 65536
+
+
+def validate_package(package: str) -> str:
+    pkg = (package or "").strip()
+    if not pkg or len(pkg) > 255 or pkg.startswith("-") or not PACKAGE_RE.fullmatch(pkg):
+        raise ValueError(f"invalid Android package name: {package!r}")
+    return pkg
+
+
+def validate_user(raw_user: int) -> int:
+    if raw_user < 0:
+        raise ValueError(f"invalid user id (must be >= 0): {raw_user}")
+    return raw_user
+
+
+def _truncate(text: str, limit: int = 200) -> str:
+    clean = " ".join(text.split())
+    if len(clean) <= limit:
+        return clean
+    return clean[:limit] + "..."
+
+
+def send_uninstall_request(package: str, user: int) -> tuple[bool, str]:
+    if not os.path.exists(SOCKET_PATH):
+        return (
+            False,
+            f"Droidloom control socket not found at {SOCKET_PATH} (is droidloomd running?).",
+        )
+
+    try:
+        st = os.stat(SOCKET_PATH)
+    except OSError as exc:
+        return (False, f"Cannot stat {SOCKET_PATH}: {exc}")
+
+    if not stat.S_ISSOCK(st.st_mode):
+        return (False, f"{SOCKET_PATH} exists but is not a Unix domain socket.")
+
+    if not os.access(SOCKET_PATH, os.W_OK):
+        return (False, f"Permission denied writing to {SOCKET_PATH}.")
+
+    payload = {
+        "command": "application_action",
+        "action": "uninstall",
+        "package": package,
+        "user": user,
+    }
+    wire_bytes = (json.dumps(payload, separators=(",", ":")) + "\n").encode("utf-8")
+
+    try:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    except OSError as exc:
+        return (False, f"Failed to create Unix socket client: {exc}")
+
+    try:
+        sock.settimeout(CONNECT_TIMEOUT_SEC)
+        sock.connect(SOCKET_PATH)
+        sock.sendall(wire_bytes)
+        try:
+            sock.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+
+        sock.settimeout(READ_TIMEOUT_SEC)
+        chunks: list[bytes] = []
+        total = 0
+        while total < MAX_RESPONSE_BYTES:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+            if b"\n" in chunk:
+                break
+    except PermissionError:
+        return (False, f"Permission denied connecting to {SOCKET_PATH}.")
+    except FileNotFoundError:
+        return (False, f"Droidloom control socket disappeared at {SOCKET_PATH}.")
+    except ConnectionRefusedError:
+        return (False, f"Connection refused by {SOCKET_PATH} (is droidloomd active?).")
+    except TimeoutError:
+        return (False, f"Timed out waiting for response from {SOCKET_PATH}.")
+    except OSError as exc:
+        return (False, f"Socket error communicating with {SOCKET_PATH}: {exc}")
+    finally:
+        sock.close()
+
+    raw_text = b"".join(chunks).decode("utf-8", errors="replace").strip()
+    if not raw_text:
+        return (
+            False,
+            "Droidloom returned an empty response; wire schema may differ or request was rejected.",
+        )
+
+    first_line = raw_text.splitlines()[0].strip()
+    try:
+        data = json.loads(raw_text)
+    except json.JSONDecodeError:
+        try:
+            data = json.loads(first_line)
+        except json.JSONDecodeError:
+            return (
+                False,
+                f"Droidloom returned non-JSON response: {_truncate(raw_text)}",
+            )
+
+    if not isinstance(data, dict):
+        return (
+            False,
+            f"Droidloom returned unexpected response shape: {_truncate(raw_text)}",
+        )
+
+    err_val = data.get("error")
+    if err_val is None:
+        err_val = data.get("err")
+    if err_val:
+        return (False, f"Droidloom rejected uninstall: {_truncate(str(err_val))}")
+
+    if data.get("ok") is False or data.get("success") is False:
+        detail = data.get("message") or data.get("reason") or _truncate(raw_text)
+        return (False, f"Droidloom uninstall failed: {_truncate(str(detail))}")
+
+    status_val = data.get("status")
+    status_norm = str(status_val).strip().lower() if status_val is not None else ""
+    if status_norm in ("error", "err", "failed", "failure", "denied", "invalid"):
+        detail = data.get("message") or data.get("reason") or _truncate(raw_text)
+        return (False, f"Droidloom uninstall failed ({status_norm}): {_truncate(str(detail))}")
+
+    confirmed = (
+        data.get("ok") is True
+        or data.get("success") is True
+        or status_norm in ("ok", "success", "done", "uninstalled")
+    )
+    if not confirmed:
+        return (
+            False,
+            f"Droidloom returned unconfirmed response (schema mismatch): {_truncate(raw_text)}",
+        )
+
+    return (True, f"Uninstalled {package} (user {user}).")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="droidloom-uninstall",
+        description="Uninstall a Droidloom Android package via /run/droidloom/control.sock",
+    )
+    parser.add_argument("package", help="Android package name (e.g. com.example.app)")
+    parser.add_argument(
+        "--user",
+        type=int,
+        default=0,
+        help="Android user ID (default: 0)",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    try:
+        package = validate_package(args.package)
+        user = validate_user(args.user)
+    except ValueError as exc:
+        sys.stderr.write(f"droidloom-uninstall: {exc}\n")
+        return 2
+
+    ok, message = send_uninstall_request(package, user)
+    if ok:
+        sys.stdout.write(message + "\n")
+        return 0
+    sys.stderr.write(f"droidloom-uninstall: {message}\n")
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

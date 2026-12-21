@@ -9,6 +9,7 @@ AppSearch 1.0 AppSearch.js
 CalendarModel 1.0 CalendarModel.js
 TabletWindowPolicy 1.0 TabletWindowPolicy.js
 HomeLayoutModel 1.0 HomeLayoutModel.js
+HomeDrawerModel 1.0 HomeDrawerModel.js
 RecentsLayoutModel 1.0 RecentsLayoutModel.js
 HomeWorkspaceModel 1.0 HomeWorkspaceModel.js
 ConvergenceModel 1.0 ConvergenceModel.js
