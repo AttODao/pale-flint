@@ -275,6 +275,9 @@ ShellRoot {
     TabletWindowService {
         id: tabletWindowSvc
         slideOverService: slideOverSvc
+        onSnapPreviewRequested: function(zone, ratio) {
+            snapPreviewOverlay.showZone(zone, ratio, false);
+        }
     }
 
     SensorService {
@@ -313,6 +316,7 @@ ShellRoot {
     SlideOverService {
         id: slideOverSvc
         tabletWindowService: tabletWindowSvc
+        topBarInsetOverride: root.effectiveTopBarInset
     }
 
     QuickNoteService {
@@ -888,6 +892,26 @@ ShellRoot {
     property bool anyStatusBarPeekActive: false
     property bool anyDockPeeking: false
 
+    readonly property int effectiveTopBarInset: {
+        const list = statusBarVariants.instances;
+        const mon = CompositorAdapter.focusedMonitor;
+        const monName = (mon && mon.name) ? String(mon.name) : "";
+        if (list && list.length > 0) {
+            for (let i = 0; i < list.length; i++) {
+                const inst = list[i];
+                if (inst && (monName.length === 0 || (inst.screen && String(inst.screen.name || "") === monName))) {
+                    if (inst.barState && typeof inst.barState.exclusiveZone === "number") {
+                        return inst.barState.exclusiveZone;
+                    }
+                }
+            }
+        }
+        if (!Profile.isTabletFullscreen) return Profile.barHeight;
+        const alwaysVis = !!(Config.bar && Config.bar.tabletAlwaysVisible === true);
+        const reserve = !Config.bar || Config.bar.tabletReserveSpace !== false;
+        return (alwaysVis && reserve) ? Profile.barHeight : 0;
+    }
+
     function _syncStatusBarPeekState() {
         const list = statusBarVariants.instances;
         let any = false;
@@ -1093,6 +1117,22 @@ ShellRoot {
             snapPreviewOverlay.showZone(zone, ratio, true);
         }
         onPreviewHideRequested: snapPreviewOverlay.hide()
+    }
+
+    SplitPartnerPicker {
+        id: splitPartnerPicker
+        tabletWindowService: tabletWindowSvc
+        appRegistry: appRegistrySvc
+        isHomeVisible: root.isHomeVisible
+    }
+
+    FreeformDragHandle {
+        id: freeformDragHandle
+        tabletWindowService: tabletWindowSvc
+        slideOverService: slideOverSvc
+        isHomeVisible: root.isHomeVisible
+        gameModeActive: gameModeSvc.active
+        anyOverlayOpen: root.anyOverlayExceptMultitask || splitPartnerPicker.pickerVisible
     }
 
     FreeformHeader {

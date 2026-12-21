@@ -652,11 +652,11 @@ in
         presets = lib.mkOption {
           type = lib.types.listOf lib.types.float;
           default = [
+            0.33
             0.5
-            0.65
-            0.35
+            0.67
           ];
-          description = "Ordered list of 2-split ratio presets cycled from the FreeformHeader chip and IPC.";
+          description = "Ordered list of 2-split ratio presets cycled from the MultitaskMenu, SplitDivider, and IPC.";
         };
       };
 

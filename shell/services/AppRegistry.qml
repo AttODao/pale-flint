@@ -400,7 +400,10 @@ Scope {
         if (!appId) return false;
 
         const forceNew = !!(options && options.forceNewWindow);
-        if (!forceNew && Profile.isTabletFullscreen) {
+        const pendingForMatch = root._pendingLaunchIntent;
+        const hasMatchingIntent = !!(pendingForMatch && (!pendingForMatch.appId
+            || AppIdentity.stripDesktop(pendingForMatch.appId) === AppIdentity.stripDesktop(appId)));
+        if (!forceNew && (Profile.isTabletFullscreen || hasMatchingIntent)) {
             const existing = AppLaunchModel.findMatchingToplevel(app || appId, CompositorAdapter.toplevels);
             if (existing && existing.address) {
                 const addr = String(existing.address);

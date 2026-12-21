@@ -141,9 +141,9 @@ let
         split = {
           defaultRatio = 0.5;
           presets = [
+            0.33
             0.5
-            0.65
-            0.35
+            0.67
           ];
         };
         freeform = {

@@ -19,12 +19,16 @@ QtObject {
     readonly property var activeToplevel: impl ? impl.activeToplevel : null
 
     signal adapterReady(string backendName)
+    signal stateUpdated()
     signal toplevelOpened(var toplevel)
     signal toplevelClosed(string address)
 
     property Connections _implConn: Connections {
         target: root.impl
         ignoreUnknownSignals: true
+        function onStateUpdated() {
+            root.stateUpdated();
+        }
         function onToplevelOpened(toplevel) {
             root.toplevelOpened(toplevel);
         }
@@ -142,7 +146,8 @@ QtObject {
     function toggleFullscreen(address) { if (impl) impl.toggleFullscreen(address); }
     function setMaximized(address, maximized) { if (impl && impl.setMaximized) impl.setMaximized(address, maximized); }
     function snapToplevel(address, edge) { if (impl) impl.snapToplevel(address, edge); }
-    function setSplitRatio(address, ratio) { if (impl && impl.setSplitRatio) impl.setSplitRatio(address, ratio); }
+    function stackSplit(primary, secondary, orientation) { if (impl && impl.stackSplit) impl.stackSplit(primary, secondary, orientation); }
+    function setSplitRatio(address, ratio, orientation, usableWidth, usableHeight) { if (impl && impl.setSplitRatio) impl.setSplitRatio(address, ratio, orientation, usableWidth, usableHeight); }
     function swapSplit(primary, secondary, orientation) { if (impl && impl.swapSplit) impl.swapSplit(primary, secondary, orientation); }
     function moveResizeFloating(address, x, y, w, h) { if (impl && impl.moveResizeFloating) impl.moveResizeFloating(address, x, y, w, h); }
     function stashFloating(address, stash, workspaceId, rect, skipFocus) { if (impl && impl.stashFloating) impl.stashFloating(address, stash, workspaceId, rect, skipFocus); }

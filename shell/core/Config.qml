@@ -140,7 +140,7 @@ QtObject {
                 },
                 split: {
                     defaultRatio: 0.5,
-                    presets: [0.5, 0.65, 0.35]
+                    presets: [0.33, 0.5, 0.67]
                 },
                 freeform: {
                     snapMargin: 16,

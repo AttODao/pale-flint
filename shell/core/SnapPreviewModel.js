@@ -16,6 +16,7 @@ var VALID_ZONES = [
     "bottom-left",
     "bottom-right",
     "maximize",
+    "freeform",
     "slideover-left",
     "slideover-right"
 ];
@@ -54,6 +55,7 @@ function zoneLabel(zone) {
     if (z === "bottom-left") return "Bottom Left";
     if (z === "bottom-right") return "Bottom Right";
     if (z === "maximize") return "Maximize";
+    if (z === "freeform") return "Freeform";
     if (z === "slideover-left") return "Slide Over Left";
     if (z === "slideover-right") return "Slide Over Right";
     return "";
@@ -101,6 +103,11 @@ function computeZoneRect(zone, viewportW, viewportH, topBarH, navBarH, opts) {
         y = minY;
         w = usableW;
         h = usableH;
+    } else if (z === "freeform") {
+        w = Math.max(Math.min(usableW, 360), Math.round(usableW * 0.62));
+        h = Math.max(Math.min(usableH, 280), Math.round(usableH * 0.68));
+        x = Math.round(minX + Math.max(0, (usableW - w) / 2));
+        y = Math.round(minY + Math.max(0, (usableH - h) / 2));
     } else if (z === "left") {
         x = minX;
         y = minY;

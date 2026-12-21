@@ -95,6 +95,12 @@ TestCase {
         const maxPri = SnapPreview.computeZoneRect("maximize-primary", 1600, 1068, 28, 0, { margin: 12 });
         compare(maxPri.zone, "maximize");
         compare(maxPri.label, "Maximize");
+
+        const ff = SnapPreview.computeZoneRect("freeform", 1600, 1068, 40, 52, { margin: 16 });
+        compare(ff.zone, "freeform");
+        compare(ff.label, "Freeform");
+        compare(ff.width, Math.round((1600 - 32) * 0.62));
+        compare(ff.height, Math.round((1068 - 40 - 52 - 32) * 0.68));
     }
 
     function test_snapPreviewOverlayMineralSurface() {

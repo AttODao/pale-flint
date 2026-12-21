@@ -291,13 +291,34 @@ QtObject {
         stateUpdated();
     }
 
-    function setSplitRatio(address, ratio) {
-        _record("setSplitRatio", { address: address, ratio: Number(ratio || 0.5) });
+    function stackSplit(primary, secondary, orientation) {
+        _record("stackSplit", {
+            primary: primary,
+            secondary: secondary,
+            orientation: String(orientation || "horizontal")
+        });
+        stateUpdated();
+    }
+
+    function setSplitRatio(address, ratio, orientation, usableWidth, usableHeight) {
+        _record("setSplitRatio", {
+            address: address,
+            ratio: Number(ratio || 0.5),
+            orientation: String(orientation || "horizontal"),
+            usableWidth: (typeof usableWidth === "number" && usableWidth > 0) ? Math.round(usableWidth) : 0,
+            usableHeight: (typeof usableHeight === "number" && usableHeight > 0) ? Math.round(usableHeight) : 0
+        });
         stateUpdated();
     }
 
     function swapSplit(primary, secondary, orientation) {
-        _record("swapSplit", { primary: primary, secondary: secondary, orientation: orientation || "horizontal" });
+        const isVert = String(orientation || "horizontal") === "vertical";
+        _record("swapSplit", {
+            primary: primary,
+            secondary: secondary,
+            orientation: isVert ? "vertical" : "horizontal",
+            direction: isVert ? "down" : "right"
+        });
         stateUpdated();
     }
 

@@ -12,6 +12,105 @@ var CORNERS = [
 ];
 
 var DEFAULT_SNAP_MARGIN = 16;
+var DEFAULT_FREEFORM_WIDTH_RATIO = 0.62;
+var DEFAULT_FREEFORM_HEIGHT_RATIO = 0.68;
+var FREEFORM_AUTO_RESIZE_THRESHOLD = 0.85;
+var STASH_UNSTASH_SWIPE_PX = 28;
+var EDGE_STASH_DROP_PX = 40;
+var DRAG_HANDLE_WIDTH = 108;
+var DRAG_HANDLE_HEIGHT = 28;
+
+// Compute centered default Freeform rect (~62% width x 68% height of usable viewport).
+function computeDefaultFreeformRect(monitorW, monitorH, topBarH, navBarH, margin) {
+    var m = (typeof margin === "number" && margin >= 0) ? margin : DEFAULT_SNAP_MARGIN;
+    var vw = Math.max(320, Number(monitorW || 1600));
+    var vh = Math.max(320, Number(monitorH || 1068));
+    var topH = Math.max(0, Number(topBarH || 0));
+    var navH = Math.max(0, Number(navBarH || 0));
+
+    var minX = m;
+    var maxX = Math.max(minX + 160, vw - m);
+    var minY = topH + m;
+    var maxY = Math.max(minY + 120, vh - navH - m);
+
+    var availW = maxX - minX;
+    var availH = maxY - minY;
+
+    var minW = Math.min(availW, 360);
+    var minH = Math.min(availH, 280);
+    var w = Math.round(Math.min(availW, Math.max(minW, availW * DEFAULT_FREEFORM_WIDTH_RATIO)));
+    var h = Math.round(Math.min(availH, Math.max(minH, availH * DEFAULT_FREEFORM_HEIGHT_RATIO)));
+    var x = Math.round(minX + Math.max(0, (availW - w) / 2));
+    var y = Math.round(minY + Math.max(0, (availH - h) / 2));
+
+    return {
+        x: x,
+        y: y,
+        width: w,
+        height: h
+    };
+}
+
+function shouldApplyDefaultFreeformRect(winW, winH, usableW, usableH, wasMaximized) {
+    if (wasMaximized === true) return true;
+    var w = Number(winW);
+    var h = Number(winH);
+    if (!isFinite(w) || !isFinite(h) || w <= 0 || h <= 0) return true;
+    var uw = Math.max(1, Number(usableW) || 1);
+    var uh = Math.max(1, Number(usableH) || 1);
+    if (w * h >= FREEFORM_AUTO_RESIZE_THRESHOLD * uw * uh) return true;
+    if (w >= uw * FREEFORM_AUTO_RESIZE_THRESHOLD && h >= uh * FREEFORM_AUTO_RESIZE_THRESHOLD) return true;
+    return false;
+}
+
+function isInwardUnstashSwipe(dx, onLeftEdge, thresholdPx) {
+    var threshold = (typeof thresholdPx === "number" && isFinite(thresholdPx) && thresholdPx > 0)
+        ? thresholdPx
+        : STASH_UNSTASH_SWIPE_PX;
+    var d = Number(dx);
+    if (!isFinite(d)) return false;
+    return onLeftEdge ? (d >= threshold) : (d <= -threshold);
+}
+
+function classifyEdgeStashDrop(pointerX, viewportW, thresholdPx) {
+    var vw = Math.max(1, Number(viewportW) || 1600);
+    var px = Number(pointerX);
+    if (!isFinite(px)) return "";
+    var thresh = (typeof thresholdPx === "number" && isFinite(thresholdPx) && thresholdPx > 0)
+        ? thresholdPx
+        : EDGE_STASH_DROP_PX;
+    if (px <= thresh) return "left";
+    if (px >= vw - thresh) return "right";
+    return "";
+}
+
+function computeDragHandleGeometry(winX, winY, winW, vpW, vpH, topBarH, navBarH) {
+    var vw = Math.max(320, Math.round(Number(vpW) || 1600));
+    var vh = Math.max(320, Math.round(Number(vpH) || 1068));
+    var topH = Math.max(0, Math.round(Number(topBarH) || 0));
+    var navH = Math.max(0, Math.round(Number(navBarH) || 0));
+    var hw = DRAG_HANDLE_WIDTH;
+    var hh = DRAG_HANDLE_HEIGHT;
+    var margin = 8;
+
+    var w = Number(winW);
+    var centerX = (isFinite(w) && w > 0) ? (Number(winX || 0) + w / 2) : (vw / 2);
+    var rawX = Math.round(centerX - hw / 2);
+    var x = Math.max(margin, Math.min(Math.max(margin, vw - hw - margin), rawX));
+
+    var rawY = (isFinite(Number(winY)) && Number(winY) > 0)
+        ? Math.round(Number(winY) - hh - 4)
+        : (topH + margin);
+    var maxY = Math.max(topH + margin, vh - navH - hh - margin);
+    var y = Math.max(topH + margin, Math.min(maxY, rawY));
+
+    return {
+        x: x,
+        y: y,
+        width: hw,
+        height: hh
+    };
+}
 
 function normalizeCorner(corner) {
     var c = String(corner || "").trim().toLowerCase();

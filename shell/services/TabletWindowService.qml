@@ -40,8 +40,11 @@ QtObject {
         }
         return true;
     }
+    readonly property bool isAwaitingSplitPartner: Policy.isAwaitingSplitPartner(policyState)
+    readonly property bool isSplitPaired: Policy.isSplitPaired(policyState)
     readonly property real splitRatio: (splitPair && splitPair.splitRatio !== undefined) ? splitPair.splitRatio : 0.5
     readonly property string splitRatioLabel: Policy.formatSplitRatioLabel(splitRatio)
+    readonly property var splitPresets: _splitPresets()
 
     readonly property var stashedWindows: (stashState && stashState.stashed) ? ListUtil.toArray(stashState.stashed) : []
     readonly property int stashedCount: stashedWindows.length
@@ -55,15 +58,28 @@ QtObject {
     signal windowModeChanged(string address, string mode)
     signal splitChanged(var pair)
     signal stashChanged(var stashed)
+    signal snapPreviewRequested(string zone, real ratio)
+
+    property string _lastViewportKey: ""
 
     Component.onCompleted: {
+        const vp = _viewportSize();
+        _lastViewportKey = vp.width + "x" + vp.height;
         _syncTabletLayoutStyle();
     }
 
     property Connections _compConn: Connections {
         target: CompositorAdapter
         function onAdapterReady(backendName) {
+            const vp = root._viewportSize();
+            root._lastViewportKey = vp.width + "x" + vp.height;
             root._syncTabletLayoutStyle();
+        }
+        function onFocusedMonitorChanged() {
+            root._handleViewportMaybeChanged();
+        }
+        function onStateUpdated() {
+            root._handleViewportMaybeChanged();
         }
         function onToplevelOpened(toplevel) {
             root.handleToplevelOpened(toplevel);
@@ -75,6 +91,11 @@ QtObject {
 
     property Connections _profileConn: Connections {
         target: Profile
+        function onIsPortraitChanged() {
+            const vp = root._viewportSize();
+            root._lastViewportKey = vp.width + "x" + vp.height;
+            root.relayoutForOrientation();
+        }
         function onActiveProfileChanged() {
             if (Profile.activeProfile !== "tablet") {
                 root._clearPendingMaximizeVerify();
@@ -336,14 +357,90 @@ QtObject {
         const mon = CompositorAdapter.focusedMonitor;
         if (!mon) return { width: 1600, height: 1068 };
         const rect = CompositorAdapter.logicalMonitorRect(mon);
+        let w = rect.width > 0 ? rect.width : 1600;
+        let h = rect.height > 0 ? rect.height : 1068;
+        if (Profile.isPortrait && w > h) {
+            const tmp = w;
+            w = h;
+            h = tmp;
+        }
+        return { width: w, height: h };
+    }
+
+    function _effectiveTopReservePx() {
+        if (!Profile.isTabletFullscreen) return Profile.barHeight;
+        const alwaysVis = !!(Config.bar && Config.bar.tabletAlwaysVisible === true);
+        const reserve = !Config.bar || Config.bar.tabletReserveSpace !== false;
+        return (alwaysVis && reserve) ? Profile.barHeight : 0;
+    }
+
+    function _usableViewportSize() {
+        const vp = _viewportSize();
+        const topBarH = _effectiveTopReservePx();
+        const navBarH = Profile.navBarHeight;
         return {
-            width: rect.width > 0 ? rect.width : 1600,
-            height: rect.height > 0 ? rect.height : 1068
+            width: vp.width,
+            height: Math.max(200, vp.height - topBarH - navBarH),
+            topBarH: topBarH,
+            navBarH: navBarH
         };
+    }
+
+    function _handleViewportMaybeChanged() {
+        const vp = _viewportSize();
+        const key = vp.width + "x" + vp.height;
+        if (key === _lastViewportKey) return;
+        _lastViewportKey = key;
+        relayoutForOrientation();
+    }
+
+    function relayoutForOrientation() {
+        const vp = _viewportSize();
+        const usable = _usableViewportSize();
+        const portrait = Profile.isPortrait || CompositorAdapter.isPortrait(null);
+
+        if (isSplitPaired && policyState && policyState.splitPair) {
+            const orientRes = Policy.transitionUpdateSplitOrientation(policyState, portrait);
+            policyState = orientRes.state;
+            const pair = policyState.splitPair;
+            if (orientRes.changed) {
+                CompositorAdapter.stackSplit(pair.primary, pair.secondary, orientRes.orientation);
+            }
+            const r = Policy.normalizeSplitRatio(pair.splitRatio);
+            const comp = Policy.normalizeComplementRatio(r);
+            CompositorAdapter.setSplitRatio(pair.primary, r, orientRes.orientation, usable.width, usable.height);
+            CompositorAdapter.setSplitRatio(pair.secondary, comp, orientRes.orientation, usable.width, usable.height);
+            splitChanged(pair);
+        } else if (isAwaitingSplitPartner && policyState && policyState.splitPair) {
+            const waitRes = Policy.transitionUpdateSplitOrientation(policyState, portrait);
+            if (waitRes.changed) {
+                policyState = waitRes.state;
+                splitChanged(policyState.splitPair);
+            }
+        }
+
+        const corners = (stashState && stashState.cornerByAddress) ? stashState.cornerByAddress : {};
+        const addrs = Object.keys(corners);
+        for (let i = 0; i < addrs.length; i++) {
+            const addr = addrs[i];
+            if (!addr || !corners[addr]) continue;
+            if (Stash.isStashed(stashState, addr)) continue;
+            if (slideOverService && typeof slideOverService.hasAddress === "function" && slideOverService.hasAddress(addr)) continue;
+            const win = _findToplevel(addr);
+            if (!win || !win.floating) continue;
+            const winW = (typeof win.width === "number" && win.width > 0) ? win.width : 0;
+            const winH = (typeof win.height === "number" && win.height > 0) ? win.height : 0;
+            const rect = Stash.computeCornerRect(corners[addr], vp.width, vp.height, usable.topBarH, usable.navBarH, winW, winH, snapMargin);
+            CompositorAdapter.moveResizeFloating(addr, rect.x, rect.y, rect.width, rect.height);
+        }
     }
 
     function _executeCommands(commands) {
         const list = ListUtil.toArray(commands);
+        const usable = _usableViewportSize();
+        const curOrient = (policyState && policyState.splitPair && policyState.splitPair.orientation)
+            ? String(policyState.splitPair.orientation)
+            : Policy.splitOrientation(Profile.isPortrait || CompositorAdapter.isPortrait(null));
         for (let i = 0; i < list.length; i++) {
             const cmd = list[i];
             if (!cmd) continue;
@@ -358,9 +455,9 @@ QtObject {
             } else if (cmd.type === "snap" && cmd.address) {
                 CompositorAdapter.snapToplevel(cmd.address, cmd.edge || "left");
             } else if (cmd.type === "splitRatio" && cmd.address) {
-                CompositorAdapter.setSplitRatio(cmd.address, cmd.ratio);
+                CompositorAdapter.setSplitRatio(cmd.address, cmd.ratio, curOrient, usable.width, usable.height);
             } else if (cmd.type === "swapSplit" && cmd.primary) {
-                CompositorAdapter.swapSplit(cmd.primary, cmd.secondary || "", cmd.orientation || "horizontal");
+                CompositorAdapter.swapSplit(cmd.primary, cmd.secondary || "", cmd.orientation || curOrient);
             }
         }
     }
@@ -390,12 +487,21 @@ QtObject {
                         && secWin.workspaceId !== priWin.workspaceId) {
                     CompositorAdapter.moveToplevelToWorkspace(pair.secondary, priWin.workspaceId, true);
                 }
-                const r = Policy.normalizeSplitRatio(pair.splitRatio);
+                const portrait = Profile.isPortrait || CompositorAdapter.isPortrait(null);
+                const orient = Policy.splitOrientation(portrait);
+                const orientRes = Policy.transitionUpdateSplitOrientation(policyState, portrait);
+                policyState = orientRes.state;
+                const activePair = policyState.splitPair;
+                if (portrait) {
+                    CompositorAdapter.stackSplit(activePair.primary, activePair.secondary, "vertical");
+                }
+                const usable = _usableViewportSize();
+                const r = Policy.normalizeSplitRatio(activePair.splitRatio);
                 const comp = Policy.normalizeComplementRatio(r);
-                CompositorAdapter.setSplitRatio(pair.primary, r);
-                CompositorAdapter.setSplitRatio(pair.secondary, comp);
-                windowModeChanged(pair.secondary, "split-secondary");
-                splitChanged(pair);
+                CompositorAdapter.setSplitRatio(activePair.primary, r, orient, usable.width, usable.height);
+                CompositorAdapter.setSplitRatio(activePair.secondary, comp, orient, usable.width, usable.height);
+                windowModeChanged(activePair.secondary, "split-secondary");
+                splitChanged(activePair);
             }
         }
         return decision;
@@ -507,12 +613,47 @@ QtObject {
             }
         }
         policyState = res.state;
-        _executeCommands(res.commands);
+        if (portrait && secondary) {
+            const preRatioCmds = [];
+            const ratioCmds = [];
+            const allCmds = ListUtil.toArray(res.commands);
+            for (let c = 0; c < allCmds.length; c++) {
+                if (allCmds[c] && allCmds[c].type === "splitRatio") ratioCmds.push(allCmds[c]);
+                else preRatioCmds.push(allCmds[c]);
+            }
+            _executeCommands(preRatioCmds);
+            CompositorAdapter.stackSplit(primary, secondary, "vertical");
+            _executeCommands(ratioCmds);
+        } else {
+            _executeCommands(res.commands);
+        }
         splitChanged(policyState.splitPair);
         windowModeChanged(primary, "split-primary");
         if (secondary) {
             windowModeChanged(secondary, "split-secondary");
         }
+        return true;
+    }
+
+    function pairSplitSecondary(secondaryAddress) {
+        if (!isAwaitingSplitPartner || !splitPair || !splitPair.primary) return false;
+        const primary = String(splitPair.primary);
+        const sec = String(secondaryAddress || "");
+        if (!sec || sec === primary) return false;
+        return enterSplit(primary, sec);
+    }
+
+    function cancelSplitPairing() {
+        if (!isAwaitingSplitPartner || !splitPair || !splitPair.primary) return false;
+        const primary = String(splitPair.primary);
+        const autoMax = !!(Profile.isTabletFullscreen && _findToplevel(primary) !== null);
+        const res = Policy.transitionCancelSplitPairing(policyState, autoMax);
+        policyState = res.state;
+        if (res.commands.length > 0) {
+            _executeCommands(res.commands);
+            windowModeChanged(primary, "maximized");
+        }
+        splitChanged(null);
         return true;
     }
 
@@ -557,25 +698,32 @@ QtObject {
             _executeCommands(resSo.commands);
             CompositorAdapter.setPinned(addr, false);
             const vp = _viewportSize();
-            const usableTop = Profile.barHeight + snapMargin;
-            const usableBottom = vp.height - Profile.navBarHeight - snapMargin;
-            const availW = Math.max(320, vp.width - snapMargin * 2);
-            const availH = Math.max(240, usableBottom - usableTop);
-            const w = Math.round(Math.min(availW, Math.max(360, vp.width * 0.62)));
-            const h = Math.round(Math.min(availH, Math.max(280, vp.height * 0.68)));
-            const x = Math.round((vp.width - w) / 2);
-            const y = Math.round(usableTop + Math.max(0, (availH - h) / 2));
-            CompositorAdapter.moveResizeFloating(addr, x, y, w, h);
+            const usable = _usableViewportSize();
+            const rect = Stash.computeDefaultFreeformRect(vp.width, vp.height, usable.topBarH, usable.navBarH, snapMargin);
+            CompositorAdapter.moveResizeFloating(addr, rect.x, rect.y, rect.width, rect.height);
             CompositorAdapter.focusToplevel(addr);
+            snapPreviewRequested("freeform", 0.5);
             windowModeChanged(addr, "freeform");
             splitChanged(policyState.splitPair);
             return true;
         }
         const win = _findToplevel(addr);
         const currentlyFloating = !!(win && win.floating);
+        const wasMaximized = !!(win && (win.maximized || win.fullscreen)) || windowModeFor(addr) === "maximized";
+        const prevW = win ? Number(win.width || 0) : 0;
+        const prevH = win ? Number(win.height || 0) : 0;
         const res = Policy.transitionToggleFreeform(policyState, addr, currentlyFloating);
         policyState = res.state;
         _executeCommands(res.commands);
+        if (res.mode === "freeform") {
+            const vp2 = _viewportSize();
+            const usable2 = _usableViewportSize();
+            if (Stash.shouldApplyDefaultFreeformRect(prevW, prevH, usable2.width, usable2.height, wasMaximized)) {
+                const defaultRect = Stash.computeDefaultFreeformRect(vp2.width, vp2.height, usable2.topBarH, usable2.navBarH, snapMargin);
+                CompositorAdapter.moveResizeFloating(addr, defaultRect.x, defaultRect.y, defaultRect.width, defaultRect.height);
+                snapPreviewRequested("freeform", 0.5);
+            }
+        }
         windowModeChanged(addr, res.mode);
         splitChanged(policyState.splitPair);
         return true;

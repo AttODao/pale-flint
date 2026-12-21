@@ -194,6 +194,66 @@ function splitRatio(ratio) {
     return layoutCommand("colresize " + clampSplitRatio(ratio));
 }
 
+function portraitSplitStack(primaryAddr, secondaryAddr) {
+    var cmds = [];
+    var pFocus = focusToplevel(primaryAddr);
+    var sFocus = focusToplevel(secondaryAddr);
+    if (pFocus) {
+        cmds.push(pFocus);
+        cmds.push(layoutCommand("colresize 1.0"));
+    }
+    if (sFocus) {
+        cmds.push(sFocus);
+        cmds.push(layoutCommand("consume"));
+    }
+    return cmds;
+}
+
+function landscapeSplitUnstack(primaryAddr, secondaryAddr) {
+    var cmds = [];
+    var sFocus = focusToplevel(secondaryAddr);
+    if (sFocus) {
+        cmds.push(sFocus);
+        cmds.push(layoutCommand("expel"));
+    }
+    return cmds;
+}
+
+function splitResize(ratio, isPortrait, primaryAddr, secondaryAddr, usableWidth, usableHeight) {
+    var r = clampSplitRatio(ratio);
+    var comp = clampSplitRatio(1 - r);
+    var cmds = [];
+    if (isPortrait) {
+        var uw = Math.max(100, Math.round(Number(usableWidth) || 1068));
+        var uh = Math.max(200, Math.round(Number(usableHeight) || 1600));
+        var primaryH = Math.max(100, Math.round(uh * r));
+        var secondaryH = Math.max(100, uh - primaryH);
+        var pFocus = focusToplevel(primaryAddr);
+        if (pFocus) {
+            cmds.push(pFocus);
+            cmds.push(layoutCommand("colresize 1.0"));
+            cmds.push(resizeWindow(primaryAddr, uw, primaryH));
+        }
+        var sFocus = focusToplevel(secondaryAddr);
+        if (sFocus) {
+            cmds.push(sFocus);
+            cmds.push(resizeWindow(secondaryAddr, uw, secondaryH));
+        }
+        return cmds;
+    }
+    var pFocusL = focusToplevel(primaryAddr);
+    if (pFocusL) {
+        cmds.push(pFocusL);
+        cmds.push(splitRatio(r));
+    }
+    var sFocusL = focusToplevel(secondaryAddr);
+    if (sFocusL) {
+        cmds.push(sFocusL);
+        cmds.push(splitRatio(comp));
+    }
+    return cmds;
+}
+
 function swapDirection(direction) {
     var dir = (direction === null || direction === undefined) ? "" : String(direction);
     if (!_isDirection(dir)) return "";

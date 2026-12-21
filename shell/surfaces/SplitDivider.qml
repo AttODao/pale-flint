@@ -56,8 +56,8 @@ PanelWindow {
     visible: Profile.isTablet
         && !isHomeVisible
         && !!tabletWindowService
+        && tabletWindowService.isSplitPaired
         && tabletWindowService.isSplitActiveOnCurrentWorkspace
-        && !!(tabletWindowService.splitPair && tabletWindowService.splitPair.secondary)
 
     anchors {
         top: true
@@ -83,7 +83,10 @@ PanelWindow {
     }
 
     function _classifyAt(posPx) {
-        return SplitModel.classifyDividerDrag(posPx, _effectiveSpanPx(), SplitModel.SNAP_PRESETS);
+        const presets = (root.tabletWindowService && root.tabletWindowService.splitPresets)
+            ? root.tabletWindowService.splitPresets
+            : SplitModel.SNAP_PRESETS;
+        return SplitModel.classifyDividerDrag(posPx, _effectiveSpanPx(), presets);
     }
 
     function _emitLivePreview(res) {

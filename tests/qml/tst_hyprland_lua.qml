@@ -259,4 +259,33 @@ TestCase {
         compare(HyprlandLua.monitor({}), "");
         compare(HyprlandLua.monitor({ name: "   " }), "");
     }
+
+    function test_portrait_split_stack_unstack_and_splitResize() {
+        var stackCmds = HyprlandLua.portraitSplitStack("0x111", "0x222");
+        compare(stackCmds.length, 4);
+        compare(stackCmds[0], "hl.dsp.focus({ window = \"address:0x111\" })");
+        compare(stackCmds[1], "hl.dsp.layout(\"colresize 1.0\")");
+        compare(stackCmds[2], "hl.dsp.focus({ window = \"address:0x222\" })");
+        compare(stackCmds[3], "hl.dsp.layout(\"consume\")");
+
+        var unstackCmds = HyprlandLua.landscapeSplitUnstack("0x111", "0x222");
+        compare(unstackCmds.length, 2);
+        compare(unstackCmds[0], "hl.dsp.focus({ window = \"address:0x222\" })");
+        compare(unstackCmds[1], "hl.dsp.layout(\"expel\")");
+
+        var portResize = HyprlandLua.splitResize(0.33, true, "0x111", "0x222", 1068, 1500);
+        compare(portResize.length, 5);
+        compare(portResize[0], "hl.dsp.focus({ window = \"address:0x111\" })");
+        compare(portResize[1], "hl.dsp.layout(\"colresize 1.0\")");
+        compare(portResize[2], "hl.dsp.window.resize({ x = 1068, y = 495, exact = true, window = \"address:0x111\" })");
+        compare(portResize[3], "hl.dsp.focus({ window = \"address:0x222\" })");
+        compare(portResize[4], "hl.dsp.window.resize({ x = 1068, y = 1005, exact = true, window = \"address:0x222\" })");
+
+        var landResize = HyprlandLua.splitResize(0.67, false, "0x111", "0x222", 1600, 1000);
+        compare(landResize.length, 4);
+        compare(landResize[0], "hl.dsp.focus({ window = \"address:0x111\" })");
+        compare(landResize[1], "hl.dsp.layout(\"colresize 0.67\")");
+        compare(landResize[2], "hl.dsp.focus({ window = \"address:0x222\" })");
+        compare(landResize[3], "hl.dsp.layout(\"colresize 0.33\")");
+    }
 }

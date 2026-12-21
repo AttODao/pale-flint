@@ -34,3 +34,5 @@ AppLaunchOverlay 1.0 AppLaunchOverlay.qml
 AppLaunchOverlayContent 1.0 AppLaunchOverlayContent.qml
 MultitaskMenu 1.0 MultitaskMenu.qml
 SplitDivider 1.0 SplitDivider.qml
+SplitPartnerPicker 1.0 SplitPartnerPicker.qml
+FreeformDragHandle 1.0 FreeformDragHandle.qml

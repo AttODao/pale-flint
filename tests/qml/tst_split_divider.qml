@@ -60,6 +60,10 @@ TestCase {
         compare(rightSnap.ratio, 0.67);
         compare(rightSnap.previewZone, "split-left");
 
+        const customSnap = SplitModel.classifyDividerDrag(260, 1000, [0.25, 0.5, 0.75]);
+        compare(customSnap.action, "snap");
+        compare(customSnap.ratio, 0.25);
+
         const badSpan = SplitModel.classifyDividerDrag(500, 0);
         compare(badSpan.action, "dismiss-secondary");
     }
@@ -92,8 +96,9 @@ TestCase {
         const src = _readRelativeFile("../../shell/surfaces/SplitDivider.qml");
         verify(src.length > 0);
         verify(src.indexOf("pale-flint-split-divider") >= 0);
+        verify(src.indexOf("tabletWindowService.isSplitPaired") >= 0);
         verify(src.indexOf("tabletWindowService.isSplitActiveOnCurrentWorkspace") >= 0);
-        verify(src.indexOf("tabletWindowService.splitPair.secondary") >= 0);
+        verify(src.indexOf("tabletWindowService.splitPresets") >= 0);
         verify(src.indexOf("SplitModel.SNAP_PRESETS") >= 0);
         verify(src.indexOf("DragHandler {") >= 0);
         verify(src.indexOf("TapHandler {") >= 0);

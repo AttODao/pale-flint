@@ -730,6 +730,16 @@ Item {
                                                 cardWrap._dragActiveSincePress = false;
                                                 return;
                                             }
+                                            if (root.tabletWindowService && root.tabletWindowService.isAwaitingSplitPartner) {
+                                                const priAddr = (root.tabletWindowService.splitPair && root.tabletWindowService.splitPair.primary)
+                                                    ? String(root.tabletWindowService.splitPair.primary)
+                                                    : "";
+                                                if (cardWrap.address && cardWrap.address !== priAddr) {
+                                                    root.tabletWindowService.pairSplitSecondary(cardWrap.address);
+                                                }
+                                                root.closeRequested();
+                                                return;
+                                            }
                                             if (root.tabletWindowService
                                                     && Profile.isTabletFullscreen
                                                     && !(typeof root.tabletWindowService.isWindowInSplit === "function"

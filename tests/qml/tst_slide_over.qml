@@ -41,6 +41,7 @@ TestCase {
                 { address: "0x802", appId: "firefox", title: "Firefox", floating: false, fullscreen: false, workspaceId: 1, focused: false, width: 1200, height: 900 }
             ]
         });
+        svc.topBarInsetOverride = undefined;
         svc.reset();
     }
 
@@ -153,5 +154,76 @@ TestCase {
         verify(src.indexOf("Theme.sparkAmber") >= 0);
         verify(src.indexOf("radiusPill") < 0);
         verify(src.indexOf("_swipedInward") >= 0);
+        verify(src.indexOf("readonly property int barHeightPx: 44") >= 0);
+        verify(src.indexOf("effectiveTopInset") >= 0);
+    }
+
+    function test_effectiveTopInset_eliminates_44px_gap_in_autohide() {
+        Config.loadConfigObject({
+            profile: "tablet",
+            bar: { tabletAlwaysVisible: false, tabletReserveSpace: true },
+            tablet: {
+                displayMode: "fullscreen",
+                navBarMode: "gestures",
+                slideOver: { enable: true, edge: "right", widthRatio: 0.28, minWidth: 340, maxWidth: 440, margin: 16 }
+            }
+        });
+        compare(svc.effectiveTopInset, 0);
+        const rect = svc.drawerRect;
+        compare(rect.barY, 16);
+        const barBottom = rect.barY + 44;
+        const gap = rect.y - barBottom;
+        verify(gap >= 0 && gap <= 6, "Expected flush SlideOverBar gap <= 6px, got " + gap);
+        compare(rect.y, 64);
+
+        // Slim bar mode with reserved space uses slim barHeight (28px).
+        Config.loadConfigObject({
+            profile: "tablet",
+            bar: { tabletAlwaysVisible: true, tabletSlimHeight: 28, tabletReserveSpace: true },
+            tablet: {
+                displayMode: "fullscreen",
+                navBarMode: "gestures",
+                slideOver: { enable: true, edge: "right", widthRatio: 0.28, minWidth: 340, maxWidth: 440, margin: 16 }
+            }
+        });
+        compare(svc.effectiveTopInset, 28);
+        compare(svc.drawerRect.y - (svc.drawerRect.barY + 44), 4);
+
+        // Explicit topBarInsetOverride wins (e.g. StatusBar hidden in trueFullscreen).
+        svc.topBarInsetOverride = 0;
+        compare(svc.effectiveTopInset, 0);
+        compare(svc.drawerRect.barY, 16);
+        compare(svc.drawerRect.y, 64);
+    }
+
+    function test_portrait_rotation_relayouts_drawer_inside_1068px_width() {
+        verify(svc.attach("0x801"));
+        const landRect = svc.drawerRect;
+        compare(landRect.x, 1600 - 16 - 440);
+        verify(landRect.x > 1068);
+
+        CompositorAdapter.impl.commandLog = [];
+        Profile.isPortrait = true;
+        const portRect = svc.drawerRect;
+        verify(portRect.x >= 16);
+        verify(portRect.x + portRect.width <= 1068 - 16);
+        const moves = CompositorAdapter.impl.commandLog.filter(function(c) {
+            return c.command === "moveResizeFloating" && c.args.address === "0x801";
+        });
+        verify(moves.length >= 1);
+        const applied = moves[moves.length - 1].args;
+        compare(applied.x, portRect.x);
+        compare(applied.width, portRect.width);
+        verify(applied.x + applied.width <= 1068);
+
+        // Monitor transform rotation updates drawer even if Profile.isPortrait wasn't toggled yet.
+        Profile.isPortrait = false;
+        CompositorAdapter.impl.commandLog = [];
+        CompositorAdapter.setMonitorTransform("DSI-1", 1);
+        const tMoves = CompositorAdapter.impl.commandLog.filter(function(c) {
+            return c.command === "moveResizeFloating" && c.args.address === "0x801";
+        });
+        verify(tMoves.length >= 1);
+        verify(tMoves[tMoves.length - 1].args.x + tMoves[tMoves.length - 1].args.width <= 1068);
     }
 }

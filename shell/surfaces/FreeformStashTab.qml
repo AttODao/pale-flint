@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../core/FreeformStashModel.js" as Stash
 import "../components"
 
 // Slim vertical chamfered screen-edge tab with 2px vertical sparkAmber indicator bar.
@@ -105,6 +106,35 @@ PanelWindow {
                 if (root.tabletWindowService) {
                     root.tabletWindowService.unstashWindow("");
                 }
+            }
+        }
+
+        DragHandler {
+            id: unstashSwipeDrag
+            objectName: "stashTabUnstashSwipe"
+            target: null
+            xAxis.enabled: true
+            yAxis.enabled: false
+            dragThreshold: 8
+            acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
+            grabPermissions: PointerHandler.CanTakeOverFromAnything
+
+            property bool _triggered: false
+
+            onActiveChanged: {
+                _triggered = false;
+            }
+
+            onActiveTranslationChanged: {
+                if (!active || _triggered || !root.tabletWindowService) return;
+                if (Stash.isInwardUnstashSwipe(activeTranslation.x, root.onLeftEdge)) {
+                    _triggered = true;
+                    root.tabletWindowService.unstashWindow("");
+                }
+            }
+
+            onCanceled: {
+                _triggered = false;
             }
         }
     }

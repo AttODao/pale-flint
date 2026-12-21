@@ -27,8 +27,19 @@ QtObject {
     readonly property int drawerMargin: (Config.tablet && Config.tablet.slideOver && typeof Config.tablet.slideOver.margin === "number")
         ? Config.tablet.slideOver.margin
         : Model.DEFAULT_MARGIN
+    property var topBarInsetOverride: undefined
+    readonly property int defaultTopInset: {
+        if (!Profile.isTabletFullscreen) return Profile.barHeight;
+        const alwaysVis = !!(Config.bar && Config.bar.tabletAlwaysVisible === true);
+        const reserve = !Config.bar || Config.bar.tabletReserveSpace !== false;
+        return (alwaysVis && reserve) ? Profile.barHeight : 0;
+    }
+    readonly property int effectiveTopInset: (typeof topBarInsetOverride === "number" && isFinite(topBarInsetOverride) && topBarInsetOverride >= 0)
+        ? Math.round(topBarInsetOverride)
+        : defaultTopInset
 
     property var _state: Model.createState(configuredEdge)
+    property string _lastAppliedGeomKey: ""
 
     readonly property var stack: (_state && ListUtil.isListLike(_state.stack)) ? ListUtil.toArray(_state.stack) : []
     readonly property int stackCount: stack.length
@@ -41,14 +52,30 @@ QtObject {
     signal slideOverChanged()
     signal windowDetached(string address)
 
+    onEffectiveTopInsetChanged: _relayoutIfVisible()
+
+    property Connections _profileConn: Connections {
+        target: Profile
+        function onIsPortraitChanged() {
+            root._relayoutIfVisible();
+        }
+    }
+
     property Connections _compConn: Connections {
         target: CompositorAdapter
+        function onFocusedMonitorChanged() {
+            root._relayoutIfVisible();
+        }
+        function onStateUpdated() {
+            root._relayoutIfVisible();
+        }
         function onToplevelClosed(address) {
             root._handleToplevelClosed(address);
         }
     }
 
     function reset() {
+        _lastAppliedGeomKey = "";
         _state = Model.createState(configuredEdge);
         slideOverChanged();
     }
@@ -61,9 +88,16 @@ QtObject {
         const mon = CompositorAdapter.focusedMonitor;
         if (!mon) return { width: 1600, height: 1068, x: 0, y: 0 };
         const rect = CompositorAdapter.logicalMonitorRect(mon);
+        let w = rect.width > 0 ? rect.width : 1600;
+        let h = rect.height > 0 ? rect.height : 1068;
+        if (Profile.isPortrait && w > h) {
+            const tmp = w;
+            w = h;
+            h = tmp;
+        }
         return {
-            width: rect.width > 0 ? rect.width : 1600,
-            height: rect.height > 0 ? rect.height : 1068,
+            width: w,
+            height: h,
             x: rect.x,
             y: rect.y
         };
@@ -71,7 +105,7 @@ QtObject {
 
     function computeCurrentRect() {
         const vp = _viewportSize();
-        const rect = Model.computeDrawerRect(edge, vp.width, vp.height, Profile.barHeight, Profile.navBarHeight, {
+        const rect = Model.computeDrawerRect(edge, vp.width, vp.height, effectiveTopInset, Profile.navBarHeight, {
             widthRatio: widthRatio,
             minWidth: minWidth,
             maxWidth: maxWidth,
@@ -83,6 +117,27 @@ QtObject {
             rect.y += vp.y;
         }
         return rect;
+    }
+
+    function _applyDrawerGeometry() {
+        if (!visible || !activeAddress) return false;
+        const rect = computeCurrentRect();
+        if (!rect) return false;
+        _lastAppliedGeomKey = activeAddress + ":" + rect.x + "," + rect.y + "," + rect.width + "x" + rect.height;
+        CompositorAdapter.moveResizeFloating(activeAddress, rect.x, rect.y, rect.width, rect.height);
+        return true;
+    }
+
+    function _relayoutIfVisible() {
+        if (!visible || !activeAddress) return false;
+        const rect = computeCurrentRect();
+        if (!rect) return false;
+        const key = activeAddress + ":" + rect.x + "," + rect.y + "," + rect.width + "x" + rect.height;
+        if (key === _lastAppliedGeomKey) return false;
+        _lastAppliedGeomKey = key;
+        CompositorAdapter.moveResizeFloating(activeAddress, rect.x, rect.y, rect.width, rect.height);
+        slideOverChanged();
+        return true;
     }
 
     function _resolveAddress(address) {
@@ -102,6 +157,7 @@ QtObject {
         CompositorAdapter.setMaximized(addr, false);
         CompositorAdapter.setFloating(addr, true);
         CompositorAdapter.setPinned(addr, true);
+        _lastAppliedGeomKey = addr + ":" + rect.x + "," + rect.y + "," + rect.width + "x" + rect.height;
         CompositorAdapter.moveResizeFloating(addr, rect.x, rect.y, rect.width, rect.height);
         CompositorAdapter.focusToplevel(addr);
     }
@@ -146,6 +202,9 @@ QtObject {
         const wasVisible = visible;
         const nextState = Model.detachWindow(_state, addr);
         _state = nextState;
+        if (!nextState.visible) {
+            _lastAppliedGeomKey = "";
+        }
 
         CompositorAdapter.setSlideOverHidden(addr, false, 0);
         CompositorAdapter.setPinned(addr, false);
@@ -164,6 +223,7 @@ QtObject {
     function detachAll() {
         const items = stack.slice();
         if (items.length === 0) return 0;
+        _lastAppliedGeomKey = "";
         _state = Model.createState(configuredEdge);
         for (let i = 0; i < items.length; i++) {
             const addr = String(items[i] || "");
@@ -204,6 +264,7 @@ QtObject {
     function hide() {
         if (!visible) return false;
         const cur = activeAddress;
+        _lastAppliedGeomKey = "";
         _state = Model.setVisible(_state, false);
         if (cur) {
             _hideWindowFromDrawer(cur);
@@ -241,8 +302,7 @@ QtObject {
         const changed = nextState.edge !== edge;
         _state = nextState;
         if (changed && visible && activeAddress) {
-            const rect = computeCurrentRect();
-            CompositorAdapter.moveResizeFloating(activeAddress, rect.x, rect.y, rect.width, rect.height);
+            _applyDrawerGeometry();
         }
         if (changed) {
             slideOverChanged();
@@ -261,6 +321,9 @@ QtObject {
         const wasVisible = visible;
         const nextState = Model.detachWindow(_state, addr);
         _state = nextState;
+        if (!nextState.visible) {
+            _lastAppliedGeomKey = "";
+        }
         if (wasActive && wasVisible && nextState.visible) {
             const replacement = Model.activeAddress(nextState);
             if (replacement) {

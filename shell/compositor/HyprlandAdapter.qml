@@ -79,6 +79,12 @@ Scope {
                     || evName === "workspacev2") {
                 root._refreshToplevels();
             }
+            if (evName === "focusedmon"
+                    || evName === "focusedmonv2"
+                    || evName === "monitoradded"
+                    || evName === "monitoraddedv2") {
+                root.stateUpdated();
+            }
         }
     }
 
@@ -275,17 +281,47 @@ Scope {
         _dispatch(HyprlandLua.moveDirection(edge));
     }
 
-    function setSplitRatio(address, ratio) {
+    function stackSplit(primary, secondary, orientation) {
+        var cmds = (String(orientation || "horizontal") === "vertical")
+            ? HyprlandLua.portraitSplitStack(primary, secondary)
+            : HyprlandLua.landscapeSplitUnstack(primary, secondary);
+        for (var i = 0; i < cmds.length; i++) {
+            _dispatch(cmds[i]);
+        }
+    }
+
+    function setSplitRatio(address, ratio, orientation, usableWidth, usableHeight) {
+        if (String(orientation || "horizontal") === "vertical") {
+            var uw = Math.max(100, Math.round(Number(usableWidth) || 1068));
+            var uh = Math.max(200, Math.round(Number(usableHeight) || 1600));
+            var paneH = Math.max(100, Math.round(uh * HyprlandLua.clampSplitRatio(ratio)));
+            _dispatch(HyprlandLua.focusToplevel(address));
+            _dispatch(HyprlandLua.layoutCommand("colresize 1.0"));
+            _dispatch(HyprlandLua.resizeWindow(address, uw, paneH));
+            return;
+        }
         _dispatch(HyprlandLua.focusToplevel(address));
         _dispatch(HyprlandLua.splitRatio(ratio));
     }
 
     function swapSplit(primary, secondary, orientation) {
         _dispatch(HyprlandLua.focusToplevel(primary));
-        var dir = (String(orientation || "horizontal") === "vertical") ? "down" : "right";
+        var isVert = (String(orientation || "horizontal") === "vertical");
+        var dir = isVert ? "down" : "right";
+        if (primary && secondary) {
+            var pWin = _findToplevel(primary);
+            var sWin = _findToplevel(secondary);
+            if (pWin && sWin) {
+                if (isVert) {
+                    dir = (Number(pWin.y || 0) > Number(sWin.y || 0)) ? "up" : "down";
+                } else {
+                    dir = (Number(pWin.x || 0) > Number(sWin.x || 0)) ? "left" : "right";
+                }
+            }
+        }
         _dispatch(HyprlandLua.swapDirection(dir));
-        if (dir === "right") {
-            _dispatch(HyprlandLua.layoutCommand("swapcol r"));
+        if (!isVert) {
+            _dispatch(HyprlandLua.layoutCommand(dir === "left" ? "swapcol l" : "swapcol r"));
         }
     }
 

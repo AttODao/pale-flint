@@ -13,6 +13,12 @@ TestCase {
         id: svc
     }
 
+    SignalSpy {
+        id: previewSpy
+        target: svc
+        signalName: "snapPreviewRequested"
+    }
+
     function init() {
         Config.resetToDefaults();
         Config.loadConfigObject({
@@ -37,6 +43,7 @@ TestCase {
             ]
         });
         svc.reset();
+        previewSpy.clear();
     }
 
     function test_four_corner_rects_respect_top_bar_and_52px_navbar() {
@@ -119,5 +126,108 @@ TestCase {
         verify(src.indexOf("Theme.sparkAmber") >= 0);
         verify(src.indexOf("width: Theme.sparkLineWidth") >= 0);
         verify(src.indexOf("radiusPill") < 0);
+        verify(src.indexOf("DragHandler {") >= 0);
+        verify(src.indexOf("Stash.isInwardUnstashSwipe(") >= 0);
+    }
+
+    function test_default_freeform_rect_and_auto_resize_on_toggle() {
+        const rect = Stash.computeDefaultFreeformRect(1600, 1068, 40, 52, 16);
+        const availW = 1600 - 32;
+        const availH = 1068 - 40 - 52 - 32;
+        compare(rect.width, Math.round(availW * 0.62));
+        compare(rect.height, Math.round(availH * 0.68));
+        compare(rect.x, Math.round(16 + (availW - rect.width) / 2));
+        compare(rect.y, Math.round(40 + 16 + (availH - rect.height) / 2));
+
+        // >= 85% / maximized / unknown size trigger default Freeform rect; small floating does not.
+        verify(Stash.shouldApplyDefaultFreeformRect(1560, 960, 1600, 1000, false));
+        verify(Stash.shouldApplyDefaultFreeformRect(0, 0, 1600, 1000, false));
+        verify(Stash.shouldApplyDefaultFreeformRect(640, 420, 1600, 1000, true));
+        verify(!Stash.shouldApplyDefaultFreeformRect(640, 420, 1600, 1000, false));
+
+        // Toggling Freeform from a >= 85% maximized window resizes to centered ~62% x 68% and flashes preview.
+        CompositorAdapter.impl.loadFixtureObject({
+            monitors: [{ name: "DSI-1", width: 1600, height: 1068, transform: 0, focused: true, activeWorkspaceId: 1 }],
+            workspaces: [{ id: 1, name: "Main", active: true }],
+            toplevels: [
+                { address: "0x702", appId: "floorp", title: "Floorp", floating: false, maximized: true, fullscreen: true, workspaceId: 1, focused: true, width: 1580, height: 970 }
+            ]
+        });
+        CompositorAdapter.impl.commandLog = [];
+        previewSpy.clear();
+        verify(svc.toggleFreeform("0x702"));
+        compare(svc.windowModeFor("0x702"), "freeform");
+        const resizeCmds = CompositorAdapter.impl.commandLog.filter(function(c) { return c.command === "moveResizeFloating"; });
+        compare(resizeCmds.length, 1);
+        compare(resizeCmds[0].args.address, "0x702");
+        compare(resizeCmds[0].args.width, rect.width);
+        compare(resizeCmds[0].args.height, rect.height);
+        compare(resizeCmds[0].args.x, rect.x);
+        compare(resizeCmds[0].args.y, rect.y);
+        compare(previewSpy.count, 1);
+        compare(previewSpy.signalArguments[0][0], "freeform");
+    }
+
+    function test_portrait_rotation_relayouts_corner_snapped_windows() {
+        CompositorAdapter.impl.loadFixtureObject({
+            monitors: [{ name: "DSI-1", width: 1600, height: 1068, transform: 0, focused: true, activeWorkspaceId: 1 }],
+            workspaces: [{ id: 1, name: "Main", active: true }],
+            toplevels: [
+                { address: "0x703", appId: "footclient", title: "Foot", floating: true, fullscreen: false, workspaceId: 1, focused: true, width: 1200, height: 420 }
+            ]
+        });
+        const landRect = svc.snapCorner("0x703", "top-right");
+        compare(landRect.x, 1600 - 16 - 1200);
+
+        CompositorAdapter.impl.commandLog = [];
+        Profile.isPortrait = true;
+        const moves = CompositorAdapter.impl.commandLog.filter(function(c) {
+            return c.command === "moveResizeFloating" && c.args.address === "0x703";
+        });
+        verify(moves.length >= 1);
+        const portMove = moves[moves.length - 1].args;
+        verify(portMove.x >= 16);
+        verify(portMove.x + portMove.width <= 1068 - 16);
+        verify(portMove.y >= Profile.barHeight + 16);
+        verify(portMove.y + portMove.height <= 1600 - Profile.navBarHeight - 16);
+    }
+
+    function test_inward_swipe_unstash_and_drag_handle_invariants() {
+        // Right edge: inward swipe is negative dx <= -28.
+        verify(Stash.isInwardUnstashSwipe(-28, false));
+        verify(Stash.isInwardUnstashSwipe(-45, false));
+        verify(!Stash.isInwardUnstashSwipe(-27, false));
+        verify(!Stash.isInwardUnstashSwipe(40, false));
+
+        // Left edge: inward swipe is positive dx >= 28.
+        verify(Stash.isInwardUnstashSwipe(28, true));
+        verify(Stash.isInwardUnstashSwipe(45, true));
+        verify(!Stash.isInwardUnstashSwipe(27, true));
+        verify(!Stash.isInwardUnstashSwipe(-40, true));
+
+        // Edge-drop stash threshold <= 40px from screen edge.
+        compare(Stash.classifyEdgeStashDrop(30, 1600), "left");
+        compare(Stash.classifyEdgeStashDrop(1560, 1600), "right");
+        compare(Stash.classifyEdgeStashDrop(800, 1600), "");
+
+        // Drag handle stays clamped inside usable viewport.
+        const handleGeom = Stash.computeDragHandleGeometry(500, 12, 400, 1600, 1068, 40, 52);
+        verify(handleGeom.y >= 48);
+        verify(handleGeom.x >= 8 && handleGeom.x + handleGeom.width <= 1600 - 8);
+
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", Qt.resolvedUrl("../../shell/surfaces/FreeformDragHandle.qml"), false);
+        xhr.send();
+        const handleSrc = String(xhr.responseText || "");
+        verify(handleSrc.length > 0);
+        verify(handleSrc.indexOf("pale-flint-freeform-drag-handle") >= 0);
+        verify(handleSrc.indexOf("ChamferSurface {") >= 0);
+        verify(handleSrc.indexOf("Theme.sparkAmber") >= 0);
+        verify(handleSrc.indexOf("DragHandler {") >= 0);
+        verify(handleSrc.indexOf("tabletWindowService.stashWindow(") >= 0);
+        verify(handleSrc.indexOf("legacyFreeformHeader") >= 0);
+        verify(handleSrc.indexOf("radiusPill") < 0);
+        verify(handleSrc.indexOf("Array.isArray(") < 0);
+        verify(!/font\.pixelSize:\s*[0-9]+\.[0-9]+/.test(handleSrc));
     }
 }

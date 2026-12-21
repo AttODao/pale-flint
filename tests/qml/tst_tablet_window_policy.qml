@@ -209,16 +209,19 @@ TestCase {
         });
 
         verify(svc.enterSplit("0x801", "0x802"));
+        compare(svc.splitPresets, [0.33, 0.5, 0.67]);
+        compare(Config.tablet.split.presets, [0.33, 0.5, 0.67]);
+        compare(Policy.SPLIT_RATIOS, [0.33, 0.5, 0.67]);
         compare(svc.splitRatio, 0.5);
         compare(svc.splitRatioLabel, "50:50");
 
         verify(svc.cycleSplitRatio());
-        compare(svc.splitRatio, 0.65);
-        compare(svc.splitRatioLabel, "65:35");
+        compare(svc.splitRatio, 0.67);
+        compare(svc.splitRatioLabel, "67:33");
 
         verify(svc.cycleSplitRatio());
-        compare(svc.splitRatio, 0.35);
-        compare(svc.splitRatioLabel, "35:65");
+        compare(svc.splitRatio, 0.33);
+        compare(svc.splitRatioLabel, "33:67");
 
         verify(svc.cycleSplitRatio());
         compare(svc.splitRatio, 0.5);
@@ -231,13 +234,13 @@ TestCase {
         compare(ratioCmds[1].args.address, "0x802");
         compare(ratioCmds[1].args.ratio, 0.5);
         compare(ratioCmds[2].args.address, "0x801");
-        compare(ratioCmds[2].args.ratio, 0.65);
+        compare(ratioCmds[2].args.ratio, 0.67);
         compare(ratioCmds[3].args.address, "0x802");
-        compare(ratioCmds[3].args.ratio, 0.35);
+        compare(ratioCmds[3].args.ratio, 0.33);
         compare(ratioCmds[4].args.address, "0x801");
-        compare(ratioCmds[4].args.ratio, 0.35);
+        compare(ratioCmds[4].args.ratio, 0.33);
         compare(ratioCmds[5].args.address, "0x802");
-        compare(ratioCmds[5].args.ratio, 0.65);
+        compare(ratioCmds[5].args.ratio, 0.67);
         compare(ratioCmds[6].args.address, "0x801");
         compare(ratioCmds[6].args.ratio, 0.5);
         compare(ratioCmds[7].args.address, "0x802");
@@ -639,5 +642,60 @@ TestCase {
         compare(logAfter[logAfter.length - 1].args.trueFullscreen, false);
         compare(logAfter[logAfter.length - 1].args.internalMode, 1);
         compare(CompositorAdapter.impl.toplevels[0].trueFullscreen, false);
+    }
+
+    function test_portrait_split_stack_and_orientation_relayout() {
+        CompositorAdapter.impl.openToplevel({
+            address: "0xf01",
+            appId: "zed",
+            title: "Zed",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        CompositorAdapter.impl.openToplevel({
+            address: "0xf02",
+            appId: "footclient",
+            title: "Foot",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+
+        verify(svc.enterSplit("0xf01", "0xf02"));
+        compare(svc.splitPair.orientation, "horizontal");
+
+        // Rotate landscape -> portrait: stacks vertically and resizes using portrait height.
+        CompositorAdapter.impl.commandLog = [];
+        Profile.isPortrait = true;
+        compare(svc.splitPair.orientation, "vertical");
+
+        const stackCmds = CompositorAdapter.impl.commandLog.filter(function(c) { return c.command === "stackSplit"; });
+        compare(stackCmds.length, 1);
+        compare(stackCmds[0].args.primary, "0xf01");
+        compare(stackCmds[0].args.secondary, "0xf02");
+        compare(stackCmds[0].args.orientation, "vertical");
+
+        const portRatios = CompositorAdapter.impl.commandLog.filter(function(c) { return c.command === "setSplitRatio"; });
+        compare(portRatios.length, 2);
+        compare(portRatios[0].args.orientation, "vertical");
+        compare(portRatios[0].args.usableWidth, 1068);
+        verify(portRatios[0].args.usableHeight > 1068);
+
+        // Portrait swap dispatches vertical direction.
+        CompositorAdapter.impl.commandLog = [];
+        verify(svc.swapSplit());
+        const swapCmds = CompositorAdapter.impl.commandLog.filter(function(c) { return c.command === "swapSplit"; });
+        compare(swapCmds.length, 1);
+        compare(swapCmds[0].args.orientation, "vertical");
+        compare(swapCmds[0].args.direction, "down");
+
+        // Rotate portrait -> landscape: unstacks back to horizontal columns.
+        CompositorAdapter.impl.commandLog = [];
+        Profile.isPortrait = false;
+        compare(svc.splitPair.orientation, "horizontal");
+        const unstackCmds = CompositorAdapter.impl.commandLog.filter(function(c) { return c.command === "stackSplit"; });
+        compare(unstackCmds.length, 1);
+        compare(unstackCmds[0].args.orientation, "horizontal");
     }
 }

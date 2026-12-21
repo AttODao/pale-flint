@@ -1,6 +1,7 @@
 .pragma library
 
 .import "ListUtil.js" as ListUtil
+.import "AppIdentityModel.js" as AppIdentity
 
 // Pure state-machine policy for Android-like default maximized windows on tablet.
 // Exempts dialogs, portals, PiP, and configured floatingClassPatterns, while
@@ -18,7 +19,7 @@ var DEFAULT_FLOATING_PATTERNS = [
     "pip"
 ];
 
-var SPLIT_RATIOS = [0.5, 0.65, 0.35];
+var SPLIT_RATIOS = [0.33, 0.5, 0.67];
 
 function normalizeSplitRatio(ratio) {
     var r = Number(ratio);
@@ -118,6 +119,119 @@ function isExemptFromAutoMaximize(toplevel, patterns) {
 function isInSplit(state, address) {
     if (!state || !state.splitPair || !address) return false;
     return state.splitPair.primary === address || state.splitPair.secondary === address;
+}
+
+function isAwaitingSplitPartner(state) {
+    if (!state || !state.splitPair || !state.splitPair.primary) return false;
+    var sec = state.splitPair.secondary ? String(state.splitPair.secondary) : "";
+    return sec.length === 0;
+}
+
+function isSplitPaired(state) {
+    if (!state || !state.splitPair || !state.splitPair.primary) return false;
+    var sec = state.splitPair.secondary ? String(state.splitPair.secondary) : "";
+    return sec.length > 0 && sec !== String(state.splitPair.primary);
+}
+
+function transitionUpdateSplitOrientation(state, isPortrait) {
+    var st = state || createState();
+    var next = {
+        modes: _cloneModes(st.modes),
+        splitPair: _cloneSplitPair(st.splitPair)
+    };
+    if (!next.splitPair || !next.splitPair.primary) {
+        return { state: next, changed: false, orientation: splitOrientation(!!isPortrait) };
+    }
+    var target = splitOrientation(!!isPortrait);
+    var changed = next.splitPair.orientation !== target;
+    next.splitPair.orientation = target;
+    return { state: next, changed: changed, orientation: target };
+}
+
+function transitionCancelSplitPairing(state, autoMaximizePrimary) {
+    var st = state || createState();
+    var next = {
+        modes: _cloneModes(st.modes),
+        splitPair: _cloneSplitPair(st.splitPair)
+    };
+    if (!isAwaitingSplitPartner(next)) {
+        return { commands: [], state: next, primary: "", canceled: false };
+    }
+    var primary = String(next.splitPair.primary);
+    next.splitPair = null;
+    var commands = [];
+    if (autoMaximizePrimary) {
+        next.modes[primary] = "maximized";
+        commands.push({ type: "unfloatIfFloating", address: primary });
+        commands.push({ type: "maximize", address: primary });
+    } else if (next.modes[primary] === "split-primary") {
+        delete next.modes[primary];
+    }
+    return { commands: commands, state: next, primary: primary, canceled: true };
+}
+
+function _isSpecialWorkspaceEntry(win) {
+    if (!win || typeof win !== "object") return false;
+    var wsName = "";
+    if (win.workspaceName !== undefined && win.workspaceName !== null) {
+        wsName = String(win.workspaceName);
+    } else if (win.workspace && win.workspace.name !== undefined && win.workspace.name !== null) {
+        wsName = String(win.workspace.name);
+    }
+    return wsName.indexOf("special:") === 0;
+}
+
+function filterRunningSplitPartners(toplevels, primaryAddress) {
+    var list = ListUtil.toArray(toplevels);
+    var pri = String(primaryAddress || "");
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+        var w = list[i];
+        if (!w || !w.address) continue;
+        var addr = String(w.address);
+        if (pri && addr === pri) continue;
+        if (_isSpecialWorkspaceEntry(w)) continue;
+        out.push(w);
+    }
+    return out;
+}
+
+function _appMatchesToplevelIdentity(app, win) {
+    if (!app || !win) return false;
+    var keys = [];
+    if (win.appId) keys.push(String(win.appId));
+    if (win.className) keys.push(String(win.className));
+    if (win.initialClass) keys.push(String(win.initialClass));
+    var aliasSet = {};
+    for (var i = 0; i < keys.length; i++) {
+        var aliases = AppIdentity.expandAliases(keys[i], true);
+        for (var j = 0; j < aliases.length; j++) {
+            aliasSet[aliases[j]] = true;
+        }
+    }
+    var appIdNorm = AppIdentity.stripDesktop(app.id || "");
+    var appStem = AppIdentity.stem(app.id || "");
+    var wmNorm = AppIdentity.stripDesktop(app.startupWMClass || app.startupClass || "");
+    var wmStem = wmNorm ? AppIdentity.stem(wmNorm) : "";
+    var bin = AppIdentity.execBasename(app.execString || "");
+    if (appIdNorm && aliasSet[appIdNorm]) return true;
+    if (appStem && aliasSet[appStem]) return true;
+    if (wmNorm && aliasSet[wmNorm]) return true;
+    if (wmStem && aliasSet[wmStem]) return true;
+    if (bin && aliasSet[bin]) return true;
+    return false;
+}
+
+function filterInstalledSplitPartners(apps, primaryWin) {
+    var list = ListUtil.toArray(apps);
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+        var app = list[i];
+        if (!app || !app.id) continue;
+        if (primaryWin && _appMatchesToplevelIdentity(app, primaryWin)) continue;
+        out.push(app);
+    }
+    return out;
 }
 
 // Evaluate what action TabletWindowService should take when a toplevel opens.

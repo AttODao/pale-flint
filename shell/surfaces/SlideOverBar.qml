@@ -21,6 +21,8 @@ Scope {
     readonly property bool onLeftEdge: edge === "left"
     readonly property var rect: slideOverService ? slideOverService.drawerRect : null
     readonly property int drawerMargin: slideOverService ? slideOverService.drawerMargin : 16
+    readonly property int barHeightPx: 44
+    readonly property int effectiveTopInset: slideOverService ? slideOverService.effectiveTopInset : 0
     readonly property bool stashOnSameEdge: !!(tabletWindowService
         && tabletWindowService.stashedCount > 0
         && tabletWindowService.stashEdge === edge)
@@ -46,13 +48,13 @@ Scope {
         color: "transparent"
 
         implicitWidth: Math.max(pillRow.implicitWidth + 16, root.rect ? root.rect.width : 340)
-        implicitHeight: 44
+        implicitHeight: root.barHeightPx
 
         ChamferSurface {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(parent.width, pillRow.implicitWidth + 16)
-            height: 44
+            height: root.barHeightPx
             chamferSize: Theme.chamferMd
             fillColor: Theme.flintBase
             borderColor: Theme.hairlineOuter

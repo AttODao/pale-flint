@@ -358,6 +358,26 @@ Scope {
 
     function _launchOrFocus(item) {
         if (!item) return;
+        if (root.tabletWindowService && root.tabletWindowService.isAwaitingSplitPartner) {
+            const priAddr = (root.tabletWindowService.splitPair && root.tabletWindowService.splitPair.primary)
+                ? String(root.tabletWindowService.splitPair.primary)
+                : "";
+            if (item.running && item.address && item.address.length > 0) {
+                if (String(item.address) !== priAddr) {
+                    root.tabletWindowService.pairSplitSecondary(item.address);
+                    if (root.appRegistry && typeof root.appRegistry.recordRecent === "function" && item.appId) {
+                        root.appRegistry.recordRecent(item.appId);
+                    }
+                }
+                ctrl.onAppLaunched();
+                return;
+            }
+            if (item.appId && item.appId.length > 0) {
+                _launchWithIntent(item.appId, { action: "split-secondary", activeBefore: priAddr });
+                ctrl.onAppLaunched();
+                return;
+            }
+        }
         if (item.running && item.address && item.address.length > 0) {
             let wasStashed = false;
             if (root.tabletWindowService && typeof root.tabletWindowService.stashedAddressMap === "function") {
