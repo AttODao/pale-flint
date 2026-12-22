@@ -314,12 +314,42 @@ atomic_write() {
   fi
 }
 
+hypr_ipc_mode=""
+ensure_hyprland_ipc_mode() {
+  if [[ -n "$hypr_ipc_mode" ]]; then
+    return 0
+  fi
+  local requested="${PALE_FLINT_HYPRLAND_IPC:-auto}"
+  case "$requested" in
+    lua | legacy)
+      hypr_ipc_mode="$requested"
+      return 0
+      ;;
+  esac
+  local out
+  if out="$(hyprctl eval 'return true' 2>/dev/null)" && [[ "${out//$'\r'/}" == "ok" ]]; then
+    hypr_ipc_mode="lua"
+  else
+    hypr_ipc_mode="legacy"
+  fi
+}
+
 dpms_on() {
-  hyprctl dispatch 'hl.dsp.dpms({ action = "on" })' || true
+  ensure_hyprland_ipc_mode
+  if [[ "$hypr_ipc_mode" == "lua" ]]; then
+    hyprctl dispatch 'hl.dsp.dpms({ action = "on" })' || true
+  else
+    hyprctl dispatch dpms on || true
+  fi
 }
 
 dpms_off() {
-  hyprctl dispatch 'hl.dsp.dpms({ action = "off" })' || true
+  ensure_hyprland_ipc_mode
+  if [[ "$hypr_ipc_mode" == "lua" ]]; then
+    hyprctl dispatch 'hl.dsp.dpms({ action = "off" })' || true
+  else
+    hyprctl dispatch dpms off || true
+  fi
 }
 
 monitors_any_on() {

@@ -1,6 +1,6 @@
 .pragma library
 
-// Pure Hyprland 0.57+ Lua IPC expression builders (hl.dsp.*, hl.config, hl.monitor).
+// Pure Hyprland 0.55+ Lua IPC expression builders (0.57+ Lua-only: hl.dsp.*, hl.config, hl.monitor).
 // Kept free of Qt/Quickshell imports so qmltestrunner can test every builder offscreen.
 
 function luaQuote(value) {
@@ -339,11 +339,113 @@ function execCmd(command) {
     return "hl.dsp.exec_cmd(" + luaQuote(cmd) + ")";
 }
 
-function tabletLayoutStyle(gapless) {
+function _parseCssGapSides(raw) {
+    if (raw === null || raw === undefined) return null;
+    if (typeof raw === "number") {
+        if (!isFinite(raw)) return null;
+        var n = Math.round(raw);
+        return { top: n, right: n, bottom: n, left: n };
+    }
+    if (typeof raw === "object") {
+        if (raw.top !== undefined || raw.right !== undefined || raw.bottom !== undefined || raw.left !== undefined) {
+            var ot = Math.round(Number(raw.top || 0));
+            var or = Math.round(Number(raw.right || 0));
+            var ob = Math.round(Number(raw.bottom || 0));
+            var ol = Math.round(Number(raw.left || 0));
+            if (!isFinite(ot) || !isFinite(or) || !isFinite(ob) || !isFinite(ol)) return null;
+            return { top: ot, right: or, bottom: ob, left: ol };
+        }
+        return null;
+    }
+    var s = String(raw).trim();
+    if (!s) return null;
+    var parts = s.split(/\s+/);
+    var nums = [];
+    for (var i = 0; i < parts.length; i++) {
+        var v = Number(parts[i]);
+        if (!isFinite(v)) return null;
+        nums.push(Math.round(v));
+    }
+    if (nums.length === 1) return { top: nums[0], right: nums[0], bottom: nums[0], left: nums[0] };
+    if (nums.length === 2) return { top: nums[0], right: nums[1], bottom: nums[0], left: nums[1] };
+    if (nums.length === 3) return { top: nums[0], right: nums[1], bottom: nums[2], left: nums[1] };
+    if (nums.length === 4) return { top: nums[0], right: nums[1], bottom: nums[2], left: nums[3] };
+    return null;
+}
+
+function _formatLuaGapValue(val) {
+    if (val && typeof val === "object" && val.type === "int" && isFinite(Number(val.value))) {
+        return String(Math.round(Number(val.value)));
+    }
+    var sides = (val && typeof val === "object" && val.type === "sides")
+        ? val
+        : _parseCssGapSides(val);
+    if (!sides) return null;
+    if (sides.top === sides.right && sides.top === sides.bottom && sides.top === sides.left) {
+        return String(sides.top);
+    }
+    return "{ top = " + sides.top + ", right = " + sides.right + ", bottom = " + sides.bottom + ", left = " + sides.left + " }";
+}
+
+function _formatLuaRoundingValue(val) {
+    if (val && typeof val === "object" && val.type === "int" && isFinite(Number(val.value))) {
+        return String(Math.round(Number(val.value)));
+    }
+    if (typeof val === "number" && isFinite(val)) {
+        return String(Math.round(val));
+    }
+    if (val && typeof val === "object" && val.type === "corners") {
+        return "{ top_left = " + Math.round(Number(val.top_left || 0))
+            + ", top_right = " + Math.round(Number(val.top_right || 0))
+            + ", bottom_left = " + Math.round(Number(val.bottom_left || 0))
+            + ", bottom_right = " + Math.round(Number(val.bottom_right || 0)) + " }";
+    }
+    if (typeof val === "string" && /^-?\d+$/.test(val.trim())) {
+        return String(Math.round(Number(val.trim())));
+    }
+    return null;
+}
+
+function tabletLayoutStyle(gapless, snapshot) {
     if (gapless) {
         return "hl.config({ general = { gaps_in = 0, gaps_out = 0, border_size = 0 }, decoration = { rounding = 0 } })";
     }
-    return "hl.config({ general = { gaps_in = 4, gaps_out = 8, border_size = 2 }, decoration = { rounding = 10 } })";
+    if (!snapshot || typeof snapshot !== "object") {
+        return "";
+    }
+    var generalEntries = [];
+    if (Object.prototype.hasOwnProperty.call(snapshot, "gaps_in")) {
+        var gi = _formatLuaGapValue(snapshot.gaps_in);
+        if (gi !== null) generalEntries.push(["gaps_in", gi]);
+    }
+    if (Object.prototype.hasOwnProperty.call(snapshot, "gaps_out")) {
+        var go = _formatLuaGapValue(snapshot.gaps_out);
+        if (go !== null) generalEntries.push(["gaps_out", go]);
+    }
+    if (Object.prototype.hasOwnProperty.call(snapshot, "border_size")) {
+        var bsRaw = (snapshot.border_size && typeof snapshot.border_size === "object")
+            ? snapshot.border_size.value
+            : snapshot.border_size;
+        if (bsRaw !== null && bsRaw !== undefined && isFinite(Number(bsRaw))) {
+            generalEntries.push(["border_size", String(Math.round(Number(bsRaw)))]);
+        }
+    }
+    var decEntries = [];
+    if (Object.prototype.hasOwnProperty.call(snapshot, "rounding")) {
+        var rd = _formatLuaRoundingValue(snapshot.rounding);
+        if (rd !== null) decEntries.push(["rounding", rd]);
+    }
+    var topEntries = [];
+    if (generalEntries.length > 0) {
+        topEntries.push(["general", _luaTable(generalEntries)]);
+    }
+    if (decEntries.length > 0) {
+        topEntries.push(["decoration", _luaTable(decEntries)]);
+    }
+    if (topEntries.length === 0) {
+        return "";
+    }
+    return "hl.config(" + _luaTable(topEntries) + ")";
 }
 
 function monitor(mon, targetHz) {

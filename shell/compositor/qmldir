@@ -3,3 +3,4 @@ HyprlandAdapter 1.0 HyprlandAdapter.qml
 MockAdapter 1.0 MockAdapter.qml
 ToplevelModel 1.0 ToplevelModel.js
 HyprlandLua 1.0 HyprlandLua.js
+HyprlandCompat 1.0 HyprlandCompat.js

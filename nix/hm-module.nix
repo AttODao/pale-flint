@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  options,
   ...
 }:
 
@@ -398,9 +399,16 @@ let
 
   validatedConfigJson = jsonFormat.generate "pale-flint-config.json" finalConfig;
 
-  hyprlandLua = import ./hm/hyprland.nix {
+  hyprlandFragments = import ./hm/hyprland.nix {
     inherit lib cfg;
   };
+  emitHyprLua =
+    cfg.hyprland.enable && (cfg.hyprland.format == "lua" || cfg.hyprland.format == "both");
+  emitHyprConf =
+    cfg.hyprland.enable && (cfg.hyprland.format == "conf" || cfg.hyprland.format == "both");
+  hasAssertions = options ? assertions;
+  hasHmHyprland =
+    options ? wayland && options.wayland ? windowManager && options.wayland.windowManager ? hyprland;
 in
 {
   imports = [
@@ -408,35 +416,58 @@ in
     ./hm/options-surfaces.nix
   ];
 
-  config = lib.mkIf cfg.enable {
-    home.packages = [ cfg.package ];
+  config = lib.mkIf cfg.enable (
+    lib.mkMerge [
+      {
+        home.packages = [ cfg.package ];
 
-    xdg.configFile = {
-      "pale-flint/config.json".source = validatedConfigJson;
-    }
-    // lib.mapAttrs' (
-      name: drv: lib.nameValuePair "pale-flint/palettes/${name}.json" { source = drv; }
-    ) paletteFiles
-    // lib.optionalAttrs cfg.hyprland.enable {
-      "pale-flint/hyprland.lua".text = hyprlandLua;
-    };
+        xdg.configFile = {
+          "pale-flint/config.json".source = validatedConfigJson;
+        }
+        // lib.mapAttrs' (
+          name: drv: lib.nameValuePair "pale-flint/palettes/${name}.json" { source = drv; }
+        ) paletteFiles
+        // lib.optionalAttrs emitHyprLua {
+          "pale-flint/hyprland.lua".text = hyprlandFragments.lua;
+        }
+        // lib.optionalAttrs emitHyprConf {
+          "pale-flint/hyprland.conf".text = hyprlandFragments.conf;
+        };
 
-    systemd.user.services.pale-flint = lib.mkIf cfg.systemd.enable {
-      Unit = {
-        Description = "pale-flint Wayland desktop shell";
-        PartOf = [ "graphical-session.target" ];
-        After = [ "graphical-session.target" ];
-        StartLimitIntervalSec = 30;
-        StartLimitBurst = 5;
-      };
-      Service = {
-        ExecStart = "${cfg.package}/bin/pale-flint";
-        Restart = "on-failure";
-        RestartSec = 2;
-      };
-      Install = {
-        WantedBy = [ "graphical-session.target" ];
-      };
-    };
-  };
+        systemd.user.services.pale-flint = lib.mkIf cfg.systemd.enable {
+          Unit = {
+            Description = "pale-flint Wayland desktop shell";
+            PartOf = [ "graphical-session.target" ];
+            After = [ "graphical-session.target" ];
+            StartLimitIntervalSec = 30;
+            StartLimitBurst = 5;
+          };
+          Service = {
+            ExecStart = "${cfg.package}/bin/pale-flint";
+            Restart = "on-failure";
+            RestartSec = 2;
+          };
+          Install = {
+            WantedBy = [ "graphical-session.target" ];
+          };
+        };
+      }
+      (lib.optionalAttrs hasAssertions {
+        assertions = [
+          {
+            assertion = !(cfg.hyprland.enable && cfg.hyprland.autoWire && cfg.hyprland.format == "lua");
+            message = "programs.pale-flint.hyprland.autoWire requires programs.pale-flint.hyprland.format to be \"conf\" or \"both\".";
+          }
+        ];
+      })
+      (lib.optionalAttrs hasHmHyprland {
+        wayland.windowManager.hyprland.extraConfig = lib.mkIf (
+          cfg.hyprland.enable
+          && cfg.hyprland.autoWire
+          && (config.wayland.windowManager.hyprland.enable or false)
+          && emitHyprConf
+        ) (lib.mkAfter "source = ~/.config/pale-flint/hyprland.conf");
+      })
+    ]
+  );
 }

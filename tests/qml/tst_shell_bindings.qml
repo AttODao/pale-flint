@@ -840,12 +840,19 @@ TestCase {
         verify(snapSrc.indexOf("root.navBarInset,") >= 0);
 
         const hyprNixSrc = _readRelativeFile("../../nix/hm/hyprland.nix");
-        verify(hyprNixSrc.indexOf("{ \"SUPER + F\", M.ctl .. \" window maximize\" }") >= 0);
-        verify(hyprNixSrc.indexOf("{ \"SUPER + R\", M.ctl .. \" window float\" }") >= 0);
-        verify(hyprNixSrc.indexOf("{ \"SUPER + S\", M.ctl .. \" window split\" }") >= 0);
-        verify(hyprNixSrc.indexOf("{ \"SUPER + Backslash\", M.ctl .. \" slideover toggle\" }") >= 0);
-        verify(hyprNixSrc.indexOf("{ \"SUPER + ALT + R\", M.ctl .. \" recorder toggle\" }") >= 0);
+        verify(hyprNixSrc.indexOf("chord = \"SUPER + F\";") >= 0);
+        verify(hyprNixSrc.indexOf("args = \"window maximize\";") >= 0);
+        verify(hyprNixSrc.indexOf("chord = \"SUPER + R\";") >= 0);
+        verify(hyprNixSrc.indexOf("args = \"window float\";") >= 0);
+        verify(hyprNixSrc.indexOf("chord = \"SUPER + S\";") >= 0);
+        verify(hyprNixSrc.indexOf("args = \"window split\";") >= 0);
+        verify(hyprNixSrc.indexOf("chord = \"SUPER + Backslash\";") >= 0);
+        verify(hyprNixSrc.indexOf("args = \"slideover toggle\";") >= 0);
+        verify(hyprNixSrc.indexOf("chord = \"SUPER + ALT + R\";") >= 0);
+        verify(hyprNixSrc.indexOf("args = \"recorder toggle\";") >= 0);
         verify(hyprNixSrc.indexOf("\"SUPER + SHIFT + R\"") < 0);
+        verify(hyprNixSrc.indexOf("lua = luaText;") >= 0);
+        verify(hyprNixSrc.indexOf("conf = confText;") >= 0);
     }
 
     function _extractNamedBlocks(src, typeName) {

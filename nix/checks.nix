@@ -995,10 +995,10 @@ in
 
         greeterBin="${greeterPkg}/bin/pale-flint-greeter"
         grep -rq 'hyprland\.lua' "${greeterPkg}/bin"
+        grep -rq 'hyprland\.conf' "${greeterPkg}/bin"
+        grep -rq 'command -v start-hyprland' "${greeterPkg}/bin"
         grep -rq 'exec start-hyprland -- -c' "${greeterPkg}/bin"
-        ! grep -rq 'exec Hyprland -c' "${greeterPkg}/bin"
-        ! grep -rq 'hyprland\.conf' "${greeterPkg}/bin"
-        ! grep -rq 'exec-once' "${greeterPkg}/bin"
+        grep -rq 'exec-once' "${greeterPkg}/bin"
 
         check_cfg() {
           local label="$1"
@@ -1195,6 +1195,78 @@ in
         check_cfg nixos-default-ac "pale-flint-power-toggle --release --suspend" 1 1 < "$TMPDIR/raw-nixos-default-ac.lua"
         ! grep -q -- '--no-suspend-on-ac' "$TMPDIR/raw-nixos-default-ac.lua"
 
+        check_conf_cfg() {
+          local label="$1"
+          local power_release_cmd="''${2:-pale-flint-power-toggle --release --suspend}"
+          local expect_no_wake="''${3:-0}"
+          local expect_lid="''${4:-1}"
+          local cfg="$TMPDIR/hyprland-$label.conf"
+          cat > "$cfg"
+          grep -q '^misc {$' "$cfg"
+          grep -q '^animations {$' "$cfg"
+          grep -q '^input {$' "$cfg"
+          grep -q '^monitor = ' "$cfg"
+          grep -q '^env = XCURSOR_SIZE,24$' "$cfg"
+          grep -q '^env = HYPRCURSOR_SIZE,24$' "$cfg"
+          grep -qF 'bindl = , XF86PowerOff, exec, pale-flint-power-toggle --press --wake' "$cfg"
+          grep -qF "bindlr = , XF86PowerOff, exec, $power_release_cmd" "$cfg"
+          grep -qF 'bindl = , XF86Sleep, exec, pale-flint-power-toggle --press --wake' "$cfg"
+          grep -qF "bindlr = , XF86Sleep, exec, $power_release_cmd" "$cfg"
+          if [ "$expect_lid" = "1" ]; then
+            grep -qF 'bindl = , switch:on:Lid Switch, dpms, off' "$cfg"
+            grep -qF 'bindl = , switch:off:Lid Switch, dpms, on' "$cfg"
+          else
+            ! grep -q 'switch:on:Lid Switch' "$cfg"
+            ! grep -q 'switch:off:Lid Switch' "$cfg"
+          fi
+          grep -qF 'exec-once = pale-flint-greeter-ui; hyprctl dispatch exit' "$cfg"
+          if [ "$expect_no_wake" = "1" ]; then
+            grep -qF 'mouse_move_enables_dpms = false' "$cfg"
+            grep -qF 'key_press_enables_dpms = false' "$cfg"
+          else
+            ! grep -q 'mouse_move_enables_dpms' "$cfg"
+            ! grep -q 'key_press_enables_dpms' "$cfg"
+          fi
+          ! grep -q 'hl\.' "$cfg"
+        }
+
+        PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_CONFIG_FORMAT=conf \
+          PALE_FLINT_GREETER_SCALE=auto "$greeterBin" > "$TMPDIR/raw-auto.conf"
+        check_conf_cfg auto < "$TMPDIR/raw-auto.conf"
+        grep -q '^monitor = ,preferred,auto,auto,transform,0$' "$TMPDIR/raw-auto.conf"
+
+        PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_CONFIG_FORMAT=conf \
+          PALE_FLINT_GREETER_OUTPUT="DSI-1" PALE_FLINT_GREETER_SCALE=1.5 PALE_FLINT_GREETER_TRANSFORM=3 \
+          PALE_FLINT_GREETER_POWER_SUSPEND=0 PALE_FLINT_GREETER_DISABLE_INPUT_DPMS_WAKE=1 \
+          PALE_FLINT_GREETER_LID_SWITCH=0 "$greeterBin" > "$TMPDIR/raw-explicit.conf"
+        check_conf_cfg explicit "pale-flint-power-toggle --release" 1 0 < "$TMPDIR/raw-explicit.conf"
+        grep -q '^monitor = DSI-1,preferred,auto,1.5,transform,3$' "$TMPDIR/raw-explicit.conf"
+
+        if PALE_FLINT_GREETER_PRINT_CONFIG=1 PALE_FLINT_GREETER_CONFIG_FORMAT=yaml "$greeterBin" >/dev/null 2>&1; then
+          echo "ERROR: expected invalid PALE_FLINT_GREETER_CONFIG_FORMAT=yaml to fail" >&2
+          exit 1
+        fi
+
+        # Auto-detection chooses .conf for Hyprland < 0.55 and .lua for >= 0.55
+        mkdir -p "$TMPDIR/mock-hl-54" "$TMPDIR/mock-hl-55"
+        cat > "$TMPDIR/mock-hl-54/Hyprland" <<'EOF'
+        #!/bin/sh
+        printf 'Hyprland 0.54.3 built from branch main\n'
+        EOF
+        cat > "$TMPDIR/mock-hl-55/Hyprland" <<'EOF'
+        #!/bin/sh
+        printf 'Hyprland 0.55.0 built from branch main\n'
+        EOF
+        chmod 0755 "$TMPDIR/mock-hl-54/Hyprland" "$TMPDIR/mock-hl-55/Hyprland"
+
+        PALE_FLINT_GREETER_HYPRLAND_BIN="$TMPDIR/mock-hl-54/Hyprland" PALE_FLINT_GREETER_PRINT_CONFIG=1 \
+          "$greeterBin" > "$TMPDIR/raw-detect-54.conf"
+        check_conf_cfg detect-54 < "$TMPDIR/raw-detect-54.conf"
+
+        PALE_FLINT_GREETER_HYPRLAND_BIN="$TMPDIR/mock-hl-55/Hyprland" PALE_FLINT_GREETER_PRINT_CONFIG=1 \
+          "$greeterBin" > "$TMPDIR/raw-detect-55.lua"
+        check_cfg detect-55 < "$TMPDIR/raw-detect-55.lua"
+
         touch "$out"
       '';
 
@@ -1216,6 +1288,14 @@ in
           printf '[{"name":"DSI-1","dpmsStatus":true}]\n'
         else
           printf '[{"name":"DSI-1","dpmsStatus":false}]\n'
+        fi
+        exit 0
+      fi
+      if [ "''${1:-}" = "eval" ]; then
+        if [ "''${MOCK_HYPRLAND_IPC:-lua}" = "legacy" ]; then
+          printf 'eval is only supported with the lua config manager\n'
+        else
+          printf 'ok\n'
         fi
         exit 0
       fi
@@ -1666,6 +1746,22 @@ in
       printf 'state:      closed\n' > "$PALE_FLINT_LID_STATE_FILE"
       MOCK_DPMS_STATE=off "$bin" --notify-peek
       assert_log "acpi-lid-closed" ""
+
+      # 31. Legacy Hyprlang IPC auto-detection emits classic `dpms on` / `dpms off`
+      reset_case "legacy-ipc-off"
+      MOCK_HYPRLAND_IPC=legacy MOCK_DPMS_STATE=on "$bin"
+      assert_log "legacy-ipc-off" 'hyprctl dispatch dpms off'
+      reset_case "legacy-ipc-on"
+      MOCK_HYPRLAND_IPC=legacy MOCK_DPMS_STATE=off "$bin"
+      assert_log "legacy-ipc-on" 'hyprctl dispatch dpms on'
+
+      # 32. Explicit PALE_FLINT_HYPRLAND_IPC overrides probe result
+      reset_case "ipc-override-lua"
+      MOCK_HYPRLAND_IPC=legacy PALE_FLINT_HYPRLAND_IPC=lua MOCK_DPMS_STATE=on "$bin"
+      assert_log "ipc-override-lua" 'hyprctl dispatch hl.dsp.dpms({ action = "off" })'
+      reset_case "ipc-override-legacy"
+      MOCK_HYPRLAND_IPC=lua PALE_FLINT_HYPRLAND_IPC=legacy MOCK_DPMS_STATE=off "$bin"
+      assert_log "ipc-override-legacy" 'hyprctl dispatch dpms on'
 
       touch "$out"
     '';
@@ -2654,6 +2750,180 @@ in
         fi
         ! grep -qF "$secret" "$MOCK_NMCLI_LOG"
         [ ! -e "$(cat "$MOCK_PF_PATH_FILE")" ]
+
+        touch "$out"
+      '';
+
+  hyprland-formats =
+    let
+      hmHyprStub =
+        { lib, ... }:
+        {
+          options = {
+            assertions = lib.mkOption {
+              type = lib.types.listOf (lib.types.attrsOf lib.types.anything);
+              default = [ ];
+            };
+            wayland.windowManager.hyprland = {
+              enable = lib.mkEnableOption "Hyprland";
+              extraConfig = lib.mkOption {
+                type = lib.types.lines;
+                default = "";
+              };
+            };
+          };
+        };
+      evalWithHmHypr =
+        userModule:
+        lib.evalModules {
+          specialArgs = {
+            inherit pkgs;
+          };
+          modules = [
+            hmStubModule
+            hmHyprStub
+            self.homeManagerModules.default
+            userModule
+          ];
+        };
+
+      bothDefaultHm = evalHm system {
+        programs.pale-flint = {
+          enable = true;
+          profile = "tablet";
+          hyprland.enable = true;
+        };
+      };
+      confOnlyHm = evalHm system {
+        programs.pale-flint = {
+          enable = true;
+          profile = "desktop";
+          hyprland = {
+            enable = true;
+            format = "conf";
+          };
+        };
+      };
+      luaOnlyHm = evalHm system {
+        programs.pale-flint = {
+          enable = true;
+          profile = "tablet";
+          hyprland = {
+            enable = true;
+            format = "lua";
+          };
+        };
+      };
+      autoWireOnHm = evalWithHmHypr {
+        wayland.windowManager.hyprland = {
+          enable = true;
+          extraConfig = "general { gaps_in = 6 }";
+        };
+        programs.pale-flint = {
+          enable = true;
+          profile = "desktop";
+          hyprland = {
+            enable = true;
+            format = "conf";
+            autoWire = true;
+          };
+        };
+      };
+      autoWireOffHm = evalWithHmHypr {
+        wayland.windowManager.hyprland = {
+          enable = true;
+          extraConfig = "general { gaps_in = 6 }";
+        };
+        programs.pale-flint = {
+          enable = true;
+          profile = "desktop";
+          hyprland = {
+            enable = true;
+            format = "both";
+            autoWire = false;
+          };
+        };
+      };
+      autoWireHyprDisabledHm = evalWithHmHypr {
+        wayland.windowManager.hyprland = {
+          enable = false;
+          extraConfig = "";
+        };
+        programs.pale-flint = {
+          enable = true;
+          profile = "desktop";
+          hyprland = {
+            enable = true;
+            format = "both";
+            autoWire = true;
+          };
+        };
+      };
+      autoWireLuaOnlyHm = evalWithHmHypr {
+        wayland.windowManager.hyprland.enable = true;
+        programs.pale-flint = {
+          enable = true;
+          profile = "desktop";
+          hyprland = {
+            enable = true;
+            format = "lua";
+            autoWire = true;
+          };
+        };
+      };
+    in
+    assert bothDefaultHm.config.programs.pale-flint.hyprland.format == "both";
+    assert bothDefaultHm.config.programs.pale-flint.hyprland.autoWire == false;
+    assert bothDefaultHm.config.xdg.configFile ? "pale-flint/hyprland.lua";
+    assert bothDefaultHm.config.xdg.configFile ? "pale-flint/hyprland.conf";
+    assert confOnlyHm.config.xdg.configFile ? "pale-flint/hyprland.conf";
+    assert !(confOnlyHm.config.xdg.configFile ? "pale-flint/hyprland.lua");
+    assert luaOnlyHm.config.xdg.configFile ? "pale-flint/hyprland.lua";
+    assert !(luaOnlyHm.config.xdg.configFile ? "pale-flint/hyprland.conf");
+    assert lib.hasInfix "general { gaps_in = 6 }"
+      autoWireOnHm.config.wayland.windowManager.hyprland.extraConfig;
+    assert lib.hasInfix "source = ~/.config/pale-flint/hyprland.conf"
+      autoWireOnHm.config.wayland.windowManager.hyprland.extraConfig;
+    assert
+      !(lib.hasInfix "source = ~/.config/pale-flint/hyprland.conf" autoWireOffHm.config.wayland.windowManager.hyprland.extraConfig);
+    assert
+      !(lib.hasInfix "source = ~/.config/pale-flint/hyprland.conf" autoWireHyprDisabledHm.config.wayland.windowManager.hyprland.extraConfig);
+    assert lib.any (a: !a.assertion) autoWireLuaOnlyHm.config.assertions;
+    pkgs.runCommand "pale-flint-hyprland-formats"
+      {
+        nativeBuildInputs = [ pkgs.lua5_5 ];
+        bothLua = bothDefaultHm.config.xdg.configFile."pale-flint/hyprland.lua".text;
+        bothConf = bothDefaultHm.config.xdg.configFile."pale-flint/hyprland.conf".text;
+        desktopConf = confOnlyHm.config.xdg.configFile."pale-flint/hyprland.conf".text;
+        passAsFile = [
+          "bothLua"
+          "bothConf"
+          "desktopConf"
+        ];
+      }
+      ''
+        set -euo pipefail
+        luac -p "$bothLuaPath"
+
+        grep -q '^bind = SUPER, SPACE, exec, .*/pale-flint-ctl launcher open apps$' "$bothConfPath"
+        grep -q '^bindl = SUPER, L, exec, .*/pale-flint-ctl session lock$' "$bothConfPath"
+        grep -q '^bindr = , SUPER_L, exec, .*/pale-flint-ctl switcher confirm$' "$bothConfPath"
+        grep -q '^bind = SUPER, F, exec, .*/pale-flint-ctl window maximize$' "$bothConfPath"
+        grep -q '^bind = SUPER, R, exec, .*/pale-flint-ctl window float$' "$bothConfPath"
+        grep -q '^bind = SUPER, S, exec, .*/pale-flint-ctl window split$' "$bothConfPath"
+        grep -q '^bind = SUPER, Backslash, exec, .*/pale-flint-ctl slideover toggle$' "$bothConfPath"
+        grep -q '^bind = SUPER ALT, R, exec, .*/pale-flint-ctl recorder toggle$' "$bothConfPath"
+        grep -q '^plugin {$' "$bothConfPath"
+        grep -q 'touch_gestures {' "$bothConfPath"
+        grep -q 'hyprgrass-bind = , edge:l:r, exec,' "$bothConfPath"
+        grep -q '^windowrule = float 1, match:class ' "$bothConfPath"
+        grep -q '^windowrule = float 1, pin 1, match:title \^(Picture-in-Picture|ピクチャーインピクチャー)\$$' "$bothConfPath"
+        ! grep -q 'hl\.' "$bothConfPath"
+
+        ! grep -q 'plugin {' "$desktopConfPath"
+        ! grep -q 'touch_gestures' "$desktopConfPath"
+        ! grep -q 'hyprgrass-bind' "$desktopConfPath"
+        grep -q '^windowrule = float 1, match:class ' "$desktopConfPath"
 
         touch "$out"
       '';

@@ -5,6 +5,7 @@ import "../core"
 import "../core/ListUtil.js" as ListUtil
 import "ToplevelModel.js" as ToplevelModel
 import "HyprlandLua.js" as HyprlandLua
+import "HyprlandCompat.js" as HyprlandCompat
 
 Scope {
     id: root
@@ -34,6 +35,20 @@ Scope {
     property var _closedAddresses: ({})
     property var _floatingMirror: ({})
     property var _pinnedMirror: ({})
+    property string _ipcMode: "lua"
+    property bool _ipcProbed: false
+    property string _hyprlandVersion: ""
+    property string _activeLayout: "dwindle"
+    property var _savedDecoration: null
+    property bool _isGaplessApplied: false
+    property bool _snapshotInFlight: false
+    property var _pendingGapless: null
+    property int _snapshotGen: 0
+
+    readonly property string ipcMode: _ipcMode
+    readonly property bool ipcProbed: _ipcProbed
+    readonly property string hyprlandVersion: _hyprlandVersion
+    readonly property string activeLayout: _activeLayout
 
     Timer {
         id: _refreshBumpTimer
@@ -56,6 +71,7 @@ Scope {
     onToplevelsChanged: _diffToplevels()
 
     Component.onCompleted: {
+        _probeCompositorCapabilities();
         _refreshToplevels();
         _diffToplevels();
     }
@@ -125,6 +141,8 @@ Scope {
                 _refreshRequestTimer.restart();
             }
             if (evName === "configreloaded") {
+                root._resetDecorationSnapshot();
+                root._probeCompositorCapabilities();
                 root.configReloaded();
             }
             if (evName === "focusedmon"
@@ -237,6 +255,62 @@ Scope {
         id: devicesQueryRunner
     }
 
+    CommandRunner {
+        id: probeRunner
+    }
+
+    CommandRunner {
+        id: optionQueryRunner
+    }
+
+    function _resetDecorationSnapshot() {
+        _snapshotGen++;
+        _snapshotInFlight = false;
+        _pendingGapless = null;
+        _isGaplessApplied = false;
+        _savedDecoration = null;
+    }
+
+    function _refreshActiveLayout() {
+        const sig = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "";
+        if (!sig) return;
+        optionQueryRunner.enqueue(["hyprctl", "getoption", "general:layout", "-j"], function(code, out) {
+            if (code !== 0 || !out) return;
+            const parsed = HyprlandCompat.parseLayoutOptionJson(out);
+            if (parsed) {
+                root._activeLayout = parsed;
+            }
+        });
+    }
+
+    function _probeCompositorCapabilities() {
+        const envOverride = (Quickshell.env("PALE_FLINT_HYPRLAND_IPC") || "").trim().toLowerCase();
+        const hasEnvOverride = (envOverride === "lua" || envOverride === "legacy");
+        if (hasEnvOverride) {
+            _ipcMode = envOverride;
+            _ipcProbed = true;
+        }
+        const sig = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "";
+        if (!sig) return;
+        if (!hasEnvOverride) {
+            let verOut = "";
+            probeRunner.enqueue(["hyprctl", "version", "-j"], function(code, out) {
+                if (code === 0 && out) {
+                    verOut = String(out);
+                    const parsed = HyprlandCompat.parseVersionJson(verOut);
+                    if (parsed.valid) {
+                        root._hyprlandVersion = parsed.raw;
+                    }
+                }
+            });
+            probeRunner.enqueue(["hyprctl", "eval", "return true"], function(code, out) {
+                root._ipcMode = HyprlandCompat.detectIpcModeFromProbe(code, out, verOut);
+                root._ipcProbed = true;
+            });
+        }
+        _refreshActiveLayout();
+    }
+
     function _dispatch(expr) {
         if (expr) {
             Hyprland.dispatch(expr);
@@ -262,14 +336,12 @@ Scope {
     }
 
     function applyMonitorConfig(spec, callback) {
-        const expr = (typeof spec === "string")
-            ? spec
-            : HyprlandLua.monitor(spec, spec ? spec.refreshRate : undefined);
-        if (!expr) {
+        const argv = HyprlandCompat.monitorCommandArgv(spec, _ipcMode);
+        if (!argv) {
             if (typeof callback === "function") callback(false);
             return false;
         }
-        _runCmd(["hyprctl", "eval", expr], function(code) {
+        _runCmd(argv, function(code) {
             if (typeof callback === "function") callback(code === 0);
         });
         return true;
@@ -300,27 +372,27 @@ Scope {
     }
 
     function focusWorkspace(workspaceId) {
-        _dispatch(HyprlandLua.focusWorkspace(workspaceId));
+        _dispatch(HyprlandCompat.focusWorkspace(workspaceId, _ipcMode));
     }
 
     function focusHomeWorkspace(workspaceId) {
-        _dispatch(HyprlandLua.focusWorkspace(workspaceId));
+        _dispatch(HyprlandCompat.focusWorkspace(workspaceId, _ipcMode));
     }
 
     function stepWorkspace(delta) {
-        _dispatch(HyprlandLua.stepWorkspace(delta));
+        _dispatch(HyprlandCompat.stepWorkspace(delta, _ipcMode));
     }
 
     function moveToplevelToWorkspace(address, workspaceId) {
-        _dispatch(HyprlandLua.moveToplevelToWorkspace(address, workspaceId));
+        _dispatch(HyprlandCompat.moveToplevelToWorkspace(address, workspaceId, _ipcMode));
     }
 
     function focusToplevel(address) {
-        _dispatch(HyprlandLua.focusToplevel(address));
+        _dispatch(HyprlandCompat.focusToplevel(address, _ipcMode));
     }
 
     function closeToplevel(address) {
-        _dispatch(HyprlandLua.closeToplevel(address));
+        _dispatch(HyprlandCompat.closeToplevel(address, _ipcMode));
     }
 
     function toggleFloat(address) {
@@ -328,7 +400,7 @@ Scope {
         if (addr) {
             delete _floatingMirror[addr];
         }
-        _dispatch(HyprlandLua.toggleFloat(addr));
+        _dispatch(HyprlandCompat.toggleFloat(addr, _ipcMode));
     }
 
     function setFloating(address, floating, force) {
@@ -347,60 +419,78 @@ Scope {
                 }
             }
         }
-        _dispatch(HyprlandLua.toggleFloat(addr));
+        _dispatch(HyprlandCompat.toggleFloat(addr, _ipcMode));
         if (addr) {
             _floatingMirror[addr] = target;
         }
     }
 
     function toggleFullscreen(address) {
-        _dispatch(HyprlandLua.focusToplevel(address));
-        _dispatch(HyprlandLua.fullscreen("maximized"));
+        _dispatch(HyprlandCompat.focusToplevel(address, _ipcMode));
+        _dispatch(HyprlandCompat.fullscreen("maximized", _ipcMode));
     }
 
     function setMaximized(address, maximized) {
-        if (maximized && address) {
-            _dispatch(HyprlandLua.focusToplevel(address));
+        if ((maximized || _ipcMode === "legacy") && address) {
+            _dispatch(HyprlandCompat.focusToplevel(address, _ipcMode));
         }
-        _dispatch(HyprlandLua.maximizeState(maximized, false, address));
+        _dispatch(HyprlandCompat.maximizeState(maximized, false, address, _ipcMode));
         _refreshToplevels();
     }
 
     function snapToplevel(address, edge) {
-        _dispatch(HyprlandLua.focusToplevel(address));
-        _dispatch(HyprlandLua.moveDirection(edge));
+        _dispatch(HyprlandCompat.focusToplevel(address, _ipcMode));
+        _dispatch(HyprlandCompat.moveDirection(edge, _ipcMode));
     }
 
     function stackSplit(primary, secondary, orientation) {
-        var cmds = (String(orientation || "horizontal") === "vertical")
-            ? HyprlandLua.portraitSplitStack(primary, secondary)
-            : HyprlandLua.landscapeSplitUnstack(primary, secondary);
-        for (var i = 0; i < cmds.length; i++) {
+        let isCurrentlyVertical = undefined;
+        if (primary && secondary) {
+            const pWin = _findToplevel(primary);
+            const sWin = _findToplevel(secondary);
+            if (pWin && sWin) {
+                const dx = Math.abs(Number(pWin.x || 0) - Number(sWin.x || 0));
+                const dy = Math.abs(Number(pWin.y || 0) - Number(sWin.y || 0));
+                if (dx > 0 || dy > 0) {
+                    isCurrentlyVertical = dy > dx;
+                }
+            }
+        }
+        const cmds = HyprlandCompat.stackSplitCommands(
+            _activeLayout,
+            orientation,
+            primary,
+            secondary,
+            _ipcMode,
+            isCurrentlyVertical
+        );
+        for (let i = 0; i < cmds.length; i++) {
             _dispatch(cmds[i]);
         }
     }
 
-    function setSplitRatio(address, ratio, orientation, usableWidth, usableHeight) {
-        if (String(orientation || "horizontal") === "vertical") {
-            var uw = Math.max(100, Math.round(Number(usableWidth) || 1068));
-            var uh = Math.max(200, Math.round(Number(usableHeight) || 1600));
-            var paneH = Math.max(100, Math.round(uh * HyprlandLua.clampSplitRatio(ratio)));
-            _dispatch(HyprlandLua.focusToplevel(address));
-            _dispatch(HyprlandLua.layoutCommand("colresize 1.0"));
-            _dispatch(HyprlandLua.resizeWindow(address, uw, paneH));
-            return;
+    function setSplitRatio(address, ratio, orientation, usableWidth, usableHeight, isSecondary) {
+        const cmds = HyprlandCompat.splitRatioCommands(
+            _activeLayout,
+            ratio,
+            orientation,
+            address,
+            usableWidth,
+            usableHeight,
+            _ipcMode,
+            !!isSecondary
+        );
+        for (let i = 0; i < cmds.length; i++) {
+            _dispatch(cmds[i]);
         }
-        _dispatch(HyprlandLua.focusToplevel(address));
-        _dispatch(HyprlandLua.splitRatio(ratio));
     }
 
     function swapSplit(primary, secondary, orientation) {
-        _dispatch(HyprlandLua.focusToplevel(primary));
-        var isVert = (String(orientation || "horizontal") === "vertical");
-        var dir = isVert ? "down" : "right";
+        const isVert = (String(orientation || "horizontal") === "vertical");
+        let dir = isVert ? "down" : "right";
         if (primary && secondary) {
-            var pWin = _findToplevel(primary);
-            var sWin = _findToplevel(secondary);
+            const pWin = _findToplevel(primary);
+            const sWin = _findToplevel(secondary);
             if (pWin && sWin) {
                 if (isVert) {
                     dir = (Number(pWin.y || 0) > Number(sWin.y || 0)) ? "up" : "down";
@@ -409,15 +499,15 @@ Scope {
                 }
             }
         }
-        _dispatch(HyprlandLua.swapDirection(dir));
-        if (!isVert) {
-            _dispatch(HyprlandLua.layoutCommand(dir === "left" ? "swapcol l" : "swapcol r"));
+        const cmds = HyprlandCompat.swapSplitCommands(_activeLayout, orientation, primary, dir, _ipcMode);
+        for (let i = 0; i < cmds.length; i++) {
+            _dispatch(cmds[i]);
         }
     }
 
     function moveResizeFloating(address, x, y, w, h) {
-        _dispatch(HyprlandLua.resizeWindow(address, w, h));
-        _dispatch(HyprlandLua.moveWindow(address, x, y));
+        _dispatch(HyprlandCompat.resizeWindow(address, w, h, _ipcMode));
+        _dispatch(HyprlandCompat.moveWindow(address, x, y, _ipcMode));
     }
 
     function stashFloating(address, stash, workspaceId, rect, skipFocus) {
@@ -425,7 +515,7 @@ Scope {
         moveToSpecialWorkspace(address, "pf-stash", !stash, workspaceId);
         if (!stash) {
             if (!skipFocus) {
-                _dispatch(HyprlandLua.focusToplevel(address));
+                _dispatch(HyprlandCompat.focusToplevel(address, _ipcMode));
             }
             if (rect && typeof rect.width === "number" && typeof rect.height === "number") {
                 moveResizeFloating(address, rect.x, rect.y, rect.width, rect.height);
@@ -450,7 +540,7 @@ Scope {
                 }
             }
         }
-        _dispatch(HyprlandLua.pinWindow(addr));
+        _dispatch(HyprlandCompat.pinWindow(addr, _ipcMode));
         _pinnedMirror[addr] = target;
     }
 
@@ -459,7 +549,7 @@ Scope {
         const targetWs = (typeof workspaceId === "number" && workspaceId > 0)
             ? workspaceId
             : (activeWorkspace && typeof activeWorkspace.id === "number" ? activeWorkspace.id : 1);
-        _dispatch(HyprlandLua.moveToSpecialWorkspace(address, specialName, restore, targetWs));
+        _dispatch(HyprlandCompat.moveToSpecialWorkspace(address, specialName, restore, targetWs, _ipcMode));
     }
 
     function setSlideOverHidden(address, hidden, workspaceId) {
@@ -473,19 +563,19 @@ Scope {
     }
 
     function layoutCommand(cmd) {
-        _dispatch(HyprlandLua.layoutCommand(cmd));
+        _dispatch(HyprlandCompat.layoutCommand(cmd, _ipcMode));
     }
 
     function setMonitorPower(monitorName, on) {
-        _dispatch(HyprlandLua.dpms(on ? "on" : "off", monitorName));
+        _dispatch(HyprlandCompat.dpms(on ? "on" : "off", monitorName, _ipcMode));
     }
 
     function toggleMonitorsPower() {
-        _dispatch(HyprlandLua.dpms("toggle"));
+        _dispatch(HyprlandCompat.dpms("toggle", "", _ipcMode));
     }
 
     function sendBack() {
-        _dispatch(HyprlandLua.sendShortcut("", "XF86Back"));
+        _dispatch(HyprlandCompat.sendShortcut("", "XF86Back", _ipcMode));
     }
 
     function setMonitorTransform(monitorName, transform) {
@@ -518,28 +608,92 @@ Scope {
                 cfg.scale = sc;
             }
         }
-        var expr = HyprlandLua.monitor(cfg);
-        if (expr) {
-            _runCmd(["hyprctl", "eval", expr]);
+        const argv = HyprlandCompat.monitorCommandArgv(cfg, _ipcMode);
+        if (argv) {
+            _runCmd(argv);
         }
     }
 
     function oskCommand(action) {
-        var normalized = (action === "split") ? "toggle_split" : action;
-        if (normalized !== "toggle" && normalized !== "show" && normalized !== "hide"
-                && normalized !== "toggle_split" && normalized !== "reset") {
-            normalized = "toggle";
-        }
-        _runCmd(["hyprctl", "eval", "hl.plugin.futaba." + normalized + "()"]);
+        const argv = HyprlandCompat.oskCommandArgv(action, _ipcMode);
+        _runCmd(argv);
+    }
+
+    function _applyGaplessFromSnapshot() {
+        const cmd = HyprlandCompat.tabletStyleCommand(true, _savedDecoration, _ipcMode);
+        if (!cmd) return;
+        _isGaplessApplied = true;
+        styleRunner.coalesce(cmd.argv);
     }
 
     function setTabletGaplessStyle(gapless) {
-        var expr = HyprlandLua.tabletLayoutStyle(!!gapless);
-        if (!expr) return;
-        styleRunner.coalesce(["hyprctl", "eval", expr]);
+        const sig = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "";
+        if (!sig) return;
+        const want = !!gapless;
+        if (want) {
+            if (_isGaplessApplied) return;
+            if (_savedDecoration && Object.keys(_savedDecoration).length > 0) {
+                _applyGaplessFromSnapshot();
+                return;
+            }
+            if (_snapshotInFlight) {
+                _pendingGapless = true;
+                return;
+            }
+            const gen = _snapshotGen;
+            const keys = HyprlandCompat.DECORATION_KEYS;
+            const snap = {};
+            let remaining = keys.length;
+            _snapshotInFlight = true;
+            _pendingGapless = true;
+            for (let i = 0; i < keys.length; i++) {
+                (function(optKey) {
+                    optionQueryRunner.enqueue(["hyprctl", "getoption", optKey, "-j"], function(code, out) {
+                        if (gen !== root._snapshotGen) return;
+                        if (code === 0 && out) {
+                            const res = HyprlandCompat.extractDecorationOption(optKey, out);
+                            if (res.valid && res.shortKey) {
+                                snap[res.shortKey] = res.value;
+                            }
+                        }
+                        remaining--;
+                        if (remaining > 0) return;
+                        root._snapshotInFlight = false;
+                        const target = root._pendingGapless;
+                        root._pendingGapless = null;
+                        if (target === true && Object.keys(snap).length > 0) {
+                            root._savedDecoration = snap;
+                            root._applyGaplessFromSnapshot();
+                        }
+                    });
+                })(keys[i]);
+            }
+            return;
+        }
+        if (_snapshotInFlight) {
+            _pendingGapless = false;
+            return;
+        }
+        if (!_isGaplessApplied) {
+            return;
+        }
+        const restoreCmd = HyprlandCompat.tabletStyleCommand(false, _savedDecoration, _ipcMode);
+        _isGaplessApplied = false;
+        if (restoreCmd) {
+            // Retain _savedDecoration until the restore command completes so a rapid
+            // false -> true toggle cannot re-snapshot gapless (0/0/0/0) values.
+            const gen = _snapshotGen;
+            styleRunner.coalesce(restoreCmd.argv, function() {
+                if (gen === root._snapshotGen && !root._isGaplessApplied) {
+                    root._savedDecoration = null;
+                }
+            });
+        } else {
+            _savedDecoration = null;
+        }
     }
 
     function execApp(command) {
-        _dispatch(HyprlandLua.execCmd(command));
+        _dispatch(HyprlandCompat.execCmd(command, _ipcMode));
     }
 }

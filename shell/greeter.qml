@@ -9,6 +9,7 @@ import "core/ListUtil.js" as ListUtil
 import "core/NotificationWakeModel.js" as NotificationWakeModel
 import "core/SessionDiscovery.js" as SessionDiscovery
 import "core/UserDiscovery.js" as UserDiscovery
+import "compositor/HyprlandCompat.js" as HyprlandCompat
 import "services"
 import "surfaces"
 
@@ -22,6 +23,8 @@ ShellRoot {
     property var selectedSession: null
     property bool _configReady: Config.loaded
     property bool _rearming: false
+    property string _hyprIpcMode: "lua"
+    property string _ipcProbeStdout: ""
 
     readonly property string configuredOutput: (Config.greeter && Config.greeter.output)
         ? String(Config.greeter.output)
@@ -43,8 +46,22 @@ ShellRoot {
         greetdAuthService.loadLastState();
 
         hostProc.running = true;
+        _probeHyprlandIpcMode();
         _discoverUsers();
         _discoverWaylandSessions();
+    }
+
+    function _probeHyprlandIpcMode() {
+        const envOverride = (Quickshell.env("PALE_FLINT_HYPRLAND_IPC") || "").trim().toLowerCase();
+        if (envOverride === "lua" || envOverride === "legacy") {
+            root._hyprIpcMode = envOverride;
+            return;
+        }
+        if (!(Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "")) {
+            return;
+        }
+        root._ipcProbeStdout = "";
+        ipcProbeProc.running = true;
     }
 
     function _discoverUsers() {
@@ -180,13 +197,25 @@ ShellRoot {
     }
 
     Process {
+        id: ipcProbeProc
+        command: ["hyprctl", "eval", "return true"]
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: root._ipcProbeStdout = String(this.text || "")
+        }
+        onExited: function(exitCode) {
+            root._hyprIpcMode = HyprlandCompat.parseEvalProbe(exitCode, root._ipcProbeStdout);
+        }
+    }
+
+    Process {
         id: dpmsOffProc
-        command: ["hyprctl", "dispatch", "hl.dsp.dpms({ action = \"off\" })"]
+        command: ["hyprctl", "dispatch", HyprlandCompat.dpms("off", "", root._hyprIpcMode)]
     }
 
     Process {
         id: dpmsOnProc
-        command: ["hyprctl", "dispatch", "hl.dsp.dpms({ action = \"on\" })"]
+        command: ["hyprctl", "dispatch", HyprlandCompat.dpms("on", "", root._hyprIpcMode)]
     }
 
     DaemonProcess {

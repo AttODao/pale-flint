@@ -301,7 +301,8 @@ QtObject {
         stateUpdated();
     }
 
-    function setSplitRatio(address, ratio, orientation, usableWidth, usableHeight) {
+    function setSplitRatio(address, ratio, orientation, usableWidth, usableHeight, isSecondary) {
+        void isSecondary;
         _record("setSplitRatio", {
             address: address,
             ratio: Number(ratio || 0.5),

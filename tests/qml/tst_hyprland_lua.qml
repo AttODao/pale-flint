@@ -172,9 +172,18 @@ TestCase {
             HyprlandLua.tabletLayoutStyle(true),
             "hl.config({ general = { gaps_in = 0, gaps_out = 0, border_size = 0 }, decoration = { rounding = 0 } })"
         );
+        // Without a snapshotted user config, exit must be a no-op (never clobber user settings).
+        compare(HyprlandLua.tabletLayoutStyle(false), "");
+        compare(HyprlandLua.tabletLayoutStyle(false, null), "");
+        compare(HyprlandLua.tabletLayoutStyle(false, {}), "");
         compare(
-            HyprlandLua.tabletLayoutStyle(false),
-            "hl.config({ general = { gaps_in = 4, gaps_out = 8, border_size = 2 }, decoration = { rounding = 10 } })"
+            HyprlandLua.tabletLayoutStyle(false, {
+                gaps_in: { type: "int", value: 6 },
+                gaps_out: { type: "sides", top: 4, right: 8, bottom: 4, left: 8 },
+                border_size: { type: "int", value: 3 },
+                rounding: { type: "int", value: 0 }
+            }),
+            "hl.config({ general = { gaps_in = 6, gaps_out = { top = 4, right = 8, bottom = 4, left = 8 }, border_size = 3 }, decoration = { rounding = 0 } })"
         );
     }
 

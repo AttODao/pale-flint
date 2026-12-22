@@ -27,7 +27,146 @@ let
   gesturesData = builtins.fromJSON (builtins.readFile ../../shell/data/gestures.json);
   gestureShorthands = gesturesData.shorthands;
 
-  toHyprgrassLuaCmd =
+  binds = [
+    {
+      chord = "SUPER + SPACE";
+      args = "launcher open apps";
+    }
+    {
+      chord = "SUPER + PERIOD";
+      args = "launcher open emoji";
+    }
+    {
+      chord = "SUPER + V";
+      args = "panel toggle clipboard";
+    }
+    {
+      chord = "SUPER + N";
+      args = "panel toggle notifications";
+    }
+    {
+      chord = "SUPER + A";
+      args = "panel toggle control-center";
+    }
+    {
+      chord = "SUPER + L";
+      args = "session lock";
+      locked = true;
+    }
+    {
+      chord = "SUPER + TAB";
+      args = "switcher next";
+    }
+    {
+      chord = "SUPER + SHIFT + TAB";
+      args = "switcher prev";
+    }
+    {
+      chord = "SUPER_L";
+      args = "switcher confirm";
+      release = true;
+    }
+    {
+      chord = "SUPER + F";
+      args = "window maximize";
+    }
+    {
+      chord = "SUPER + R";
+      args = "window float";
+    }
+    {
+      chord = "SUPER + S";
+      args = "window split";
+    }
+    {
+      chord = "SUPER + Backslash";
+      args = "slideover toggle";
+    }
+    {
+      chord = "Print";
+      args = "screenshot region";
+    }
+    {
+      chord = "SHIFT + Print";
+      args = "screenshot annotate";
+    }
+    {
+      chord = "SUPER + Print";
+      args = "screenshot fullscreen";
+    }
+    {
+      chord = "SUPER + ALT + R";
+      args = "recorder toggle";
+    }
+    {
+      chord = "XF86AudioRaiseVolume";
+      args = "audio up";
+      locked = true;
+    }
+    {
+      chord = "XF86AudioLowerVolume";
+      args = "audio down";
+      locked = true;
+    }
+    {
+      chord = "XF86AudioMute";
+      args = "audio mute";
+      locked = true;
+    }
+    {
+      chord = "XF86AudioMicMute";
+      args = "audio mic-mute";
+      locked = true;
+    }
+    {
+      chord = "XF86MonBrightnessUp";
+      args = "brightness up";
+      locked = true;
+    }
+    {
+      chord = "XF86MonBrightnessDown";
+      args = "brightness down";
+      locked = true;
+    }
+    {
+      chord = "XF86AudioPlay";
+      args = "media toggle";
+      locked = true;
+    }
+    {
+      chord = "XF86AudioNext";
+      args = "media next";
+      locked = true;
+    }
+    {
+      chord = "XF86AudioPrev";
+      args = "media prev";
+      locked = true;
+    }
+  ];
+
+  formatLuaBind =
+    b:
+    let
+      flags =
+        lib.optional (b.locked or false) "locked = true"
+        ++ lib.optional (b.release or false) "release = true";
+      flagSuffix = lib.optionalString (flags != [ ]) ", { ${lib.concatStringsSep ", " flags} }";
+    in
+    "  { \"${b.chord}\", M.ctl .. \" ${b.args}\"${flagSuffix} },";
+
+  formatConfBind =
+    b:
+    let
+      parts = lib.splitString " + " b.chord;
+      key = lib.last parts;
+      mods = lib.concatStringsSep " " (lib.init parts);
+      kw =
+        "bind" + lib.optionalString (b.locked or false) "l" + lib.optionalString (b.release or false) "r";
+    in
+    "${kw} = ${mods}, ${key}, exec, ${ctlBin} ${b.args}";
+
+  resolveGestureAction =
     binding:
     let
       trimmed = lib.strings.trim binding;
@@ -39,150 +178,229 @@ let
       let
         rawCmd = lib.strings.trim (lib.removePrefix "exec:" trimmed);
       in
-      if rawCmd == "" then null else builtins.toJSON rawCmd
+      if rawCmd == "" then
+        null
+      else
+        {
+          isExec = true;
+          cmd = rawCmd;
+        }
     else if gestureShorthands ? ${lower} then
-      "M.ctl .. " + builtins.toJSON (" " + gestureShorthands.${lower})
+      {
+        isExec = false;
+        cmd = gestureShorthands.${lower};
+      }
     else
-      "M.ctl .. " + builtins.toJSON (" " + trimmed);
+      {
+        isExec = false;
+        cmd = trimmed;
+      };
+
+  shortDir =
+    d:
+    {
+      left = "l";
+      right = "r";
+      up = "u";
+      down = "d";
+    }
+    .${d};
 
   includeHyprgrassBottomEdge = cfg.tablet.navBarMode == "buttons";
 
-  hyprgrassBindingsList = lib.filter (x: x.cmd != null) (
-    [
-      {
-        pattern = "{ kind = \"edge\", origin = \"left\", direction = \"right\" }";
-        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeLeft;
-      }
-      {
-        pattern = "{ kind = \"edge\", origin = \"right\", direction = \"left\" }";
-        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeRight;
-      }
-      {
-        pattern = "{ kind = \"edge\", origin = \"up\", direction = \"down\" }";
-        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeTop;
-      }
-      {
-        pattern = "{ kind = \"swipe\", fingers = 3, direction = \"up\" }";
-        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe3Up;
-      }
-      {
-        pattern = "{ kind = \"swipe\", fingers = 3, direction = \"down\" }";
-        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe3Down;
-      }
-      {
-        pattern = "{ kind = \"swipe\", fingers = 3, direction = \"left\" }";
-        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe3Left;
-      }
-      {
-        pattern = "{ kind = \"swipe\", fingers = 3, direction = \"right\" }";
-        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe3Right;
-      }
-      {
-        pattern = "{ kind = \"swipe\", fingers = 4, direction = \"up\" }";
-        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe4Up;
-      }
-      {
-        pattern = "{ kind = \"swipe\", fingers = 4, direction = \"down\" }";
-        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.swipe4Down;
-      }
-    ]
-    ++ lib.optionals includeHyprgrassBottomEdge [
-      {
-        pattern = "{ kind = \"edge\", origin = \"down\", direction = \"up\" }";
-        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.edgeBottom;
-      }
-      {
-        pattern = "{ kind = \"edge\", origin = \"down\", direction = \"left\" }";
-        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.bottomLeftCorner;
-      }
-      {
-        pattern = "{ kind = \"edge\", origin = \"down\", direction = \"right\" }";
-        cmd = toHyprgrassLuaCmd cfg.tablet.gestures.bottomRightCorner;
-      }
-    ]
+  rawGestureSpecs = [
+    {
+      kind = "edge";
+      origin = "left";
+      direction = "right";
+      binding = cfg.tablet.gestures.edgeLeft;
+    }
+    {
+      kind = "edge";
+      origin = "right";
+      direction = "left";
+      binding = cfg.tablet.gestures.edgeRight;
+    }
+    {
+      kind = "edge";
+      origin = "up";
+      direction = "down";
+      binding = cfg.tablet.gestures.edgeTop;
+    }
+    {
+      kind = "swipe";
+      fingers = 3;
+      direction = "up";
+      binding = cfg.tablet.gestures.swipe3Up;
+    }
+    {
+      kind = "swipe";
+      fingers = 3;
+      direction = "down";
+      binding = cfg.tablet.gestures.swipe3Down;
+    }
+    {
+      kind = "swipe";
+      fingers = 3;
+      direction = "left";
+      binding = cfg.tablet.gestures.swipe3Left;
+    }
+    {
+      kind = "swipe";
+      fingers = 3;
+      direction = "right";
+      binding = cfg.tablet.gestures.swipe3Right;
+    }
+    {
+      kind = "swipe";
+      fingers = 4;
+      direction = "up";
+      binding = cfg.tablet.gestures.swipe4Up;
+    }
+    {
+      kind = "swipe";
+      fingers = 4;
+      direction = "down";
+      binding = cfg.tablet.gestures.swipe4Down;
+    }
+  ]
+  ++ lib.optionals includeHyprgrassBottomEdge [
+    {
+      kind = "edge";
+      origin = "down";
+      direction = "up";
+      binding = cfg.tablet.gestures.edgeBottom;
+    }
+    {
+      kind = "edge";
+      origin = "down";
+      direction = "left";
+      binding = cfg.tablet.gestures.bottomLeftCorner;
+    }
+    {
+      kind = "edge";
+      origin = "down";
+      direction = "right";
+      binding = cfg.tablet.gestures.bottomRightCorner;
+    }
+  ];
+
+  hyprgrassBindingsList = lib.filter (x: x.action != null) (
+    map (spec: spec // { action = resolveGestureAction spec.binding; }) rawGestureSpecs
   );
 
-  hyprgrassBindingsLua = lib.concatMapStringsSep "\n" (
-    b: "      { pattern = ${b.pattern}, cmd = ${b.cmd} },"
-  ) hyprgrassBindingsList;
-in
-''
-  -- Generated by pale-flint Home Manager module (programs.pale-flint.hyprland).
-  -- Compatible with Hyprland 0.56+ Lua API (hl.bind, hl.dsp.exec_cmd, hl.plugin.hyprgrass.bind, hl.window_rule).
-
-  local M = {}
-
-  M.ctl = ${builtins.toJSON ctlBin}
-
-  M.binds = {
-    { "SUPER + SPACE", M.ctl .. " launcher open apps" },
-    { "SUPER + PERIOD", M.ctl .. " launcher open emoji" },
-    { "SUPER + V", M.ctl .. " panel toggle clipboard" },
-    { "SUPER + N", M.ctl .. " panel toggle notifications" },
-    { "SUPER + A", M.ctl .. " panel toggle control-center" },
-    { "SUPER + L", M.ctl .. " session lock", { locked = true } },
-    { "SUPER + TAB", M.ctl .. " switcher next" },
-    { "SUPER + SHIFT + TAB", M.ctl .. " switcher prev" },
-    { "SUPER_L", M.ctl .. " switcher confirm", { release = true } },
-    { "SUPER + F", M.ctl .. " window maximize" },
-    { "SUPER + R", M.ctl .. " window float" },
-    { "SUPER + S", M.ctl .. " window split" },
-    { "SUPER + Backslash", M.ctl .. " slideover toggle" },
-    { "Print", M.ctl .. " screenshot region" },
-    { "SHIFT + Print", M.ctl .. " screenshot annotate" },
-    { "SUPER + Print", M.ctl .. " screenshot fullscreen" },
-    { "SUPER + ALT + R", M.ctl .. " recorder toggle" },
-    { "XF86AudioRaiseVolume", M.ctl .. " audio up", { locked = true } },
-    { "XF86AudioLowerVolume", M.ctl .. " audio down", { locked = true } },
-    { "XF86AudioMute", M.ctl .. " audio mute", { locked = true } },
-    { "XF86AudioMicMute", M.ctl .. " audio mic-mute", { locked = true } },
-    { "XF86MonBrightnessUp", M.ctl .. " brightness up", { locked = true } },
-    { "XF86MonBrightnessDown", M.ctl .. " brightness down", { locked = true } },
-    { "XF86AudioPlay", M.ctl .. " media toggle", { locked = true } },
-    { "XF86AudioNext", M.ctl .. " media next", { locked = true } },
-    { "XF86AudioPrev", M.ctl .. " media prev", { locked = true } },
-  }
-
-  M.tablet_gestures_enabled = ${lib.boolToString enableTabletGestures}
-  M.hyprgrass_binds = {
-  ${lib.optionalString enableTabletGestures hyprgrassBindingsLua}
-  }
-
-  M.default_maximized_enabled = ${lib.boolToString enableDefaultMaximizedRule}
-  M.floating_class_regex = ${builtins.toJSON floatingRegex}
-  -- Hyprland 0.56+ Lua window_rule tables for floating dialogs/portals/PiP (all profiles).
-  -- Dynamic default maximization on tablet is handled solely by runtime TabletWindowService
-  -- so Fullscreen <-> Windowed <-> Split <-> Freeform never fights static rules.
-  M.window_rule = {
-    { match = { class = M.floating_class_regex }, float = true },
-    { match = { title = "^(Picture-in-Picture|ピクチャーインピクチャー)$" }, float = true, pin = true },
-  }
-
-  function M.apply(hl)
-    if not hl then
-      return M
-    end
-    if hl.bind and hl.dsp and hl.dsp.exec_cmd then
-      for _, b in ipairs(M.binds) do
-        if b[3] then
-          hl.bind(b[1], hl.dsp.exec_cmd(b[2]), b[3])
+  formatLuaGesture =
+    b:
+    let
+      pattern =
+        if b.kind == "edge" then
+          "{ kind = \"edge\", origin = \"${b.origin}\", direction = \"${b.direction}\" }"
         else
-          hl.bind(b[1], hl.dsp.exec_cmd(b[2]))
+          "{ kind = \"swipe\", fingers = ${toString b.fingers}, direction = \"${b.direction}\" }";
+      cmd =
+        if b.action.isExec then
+          builtins.toJSON b.action.cmd
+        else
+          "M.ctl .. " + builtins.toJSON (" " + b.action.cmd);
+    in
+    "    { pattern = ${pattern}, cmd = ${cmd} },";
+
+  formatConfGesture =
+    b:
+    let
+      pattern =
+        if b.kind == "edge" then
+          "edge:${shortDir b.origin}:${shortDir b.direction}"
+        else
+          "swipe:${toString b.fingers}:${shortDir b.direction}";
+      cmd = if b.action.isExec then b.action.cmd else "${ctlBin} ${b.action.cmd}";
+    in
+    "    hyprgrass-bind = , ${pattern}, exec, ${cmd}";
+
+  bindsLua = lib.concatMapStringsSep "\n" formatLuaBind binds;
+  bindsConf = lib.concatMapStringsSep "\n" formatConfBind binds;
+
+  hyprgrassBindingsLua = lib.concatMapStringsSep "\n" formatLuaGesture hyprgrassBindingsList;
+  hyprgrassBindingsConf = lib.concatMapStringsSep "\n" formatConfGesture hyprgrassBindingsList;
+
+  luaText = ''
+    -- Generated by pale-flint Home Manager module (programs.pale-flint.hyprland).
+    -- Compatible with Hyprland 0.55+ Lua API (0.57+ Lua-only: hl.bind, hl.dsp.exec_cmd, hl.plugin.hyprgrass.bind, hl.window_rule).
+
+    local M = {}
+
+    M.ctl = ${builtins.toJSON ctlBin}
+
+    M.binds = {
+    ${bindsLua}
+    }
+
+    M.tablet_gestures_enabled = ${lib.boolToString enableTabletGestures}
+    M.hyprgrass_binds = {
+    ${lib.optionalString enableTabletGestures hyprgrassBindingsLua}
+    }
+
+    M.default_maximized_enabled = ${lib.boolToString enableDefaultMaximizedRule}
+    M.floating_class_regex = ${builtins.toJSON floatingRegex}
+    -- Hyprland 0.55+ Lua window_rule tables for floating dialogs/portals/PiP (all profiles).
+    -- Dynamic default maximization on tablet is handled solely by runtime TabletWindowService
+    -- so Fullscreen <-> Windowed <-> Split <-> Freeform never fights static rules.
+    M.window_rule = {
+      { match = { class = M.floating_class_regex }, float = true },
+      { match = { title = "^(Picture-in-Picture|ピクチャーインピクチャー)$" }, float = true, pin = true },
+    }
+
+    function M.apply(hl)
+      if not hl then
+        return M
+      end
+      if hl.bind and hl.dsp and hl.dsp.exec_cmd then
+        for _, b in ipairs(M.binds) do
+          if b[3] then
+            hl.bind(b[1], hl.dsp.exec_cmd(b[2]), b[3])
+          else
+            hl.bind(b[1], hl.dsp.exec_cmd(b[2]))
+          end
         end
       end
-    end
-    if M.tablet_gestures_enabled and hl.plugin and hl.plugin.hyprgrass and hl.plugin.hyprgrass.bind and hl.dsp and hl.dsp.exec_cmd then
-      for _, g in ipairs(M.hyprgrass_binds) do
-        hl.plugin.hyprgrass.bind({ pattern = g.pattern, action = hl.dsp.exec_cmd(g.cmd) })
+      if M.tablet_gestures_enabled and hl.plugin and hl.plugin.hyprgrass and hl.plugin.hyprgrass.bind and hl.dsp and hl.dsp.exec_cmd then
+        for _, g in ipairs(M.hyprgrass_binds) do
+          hl.plugin.hyprgrass.bind({ pattern = g.pattern, action = hl.dsp.exec_cmd(g.cmd) })
+        end
       end
-    end
-    if hl.window_rule then
-      for _, rule in ipairs(M.window_rule) do
-        hl.window_rule(rule)
+      if hl.window_rule then
+        for _, rule in ipairs(M.window_rule) do
+          hl.window_rule(rule)
+        end
       end
+      return M
     end
-    return M
-  end
 
-  return M
-''
+    return M
+  '';
+
+  confText = ''
+    # Generated by pale-flint Home Manager module (programs.pale-flint.hyprland).
+    # Compatible with classic Hyprlang Hyprland configs (Hyprland < 0.57; 0.57+ is Lua-only).
+
+    ${bindsConf}
+    ${lib.optionalString (enableTabletGestures && hyprgrassBindingsList != [ ]) ''
+
+      # Optional hyprgrass touch gestures (requires the hyprgrass plugin).
+      plugin {
+        touch_gestures {
+      ${hyprgrassBindingsConf}
+        }
+      }
+    ''}
+    # Floating dialogs, portals, and Picture-in-Picture rules (Hyprland 0.53-0.56 syntax).
+    # Dynamic default maximization on tablet is handled solely by runtime TabletWindowService
+    # so Fullscreen <-> Windowed <-> Split <-> Freeform never fights static rules.
+    windowrule = float 1, match:class ${floatingRegex}
+    windowrule = float 1, pin 1, match:title ^(Picture-in-Picture|ピクチャーインピクチャー)$
+  '';
+in
+{
+  lua = luaText;
+  conf = confText;
+}

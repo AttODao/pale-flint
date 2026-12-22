@@ -151,7 +151,7 @@ QtObject {
     function setMaximized(address, maximized) { if (impl && impl.setMaximized) impl.setMaximized(address, maximized); }
     function snapToplevel(address, edge) { if (impl) impl.snapToplevel(address, edge); }
     function stackSplit(primary, secondary, orientation) { if (impl && impl.stackSplit) impl.stackSplit(primary, secondary, orientation); }
-    function setSplitRatio(address, ratio, orientation, usableWidth, usableHeight) { if (impl && impl.setSplitRatio) impl.setSplitRatio(address, ratio, orientation, usableWidth, usableHeight); }
+    function setSplitRatio(address, ratio, orientation, usableWidth, usableHeight, isSecondary) { if (impl && impl.setSplitRatio) impl.setSplitRatio(address, ratio, orientation, usableWidth, usableHeight, !!isSecondary); }
     function swapSplit(primary, secondary, orientation) { if (impl && impl.swapSplit) impl.swapSplit(primary, secondary, orientation); }
     function moveResizeFloating(address, x, y, w, h) { if (impl && impl.moveResizeFloating) impl.moveResizeFloating(address, x, y, w, h); }
     function stashFloating(address, stash, workspaceId, rect, skipFocus) { if (impl && impl.stashFloating) impl.stashFloating(address, stash, workspaceId, rect, skipFocus); }

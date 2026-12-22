@@ -429,8 +429,8 @@ QtObject {
             }
             const r = Policy.normalizeSplitRatio(pair.splitRatio);
             const comp = Policy.normalizeComplementRatio(r);
-            CompositorAdapter.setSplitRatio(pair.primary, r, orientRes.orientation, usable.width, usable.height);
-            CompositorAdapter.setSplitRatio(pair.secondary, comp, orientRes.orientation, usable.width, usable.height);
+            CompositorAdapter.setSplitRatio(pair.primary, r, orientRes.orientation, usable.width, usable.height, false);
+            CompositorAdapter.setSplitRatio(pair.secondary, comp, orientRes.orientation, usable.width, usable.height, true);
             splitChanged(pair);
         } else if (isAwaitingSplitPartner && policyState && policyState.splitPair) {
             const waitRes = Policy.transitionUpdateSplitOrientation(policyState, portrait);
@@ -491,7 +491,9 @@ QtObject {
             } else if (cmd.type === "snap" && cmd.address) {
                 CompositorAdapter.snapToplevel(cmd.address, cmd.edge || "left");
             } else if (cmd.type === "splitRatio" && cmd.address) {
-                CompositorAdapter.setSplitRatio(cmd.address, cmd.ratio, curOrient, usable.width, usable.height);
+                const isSec = !!(policyState && policyState.splitPair && policyState.splitPair.secondary
+                    && String(cmd.address) === String(policyState.splitPair.secondary));
+                CompositorAdapter.setSplitRatio(cmd.address, cmd.ratio, curOrient, usable.width, usable.height, isSec);
             } else if (cmd.type === "swapSplit" && cmd.primary) {
                 CompositorAdapter.swapSplit(cmd.primary, cmd.secondary || "", cmd.orientation || curOrient);
             }
@@ -534,8 +536,8 @@ QtObject {
                 const usable = _usableViewportSize();
                 const r = Policy.normalizeSplitRatio(activePair.splitRatio);
                 const comp = Policy.normalizeComplementRatio(r);
-                CompositorAdapter.setSplitRatio(activePair.primary, r, orient, usable.width, usable.height);
-                CompositorAdapter.setSplitRatio(activePair.secondary, comp, orient, usable.width, usable.height);
+                CompositorAdapter.setSplitRatio(activePair.primary, r, orient, usable.width, usable.height, false);
+                CompositorAdapter.setSplitRatio(activePair.secondary, comp, orient, usable.width, usable.height, true);
                 windowModeChanged(activePair.secondary, "split-secondary");
                 splitChanged(activePair);
             }

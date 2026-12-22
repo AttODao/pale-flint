@@ -35,7 +35,34 @@ stdenvNoCC.mkDerivation {
     conf_dir="$(mktemp -d "$runtime_dir/pale-flint-greeter.XXXXXX")"
     trap 'rm -rf "$conf_dir"' EXIT
 
-    conf_file="$conf_dir/hyprland.lua"
+    conf_format="''${PALE_FLINT_GREETER_CONFIG_FORMAT:-auto}"
+    case "$conf_format" in
+      auto)
+        ver_out="$("''${PALE_FLINT_GREETER_HYPRLAND_BIN:-Hyprland}" --version 2>/dev/null || true)"
+        if [[ "$ver_out" =~ Hyprland[[:space:]]+v?([0-9]+)\.([0-9]+) ]] || [[ "$ver_out" =~ ([0-9]+)\.([0-9]+) ]]; then
+          hl_major="''${BASH_REMATCH[1]}"
+          hl_minor="''${BASH_REMATCH[2]}"
+          if ((hl_major > 0 || hl_minor >= 55)); then
+            conf_format="lua"
+          else
+            conf_format="conf"
+          fi
+        else
+          conf_format="conf"
+        fi
+        ;;
+      lua | conf) ;;
+      *)
+        echo "pale-flint-greeter: invalid PALE_FLINT_GREETER_CONFIG_FORMAT '$conf_format' (expected auto, lua, or conf)" >&2
+        exit 1
+        ;;
+    esac
+
+    if [[ "$conf_format" == "lua" ]]; then
+      conf_file="$conf_dir/hyprland.lua"
+    else
+      conf_file="$conf_dir/hyprland.conf"
+    fi
     cfg_file="''${PALE_FLINT_GREETER_CONFIG:-/etc/pale-flint/greeter.json}"
 
     json_output=""
@@ -120,8 +147,16 @@ stdenvNoCC.mkDerivation {
       fi
     }
 
-    {
-      cat <<'LUA_CFG_HEAD'
+    conf_value() {
+      local s="$1"
+      s="''${s//$'\n'/ }"
+      s="''${s//$'\r'/ }"
+      printf '%s' "$s"
+    }
+
+    if [[ "$conf_format" == "lua" ]]; then
+      {
+        cat <<'LUA_CFG_HEAD'
     hl.config({
       misc = {
         disable_hyprland_logo = true,
@@ -129,13 +164,13 @@ stdenvNoCC.mkDerivation {
         force_default_wallpaper = 0,
         background_color = "0xff0e0e10",
     LUA_CFG_HEAD
-      if [[ "$disable_input_dpms_wake" == "1" ]]; then
-        cat <<'LUA_CFG_NO_WAKE'
+        if [[ "$disable_input_dpms_wake" == "1" ]]; then
+          cat <<'LUA_CFG_NO_WAKE'
         mouse_move_enables_dpms = false,
         key_press_enables_dpms = false,
     LUA_CFG_NO_WAKE
-      fi
-      cat <<'LUA_CFG_TAIL'
+        fi
+        cat <<'LUA_CFG_TAIL'
       },
       animations = {
         enabled = false,
@@ -148,45 +183,104 @@ stdenvNoCC.mkDerivation {
       },
     })
     LUA_CFG_TAIL
-      if [[ -n "$output_name" ]]; then
-        printf 'hl.monitor({ output = %s, mode = "preferred", position = "auto", scale = %s, transform = %s })\n' \
-          "$(lua_quote "$output_name")" "$(lua_scale "$output_scale")" "$output_transform"
-        printf 'hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })\n'
-      else
-        printf 'hl.monitor({ output = "", mode = "preferred", position = "auto", scale = %s, transform = %s })\n' \
-          "$(lua_scale "$output_scale")" "$output_transform"
-      fi
-      if [[ -n "$cursor_theme" ]]; then
-        printf 'hl.env("XCURSOR_THEME", %s)\n' "$(lua_quote "$cursor_theme")"
-        printf 'hl.env("HYPRCURSOR_THEME", %s)\n' "$(lua_quote "$cursor_theme")"
-      fi
-      if [[ -n "$cursor_size" ]]; then
-        printf 'hl.env("XCURSOR_SIZE", %s)\n' "$(lua_quote "$cursor_size")"
-        printf 'hl.env("HYPRCURSOR_SIZE", %s)\n' "$(lua_quote "$cursor_size")"
-      fi
-      printf 'hl.bind("XF86PowerOff", hl.dsp.exec_cmd(%s), { locked = true })\n' "$(lua_quote "$power_press_cmd")"
-      printf 'hl.bind("XF86PowerOff", hl.dsp.exec_cmd(%s), { locked = true, release = true })\n' "$(lua_quote "$power_release_cmd")"
-      printf 'hl.bind("XF86Sleep", hl.dsp.exec_cmd(%s), { locked = true })\n' "$(lua_quote "$power_press_cmd")"
-      printf 'hl.bind("XF86Sleep", hl.dsp.exec_cmd(%s), { locked = true, release = true })\n' "$(lua_quote "$power_release_cmd")"
-      if [[ "$lid_switch" == "1" ]]; then
-        cat <<'LUA_LID'
+        if [[ -n "$output_name" ]]; then
+          printf 'hl.monitor({ output = %s, mode = "preferred", position = "auto", scale = %s, transform = %s })\n' \
+            "$(lua_quote "$output_name")" "$(lua_scale "$output_scale")" "$output_transform"
+          printf 'hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })\n'
+        else
+          printf 'hl.monitor({ output = "", mode = "preferred", position = "auto", scale = %s, transform = %s })\n' \
+            "$(lua_scale "$output_scale")" "$output_transform"
+        fi
+        if [[ -n "$cursor_theme" ]]; then
+          printf 'hl.env("XCURSOR_THEME", %s)\n' "$(lua_quote "$cursor_theme")"
+          printf 'hl.env("HYPRCURSOR_THEME", %s)\n' "$(lua_quote "$cursor_theme")"
+        fi
+        if [[ -n "$cursor_size" ]]; then
+          printf 'hl.env("XCURSOR_SIZE", %s)\n' "$(lua_quote "$cursor_size")"
+          printf 'hl.env("HYPRCURSOR_SIZE", %s)\n' "$(lua_quote "$cursor_size")"
+        fi
+        printf 'hl.bind("XF86PowerOff", hl.dsp.exec_cmd(%s), { locked = true })\n' "$(lua_quote "$power_press_cmd")"
+        printf 'hl.bind("XF86PowerOff", hl.dsp.exec_cmd(%s), { locked = true, release = true })\n' "$(lua_quote "$power_release_cmd")"
+        printf 'hl.bind("XF86Sleep", hl.dsp.exec_cmd(%s), { locked = true })\n' "$(lua_quote "$power_press_cmd")"
+        printf 'hl.bind("XF86Sleep", hl.dsp.exec_cmd(%s), { locked = true, release = true })\n' "$(lua_quote "$power_release_cmd")"
+        if [[ "$lid_switch" == "1" ]]; then
+          cat <<'LUA_LID'
     hl.bind("switch:on:Lid Switch", hl.dsp.dpms({ action = "off" }), { locked = true })
     hl.bind("switch:off:Lid Switch", hl.dsp.dpms({ action = "on" }), { locked = true })
     LUA_LID
-      fi
-      cat <<'LUA_RUN'
+        fi
+        cat <<'LUA_RUN'
     hl.on("hyprland.start", function()
       hl.exec_cmd("pale-flint-greeter-ui; hyprctl dispatch 'hl.dsp.exit()'")
     end)
     LUA_RUN
-    } > "$conf_file"
+      } > "$conf_file"
+    else
+      {
+        cat <<'CONF_HEAD'
+    misc {
+      disable_hyprland_logo = true
+      disable_splash_rendering = true
+      force_default_wallpaper = 0
+      background_color = 0xff0e0e10
+    CONF_HEAD
+        if [[ "$disable_input_dpms_wake" == "1" ]]; then
+          cat <<'CONF_NO_WAKE'
+      mouse_move_enables_dpms = false
+      key_press_enables_dpms = false
+    CONF_NO_WAKE
+        fi
+        cat <<'CONF_TAIL'
+    }
+    animations {
+      enabled = false
+    }
+    input {
+      follow_mouse = 1
+      touchdevice {
+        enabled = true
+      }
+    }
+    CONF_TAIL
+        if [[ -n "$output_name" ]]; then
+          printf 'monitor = %s,preferred,auto,%s,transform,%s\n' \
+            "$(conf_value "$output_name")" "$(conf_value "$output_scale")" "$output_transform"
+          printf 'monitor = ,preferred,auto,auto\n'
+        else
+          printf 'monitor = ,preferred,auto,%s,transform,%s\n' \
+            "$(conf_value "$output_scale")" "$output_transform"
+        fi
+        if [[ -n "$cursor_theme" ]]; then
+          printf 'env = XCURSOR_THEME,%s\n' "$(conf_value "$cursor_theme")"
+          printf 'env = HYPRCURSOR_THEME,%s\n' "$(conf_value "$cursor_theme")"
+        fi
+        if [[ -n "$cursor_size" ]]; then
+          printf 'env = XCURSOR_SIZE,%s\n' "$(conf_value "$cursor_size")"
+          printf 'env = HYPRCURSOR_SIZE,%s\n' "$(conf_value "$cursor_size")"
+        fi
+        printf 'bindl = , XF86PowerOff, exec, %s\n' "$(conf_value "$power_press_cmd")"
+        printf 'bindlr = , XF86PowerOff, exec, %s\n' "$(conf_value "$power_release_cmd")"
+        printf 'bindl = , XF86Sleep, exec, %s\n' "$(conf_value "$power_press_cmd")"
+        printf 'bindlr = , XF86Sleep, exec, %s\n' "$(conf_value "$power_release_cmd")"
+        if [[ "$lid_switch" == "1" ]]; then
+          cat <<'CONF_LID'
+    bindl = , switch:on:Lid Switch, dpms, off
+    bindl = , switch:off:Lid Switch, dpms, on
+    CONF_LID
+        fi
+        printf 'exec-once = pale-flint-greeter-ui; hyprctl dispatch exit\n'
+      } > "$conf_file"
+    fi
 
     if [[ "''${PALE_FLINT_GREETER_PRINT_CONFIG:-0}" == "1" ]]; then
       cat "$conf_file"
       exit 0
     fi
 
-    exec start-hyprland -- -c "$conf_file"
+    if command -v start-hyprland >/dev/null 2>&1; then
+      exec start-hyprland -- -c "$conf_file"
+    fi
+    exec Hyprland -c "$conf_file"
     EOF
 
     chmod 0755 "$out/bin/pale-flint-greeter"

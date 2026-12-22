@@ -1258,19 +1258,35 @@ in
       enable = lib.mkOption {
         type = lib.types.bool;
         default = false;
-        description = "Generate ~/.config/pale-flint/hyprland.lua with pale-flint-ctl keybinds, optional hyprgrass tablet gestures, and floating window rules.";
+        description = "Generate Hyprland configuration fragment(s) under ~/.config/pale-flint/ (hyprland.conf and/or hyprland.lua depending on `format`) with pale-flint-ctl keybinds, optional hyprgrass tablet gestures, and floating window rules.";
+      };
+
+      format = lib.mkOption {
+        type = lib.types.enum [
+          "conf"
+          "lua"
+          "both"
+        ];
+        default = "both";
+        description = "Hyprland configuration fragment format(s) to generate under ~/.config/pale-flint/: \"conf\" (classic Hyprlang hyprland.conf, Hyprland < 0.57), \"lua\" (hyprland.lua, Hyprland 0.55+ / 0.57+ Lua-only), or \"both\".";
+      };
+
+      autoWire = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "When true and wayland.windowManager.hyprland.enable is true, append `source = ~/.config/pale-flint/hyprland.conf` to wayland.windowManager.hyprland.extraConfig. Requires format to be \"conf\" or \"both\".";
       };
 
       enableTabletGestures = lib.mkOption {
         type = lib.types.nullOr lib.types.bool;
         default = null;
-        description = "Emit hyprgrass tablet edge/swipe gesture bindings in hyprland.lua (null defaults to true when profile == \"tablet\").";
+        description = "Emit hyprgrass tablet edge/swipe gesture bindings in generated Hyprland config (null defaults to true when profile == \"tablet\").";
       };
 
       enableDefaultMaximizedRule = lib.mkOption {
         type = lib.types.nullOr lib.types.bool;
         default = null;
-        description = "Metadata flag indicating default-maximized tablet policy in hyprland.lua (null defaults to true when profile == \"tablet\" and tablet.defaultWindowMode == \"maximized\").";
+        description = "Metadata flag indicating default-maximized tablet policy in generated Hyprland config (null defaults to true when profile == \"tablet\" and tablet.defaultWindowMode == \"maximized\").";
       };
     };
   };
