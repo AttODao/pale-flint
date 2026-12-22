@@ -3100,7 +3100,7 @@ in
 
         # 4a. Explicit PALE_FLINT_QS_CONFIG wins.
         res="$(PATH="$TMPDIR/mockbin:$PATH" PALE_FLINT_QS_CONFIG=custom PALE_FLINT_QS_PATH=/nix/store/new/share/pale-flint/shell/shell.qml bash "$ctl" panel toggle help)"
-        [[ "$res" == "QS_ARGS:-c custom ipc call panel toggle help" ]]
+        [[ "$res" == "QS_ARGS:-c custom ipc call -- panel toggle help" ]]
 
         # 4b. Store-path drift falls back to running older pale-flint instance (ignoring greeter.qml).
         drift_json='[{"id":"greeter99","config_path":"/nix/store/old/share/pale-flint/shell/greeter.qml"},{"id":"old123","config_path":"/nix/store/old/share/pale-flint/shell/shell.qml"}]'
@@ -3116,20 +3116,33 @@ in
         chmod +x "$TMPDIR/mockbin2/qs"
 
         res="$(PATH="$TMPDIR/mockbin2:$PATH" MOCK_QS_EXACT='[{"id":"exact1"}]' MOCK_QS_ALL="$drift_json" PALE_FLINT_QS_PATH=/nix/store/new/share/pale-flint/shell/shell.qml bash "$ctl" panel toggle help)"
-        [[ "$res" == "QS_ARGS:-p /nix/store/new/share/pale-flint/shell/shell.qml ipc call panel toggle help" ]]
+        [[ "$res" == "QS_ARGS:-p /nix/store/new/share/pale-flint/shell/shell.qml ipc call -- panel toggle help" ]]
 
         res="$(PATH="$TMPDIR/mockbin2:$PATH" MOCK_QS_EXACT='[]' MOCK_QS_ALL="$drift_json" PALE_FLINT_QS_PATH=/nix/store/new/share/pale-flint/shell/shell.qml bash "$ctl" panel toggle help)"
-        [[ "$res" == "QS_ARGS:ipc -i old123 call panel toggle help" ]]
+        [[ "$res" == "QS_ARGS:ipc -i old123 call -- panel toggle help" ]]
 
         dev_json='[{"id":"dev456","config_path":"/home/alice/work/shell/shell.qml"}]'
         res="$(PATH="$TMPDIR/mockbin2:$PATH" MOCK_QS_EXACT='[]' MOCK_QS_ALL="$dev_json" PALE_FLINT_QS_PATH=/nix/store/new/share/pale-flint/shell/shell.qml bash "$ctl" panel toggle help)"
-        [[ "$res" == "QS_ARGS:ipc -i dev456 call panel toggle help" ]]
+        [[ "$res" == "QS_ARGS:ipc -i dev456 call -- panel toggle help" ]]
 
         res="$(PATH="$TMPDIR/mockbin2:$PATH" MOCK_QS_EXACT='[]' MOCK_QS_ALL='[]' MOCK_QS_CFG='[{"id":"cfg789"}]' PALE_FLINT_QS_PATH=/nix/store/new/share/pale-flint/shell/shell.qml bash "$ctl" panel toggle help)"
-        [[ "$res" == "QS_ARGS:-c pale-flint ipc call panel toggle help" ]]
+        [[ "$res" == "QS_ARGS:-c pale-flint ipc call -- panel toggle help" ]]
 
         res="$(PATH="$TMPDIR/mockbin2:$PATH" MOCK_QS_EXACT='[]' MOCK_QS_ALL='[]' MOCK_QS_CFG='[]' PALE_FLINT_QS_PATH=/nix/store/new/share/pale-flint/shell/shell.qml bash "$ctl" panel toggle help)"
-        [[ "$res" == "QS_ARGS:-p /nix/store/new/share/pale-flint/shell/shell.qml ipc call panel toggle help" ]]
+        [[ "$res" == "QS_ARGS:-p /nix/store/new/share/pale-flint/shell/shell.qml ipc call -- panel toggle help" ]]
+
+        # 4c. Regression: 'show' actions must be passed after '--' so qs does not hijack them as 'qs ipc show'.
+        res="$(PATH="$TMPDIR/mockbin:$PATH" PALE_FLINT_QS_CONFIG=custom bash "$ctl" home show)"
+        [[ "$res" == "QS_ARGS:-c custom ipc call -- home show" ]]
+
+        res="$(PATH="$TMPDIR/mockbin2:$PATH" MOCK_QS_EXACT='[{"id":"exact1"}]' PALE_FLINT_QS_PATH=/nix/store/new/share/pale-flint/shell/shell.qml bash "$ctl" home show)"
+        [[ "$res" == "QS_ARGS:-p /nix/store/new/share/pale-flint/shell/shell.qml ipc call -- home show" ]]
+
+        res="$(PATH="$TMPDIR/mockbin2:$PATH" MOCK_QS_EXACT='[]' MOCK_QS_ALL="$drift_json" PALE_FLINT_QS_PATH=/nix/store/new/share/pale-flint/shell/shell.qml bash "$ctl" home show)"
+        [[ "$res" == "QS_ARGS:ipc -i old123 call -- home show" ]]
+
+        res="$(PATH="$TMPDIR/mockbin2:$PATH" MOCK_QS_EXACT='[]' MOCK_QS_ALL='[]' MOCK_QS_CFG='[]' bash "$ctl" home show)"
+        [[ "$res" == "QS_ARGS:-c pale-flint ipc call -- home show" ]]
 
         # 5. Non-Nix Makefile install & uninstall smoke check.
         stage="$TMPDIR/stage"
