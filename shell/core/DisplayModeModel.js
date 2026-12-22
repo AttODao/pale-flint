@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure JS model for Display Refresh Rate Switcher (Feature M1).
 

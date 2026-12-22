@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure hardware-keyboard / pointer convergence classifier for tablet devices.
 // Explicitly ignores virtual keyboards (especially `futaba`), power/sleep/volume

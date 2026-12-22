@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Fetch VEVENT items from a CalDAV (e.g. Radicale) collection via REPORT.
 
 Reads password from a runtime passwordFile path (never logged, never in argv).

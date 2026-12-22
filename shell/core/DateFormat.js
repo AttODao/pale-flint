@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 var WEEKDAYS_JA = ["日", "月", "火", "水", "木", "金", "土"];
 

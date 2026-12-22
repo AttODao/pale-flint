@@ -1,4 +1,5 @@
 pragma ComponentBehavior: Bound
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
 import Quickshell
@@ -7,6 +8,7 @@ import Quickshell.Wayland
 import "../core"
 import "../core/ListUtil.js" as ListUtil
 import "../core/LockScreenModel.js" as LockScreenModel
+import "../core/Strings.js" as Strings
 import "../components"
 import "../services"
 
@@ -478,7 +480,7 @@ Scope {
                                                 iconText: "󰒮"
                                                 variant: "tonal"
                                                 buttonSize: Profile.isTablet ? 44 : 36
-                                                accessibleLabel: "前の曲"
+                                                accessibleLabel: Strings.t("mediaPrev", Config.locale)
                                                 onClicked: { root.resetAuthIdleTimer(); if (root.mprisService) root.mprisService.previous(); }
                                             }
 
@@ -487,7 +489,7 @@ Scope {
                                                 iconText: (root.mprisService && root.mprisService.isPlaying) ? "󰏤" : "󰐊"
                                                 variant: "accent"
                                                 buttonSize: Profile.isTablet ? 44 : 36
-                                                accessibleLabel: "再生 / 一時停止"
+                                                accessibleLabel: Strings.t("mediaPlayPause", Config.locale)
                                                 onClicked: { root.resetAuthIdleTimer(); if (root.mprisService) root.mprisService.togglePlaying(); }
                                             }
 
@@ -496,7 +498,7 @@ Scope {
                                                 iconText: "󰒭"
                                                 variant: "tonal"
                                                 buttonSize: Profile.isTablet ? 44 : 36
-                                                accessibleLabel: "次の曲"
+                                                accessibleLabel: Strings.t("mediaNext", Config.locale)
                                                 onClicked: { root.resetAuthIdleTimer(); if (root.mprisService) root.mprisService.next(); }
                                             }
                                         }
@@ -728,7 +730,7 @@ Scope {
                         Text {
                             id: cancelLbl
                             anchors.centerIn: parent
-                            text: "キャンセル"
+                            text: Strings.t("cancel", Config.locale)
                             color: cancelTap.pressed ? Theme.inkOnChalk : Theme.chalkText
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.px(12)
@@ -1099,7 +1101,7 @@ Scope {
                                         iconText: "󰒮"
                                         variant: "tonal"
                                         buttonSize: 44
-                                        accessibleLabel: "前の曲"
+                                        accessibleLabel: Strings.t("mediaPrev", Config.locale)
                                         onClicked: { if (root.mprisService) root.mprisService.previous(); }
                                     }
 
@@ -1108,7 +1110,7 @@ Scope {
                                         iconText: (root.mprisService && root.mprisService.isPlaying) ? "󰏤" : "󰐊"
                                         variant: "accent"
                                         buttonSize: 44
-                                        accessibleLabel: "再生 / 一時停止"
+                                        accessibleLabel: Strings.t("mediaPlayPause", Config.locale)
                                         onClicked: { if (root.mprisService) root.mprisService.togglePlaying(); }
                                     }
 
@@ -1117,7 +1119,7 @@ Scope {
                                         iconText: "󰒭"
                                         variant: "tonal"
                                         buttonSize: 44
-                                        accessibleLabel: "次の曲"
+                                        accessibleLabel: Strings.t("mediaNext", Config.locale)
                                         onClicked: { if (root.mprisService) root.mprisService.next(); }
                                     }
                                 }
@@ -1136,7 +1138,7 @@ Scope {
                         Text {
                             objectName: "lockSwipeHintLabel"
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: "上にスワイプしてロック解除"
+                            text: Strings.t("lockSwipeToUnlock", Config.locale)
                             color: Theme.chalkText
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.px(12)
@@ -1216,7 +1218,7 @@ Scope {
                                 iconText: "󰤄"
                                 variant: "tonal"
                                 buttonSize: Profile.isTablet ? 64 : 56
-                                accessibleLabel: "サスペンド"
+                                accessibleLabel: Strings.t("powerSuspend", Config.locale)
                                 KeyNavigation.left: lockPowerPoweroffBtn
                                 KeyNavigation.right: lockPowerRebootBtn
                                 onClicked: root._runSystemctl("suspend")
@@ -1227,9 +1229,9 @@ Scope {
                                 objectName: "lockPowerRebootBtn"
                                 iconText: "󰜉"
                                 variant: root.powerConfirmAction === "reboot" ? "dangerConfirm" : "danger"
-                                confirmLabel: "再起動"
+                                confirmLabel: Strings.t("powerReboot", Config.locale)
                                 buttonSize: Profile.isTablet ? 64 : 56
-                                accessibleLabel: root.powerConfirmAction === "reboot" ? "再起動を確定" : "再起動"
+                                accessibleLabel: root.powerConfirmAction === "reboot" ? Strings.t("powerRebootConfirm", Config.locale) : Strings.t("powerReboot", Config.locale)
                                 KeyNavigation.left: lockPowerSuspendBtn
                                 KeyNavigation.right: lockPowerPoweroffBtn
                                 onClicked: root._requestConfirmedPower("reboot")
@@ -1240,9 +1242,9 @@ Scope {
                                 objectName: "lockPowerPoweroffBtn"
                                 iconText: "󰐥"
                                 variant: root.powerConfirmAction === "poweroff" ? "dangerConfirm" : "danger"
-                                confirmLabel: "電源オフ"
+                                confirmLabel: Strings.t("powerPoweroff", Config.locale)
                                 buttonSize: Profile.isTablet ? 64 : 56
-                                accessibleLabel: root.powerConfirmAction === "poweroff" ? "電源オフを確定" : "電源オフ"
+                                accessibleLabel: root.powerConfirmAction === "poweroff" ? Strings.t("powerPoweroffConfirm", Config.locale) : Strings.t("powerPoweroff", Config.locale)
                                 KeyNavigation.left: lockPowerRebootBtn
                                 KeyNavigation.right: lockPowerSuspendBtn
                                 onClicked: root._requestConfirmedPower("poweroff")

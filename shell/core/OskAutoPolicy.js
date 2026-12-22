@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure state & debounce policy for futaba auto-show / auto-hide on text input focus.
 // Suppresses auto-show when a physical keyboard is attached and debounces focus-out

@@ -1,9 +1,11 @@
 pragma ComponentBehavior: Bound
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
 import "../../core"
 import "../../core/ListUtil.js" as ListUtil
 import "../../core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
+import "../../core/Strings.js" as Strings
 import "../../components"
 
 // Category 5: Bar, Dock & Quick Settings (including reorderable QS tile editor).
@@ -392,16 +394,17 @@ Column {
         SettingRow {
             id: dockPinnedRow
             configKey: "dock.pinned"
-            label: "ピン留めアプリ"
-            description: "現在のピン留め: " + root.dockPinnedCount + " 件"
-                + (root.dockPinnedOverridden ? " (実行時変更あり)" : " (Nix 既定値)")
+            label: Strings.t("dockPinnedLabel", Config.locale)
+            description: root.dockPinnedOverridden
+                ? Strings.t("dockPinnedCountRuntime", Config.locale, { count: root.dockPinnedCount })
+                : Strings.t("dockPinnedCountNix", Config.locale, { count: root.dockPinnedCount })
             stacked: true
             highlighted: root.highlightItemId === "dock.pinned"
             valueFormatter: function(val) {
                 if (ListUtil.isListLike(val)) {
-                    return ListUtil.toArray(val).length + " 件";
+                    return Strings.t("valueCountItems", Config.locale, { count: ListUtil.toArray(val).length });
                 }
-                return "Nix 既定";
+                return Strings.t("dockPinnedNixDefault", Config.locale);
             }
 
             Item {
@@ -416,7 +419,7 @@ Column {
                     id: dockPinnedResetBadge
                     anchors.centerIn: parent
                     maxWidth: Math.max(80, dockPinnedRow.width - 20)
-                    text: "Dockピン留めをNix既定値に戻す"
+                    text: Strings.t("dockPinnedResetBtn", Config.locale)
                     uppercase: false
                     chamferSize: Theme.chamferSm
                     fontPixelSize: Theme.px(11)

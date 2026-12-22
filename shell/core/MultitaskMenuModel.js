@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure model helpers for the iPadOS-style top-center multitasking menu pill & popover.
 // Zero Quickshell imports so qmltestrunner tests it directly.

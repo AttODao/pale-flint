@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure launcher query parsing, fuzzy ranking, and safe arithmetic evaluator.
 // Zero eval() / Function() usage; deterministic and unit-tested.

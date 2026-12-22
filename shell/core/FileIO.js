@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Shared synchronous local file I/O helpers (XMLHttpRequest over file://).
 // Requires QML_XHR_ALLOW_FILE_READ=1 / QML_XHR_ALLOW_FILE_WRITE=1 when enabled.
@@ -27,14 +28,22 @@ function readText(path) {
     return null;
 }
 
-function readJson(path) {
+function readJsonResult(path) {
     var text = readText(path);
-    if (text === null || text.trim().length === 0) return null;
-    try {
-        return JSON.parse(text);
-    } catch (e) {
-        return null;
+    if (text === null || text.trim().length === 0) {
+        return { ok: true, exists: false, data: null, error: "" };
     }
+    try {
+        return { ok: true, exists: true, data: JSON.parse(text), error: "" };
+    } catch (e) {
+        var msg = (e && e.message) ? String(e.message) : String(e || "Invalid JSON");
+        return { ok: false, exists: true, data: null, error: msg };
+    }
+}
+
+function readJson(path) {
+    var res = readJsonResult(path);
+    return res.ok ? res.data : null;
 }
 
 function writeText(path, text) {

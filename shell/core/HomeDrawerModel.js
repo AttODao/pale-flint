@@ -1,6 +1,8 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 .import "ListUtil.js" as ListUtil
+.import "Strings.js" as Strings
 
 // Pure model for Architectural Mineral Home app drawer (zero Quickshell imports).
 // Fixed category folder tabs, A->Z lexicographical sorting, looping swipe,
@@ -267,15 +269,16 @@ function tabMetrics(isTablet) {
     };
 }
 
-function drawerContextMenuItems(app, isPinned) {
+function drawerContextMenuItems(app, isPinned, locale) {
     var pinned = !!isPinned;
+    var loc = Strings.normalizeLocale(locale) || Strings.DEFAULT_LOCALE;
     var items = [
-        { action: "split", label: "Split View で開く", icon: "󰤼", danger: false },
-        { action: "slideover", label: "Slide Over で開く", icon: "󰯌", danger: false },
-        { action: "freeform", label: "フローティングで開く", icon: "󰖲", danger: false },
+        { action: "split", label: Strings.t("drawerSplitView", loc), icon: "󰤼", danger: false },
+        { action: "slideover", label: Strings.t("drawerSlideOver", loc), icon: "󰯌", danger: false },
+        { action: "freeform", label: Strings.t("drawerFreeform", loc), icon: "󰖲", danger: false },
         {
             action: "toggle-pin",
-            label: pinned ? "Dock から外す" : "Dock に配置",
+            label: pinned ? Strings.t("drawerUnpinFromDock", loc) : Strings.t("drawerPinToDock", loc),
             icon: pinned ? "󰐄" : "󰐃",
             danger: false
         }
@@ -283,7 +286,7 @@ function drawerContextMenuItems(app, isPinned) {
     if (app && app.isAndroid) {
         items.push({
             action: "uninstall",
-            label: "アンインストール",
+            label: Strings.t("drawerUninstall", loc),
             icon: "󰆴",
             danger: true
         });

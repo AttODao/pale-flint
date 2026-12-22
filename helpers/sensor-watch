@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # pale-flint sensor-watch helper
 # Supports steinerd (`steinerctl` via PTY for immediate line flushing) and
 # falls back to iio-sensor-proxy (`monitor-sensor`). Emits clean JSON lines:

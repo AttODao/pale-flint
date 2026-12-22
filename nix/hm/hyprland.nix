@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 {
   lib,
   cfg,
@@ -47,6 +48,10 @@ let
     {
       chord = "SUPER + A";
       args = "panel toggle control-center";
+    }
+    {
+      chord = "SUPER + SLASH";
+      args = "panel toggle help";
     }
     {
       chord = "SUPER + L";

@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure nmcli terse-mode parser, network merger/sorter, and strict argv builders.
 // Used by NetworkService.qml and unit-tested directly under qmltestrunner.

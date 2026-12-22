@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 {
   lib,
   pkgs,
@@ -63,6 +64,16 @@ in
     };
 
     shell = {
+      locale = lib.mkOption {
+        type = lib.types.enum [
+          "auto"
+          "en"
+          "ja"
+        ];
+        default = "auto";
+        description = "UI locale: \"auto\" inspects LC_ALL/LC_MESSAGES/LANG (defaulting to \"en\"), or force \"en\" / \"ja\".";
+      };
+
       launchAppsAsSystemdServices = lib.mkOption {
         type = lib.types.enum [
           "auto"

@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure Wayland session .desktop discovery matching noctalia-greeter behavior:
 // 1. Parse [Desktop Entry] from wayland-sessions directories in priority order.

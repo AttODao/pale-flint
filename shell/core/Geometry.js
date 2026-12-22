@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure layout geometry helpers for pale-flint.
 // All functions are deterministic and free of Qt/Wayland side effects.

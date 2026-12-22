@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure authentication input & status state machine shared by LockScreen (PAM)
 // and GreeterView (Greetd). Zero Quickshell dependencies for offscreen unit testing.

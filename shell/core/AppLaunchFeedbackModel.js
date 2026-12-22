@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 var DEFAULT_TIMEOUT_MS = 8000;
 

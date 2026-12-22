@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Send a Droidloom uninstall request over /run/droidloom/control.sock.
 
 Usage: droidloom-uninstall <package> [--user <uid>]

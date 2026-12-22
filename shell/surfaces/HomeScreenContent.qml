@@ -1,4 +1,5 @@
 pragma ComponentBehavior: Bound
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
 import QtQuick.Shapes
@@ -109,7 +110,7 @@ Item {
     }
 
     readonly property var contextMenuItems: quickActionApp
-        ? HomeDrawerModel.drawerContextMenuItems(quickActionApp, isQuickActionAppPinned)
+        ? HomeDrawerModel.drawerContextMenuItems(quickActionApp, isQuickActionAppPinned, Config.locale)
         : []
 
     readonly property int drawerColumns: Math.max(1, metrics.appColumns)

@@ -170,16 +170,35 @@ TestCase {
         verify(bat60Hits.some(function(item) { return item.id === "display.battery60Hz" && item.configKey === "tablet.display.battery60Hz"; }));
         const batRefreshHits = SettingsModel.filterItems("battery refresh", false, {}, true, { isMineral: true });
         verify(batRefreshHits.some(function(item) { return item.id === "display.battery60Hz"; }));
+
+        // shell.locale is searchable in both EN and JA
+        const locEnHits = SettingsModel.filterItems("language", false, {}, false, { isMineral: true, locale: "en" });
+        verify(locEnHits.some(function(item) { return item.configKey === "shell.locale"; }));
+        const locJaHits = SettingsModel.filterItems("言語", false, {}, false, { isMineral: true, locale: "ja" });
+        verify(locJaHits.some(function(item) { return item.configKey === "shell.locale"; }));
+
+        // Localization updates titles and descriptions cleanly
+        compare(SettingsModel.getCategory("display", "en").title, "Display & Nightlight");
+        compare(SettingsModel.getCategory("display", "ja").title, "ディスプレイ・夜間照明");
+        compare(SettingsModel.visibleCategories(false, "en")[0].shortTitle, "Display");
+        compare(SettingsModel.visibleCategories(false, "ja")[0].shortTitle, "ディスプレイ");
     }
 
     function test_formatValue() {
-        compare(SettingsModel.formatValue(undefined), "既定値");
-        compare(SettingsModel.formatValue(null), "既定値");
+        // Default locale is English
+        compare(SettingsModel.formatValue(undefined), "Default");
+        compare(SettingsModel.formatValue(null), "Default");
         compare(SettingsModel.formatValue(true), "ON");
         compare(SettingsModel.formatValue(false), "OFF");
         compare(SettingsModel.formatValue(1.1), "1.1");
-        compare(SettingsModel.formatValue([]), "既定 (空)");
-        compare(SettingsModel.formatValue(["a", "b"]), "2 件");
+        compare(SettingsModel.formatValue([]), "Default (empty)");
+        compare(SettingsModel.formatValue(["a", "b"]), "2 items");
         compare(SettingsModel.formatValue("mineral"), "mineral");
+
+        // Explicit Japanese locale
+        compare(SettingsModel.formatValue(undefined, "ja"), "既定値");
+        compare(SettingsModel.formatValue(null, "ja"), "既定値");
+        compare(SettingsModel.formatValue([], "ja"), "既定 (空)");
+        compare(SettingsModel.formatValue(["a", "b"], "ja"), "2 件");
     }
 }

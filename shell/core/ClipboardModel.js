@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure clipboard history ordering, pinning, and clear filtering model (U2).
 // Zero Quickshell imports; deterministic and unit-tested.

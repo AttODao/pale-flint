@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 var MIN_INTENSITY = 0.10;
 var MAX_INTENSITY = 0.75;

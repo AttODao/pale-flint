@@ -1,14 +1,68 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
+
+discover_instance_id() {
+  local want_path="${1:-}"
+  local json=""
+  json="$(qs list -a -j 2>/dev/null || true)"
+  [[ -n "$json" ]] || return 1
+  command -v jq >/dev/null 2>&1 || return 1
+  jq -r --arg want "$want_path" '
+    if type != "array" then empty else
+      [ .[] | select(type == "object")
+        | select((.alive // true) != false)
+        | select((.dead // false) != true)
+        | (.config_path // .configPath // .path // "") as $p
+        | select(($p | endswith("/greeter.qml")) | not)
+        | select((.id // "") != "")
+        | . + { _p: $p }
+      ] as $all
+      | (
+          [ $all[] | select($want != "" and ._p == $want) ]
+          | if length > 0 then . else
+              [ $all[] | select((._p | contains("pale-flint")) and (._p | endswith("/shell.qml"))) ]
+            end
+          | if length > 0 then . else
+              [ $all[] | select(._p | endswith("/shell/shell.qml")) ]
+            end
+        )
+      | if length > 0 then last.id else empty end
+    end
+  ' <<<"$json" 2>/dev/null
+}
 
 qs_call() {
   if [[ -n "${PALE_FLINT_QS_CONFIG:-}" ]]; then
     exec qs -c "$PALE_FLINT_QS_CONFIG" ipc call "$@"
-  elif [[ -n "${PALE_FLINT_QS_PATH:-}" ]]; then
-    exec qs -p "$PALE_FLINT_QS_PATH" ipc call "$@"
-  else
+  fi
+
+  local exact_out=""
+  if [[ -n "${PALE_FLINT_QS_PATH:-}" ]]; then
+    exact_out="$(qs list -p "$PALE_FLINT_QS_PATH" -j 2>/dev/null || true)"
+    if [[ -n "$exact_out" ]] && command -v jq >/dev/null 2>&1 \
+      && jq -e 'type == "array" and length > 0' >/dev/null 2>&1 <<<"$exact_out"; then
+      exec qs -p "$PALE_FLINT_QS_PATH" ipc call "$@"
+    fi
+  fi
+
+  local inst_id=""
+  inst_id="$(discover_instance_id "${PALE_FLINT_QS_PATH:-}" || true)"
+  if [[ -n "$inst_id" ]]; then
+    exec qs ipc -i "$inst_id" call "$@"
+  fi
+
+  local cfg_out=""
+  cfg_out="$(qs list -c pale-flint -j 2>/dev/null || true)"
+  if [[ -n "$cfg_out" ]] && command -v jq >/dev/null 2>&1 \
+    && jq -e 'type == "array" and length > 0' >/dev/null 2>&1 <<<"$cfg_out"; then
     exec qs -c pale-flint ipc call "$@"
   fi
+
+  if [[ -n "${PALE_FLINT_QS_PATH:-}" ]]; then
+    exec qs -p "$PALE_FLINT_QS_PATH" ipc call "$@"
+  fi
+  exec qs -c pale-flint ipc call "$@"
 }
 
 usage() {
@@ -16,7 +70,7 @@ usage() {
 pale-flint-ctl — IPC control CLI for pale-flint (GPL-3.0-or-later)
 
 Usage:
-  pale-flint-ctl panel toggle <name>
+  pale-flint-ctl panel toggle <name>       (e.g. help, clipboard, notifications, control-center, ...)
   pale-flint-ctl panel open <name> [tab]
   pale-flint-ctl panel close <name>
   pale-flint-ctl settings <open [page]|close|toggle [page]>

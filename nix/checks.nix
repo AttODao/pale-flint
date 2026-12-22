@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 {
   self,
   nixpkgs,
@@ -2924,6 +2925,158 @@ in
         ! grep -q 'touch_gestures' "$desktopConfPath"
         ! grep -q 'hyprgrass-bind' "$desktopConfPath"
         grep -q '^windowrule = float 1, match:class ' "$desktopConfPath"
+
+        grep -q '^bind = SUPER, SLASH, exec, .*/pale-flint-ctl panel toggle help$' "$bothConfPath"
+        grep -q '{ "SUPER + SLASH", M.ctl .. " panel toggle help" }' "$bothLuaPath"
+
+        touch "$out"
+      '';
+
+  wave-pf3-polish =
+    let
+      overlayPkgs = self.overlays.default pkgs pkgs;
+      tooOldQsRes = builtins.tryEval (
+        pkgs.callPackage ./package.nix {
+          quickshell = pkgs.quickshell // {
+            version = "0.3.1";
+          };
+        }
+      );
+      minQsRes = builtins.tryEval (
+        (pkgs.callPackage ./package.nix {
+          quickshell = pkgs.quickshell // {
+            version = "0.3.2";
+          };
+        }).drvPath
+      );
+      localeEnHm = evalHm system {
+        programs.pale-flint = {
+          enable = true;
+          profile = "desktop";
+          shell.locale = "en";
+        };
+      };
+      localeJaHm = evalHm system {
+        programs.pale-flint = {
+          enable = true;
+          profile = "desktop";
+          shell.locale = "ja";
+        };
+      };
+      localeAutoHm = evalHm system {
+        programs.pale-flint = {
+          enable = true;
+          profile = "desktop";
+        };
+      };
+      pfPkg = self.packages.${system}.default;
+    in
+    assert overlayPkgs ? pale-flint;
+    assert overlayPkgs ? pale-flint-greeter;
+    assert overlayPkgs ? pale-flint-session;
+    assert !tooOldQsRes.success;
+    assert minQsRes.success;
+    pkgs.runCommand "pale-flint-wave-pf3-polish"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.coreutils
+          pkgs.gnumake
+          pkgs.gnugrep
+          pkgs.jq
+        ];
+        localeEnPath = localeEnHm.config.xdg.configFile."pale-flint/config.json".source;
+        localeJaPath = localeJaHm.config.xdg.configFile."pale-flint/config.json".source;
+        localeAutoPath = localeAutoHm.config.xdg.configFile."pale-flint/config.json".source;
+      }
+      ''
+        set -euo pipefail
+
+        # 1. Fontconfig includes nerd-fonts.inconsolata, symbols-only, and XDG user fonts.
+        fc="${pfPkg}/share/pale-flint/fonts.conf"
+        grep -q '<dir prefix="xdg">fonts</dir>' "$fc"
+        grep -q 'nerd-fonts-symbols-only' "$fc"
+        grep -q 'nerd-fonts-inconsolata' "$fc"
+
+        # 2. Wrapper preserves pre-wrapper FONTCONFIG_FILE before setting default.
+        wrap="${pfPkg}/bin/pale-flint"
+        grep -q 'PALE_FLINT_FONTCONFIG_SAVED' "$wrap"
+        grep -q 'PALE_FLINT_ORIG_FONTCONFIG_FILE' "$wrap"
+        grep -q 'PALE_FLINT_ORIG_FONTCONFIG_UNSET' "$wrap"
+        saved_line="$(grep -n 'PALE_FLINT_FONTCONFIG_SAVED' "$wrap" | head -n 1 | cut -d: -f1)"
+        fc_line="$(grep -n 'FONTCONFIG_FILE=.*fonts.conf' "$wrap" | head -n 1 | cut -d: -f1)"
+        test -n "$saved_line" && test -n "$fc_line" && test "$saved_line" -lt "$fc_line"
+
+        # 3. shell.locale emits properly in HM config.json.
+        jq -e '.shell.locale == "en"' "$localeEnPath" >/dev/null
+        jq -e '.shell.locale == "ja"' "$localeJaPath" >/dev/null
+        jq -e '.shell.locale == "auto"' "$localeAutoPath" >/dev/null
+
+        # 4. pale-flint-ctl resilient instance discovery (mock qs).
+        mkdir -p "$TMPDIR/mockbin"
+        cat > "$TMPDIR/mockbin/qs" <<'MOCK'
+        #!${pkgs.bash}/bin/bash
+        set -euo pipefail
+        if [[ "''${1:-}" == "list" ]]; then
+          printf '%s\n' "''${MOCK_QS_LIST:-[]}"
+          exit 0
+        fi
+        printf 'QS_ARGS:%s\n' "$*"
+        MOCK
+        chmod +x "$TMPDIR/mockbin/qs"
+
+        ctl="${self}/bin/pale-flint-ctl"
+
+        # 4a. Explicit PALE_FLINT_QS_CONFIG wins.
+        res="$(PATH="$TMPDIR/mockbin:$PATH" PALE_FLINT_QS_CONFIG=custom PALE_FLINT_QS_PATH=/nix/store/new/share/pale-flint/shell/shell.qml bash "$ctl" panel toggle help)"
+        [[ "$res" == "QS_ARGS:-c custom ipc call panel toggle help" ]]
+
+        # 4b. Store-path drift falls back to running older pale-flint instance (ignoring greeter.qml).
+        drift_json='[{"id":"greeter99","config_path":"/nix/store/old/share/pale-flint/shell/greeter.qml"},{"id":"old123","config_path":"/nix/store/old/share/pale-flint/shell/shell.qml"}]'
+        mkdir -p "$TMPDIR/mockbin2"
+        cat > "$TMPDIR/mockbin2/qs" <<'MOCK2'
+        #!${pkgs.bash}/bin/bash
+        set -euo pipefail
+        if [[ "$1" == "list" && "$2" == "-p" ]]; then printf '%s\n' "''${MOCK_QS_EXACT:-[]}"; exit 0; fi
+        if [[ "$1" == "list" && "$2" == "-a" ]]; then printf '%s\n' "''${MOCK_QS_ALL:-[]}"; exit 0; fi
+        if [[ "$1" == "list" && "$2" == "-c" ]]; then printf '%s\n' "''${MOCK_QS_CFG:-[]}"; exit 0; fi
+        printf 'QS_ARGS:%s\n' "$*"
+        MOCK2
+        chmod +x "$TMPDIR/mockbin2/qs"
+
+        res="$(PATH="$TMPDIR/mockbin2:$PATH" MOCK_QS_EXACT='[{"id":"exact1"}]' MOCK_QS_ALL="$drift_json" PALE_FLINT_QS_PATH=/nix/store/new/share/pale-flint/shell/shell.qml bash "$ctl" panel toggle help)"
+        [[ "$res" == "QS_ARGS:-p /nix/store/new/share/pale-flint/shell/shell.qml ipc call panel toggle help" ]]
+
+        res="$(PATH="$TMPDIR/mockbin2:$PATH" MOCK_QS_EXACT='[]' MOCK_QS_ALL="$drift_json" PALE_FLINT_QS_PATH=/nix/store/new/share/pale-flint/shell/shell.qml bash "$ctl" panel toggle help)"
+        [[ "$res" == "QS_ARGS:ipc -i old123 call panel toggle help" ]]
+
+        dev_json='[{"id":"dev456","config_path":"/home/alice/work/shell/shell.qml"}]'
+        res="$(PATH="$TMPDIR/mockbin2:$PATH" MOCK_QS_EXACT='[]' MOCK_QS_ALL="$dev_json" PALE_FLINT_QS_PATH=/nix/store/new/share/pale-flint/shell/shell.qml bash "$ctl" panel toggle help)"
+        [[ "$res" == "QS_ARGS:ipc -i dev456 call panel toggle help" ]]
+
+        res="$(PATH="$TMPDIR/mockbin2:$PATH" MOCK_QS_EXACT='[]' MOCK_QS_ALL='[]' MOCK_QS_CFG='[{"id":"cfg789"}]' PALE_FLINT_QS_PATH=/nix/store/new/share/pale-flint/shell/shell.qml bash "$ctl" panel toggle help)"
+        [[ "$res" == "QS_ARGS:-c pale-flint ipc call panel toggle help" ]]
+
+        res="$(PATH="$TMPDIR/mockbin2:$PATH" MOCK_QS_EXACT='[]' MOCK_QS_ALL='[]' MOCK_QS_CFG='[]' PALE_FLINT_QS_PATH=/nix/store/new/share/pale-flint/shell/shell.qml bash "$ctl" panel toggle help)"
+        [[ "$res" == "QS_ARGS:-p /nix/store/new/share/pale-flint/shell/shell.qml ipc call panel toggle help" ]]
+
+        # 5. Non-Nix Makefile install & uninstall smoke check.
+        stage="$TMPDIR/stage"
+        make -C "${self}" install PREFIX=/usr/local DESTDIR="$stage"
+        test -x "$stage/usr/local/bin/pale-flint"
+        test -x "$stage/usr/local/bin/pale-flint-greeter-ui"
+        test -x "$stage/usr/local/bin/pale-flint-ctl"
+        test -x "$stage/usr/local/bin/pale-flint-clipboard-daemon"
+        test -x "$stage/usr/local/bin/pale-flint-power-toggle"
+        test -f "$stage/usr/local/share/pale-flint/shell/shell.qml"
+        test -f "$stage/usr/local/share/pale-flint/shell/surfaces/CheatSheetOverlay.qml"
+        test -f "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Settings.desktop"
+        test -f "$stage/usr/local/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Settings.svg"
+        make -C "${self}" uninstall PREFIX=/usr/local DESTDIR="$stage"
+        test ! -e "$stage/usr/local/bin/pale-flint"
+        test ! -e "$stage/usr/local/bin/pale-flint-ctl"
+        test ! -e "$stage/usr/local/share/pale-flint"
+        test ! -e "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Settings.desktop"
 
         touch "$out"
       '';

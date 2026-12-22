@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 function resolveMaxVolume(overdriveEnabled) {
     return overdriveEnabled === true ? 1.5 : 1.0;

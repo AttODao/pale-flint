@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure layout & paging/folder model for Tablet HomeScreen.
 // Matches specs/pale-flint/mock/pale-flint-v2.html proportions and guarantees

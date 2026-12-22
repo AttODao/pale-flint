@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 .import "ListUtil.js" as ListUtil
 
@@ -12,7 +13,7 @@ var NON_SETTING_PREFIXES = [
     "launcher.history",
     "quickNotes",
     "clipboard",
-    "home.pageOrder",
+    "dock.pinned",
     "windowState",
     "runtime"
 ];

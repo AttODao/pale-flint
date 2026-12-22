@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # pale-flint clipboard-daemon — wl-paste --watch history store (text + image previews)
 # License: GPL-3.0-or-later
 set -euo pipefail

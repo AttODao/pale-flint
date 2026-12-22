@@ -1,6 +1,8 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 .import "ListUtil.js" as ListUtil
+.import "Strings.js" as Strings
 
 // Pure model for the decoupled responsive Settings app (categories, search index,
 // responsive pane breakpoints, and Config override grouping).
@@ -11,76 +13,113 @@ var DEFAULT_CATEGORY = "display";
 var CATEGORIES = [
     {
         id: "display",
-        title: "ディスプレイ・夜間照明",
-        shortTitle: "ディスプレイ",
+        titleKey: "settings.cat.display.title",
+        shortTitleKey: "settings.cat.display.short",
+        subtitleKey: "settings.cat.display.subtitle",
+        title: Strings.t("settings.cat.display.title", Strings.DEFAULT_LOCALE),
+        shortTitle: Strings.t("settings.cat.display.short", Strings.DEFAULT_LOCALE),
         icon: "󰃟",
-        subtitle: "輝度・Extra Dim・Nightlight・リフレッシュレート",
+        subtitle: Strings.t("settings.cat.display.subtitle", Strings.DEFAULT_LOCALE),
         tabletOnly: false,
         prefixes: ["display.", "nightlight."]
     },
     {
         id: "audio",
-        title: "サウンド・通知",
-        shortTitle: "サウンド",
+        titleKey: "settings.cat.audio.title",
+        shortTitleKey: "settings.cat.audio.short",
+        subtitleKey: "settings.cat.audio.subtitle",
+        title: Strings.t("settings.cat.audio.title", Strings.DEFAULT_LOCALE),
+        shortTitle: Strings.t("settings.cat.audio.short", Strings.DEFAULT_LOCALE),
         icon: "󰕾",
-        subtitle: "入出力・Overdrive・アプリ別音量・通知とロック画面",
+        subtitle: Strings.t("settings.cat.audio.subtitle", Strings.DEFAULT_LOCALE),
         tabletOnly: false,
         prefixes: ["audio.", "notifications.", "lockScreen."]
     },
     {
         id: "network",
-        title: "通信・VPN",
-        shortTitle: "通信",
+        titleKey: "settings.cat.network.title",
+        shortTitleKey: "settings.cat.network.short",
+        subtitleKey: "settings.cat.network.subtitle",
+        title: Strings.t("settings.cat.network.title", Strings.DEFAULT_LOCALE),
+        shortTitle: Strings.t("settings.cat.network.short", Strings.DEFAULT_LOCALE),
         icon: "󰤨",
-        subtitle: "Wi-Fi・Bluetooth・Tailscale",
+        subtitle: Strings.t("settings.cat.network.subtitle", Strings.DEFAULT_LOCALE),
         tabletOnly: false,
         prefixes: []
     },
     {
         id: "appearance",
-        title: "外観",
-        shortTitle: "外観",
+        titleKey: "settings.cat.appearance.title",
+        shortTitleKey: "settings.cat.appearance.short",
+        subtitleKey: "settings.cat.appearance.subtitle",
+        title: Strings.t("settings.cat.appearance.title", Strings.DEFAULT_LOCALE),
+        shortTitle: Strings.t("settings.cat.appearance.short", Strings.DEFAULT_LOCALE),
         icon: "󰏘",
-        subtitle: "パレット・文字サイズ・アニメーション・バッジ",
+        subtitle: Strings.t("settings.cat.appearance.subtitle", Strings.DEFAULT_LOCALE),
         tabletOnly: false,
         prefixes: ["theme."]
     },
     {
         id: "shell",
-        title: "シェル・バー・ドック",
-        shortTitle: "シェル",
+        titleKey: "settings.cat.shell.title",
+        shortTitleKey: "settings.cat.shell.short",
+        subtitleKey: "settings.cat.shell.subtitle",
+        title: Strings.t("settings.cat.shell.title", Strings.DEFAULT_LOCALE),
+        shortTitle: Strings.t("settings.cat.shell.short", Strings.DEFAULT_LOCALE),
         icon: "󰕮",
-        subtitle: "ステータスバー・ドック・クイック設定タイル",
+        subtitle: Strings.t("settings.cat.shell.subtitle", Strings.DEFAULT_LOCALE),
         tabletOnly: false,
         prefixes: ["bar.", "dock.", "quickSettings."]
     },
     {
         id: "tablet",
-        title: "タブレット・ウィンドウ",
-        shortTitle: "タブレット",
+        titleKey: "settings.cat.tablet.title",
+        shortTitleKey: "settings.cat.tablet.short",
+        subtitleKey: "settings.cat.tablet.subtitle",
+        title: Strings.t("settings.cat.tablet.title", Strings.DEFAULT_LOCALE),
+        shortTitle: Strings.t("settings.cat.tablet.short", Strings.DEFAULT_LOCALE),
         icon: "󰓶",
-        subtitle: "表示モード・ジェスチャー・OSK・Slide Over",
+        subtitle: Strings.t("settings.cat.tablet.subtitle", Strings.DEFAULT_LOCALE),
         tabletOnly: true,
         prefixes: ["tablet.", "convergence."]
     },
     {
         id: "system",
-        title: "システム・電源・Nix",
-        shortTitle: "システム",
+        titleKey: "settings.cat.system.title",
+        shortTitleKey: "settings.cat.system.short",
+        subtitleKey: "settings.cat.system.subtitle",
+        title: Strings.t("settings.cat.system.title", Strings.DEFAULT_LOCALE),
+        shortTitle: Strings.t("settings.cat.system.short", Strings.DEFAULT_LOCALE),
         icon: "󰒓",
-        subtitle: "電源・アイドル・充電制限・Nix オーバーライド",
+        subtitle: Strings.t("settings.cat.system.subtitle", Strings.DEFAULT_LOCALE),
         tabletOnly: false,
         prefixes: ["idle.", "profile", "shell.", "wallpaper.", "integrations.", "greeter."]
     }
 ];
+
+function _materializeCategory(cat, locale) {
+    var loc = Strings.normalizeLocale(locale) || Strings.DEFAULT_LOCALE;
+    return {
+        id: cat.id,
+        titleKey: cat.titleKey,
+        shortTitleKey: cat.shortTitleKey,
+        subtitleKey: cat.subtitleKey,
+        title: Strings.t(cat.titleKey, loc),
+        shortTitle: Strings.t(cat.shortTitleKey, loc),
+        icon: cat.icon,
+        subtitle: Strings.t(cat.subtitleKey, loc),
+        tabletOnly: cat.tabletOnly,
+        prefixes: ListUtil.toArray(cat.prefixes)
+    };
+}
 
 var SEARCH_ITEMS = [
     // Category 1: Display & Nightlight
     {
         id: "display.brightness",
         categoryId: "display",
-        label: "画面の明るさ",
-        description: "バックライト輝度を調整します",
+        labelKey: "settings.item.display.brightness.label",
+        descKey: "settings.item.display.brightness.desc",
         configKey: "",
         keywords: "brightness backlight screen 輝度 明るさ 画面 バックライト",
         tabletOnly: false,
@@ -90,8 +129,8 @@ var SEARCH_ITEMS = [
     {
         id: "display.extraDim.enable",
         categoryId: "display",
-        label: "Extra Dim (極低輝度)",
-        description: "最小輝度よりさらに画面を暗くします",
+        labelKey: "settings.item.display.extraDim.enable.label",
+        descKey: "settings.item.display.extraDim.enable.desc",
         configKey: "display.extraDim.enable",
         keywords: "extra dim overlay darken night 暗く 極低輝度 オーバーレイ",
         tabletOnly: false,
@@ -101,8 +140,8 @@ var SEARCH_ITEMS = [
     {
         id: "display.extraDim.intensity",
         categoryId: "display",
-        label: "Extra Dim の強度",
-        description: "減光の濃さ (10%–75% 安全上限)",
+        labelKey: "settings.item.display.extraDim.intensity.label",
+        descKey: "settings.item.display.extraDim.intensity.desc",
         configKey: "display.extraDim.intensity",
         keywords: "extra dim intensity opacity strength 暗さ 強度 減光",
         tabletOnly: false,
@@ -112,8 +151,8 @@ var SEARCH_ITEMS = [
     {
         id: "nightlight.enabled",
         categoryId: "display",
-        label: "夜間照明 (Nightlight)",
-        description: "色温度を暖色にシフトして目の負担を軽減します",
+        labelKey: "settings.item.nightlight.enabled.label",
+        descKey: "settings.item.nightlight.enabled.desc",
         configKey: "nightlight.enabled",
         keywords: "nightlight night light hyprsunset wlsunset blue light 夜間照明 ブルーライト 色温度",
         tabletOnly: false,
@@ -123,8 +162,8 @@ var SEARCH_ITEMS = [
     {
         id: "nightlight.nightTemp",
         categoryId: "display",
-        label: "夜間の色温度",
-        description: "2500K–5500K の範囲で暖かさを設定します",
+        labelKey: "settings.item.nightlight.nightTemp.label",
+        descKey: "settings.item.nightlight.nightTemp.desc",
         configKey: "nightlight.nightTemp",
         keywords: "night temperature kelvin warm 色温度 夜間 ケルビン 暖色",
         tabletOnly: false,
@@ -134,8 +173,8 @@ var SEARCH_ITEMS = [
     {
         id: "nightlight.dayTemp",
         categoryId: "display",
-        label: "日中の色温度",
-        description: "wlsunset 使用時の基準色温度",
+        labelKey: "settings.item.nightlight.dayTemp.label",
+        descKey: "settings.item.nightlight.dayTemp.desc",
         configKey: "nightlight.dayTemp",
         keywords: "day temperature kelvin 色温度 日中 ケルビン",
         tabletOnly: false,
@@ -145,8 +184,8 @@ var SEARCH_ITEMS = [
     {
         id: "nightlight.disableOnHdr",
         categoryId: "display",
-        label: "HDR 時の自動スキップ",
-        description: "HDR ディスプレイ検出時は色温度変更を自動無効化します",
+        labelKey: "settings.item.nightlight.disableOnHdr.label",
+        descKey: "settings.item.nightlight.disableOnHdr.desc",
         configKey: "nightlight.disableOnHdr",
         keywords: "hdr skip auto disable 自動スキップ 無効 nix",
         tabletOnly: false,
@@ -156,8 +195,8 @@ var SEARCH_ITEMS = [
     {
         id: "display.refreshRate",
         categoryId: "display",
-        label: "リフレッシュレート",
-        description: "接続中ディスプレイの駆動周波数 (Hz)",
+        labelKey: "settings.item.display.refreshRate.label",
+        descKey: "settings.item.display.refreshRate.desc",
         configKey: "",
         keywords: "refresh rate hz fps 駆動周波数 リフレッシュレート",
         tabletOnly: false,
@@ -167,8 +206,8 @@ var SEARCH_ITEMS = [
     {
         id: "display.battery60Hz",
         categoryId: "display",
-        label: "バッテリー駆動時に 60 Hz へ切り替え",
-        description: "バッテリー駆動中は 60 Hz に落とし、AC 接続時は元のリフレッシュレートへ自動復帰します",
+        labelKey: "settings.item.display.battery60Hz.label",
+        descKey: "settings.item.display.battery60Hz.desc",
         configKey: "tablet.display.battery60Hz",
         keywords: "battery 60hz 60 refresh rate power save バッテリー 電池 省電力 リフレッシュレート 駆動周波数",
         tabletOnly: false,
@@ -178,8 +217,8 @@ var SEARCH_ITEMS = [
     {
         id: "display.monitors",
         categoryId: "display",
-        label: "マルチモニター構成",
-        description: "解像度・スケール・配置は Nix で管理されています",
+        labelKey: "settings.item.display.monitors.label",
+        descKey: "settings.item.display.monitors.desc",
         configKey: "",
         keywords: "monitor topology output resolution scale マルチモニター 解像度 スケール 配置 nix",
         tabletOnly: false,
@@ -191,8 +230,8 @@ var SEARCH_ITEMS = [
     {
         id: "audio.outputSink",
         categoryId: "audio",
-        label: "出力デバイス",
-        description: "スピーカーやヘッドホンを選択します",
+        labelKey: "settings.item.audio.outputSink.label",
+        descKey: "settings.item.audio.outputSink.desc",
         configKey: "",
         keywords: "output sink speaker headphone audio 出力 スピーカー ヘッドホン",
         tabletOnly: false,
@@ -202,8 +241,8 @@ var SEARCH_ITEMS = [
     {
         id: "audio.volume",
         categoryId: "audio",
-        label: "マスター音量・ミュート",
-        description: "システム全体の音量と消音状態",
+        labelKey: "settings.item.audio.volume.label",
+        descKey: "settings.item.audio.volume.desc",
         configKey: "",
         keywords: "volume master mute sound 音量 ミュート 消音 マスター",
         tabletOnly: false,
@@ -213,8 +252,8 @@ var SEARCH_ITEMS = [
     {
         id: "audio.overdrive",
         categoryId: "audio",
-        label: "音量 Overdrive (最大 150%)",
-        description: "出力上限を 100% から 150% に拡張します",
+        labelKey: "settings.item.audio.overdrive.label",
+        descKey: "settings.item.audio.overdrive.desc",
         configKey: "audio.overdrive",
         keywords: "overdrive boost 150 100 max volume 増幅 オーバードライブ 音量上限",
         tabletOnly: false,
@@ -224,8 +263,8 @@ var SEARCH_ITEMS = [
     {
         id: "audio.inputSource",
         categoryId: "audio",
-        label: "入力デバイス (マイク)",
-        description: "音声入力に使うマイクを選択します",
+        labelKey: "settings.item.audio.inputSource.label",
+        descKey: "settings.item.audio.inputSource.desc",
         configKey: "",
         keywords: "input source mic microphone 入力 マイク",
         tabletOnly: false,
@@ -235,8 +274,8 @@ var SEARCH_ITEMS = [
     {
         id: "audio.micVolume",
         categoryId: "audio",
-        label: "マイク音量・ミュート",
-        description: "入力レベルとマイク消音状態",
+        labelKey: "settings.item.audio.micVolume.label",
+        descKey: "settings.item.audio.micVolume.desc",
         configKey: "",
         keywords: "mic microphone volume mute マイク 音量 ミュート",
         tabletOnly: false,
@@ -246,8 +285,8 @@ var SEARCH_ITEMS = [
     {
         id: "audio.appMixer",
         categoryId: "audio",
-        label: "アプリ別音量ミキサー",
-        description: "再生中の PipeWire ストリームを個別に調整します",
+        labelKey: "settings.item.audio.appMixer.label",
+        descKey: "settings.item.audio.appMixer.desc",
         configKey: "",
         keywords: "app mixer stream pipewire アプリ別 ミキサー 音量 ストリーム",
         tabletOnly: false,
@@ -257,8 +296,8 @@ var SEARCH_ITEMS = [
     {
         id: "notifications.dnd",
         categoryId: "audio",
-        label: "おやすみモード (DND)",
-        description: "通知バナー・通知音・画面点灯を一時停止します",
+        labelKey: "settings.item.notifications.dnd.label",
+        descKey: "settings.item.notifications.dnd.desc",
         configKey: "notifications.dnd",
         keywords: "dnd do not disturb mute notification おやすみ サイレント 通知オフ",
         tabletOnly: false,
@@ -268,8 +307,8 @@ var SEARCH_ITEMS = [
     {
         id: "notifications.chimeEnabled",
         categoryId: "audio",
-        label: "通知チャイム",
-        description: "通知受信時にチャイム音を再生します",
+        labelKey: "settings.item.notifications.chimeEnabled.label",
+        descKey: "settings.item.notifications.chimeEnabled.desc",
         configKey: "notifications.chimeEnabled",
         keywords: "chime sound notification bell 通知音 チャイム",
         tabletOnly: false,
@@ -279,8 +318,8 @@ var SEARCH_ITEMS = [
     {
         id: "notifications.wakeScreenOnLock",
         categoryId: "audio",
-        label: "ロック中の通知で画面点灯",
-        description: "DPMS オフ中に通知が届いた際、一時的に点灯します",
+        labelKey: "settings.item.notifications.wakeScreenOnLock.label",
+        descKey: "settings.item.notifications.wakeScreenOnLock.desc",
         configKey: "notifications.wakeScreenOnLock",
         keywords: "wake lock screen notification dpms 画面点灯 ロック 通知",
         tabletOnly: false,
@@ -290,8 +329,8 @@ var SEARCH_ITEMS = [
     {
         id: "notifications.peekDurationSec",
         categoryId: "audio",
-        label: "通知点灯時間 (Peek)",
-        description: "ロック画面で通知を表示する秒数",
+        labelKey: "settings.item.notifications.peekDurationSec.label",
+        descKey: "settings.item.notifications.peekDurationSec.desc",
         configKey: "notifications.peekDurationSec",
         keywords: "peek duration timeout seconds 点灯時間 秒 ロック 通知",
         tabletOnly: false,
@@ -301,8 +340,8 @@ var SEARCH_ITEMS = [
     {
         id: "lockScreen.hideNotificationContent",
         categoryId: "audio",
-        label: "ロック画面で通知内容を隠す",
-        description: "ロック解除前は通知の本文や詳細をマスクします",
+        labelKey: "settings.item.lockScreen.hideNotificationContent.label",
+        descKey: "settings.item.lockScreen.hideNotificationContent.desc",
         configKey: "lockScreen.hideNotificationContent",
         keywords: "hide mask privacy content lock notification プライバシー 内容 隠す ロック",
         tabletOnly: false,
@@ -312,8 +351,8 @@ var SEARCH_ITEMS = [
     {
         id: "lockScreen.showMedia",
         categoryId: "audio",
-        label: "ロック画面でメディア表示",
-        description: "再生中の MPRIS コントロールをロック画面に表示します",
+        labelKey: "settings.item.lockScreen.showMedia.label",
+        descKey: "settings.item.lockScreen.showMedia.desc",
         configKey: "lockScreen.showMedia",
         keywords: "media mpris music player lock メディア 再生 ロック画面",
         tabletOnly: false,
@@ -325,8 +364,8 @@ var SEARCH_ITEMS = [
     {
         id: "network.wifi",
         categoryId: "network",
-        label: "Wi-Fi ネットワーク",
-        description: "接続・スキャン・WPA パスワード入力",
+        labelKey: "settings.item.network.wifi.label",
+        descKey: "settings.item.network.wifi.desc",
         configKey: "",
         keywords: "wifi wi-fi wireless network ssid wpa 無線 ネットワーク",
         tabletOnly: false,
@@ -336,8 +375,8 @@ var SEARCH_ITEMS = [
     {
         id: "network.bluetooth",
         categoryId: "network",
-        label: "Bluetooth デバイス",
-        description: "ペアリング・接続・周辺機器バッテリー確認",
+        labelKey: "settings.item.network.bluetooth.label",
+        descKey: "settings.item.network.bluetooth.desc",
         configKey: "",
         keywords: "bluetooth bt pair device battery ペアリング 周辺機器 バッテリー 電池",
         tabletOnly: false,
@@ -347,8 +386,8 @@ var SEARCH_ITEMS = [
     {
         id: "network.bluetoothUnnamed",
         categoryId: "network",
-        label: "名前なし Bluetooth デバイスを表示",
-        description: "MAC アドレスのみの周辺機器を一覧に含めます",
+        labelKey: "settings.item.network.bluetoothUnnamed.label",
+        descKey: "settings.item.network.bluetoothUnnamed.desc",
         configKey: "",
         keywords: "unnamed bluetooth hidden mac 名前なし 非表示",
         tabletOnly: false,
@@ -358,8 +397,8 @@ var SEARCH_ITEMS = [
     {
         id: "network.tailscale",
         categoryId: "network",
-        label: "Tailscale VPN",
-        description: "接続状態・ピア一覧・Exit Node 切替",
+        labelKey: "settings.item.network.tailscale.label",
+        descKey: "settings.item.network.tailscale.desc",
         configKey: "",
         keywords: "tailscale vpn peer exit node 出口ノード ピア",
         tabletOnly: false,
@@ -371,8 +410,8 @@ var SEARCH_ITEMS = [
     {
         id: "theme.preset",
         categoryId: "appearance",
-        label: "パレットプリセット",
-        description: "ダーク専用テーマプリセットを切り替えます",
+        labelKey: "settings.item.theme.preset.label",
+        descKey: "settings.item.theme.preset.desc",
         configKey: "theme.preset",
         keywords: "palette preset mineral monochrome everforest theme dark パレット テーマ 色 ダーク",
         tabletOnly: false,
@@ -382,8 +421,8 @@ var SEARCH_ITEMS = [
     {
         id: "theme.fontScale",
         categoryId: "appearance",
-        label: "文字サイズ (Font Scale)",
-        description: "シェル全体のフォント倍率を調整します (90%–120%)",
+        labelKey: "settings.item.theme.fontScale.label",
+        descKey: "settings.item.theme.fontScale.desc",
         configKey: "theme.fontScale",
         keywords: "font scale size text typography 文字サイズ フォント スケール 大きさ",
         tabletOnly: false,
@@ -393,8 +432,8 @@ var SEARCH_ITEMS = [
     {
         id: "theme.reducedMotion",
         categoryId: "appearance",
-        label: "モーション低減",
-        description: "アニメーション時間を短縮して負荷と視差を抑えます",
+        labelKey: "settings.item.theme.reducedMotion.label",
+        descKey: "settings.item.theme.reducedMotion.desc",
         configKey: "theme.reducedMotion",
         keywords: "reduced motion animation transition アニメーション モーション 低減",
         tabletOnly: false,
@@ -404,8 +443,8 @@ var SEARCH_ITEMS = [
     {
         id: "theme.badgeStyle",
         categoryId: "appearance",
-        label: "通知バッジの色",
-        description: "アプリアイコン未読バッジの配色",
+        labelKey: "settings.item.theme.badgeStyle.label",
+        descKey: "settings.item.theme.badgeStyle.desc",
         configKey: "theme.badgeStyle",
         keywords: "badge color oxide accent alert 未読 バッジ 色",
         tabletOnly: false,
@@ -415,8 +454,8 @@ var SEARCH_ITEMS = [
     {
         id: "theme.radiusStyle",
         categoryId: "appearance",
-        label: "コーナースタイル (レガシー)",
-        description: "Architectural Mineral 以外のプリセットでのみ有効です",
+        labelKey: "settings.item.theme.radiusStyle.label",
+        descKey: "settings.item.theme.radiusStyle.desc",
         configKey: "theme.radiusStyle",
         keywords: "corner radius style sharp rounded pill 角丸 スタイル レガシー",
         tabletOnly: false,
@@ -426,8 +465,8 @@ var SEARCH_ITEMS = [
     {
         id: "theme.surfaceOpacity",
         categoryId: "appearance",
-        label: "サーフェス不透明度 (レガシー)",
-        description: "Architectural Mineral 以外のプリセットでのみ有効です",
+        labelKey: "settings.item.theme.surfaceOpacity.label",
+        descKey: "settings.item.theme.surfaceOpacity.desc",
         configKey: "theme.surfaceOpacity",
         keywords: "opacity alpha transparency surface 不透明度 透過 レガシー",
         tabletOnly: false,
@@ -439,8 +478,8 @@ var SEARCH_ITEMS = [
     {
         id: "bar.position",
         categoryId: "shell",
-        label: "バーの位置",
-        description: "ステータスバーを上端または下端に配置します (PC)",
+        labelKey: "settings.item.bar.position.label",
+        descKey: "settings.item.bar.position.desc",
         configKey: "bar.position",
         keywords: "bar position top bottom ステータスバー 位置 上 下",
         tabletOnly: false,
@@ -450,8 +489,8 @@ var SEARCH_ITEMS = [
     {
         id: "bar.tabletAlwaysVisible",
         categoryId: "shell",
-        label: "タブレット上部バー常時表示",
-        description: "全画面モード中も上部バーを常時表示します (ゲームモード時は自動非表示)",
+        labelKey: "settings.item.bar.tabletAlwaysVisible.label",
+        descKey: "settings.item.bar.tabletAlwaysVisible.desc",
         configKey: "bar.tabletAlwaysVisible",
         keywords: "tablet slim bar always visible スリムバー 常時表示 ステータスバー",
         tabletOnly: true,
@@ -461,8 +500,8 @@ var SEARCH_ITEMS = [
     {
         id: "bar.clockFormat",
         categoryId: "shell",
-        label: "時計のフォーマット",
-        description: "ステータスバーの時刻・日付表示形式を選択します",
+        labelKey: "settings.item.bar.clockFormat.label",
+        descKey: "settings.item.bar.clockFormat.desc",
         configKey: "bar.clockFormat",
         keywords: "clock time date format seconds 時計 時刻 日付 秒 フォーマット",
         tabletOnly: false,
@@ -472,8 +511,8 @@ var SEARCH_ITEMS = [
     {
         id: "bar.hideClockOnHome",
         categoryId: "shell",
-        label: "ホーム画面でバー時計を隠す",
-        description: "ホームの大型時計ウィジェット表示中は重複するバー時計を非表示にします",
+        labelKey: "settings.item.bar.hideClockOnHome.label",
+        descKey: "settings.item.bar.hideClockOnHome.desc",
         configKey: "bar.hideClockOnHome",
         keywords: "clock home hide duplicate 時計 ホーム 重複 非表示",
         tabletOnly: true,
@@ -483,8 +522,8 @@ var SEARCH_ITEMS = [
     {
         id: "bar.privacyIndicator",
         categoryId: "shell",
-        label: "プライバシーインジケーター",
-        description: "マイク使用中・画面録画中にバーのインジケータードットを表示します",
+        labelKey: "settings.item.bar.privacyIndicator.label",
+        descKey: "settings.item.bar.privacyIndicator.desc",
         configKey: "bar.privacyIndicator",
         keywords: "privacy indicator dot mic camera recording プライバシー ドット マイク 録画",
         tabletOnly: false,
@@ -494,8 +533,8 @@ var SEARCH_ITEMS = [
     {
         id: "bar.sysmon.showCpu",
         categoryId: "shell",
-        label: "Sysmon: CPU 表示",
-        description: "ステータスバーの Sysmon モジュールに CPU 使用率を表示します",
+        labelKey: "settings.item.bar.sysmon.showCpu.label",
+        descKey: "settings.item.bar.sysmon.showCpu.desc",
         configKey: "bar.sysmon.showCpu",
         keywords: "sysmon cpu usage monitor モニター 使用率",
         tabletOnly: false,
@@ -505,8 +544,8 @@ var SEARCH_ITEMS = [
     {
         id: "bar.sysmon.showMemory",
         categoryId: "shell",
-        label: "Sysmon: RAM 表示",
-        description: "ステータスバーの Sysmon モジュールにメモリ使用量を表示します",
+        labelKey: "settings.item.bar.sysmon.showMemory.label",
+        descKey: "settings.item.bar.sysmon.showMemory.desc",
         configKey: "bar.sysmon.showMemory",
         keywords: "sysmon ram memory usage メモリ 使用量",
         tabletOnly: false,
@@ -516,8 +555,8 @@ var SEARCH_ITEMS = [
     {
         id: "bar.sysmon.showTemp",
         categoryId: "shell",
-        label: "Sysmon: 温度表示",
-        description: "センサー取得時に温度 (°C) を Sysmon に表示します",
+        labelKey: "settings.item.bar.sysmon.showTemp.label",
+        descKey: "settings.item.bar.sysmon.showTemp.desc",
         configKey: "bar.sysmon.showTemp",
         keywords: "sysmon temp temperature thermal celsius 温度 サーマル",
         tabletOnly: false,
@@ -527,8 +566,8 @@ var SEARCH_ITEMS = [
     {
         id: "dock.mode",
         categoryId: "shell",
-        label: "ドックの表示・自動非表示",
-        description: "常時表示・スマート自動非表示・自動非表示・OFF を切り替えます",
+        labelKey: "settings.item.dock.mode.label",
+        descKey: "settings.item.dock.mode.desc",
         configKey: "dock.enabled",
         keywords: "dock visibility autohide smart off ドック 表示 自動非表示 スマート",
         tabletOnly: false,
@@ -538,8 +577,8 @@ var SEARCH_ITEMS = [
     {
         id: "dock.reserveSpace",
         categoryId: "shell",
-        label: "ドック領域を予約",
-        description: "常時表示ドックの領域をウィンドウ配置から除外します (PC)",
+        labelKey: "settings.item.dock.reserveSpace.label",
+        descKey: "settings.item.dock.reserveSpace.desc",
         configKey: "dock.reserveSpace",
         keywords: "dock reserve space exclusive zone ドック 領域 予約",
         tabletOnly: false,
@@ -549,8 +588,8 @@ var SEARCH_ITEMS = [
     {
         id: "dock.maxRecentApps",
         categoryId: "shell",
-        label: "ドックの最近使ったアプリ数",
-        description: "タブレットのドックに表示する最近のアプリ最大件数 (0–5)",
+        labelKey: "settings.item.dock.maxRecentApps.label",
+        descKey: "settings.item.dock.maxRecentApps.desc",
         configKey: "dock.maxRecentApps",
         keywords: "dock recent apps count max ドック 最近 アプリ 件数",
         tabletOnly: true,
@@ -560,8 +599,8 @@ var SEARCH_ITEMS = [
     {
         id: "dock.pinned",
         categoryId: "shell",
-        label: "Dock ピン留めを Nix 既定値に戻す",
-        description: "実行時に変更したピン留め配列を破棄し Nix 構成へ戻します",
+        labelKey: "settings.item.dock.pinned.label",
+        descKey: "settings.item.dock.pinned.desc",
         configKey: "dock.pinned",
         keywords: "dock pinned reset nix default ピン留め リセット 既定値",
         tabletOnly: false,
@@ -571,8 +610,8 @@ var SEARCH_ITEMS = [
     {
         id: "quickSettings.layout",
         categoryId: "shell",
-        label: "クイック設定レイアウト",
-        description: "自動 (auto)・iPadOS・Material スタイルを切り替えます",
+        labelKey: "settings.item.quickSettings.layout.label",
+        descKey: "settings.item.quickSettings.layout.desc",
         configKey: "quickSettings.layout",
         keywords: "quick settings layout ipados material auto クイック設定 レイアウト",
         tabletOnly: false,
@@ -582,8 +621,8 @@ var SEARCH_ITEMS = [
     {
         id: "quickSettings.tiles",
         categoryId: "shell",
-        label: "クイック設定タイルエディタ",
-        description: "タイルの表示・非表示と並び順を編集し Nix 配列に戻せます",
+        labelKey: "settings.item.quickSettings.tiles.label",
+        descKey: "settings.item.quickSettings.tiles.desc",
         configKey: "quickSettings.tiles",
         keywords: "quick settings tiles reorder editor hide show クイック設定 タイル 並び替え 編集",
         tabletOnly: false,
@@ -595,8 +634,8 @@ var SEARCH_ITEMS = [
     {
         id: "tablet.displayMode",
         categoryId: "tablet",
-        label: "タブレット表示モード",
-        description: "全画面 (Fullscreen) とウィンドウモード (Windowed) を切り替えます",
+        labelKey: "settings.item.tablet.displayMode.label",
+        descKey: "settings.item.tablet.displayMode.desc",
         configKey: "tablet.displayMode",
         keywords: "tablet windowed fullscreen mode タブレット ウィンドウ 全画面 表示モード",
         tabletOnly: true,
@@ -606,8 +645,8 @@ var SEARCH_ITEMS = [
     {
         id: "tablet.defaultWindowMode",
         categoryId: "tablet",
-        label: "既定のウィンドウモード",
-        description: "全画面タブレットで新規アプリを開く際の配置 (最大化 / フリーフォーム)",
+        labelKey: "settings.item.tablet.defaultWindowMode.label",
+        descKey: "settings.item.tablet.defaultWindowMode.desc",
         configKey: "tablet.defaultWindowMode",
         keywords: "default window mode maximized freeform 最大化 フリーフォーム ウィンドウ",
         tabletOnly: true,
@@ -617,8 +656,8 @@ var SEARCH_ITEMS = [
     {
         id: "tablet.muteHiddenApps",
         categoryId: "tablet",
-        label: "裏アプリの音声を自動ミュート",
-        description: "裏にあるアプリの音声を自動ミュート（オフでBGM再生を維持）",
+        labelKey: "settings.item.tablet.muteHiddenApps.label",
+        descKey: "settings.item.tablet.muteHiddenApps.desc",
         configKey: "tablet.muteHiddenApps",
         keywords: "mute hidden background audio bgm バックグラウンド 消音 ミュート 音声",
         tabletOnly: true,
@@ -628,8 +667,8 @@ var SEARCH_ITEMS = [
     {
         id: "tablet.slideOver.edge",
         categoryId: "tablet",
-        label: "Slide Over の端",
-        description: "Slide Over ドロワーを配置する画面端 (左端 / 右端)",
+        labelKey: "settings.item.tablet.slideOver.edge.label",
+        descKey: "settings.item.tablet.slideOver.edge.desc",
         configKey: "tablet.slideOver.edge",
         keywords: "slide over edge left right スライドオーバー 端 左 右",
         tabletOnly: true,
@@ -639,8 +678,8 @@ var SEARCH_ITEMS = [
     {
         id: "tablet.freeform.stashEdge",
         categoryId: "tablet",
-        label: "フリーフォーム退避の端",
-        description: "スタッシュタブを収納する画面端 (左端 / 右端)",
+        labelKey: "settings.item.tablet.freeform.stashEdge.label",
+        descKey: "settings.item.tablet.freeform.stashEdge.desc",
         configKey: "tablet.freeform.stashEdge",
         keywords: "freeform stash edge left right スタッシュ 退避 端 左 右",
         tabletOnly: true,
@@ -650,8 +689,8 @@ var SEARCH_ITEMS = [
     {
         id: "convergence.autoSwitch",
         categoryId: "tablet",
-        label: "コンバージェンス自動切替",
-        description: "物理キーボード・マウス接続時にモードを自動で切り替えます",
+        labelKey: "settings.item.convergence.autoSwitch.label",
+        descKey: "settings.item.convergence.autoSwitch.desc",
         configKey: "convergence.autoSwitch",
         keywords: "convergence auto switch keyboard pointer コンバージェンス 自動切替 物理",
         tabletOnly: true,
@@ -661,8 +700,8 @@ var SEARCH_ITEMS = [
     {
         id: "convergence.tabletTargetMode",
         categoryId: "tablet",
-        label: "コンバージェンス時の目標モード",
-        description: "周辺機器接続時の移行先 (ウィンドウモード / ラップトップ)",
+        labelKey: "settings.item.convergence.tabletTargetMode.label",
+        descKey: "settings.item.convergence.tabletTargetMode.desc",
         configKey: "convergence.tabletTargetMode",
         keywords: "convergence target mode windowed laptop コンバージェンス 移行先 ラップトップ",
         tabletOnly: true,
@@ -672,8 +711,8 @@ var SEARCH_ITEMS = [
     {
         id: "convergence.keepTabletGestures",
         categoryId: "tablet",
-        label: "タブレットジェスチャーを維持",
-        description: "ラップトップ密度へ移行中もタッチジェスチャーを有効のままにします",
+        labelKey: "settings.item.convergence.keepTabletGestures.label",
+        descKey: "settings.item.convergence.keepTabletGestures.desc",
         configKey: "convergence.keepTabletGestures",
         keywords: "convergence keep tablet gestures ジェスチャー 維持",
         tabletOnly: true,
@@ -683,8 +722,8 @@ var SEARCH_ITEMS = [
     {
         id: "convergence.override",
         categoryId: "tablet",
-        label: "手動プロファイル上書き",
-        description: "自動検出を上書きしてプロファイルを固定します",
+        labelKey: "settings.item.convergence.override.label",
+        descKey: "settings.item.convergence.override.desc",
         configKey: "convergence.override",
         keywords: "profile convergence override manual auto tablet laptop desktop プロファイル 手動 上書き",
         tabletOnly: true,
@@ -694,8 +733,8 @@ var SEARCH_ITEMS = [
     {
         id: "tablet.navBarMode",
         categoryId: "tablet",
-        label: "ナビゲーションバー",
-        description: "ジェスチャー操作と 3 ボタンバーを切り替えます",
+        labelKey: "settings.item.tablet.navBarMode.label",
+        descKey: "settings.item.tablet.navBarMode.desc",
         configKey: "tablet.navBarMode",
         keywords: "gesture nav bar buttons ジェスチャー ナビ ボタン 3ボタン",
         tabletOnly: true,
@@ -705,8 +744,8 @@ var SEARCH_ITEMS = [
     {
         id: "tablet.autoRotate",
         categoryId: "tablet",
-        label: "画面の自動回転",
-        description: "加速度センサーに応じて画面の向きを自動で切り替えます",
+        labelKey: "settings.item.tablet.autoRotate.label",
+        descKey: "settings.item.tablet.autoRotate.desc",
         configKey: "tablet.autoRotate",
         keywords: "auto rotate rotation lock orientation 自動回転 回転ロック 向き",
         tabletOnly: true,
@@ -716,8 +755,8 @@ var SEARCH_ITEMS = [
     {
         id: "tablet.osk.autoShow",
         categoryId: "tablet",
-        label: "futaba 自動 OSK 表示",
-        description: "テキスト入力フォーカス時にソフトウェアキーボードを自動表示します",
+        labelKey: "settings.item.tablet.osk.autoShow.label",
+        descKey: "settings.item.tablet.osk.autoShow.desc",
         configKey: "tablet.osk.autoShow",
         keywords: "osk keyboard futaba auto show キーボード 自動表示",
         tabletOnly: true,
@@ -727,8 +766,8 @@ var SEARCH_ITEMS = [
     {
         id: "tablet.osk.hideOnPhysicalKeyboard",
         categoryId: "tablet",
-        label: "物理キーボード接続時に OSK を隠す",
-        description: "ハードウェアキーボード接続時は自動 OSK 表示を抑制します",
+        labelKey: "settings.item.tablet.osk.hideOnPhysicalKeyboard.label",
+        descKey: "settings.item.tablet.osk.hideOnPhysicalKeyboard.desc",
         configKey: "tablet.osk.hideOnPhysicalKeyboard",
         keywords: "osk keyboard physical hide キーボード 物理 非表示 抑制",
         tabletOnly: true,
@@ -738,8 +777,8 @@ var SEARCH_ITEMS = [
     {
         id: "tablet.gameMode.requireDoubleSwipe",
         categoryId: "tablet",
-        label: "ゲームモード: ダブルスワイプ確認",
-        description: "誤操作防止のため端スワイプを 2 回連続時のみ実行します",
+        labelKey: "settings.item.tablet.gameMode.requireDoubleSwipe.label",
+        descKey: "settings.item.tablet.gameMode.requireDoubleSwipe.desc",
         configKey: "tablet.gameMode.requireDoubleSwipe",
         keywords: "game mode double swipe guard ゲームモード ダブルスワイプ 誤操作",
         tabletOnly: true,
@@ -749,8 +788,8 @@ var SEARCH_ITEMS = [
     {
         id: "tablet.gameMode.blockFullscreenGestures",
         categoryId: "tablet",
-        label: "ゲームモード: 全画面ジェスチャー遮断",
-        description: "ゲームモード中は 3 本指スワイプなどの全画面ジェスチャーを無効化します",
+        labelKey: "settings.item.tablet.gameMode.blockFullscreenGestures.label",
+        descKey: "settings.item.tablet.gameMode.blockFullscreenGestures.desc",
         configKey: "tablet.gameMode.blockFullscreenGestures",
         keywords: "game mode block fullscreen gestures ゲームモード 全画面 ジェスチャー 遮断",
         tabletOnly: true,
@@ -760,8 +799,8 @@ var SEARCH_ITEMS = [
     {
         id: "tablet.gameMode.suppressToasts",
         categoryId: "tablet",
-        label: "ゲームモード: 通知トースト抑制",
-        description: "プレイ中に非緊急の通知バナーを表示しないようにします",
+        labelKey: "settings.item.tablet.gameMode.suppressToasts.label",
+        descKey: "settings.item.tablet.gameMode.suppressToasts.desc",
         configKey: "tablet.gameMode.suppressToasts",
         keywords: "game mode suppress toasts notification ゲームモード 通知 トースト 抑制",
         tabletOnly: true,
@@ -771,8 +810,8 @@ var SEARCH_ITEMS = [
     {
         id: "tablet.gameMode.autoOnFullscreen",
         categoryId: "tablet",
-        label: "ゲームモード: 全画面で自動有効化",
-        description: "任意の全画面アプリで自動的にゲームモードガードを有効にします",
+        labelKey: "settings.item.tablet.gameMode.autoOnFullscreen.label",
+        descKey: "settings.item.tablet.gameMode.autoOnFullscreen.desc",
         configKey: "tablet.gameMode.autoOnFullscreen",
         keywords: "game mode auto fullscreen ゲームモード 全画面 自動",
         tabletOnly: true,
@@ -783,8 +822,8 @@ var SEARCH_ITEMS = [
         id: "integrations.recorder.source",
         categoryId: "tablet",
         desktopCategoryId: "system",
-        label: "画面録画の入力ソース",
-        description: "フォーカス中ウィンドウまたはポータル選択を指定します",
+        labelKey: "settings.item.integrations.recorder.source.label",
+        descKey: "settings.item.integrations.recorder.source.desc",
         configKey: "integrations.recorder.source",
         keywords: "recorder screen capture source focused portal 録画 ソース フォーカス ポータル",
         tabletOnly: false,
@@ -795,8 +834,8 @@ var SEARCH_ITEMS = [
         id: "integrations.screenshot.previewToast",
         categoryId: "tablet",
         desktopCategoryId: "system",
-        label: "スクリーンショットプレビュートースト",
-        description: "撮影後にサムネイル付きアクション通知を表示します",
+        labelKey: "settings.item.integrations.screenshot.previewToast.label",
+        descKey: "settings.item.integrations.screenshot.previewToast.desc",
         configKey: "integrations.screenshot.previewToast",
         keywords: "screenshot preview toast capture スクリーンショット プレビュー トースト 通知",
         tabletOnly: false,
@@ -806,10 +845,21 @@ var SEARCH_ITEMS = [
 
     // Category 7: System / Power / Nix
     {
+        id: "shell.locale",
+        categoryId: "system",
+        labelKey: "settings.item.shell.locale.label",
+        descKey: "settings.item.shell.locale.desc",
+        configKey: "shell.locale",
+        keywords: "locale language english japanese en ja 言語 日本語 英語",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
         id: "system.powerProfile",
         categoryId: "system",
-        label: "電源プロファイル",
-        description: "省電力・バランス・高性能を切り替えます",
+        labelKey: "settings.item.system.powerProfile.label",
+        descKey: "settings.item.system.powerProfile.desc",
         configKey: "",
         keywords: "power profile saver balanced performance 電源 プロファイル 省電力 高性能",
         tabletOnly: false,
@@ -819,8 +869,8 @@ var SEARCH_ITEMS = [
     {
         id: "system.chargeLimit",
         categoryId: "system",
-        label: "充電上限・保全モード",
-        description: "バッテリー保護のための充電上限 ON/OFF と閾値 (75–90%)",
+        labelKey: "settings.item.system.chargeLimit.label",
+        descKey: "settings.item.system.chargeLimit.desc",
         configKey: "tablet.power.chargeLimitPercent",
         keywords: "charge limit battery conservation 75 80 85 90 充電上限 バッテリー 保護",
         tabletOnly: false,
@@ -830,8 +880,8 @@ var SEARCH_ITEMS = [
     {
         id: "system.caffeine",
         categoryId: "system",
-        label: "Caffeine (スリープ抑止)",
-        description: "アイドルロック・画面オフ・サスペンドを一時的に抑止します",
+        labelKey: "settings.item.system.caffeine.label",
+        descKey: "settings.item.system.caffeine.desc",
         configKey: "",
         keywords: "caffeine idle inhibitor keep awake sleep スリープ抑止 アイドル カフェイン",
         tabletOnly: false,
@@ -841,8 +891,8 @@ var SEARCH_ITEMS = [
     {
         id: "idle.lockAfterSec",
         categoryId: "system",
-        label: "自動ロックまでの時間",
-        description: "無操作後に画面をロックする秒数",
+        labelKey: "settings.item.idle.lockAfterSec.label",
+        descKey: "settings.item.idle.lockAfterSec.desc",
         configKey: "idle.lockAfterSec",
         keywords: "idle lock timeout seconds アイドル ロック 自動ロック 時間",
         tabletOnly: false,
@@ -852,8 +902,8 @@ var SEARCH_ITEMS = [
     {
         id: "idle.screenOffAfterSec",
         categoryId: "system",
-        label: "画面オフまでの時間 (DPMS)",
-        description: "無操作後にディスプレイ電源を切る秒数",
+        labelKey: "settings.item.idle.screenOffAfterSec.label",
+        descKey: "settings.item.idle.screenOffAfterSec.desc",
         configKey: "idle.screenOffAfterSec",
         keywords: "idle screen off dpms timeout アイドル 画面オフ スリープ 時間",
         tabletOnly: false,
@@ -863,8 +913,8 @@ var SEARCH_ITEMS = [
     {
         id: "idle.suspendAfterSec",
         categoryId: "system",
-        label: "自動サスペンドまでの時間",
-        description: "無操作後にシステムをサスペンドする秒数",
+        labelKey: "settings.item.idle.suspendAfterSec.label",
+        descKey: "settings.item.idle.suspendAfterSec.desc",
         configKey: "idle.suspendAfterSec",
         keywords: "idle suspend sleep timeout アイドル サスペンド スリープ 時間",
         tabletOnly: false,
@@ -874,8 +924,8 @@ var SEARCH_ITEMS = [
     {
         id: "idle.suspendOnAc",
         categoryId: "system",
-        label: "AC 電源接続時の自動サスペンド",
-        description: "充電中でもアイドルタイムアウトでサスペンドするか選択します",
+        labelKey: "settings.item.idle.suspendOnAc.label",
+        descKey: "settings.item.idle.suspendOnAc.desc",
         configKey: "idle.suspendOnAc",
         keywords: "idle suspend ac charger power 充電 ac サスペンド",
         tabletOnly: false,
@@ -885,8 +935,8 @@ var SEARCH_ITEMS = [
     {
         id: "system.overrides",
         categoryId: "system",
-        label: "Nix オーバーライド一覧",
-        description: "state.json の全変更を確認し個別または一括で Nix 既定値へ戻します",
+        labelKey: "settings.item.system.overrides.label",
+        descKey: "settings.item.system.overrides.desc",
         configKey: "",
         keywords: "nix override reset default state.json オーバーライド リセット 既定値",
         tabletOnly: false,
@@ -896,8 +946,8 @@ var SEARCH_ITEMS = [
     {
         id: "system.caldavSync",
         categoryId: "system",
-        label: "CalDAV カレンダー同期",
-        description: "Nix 管理の CalDAV 状態確認と手動同期",
+        labelKey: "settings.item.system.caldavSync.label",
+        descKey: "settings.item.system.caldavSync.desc",
         configKey: "",
         keywords: "caldav calendar sync refresh カレンダー 同期",
         tabletOnly: false,
@@ -907,8 +957,8 @@ var SEARCH_ITEMS = [
     {
         id: "system.managedByNix",
         categoryId: "system",
-        label: "MANAGED BY NIX 診断情報",
-        description: "設定・状態ファイルパス、壁紙モード、バージョン、プロファイル",
+        labelKey: "settings.item.system.managedByNix.label",
+        descKey: "settings.item.system.managedByNix.desc",
         configKey: "",
         keywords: "managed by nix config state path wallpaper version profile パス 壁紙 バージョン",
         tabletOnly: false,
@@ -934,20 +984,20 @@ function isValidCategory(categoryId) {
     return false;
 }
 
-function getCategory(categoryId) {
+function getCategory(categoryId, locale) {
     var target = String(categoryId || "").trim().toLowerCase();
     for (var i = 0; i < CATEGORIES.length; i++) {
-        if (CATEGORIES[i].id === target) return CATEGORIES[i];
+        if (CATEGORIES[i].id === target) return _materializeCategory(CATEGORIES[i], locale);
     }
-    return CATEGORIES[0];
+    return _materializeCategory(CATEGORIES[0], locale);
 }
 
-function visibleCategories(isTabletContext) {
+function visibleCategories(isTabletContext, locale) {
     var out = [];
     for (var i = 0; i < CATEGORIES.length; i++) {
         var cat = CATEGORIES[i];
         if (cat.tabletOnly && !isTabletContext) continue;
-        out.push(cat);
+        out.push(_materializeCategory(cat, locale));
     }
     return out;
 }
@@ -1009,6 +1059,7 @@ function filterItems(query, onlyOverridden, overrideSet, isTabletContext, option
     var tokens = q.length > 0 ? q.split(/\s+/) : [];
     var ovSet = (overrideSet && typeof overrideSet === "object") ? overrideSet : {};
     var hideLegacy = !!(options && options.isMineral === true);
+    var loc = Strings.normalizeLocale(options && options.locale) || Strings.DEFAULT_LOCALE;
     var out = [];
 
     for (var i = 0; i < SEARCH_ITEMS.length; i++) {
@@ -1022,12 +1073,20 @@ function filterItems(query, onlyOverridden, overrideSet, isTabletContext, option
         var effectiveCategoryId = (!isTabletContext && item.desktopCategoryId)
             ? item.desktopCategoryId
             : item.categoryId;
-        var cat = getCategory(effectiveCategoryId);
+        var cat = getCategory(effectiveCategoryId, loc);
+        var label = Strings.t(item.labelKey, loc);
+        var description = Strings.t(item.descKey, loc);
+        var enLabel = Strings.t(item.labelKey, "en");
+        var enDesc = Strings.t(item.descKey, "en");
+        var jaLabel = Strings.t(item.labelKey, "ja");
+        var jaDesc = Strings.t(item.descKey, "ja");
 
         if (tokens.length > 0) {
             var haystack = (
-                item.label + " " +
-                item.description + " " +
+                enLabel + " " +
+                enDesc + " " +
+                jaLabel + " " +
+                jaDesc + " " +
                 item.configKey + " " +
                 item.keywords + " " +
                 (cat ? (cat.title + " " + cat.id) : "")
@@ -1047,8 +1106,8 @@ function filterItems(query, onlyOverridden, overrideSet, isTabletContext, option
             id: item.id,
             categoryId: effectiveCategoryId,
             categoryTitle: cat ? cat.shortTitle : "",
-            label: item.label,
-            description: item.description,
+            label: label,
+            description: description,
             configKey: item.configKey,
             tabletOnly: item.tabletOnly,
             nixReadOnly: item.nixReadOnly,
@@ -1059,20 +1118,21 @@ function filterItems(query, onlyOverridden, overrideSet, isTabletContext, option
     return out;
 }
 
-function formatValue(val) {
-    if (val === undefined || val === null || val === "") return "既定値";
+function formatValue(val, locale) {
+    var loc = Strings.normalizeLocale(locale) || Strings.DEFAULT_LOCALE;
+    if (val === undefined || val === null || val === "") return Strings.t("valueDefault", loc);
     if (typeof val === "boolean") return val ? "ON" : "OFF";
     if (typeof val === "number") {
-        if (!isFinite(val)) return "既定値";
+        if (!isFinite(val)) return Strings.t("valueDefault", loc);
         return String(Math.round(val * 100) / 100);
     }
     if (ListUtil.isListLike(val)) {
         var arr = ListUtil.toArray(val);
-        if (arr.length === 0) return "既定 (空)";
-        return arr.length + " 件";
+        if (arr.length === 0) return Strings.t("valueEmptyDefault", loc);
+        return Strings.t("valueCountItems", loc, { count: arr.length });
     }
     if (typeof val === "object") {
-        return "オブジェクト";
+        return Strings.t("valueObject", loc);
     }
     return String(val);
 }

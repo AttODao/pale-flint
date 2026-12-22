@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure JS state model for Screenshot Preview Toast (Feature J1).
 

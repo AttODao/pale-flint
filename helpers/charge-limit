@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
 # Battery charge limit / conservation mode helper for pale-flint ChargeLimitService (Feature M2).

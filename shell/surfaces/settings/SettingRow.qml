@@ -1,4 +1,5 @@
 pragma ComponentBehavior: Bound
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
 import "../../core"
@@ -57,7 +58,7 @@ Rectangle {
         if (typeof root.valueFormatter === "function") {
             return String(root.valueFormatter(val));
         }
-        return SettingsModel.formatValue(val);
+        return SettingsModel.formatValue(val, Config.locale);
     }
 
     readonly property int _minHeight: Profile.isTablet ? 48 : 40

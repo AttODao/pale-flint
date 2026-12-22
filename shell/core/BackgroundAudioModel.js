@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure policy module for muting PipeWire audio streams belonging to hidden or
 // non-visible applications on the tablet profile.

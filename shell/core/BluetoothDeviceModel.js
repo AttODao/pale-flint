@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure Bluetooth device filtering, priority sorting, and category icon helpers.
 // Used by BluetoothService.qml and BluetoothDrawer.qml and unit-tested directly

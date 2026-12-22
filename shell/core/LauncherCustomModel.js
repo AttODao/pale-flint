@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure launcher custom command prefix & snippet search model (C4).
 // Zero eval() / Function() usage; deterministic and unit-tested.

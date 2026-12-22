@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Qt 6.12 QVariantList-safe list helpers.
 // In Qt 6.12 QML JS, Array.isArray(val) returns false for QVariantList sequence types.

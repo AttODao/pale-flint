@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Architectural Mineral (dark-only default) plus legacy monochrome & everforest presets.
 

@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure dark-resume event parsing and notification screen-wake/chime policy
 // (zero Quickshell imports, Qt6 QVariantList-safe).

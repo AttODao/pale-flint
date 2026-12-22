@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+PREFIX     ?= /usr/local
+DESTDIR    ?=
+BINDIR     ?= $(PREFIX)/bin
+DATADIR    ?= $(PREFIX)/share
+PKGDATADIR ?= $(DATADIR)/pale-flint
+APPSDIR    ?= $(DATADIR)/applications
+ICONDIR    ?= $(DATADIR)/icons/hicolor/scalable/apps
+DOCDIR     ?= $(DATADIR)/doc/pale-flint
+
+HELPERS := $(sort $(wildcard helpers/*))
+DESKTOP_ID := cc.attodao.PaleFlint.Settings
+ICON_FILE := shell/assets/icons/$(DESKTOP_ID).svg
+
+.PHONY: all install uninstall
+
+all:
+	@echo "pale-flint requires no compilation; run 'make install [PREFIX=/usr/local] [DESTDIR=...]'."
+
+install:
+	install -d "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(PKGDATADIR)" "$(DESTDIR)$(APPSDIR)" "$(DESTDIR)$(ICONDIR)" "$(DESTDIR)$(DOCDIR)"
+	rm -rf "$(DESTDIR)$(PKGDATADIR)/shell"
+	cp -r shell "$(DESTDIR)$(PKGDATADIR)/shell"
+	chmod -R u+w "$(DESTDIR)$(PKGDATADIR)/shell"
+	install -m 0755 bin/pale-flint-ctl "$(DESTDIR)$(BINDIR)/pale-flint-ctl"
+	@for helper in $(HELPERS); do \
+		base="$$(basename "$$helper")"; \
+		install -m 0755 "$$helper" "$(DESTDIR)$(BINDIR)/pale-flint-$$base"; \
+	done
+	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexec quickshell -p "%s/shell/shell.qml" "$$@"\n' "$(PKGDATADIR)" > "$(DESTDIR)$(BINDIR)/pale-flint"
+	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint"
+	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexec quickshell -p "%s/shell/greeter.qml" "$$@"\n' "$(PKGDATADIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-greeter-ui"
+	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-greeter-ui"
+	install -m 0644 "$(ICON_FILE)" "$(DESTDIR)$(ICONDIR)/$(DESKTOP_ID).svg"
+	printf '%s\n' \
+		'[Desktop Entry]' \
+		'Type=Application' \
+		'Name=Settings' \
+		'Name[ja]=設定' \
+		'Comment=pale-flint System & Shell Settings' \
+		'Comment[ja]=pale-flint のシステム・シェル設定' \
+		'Exec=pale-flint-ctl settings open' \
+		'Icon=$(DESKTOP_ID)' \
+		'Terminal=false' \
+		'Categories=Settings;DesktopSettings;' \
+		'StartupWMClass=$(DESKTOP_ID)' \
+		'Keywords=settings;preferences;config;wifi;bluetooth;audio;display;power;設定;' \
+		> "$(DESTDIR)$(APPSDIR)/$(DESKTOP_ID).desktop"
+	chmod 0644 "$(DESTDIR)$(APPSDIR)/$(DESKTOP_ID).desktop"
+	install -m 0644 LICENSE README.md "$(DESTDIR)$(DOCDIR)/"
+
+uninstall:
+	rm -f "$(DESTDIR)$(BINDIR)/pale-flint" \
+		"$(DESTDIR)$(BINDIR)/pale-flint-greeter-ui" \
+		"$(DESTDIR)$(BINDIR)/pale-flint-ctl"
+	@for helper in $(HELPERS); do \
+		base="$$(basename "$$helper")"; \
+		rm -f "$(DESTDIR)$(BINDIR)/pale-flint-$$base"; \
+	done
+	rm -f "$(DESTDIR)$(APPSDIR)/$(DESKTOP_ID).desktop" \
+		"$(DESTDIR)$(ICONDIR)/$(DESKTOP_ID).svg"
+	rm -rf "$(DESTDIR)$(PKGDATADIR)" "$(DESTDIR)$(DOCDIR)"

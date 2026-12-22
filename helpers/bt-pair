@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # pale-flint bt-pair helper
 # Non-interactive Bluetooth pairing/trust/connect session using bluetoothctl with
 # `agent NoInputNoOutput` + `default-agent` so SSP devices do not fail with

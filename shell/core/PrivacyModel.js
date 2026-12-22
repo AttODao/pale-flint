@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 var COLOR_SCREEN = "#DC2626";
 var COLOR_MIC = "#D97706";

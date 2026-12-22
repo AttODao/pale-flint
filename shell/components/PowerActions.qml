@@ -1,8 +1,10 @@
 pragma ComponentBehavior: Bound
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
 import Quickshell.Io
 import "../core"
+import "../core/Strings.js" as Strings
 
 // Chamfered Suspend / Reboot / Poweroff icon buttons via systemctl
 // shared by LockScreen and GreeterView.
@@ -65,9 +67,9 @@ Row {
 
     Repeater {
         model: [
-            { id: "suspend", icon: "☾", verb: "suspend", label: "サスペンド", confirmLabel: "サスペンド" },
-            { id: "reboot", icon: "↻", verb: "reboot", label: "再起動", confirmLabel: "再起動を確定" },
-            { id: "poweroff", icon: "⏻", verb: "poweroff", label: "電源オフ", confirmLabel: "電源オフを確定" }
+            { id: "suspend", icon: "☾", verb: "suspend", labelKey: "powerSuspend", confirmKey: "powerSuspend" },
+            { id: "reboot", icon: "↻", verb: "reboot", labelKey: "powerReboot", confirmKey: "powerRebootConfirm" },
+            { id: "poweroff", icon: "⏻", verb: "poweroff", labelKey: "powerPoweroff", confirmKey: "powerPoweroffConfirm" }
         ]
 
         ChamferSurface {
@@ -104,7 +106,7 @@ Row {
             insetHairline: false
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
-            Accessible.name: btn.confirming ? btn.modelData.confirmLabel : btn.modelData.label
+            Accessible.name: btn.confirming ? Strings.t(btn.modelData.confirmKey, Config.locale) : Strings.t(btn.modelData.labelKey, Config.locale)
 
             Keys.onReturnPressed: function(event) {
                 root._triggerAction(btn.modelData.id);
@@ -150,7 +152,7 @@ Row {
                 Text {
                     visible: btn.confirming
                     anchors.verticalCenter: parent.verticalCenter
-                    text: btn.modelData.label
+                    text: Strings.t(btn.modelData.labelKey, Config.locale)
                     color: Theme.dangerFg
                     font.family: Theme.fontSans
                     font.pixelSize: Theme.px(11)

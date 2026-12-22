@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 var DEFAULT_FAST_MS = 80;
 var DEFAULT_STANDARD_MS = 130;

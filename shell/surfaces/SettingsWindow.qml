@@ -1,10 +1,12 @@
 pragma ComponentBehavior: Bound
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
 import Quickshell
 import "../core"
 import "../core/AppLaunchModel.js" as AppLaunchModel
 import "../core/SettingsModel.js" as SettingsModel
+import "../core/Strings.js" as Strings
 import "../compositor"
 import "settings"
 
@@ -157,7 +159,7 @@ Scope {
 
         FloatingWindow {
             id: settingsWin
-            title: "設定: pale-flint"
+            title: Strings.t("settingsWindowTitle", Config.locale)
             implicitWidth: 860
             implicitHeight: 600
             minimumSize: Qt.size(340, 460)

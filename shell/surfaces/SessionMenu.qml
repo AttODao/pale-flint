@@ -1,6 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell.Io
 import "../core"
+import "../core/Strings.js" as Strings
 import "../components"
 
 // Centered Architectural Mineral 4-action power/session modal: Lock / Suspend / Reboot / Poweroff.
@@ -90,7 +92,7 @@ OverlayPanelWindow {
                     variant: "accent"
                     radius: Theme.chamferSm
                     buttonSize: Profile.isTablet ? 64 : 56
-                    accessibleLabel: "ロック"
+                    accessibleLabel: Strings.t("sessionLock", Config.locale)
                     KeyNavigation.left: poweroffBtn
                     KeyNavigation.right: suspendBtn
                     onClicked: {
@@ -100,7 +102,7 @@ OverlayPanelWindow {
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: "ロック"
+                    text: Strings.t("sessionLock", Config.locale)
                     color: Theme.chalkText
                     font.family: Theme.fontSans
                     font.pixelSize: Theme.px(10)
@@ -118,14 +120,14 @@ OverlayPanelWindow {
                     variant: "tonal"
                     radius: Theme.chamferSm
                     buttonSize: Profile.isTablet ? 64 : 56
-                    accessibleLabel: "サスペンド"
+                    accessibleLabel: Strings.t("powerSuspend", Config.locale)
                     KeyNavigation.left: lockBtn
                     KeyNavigation.right: rebootBtn
                     onClicked: root._runSystemctl("suspend")
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: "サスペンド"
+                    text: Strings.t("powerSuspend", Config.locale)
                     color: Theme.chalkText
                     font.family: Theme.fontSans
                     font.pixelSize: Theme.px(10)
@@ -141,17 +143,17 @@ OverlayPanelWindow {
                     anchors.horizontalCenter: parent.horizontalCenter
                     iconText: "󰜉"
                     variant: root.confirmAction === "reboot" ? "dangerConfirm" : "danger"
-                    confirmLabel: "再起動"
+                    confirmLabel: Strings.t("powerReboot", Config.locale)
                     radius: Theme.chamferSm
                     buttonSize: Profile.isTablet ? 64 : 56
-                    accessibleLabel: root.confirmAction === "reboot" ? "再起動を確定" : "再起動"
+                    accessibleLabel: root.confirmAction === "reboot" ? Strings.t("powerRebootConfirm", Config.locale) : Strings.t("powerReboot", Config.locale)
                     KeyNavigation.left: suspendBtn
                     KeyNavigation.right: poweroffBtn
                     onClicked: root._requestConfirmedSystemctl("reboot")
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: "再起動"
+                    text: Strings.t("powerReboot", Config.locale)
                     color: Theme.dangerOxide
                     font.family: Theme.fontSans
                     font.pixelSize: Theme.px(10)
@@ -167,17 +169,17 @@ OverlayPanelWindow {
                     anchors.horizontalCenter: parent.horizontalCenter
                     iconText: "󰐥"
                     variant: root.confirmAction === "poweroff" ? "dangerConfirm" : "danger"
-                    confirmLabel: "電源オフ"
+                    confirmLabel: Strings.t("powerPoweroff", Config.locale)
                     radius: Theme.chamferSm
                     buttonSize: Profile.isTablet ? 64 : 56
-                    accessibleLabel: root.confirmAction === "poweroff" ? "電源オフを確定" : "電源オフ"
+                    accessibleLabel: root.confirmAction === "poweroff" ? Strings.t("powerPoweroffConfirm", Config.locale) : Strings.t("powerPoweroff", Config.locale)
                     KeyNavigation.left: rebootBtn
                     KeyNavigation.right: lockBtn
                     onClicked: root._requestConfirmedSystemctl("poweroff")
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: "電源オフ"
+                    text: Strings.t("powerPoweroff", Config.locale)
                     color: Theme.dangerOxide
                     font.family: Theme.fontSans
                     font.pixelSize: Theme.px(10)

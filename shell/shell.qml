@@ -1,4 +1,5 @@
 //@ pragma AppId cc.attodao.PaleFlint.Settings
+// SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -154,6 +155,7 @@ ShellRoot {
     Component.onCompleted: {
         const homeDir = Quickshell.env("HOME") || "";
         Config.homeDir = homeDir;
+        Config.systemLocale = Quickshell.env("LC_ALL") || Quickshell.env("LC_MESSAGES") || Quickshell.env("LANG") || "";
         const xdgConfig = Quickshell.env("XDG_CONFIG_HOME") || (homeDir ? (homeDir + "/.config") : "");
         const xdgState = Quickshell.env("XDG_STATE_HOME") || (homeDir ? (homeDir + "/.local/state") : "");
 
@@ -572,6 +574,22 @@ ShellRoot {
             guardKey: "",
             openFn: function(_tab) { multitaskMenu.open(); },
             closeFn: function() { multitaskMenu.close(); }
+        },
+        "help": {
+            item: cheatSheetOverlay,
+            defaultTab: "",
+            guardKey: "",
+            openFn: function(_tab) { cheatSheetOverlay.open(); },
+            closeFn: function() { cheatSheetOverlay.close(); }
+        },
+        "cheatsheet": {
+            item: cheatSheetOverlay,
+            alias: true,
+            registryKey: "help",
+            defaultTab: "",
+            guardKey: "",
+            openFn: function(_tab) { cheatSheetOverlay.open(); },
+            closeFn: function() { cheatSheetOverlay.close(); }
         }
     })
 
@@ -1574,6 +1592,10 @@ ShellRoot {
     TailscalePopup {
         id: tailscalePopup
         tailscaleService: tailscaleSvc
+    }
+
+    CheatSheetOverlay {
+        id: cheatSheetOverlay
     }
 
     LockScreen {

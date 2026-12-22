@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 .import "ListUtil.js" as ListUtil
 .import "AppIdentityModel.js" as AppIdentity
@@ -120,6 +121,64 @@ function buildScopedLaunchArgv(mode, commandArgv, unitHint, caps, suffixOpt) {
     }
 
     return argv;
+}
+
+function _shellQuote(arg) {
+    return "'" + String(arg).replace(/'/g, "'\\''") + "'";
+}
+
+// Build `env` prefix argv to restore or unset pale-flint's private FONTCONFIG_FILE
+// before spawning external user applications. Returns [] when no cleanup is needed.
+function buildCleanFontconfigEnvArgs(envInfo) {
+    if (!envInfo || typeof envInfo !== "object") return [];
+    var saved = String(envInfo.saved || "");
+    var origUnset = String(envInfo.origUnset || "");
+    var origFc = (envInfo.origFontconfig === undefined || envInfo.origFontconfig === null)
+        ? ""
+        : String(envInfo.origFontconfig);
+    var curFc = (envInfo.currentFontconfig === undefined || envInfo.currentFontconfig === null)
+        ? ""
+        : String(envInfo.currentFontconfig);
+
+    if (saved === "1") {
+        if (origUnset === "1") {
+            return [
+                "env",
+                "-u", "FONTCONFIG_FILE",
+                "-u", "PALE_FLINT_FONTCONFIG_SAVED",
+                "-u", "PALE_FLINT_ORIG_FONTCONFIG_UNSET",
+                "-u", "PALE_FLINT_ORIG_FONTCONFIG_FILE"
+            ];
+        }
+        if (origFc !== curFc) {
+            return [
+                "env",
+                "FONTCONFIG_FILE=" + origFc,
+                "-u", "PALE_FLINT_FONTCONFIG_SAVED",
+                "-u", "PALE_FLINT_ORIG_FONTCONFIG_UNSET",
+                "-u", "PALE_FLINT_ORIG_FONTCONFIG_FILE"
+            ];
+        }
+        return [];
+    }
+
+    if (curFc.indexOf("/pale-flint/fonts.conf") >= 0) {
+        return ["env", "-u", "FONTCONFIG_FILE"];
+    }
+    return [];
+}
+
+function wrapShellCommandWithCleanFontconfig(command, envInfo) {
+    var cmd = (command === undefined || command === null) ? "" : String(command).trim();
+    if (!cmd) return "";
+    var envArgs = buildCleanFontconfigEnvArgs(envInfo);
+    if (envArgs.length === 0) return cmd;
+    var parts = [];
+    for (var i = 0; i < envArgs.length; i++) {
+        parts.push(_shellQuote(envArgs[i]));
+    }
+    parts.push("sh", "-c", _shellQuote(cmd));
+    return parts.join(" ");
 }
 
 function _isSpecialToplevel(tl) {

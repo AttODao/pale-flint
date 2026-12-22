@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 {
   description = "pale-flint — touch-first Wayland desktop shell and greetd greeter (GPL-3.0-or-later)";
 
@@ -15,6 +16,14 @@
       forAllSystems = nixpkgs.lib.genAttrs systems;
     in
     {
+      overlays.default = final: _prev: {
+        pale-flint = final.callPackage ./nix/package.nix { };
+        pale-flint-greeter = final.callPackage ./nix/greeter-package.nix {
+          pale-flint = final.pale-flint;
+        };
+        pale-flint-session = final.callPackage ./nix/session-package.nix { };
+      };
+
       packages = forAllSystems (
         system:
         let

@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure gesture activation & drop-zone classifier for dragging tablet Dock icons
 // directly into Split View or Slide Over.

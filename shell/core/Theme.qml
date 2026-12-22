@@ -1,4 +1,5 @@
 pragma Singleton
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
 import "ThemePalettes.js" as ThemePalettes
@@ -9,7 +10,7 @@ import "FileIO.js" as FileIO
 QtObject {
     id: root
 
-    readonly property string preset: String((Config.theme && Config.theme.preset) || "architectural-mineral")
+    readonly property string preset: String((Config.theme && (Config.theme.preset || Config.theme.palette)) || "architectural-mineral")
     readonly property bool isDarkOnly: ThemePalettes.isDarkOnlyPreset(preset)
     readonly property bool isMineral: preset === "architectural-mineral"
     readonly property string mode: isDarkOnly ? "dark" : String((Config.theme && Config.theme.mode) || "dark")

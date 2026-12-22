@@ -211,33 +211,46 @@ Item {
         }
 
         function test_drawerContextMenuItems_linux_android_pin_state() {
-            const linuxUnpinned = HomeDrawerModel.drawerContextMenuItems({ id: "foot", isAndroid: false }, false);
-            compare(linuxUnpinned.length, 4);
-            compare(linuxUnpinned[0].action, "split");
-            compare(linuxUnpinned[0].label, "Split View で開く");
-            compare(linuxUnpinned[1].action, "slideover");
-            compare(linuxUnpinned[1].label, "Slide Over で開く");
-            compare(linuxUnpinned[2].action, "freeform");
-            compare(linuxUnpinned[2].label, "フローティングで開く");
-            compare(linuxUnpinned[3].action, "toggle-pin");
-            compare(linuxUnpinned[3].label, "Dock に配置");
-            compare(linuxUnpinned[3].danger, false);
+            const linuxUnpinnedEn = HomeDrawerModel.drawerContextMenuItems({ id: "foot", isAndroid: false }, false);
+            compare(linuxUnpinnedEn.length, 4);
+            compare(linuxUnpinnedEn[0].action, "split");
+            compare(linuxUnpinnedEn[0].label, "Open in Split View");
+            compare(linuxUnpinnedEn[1].action, "slideover");
+            compare(linuxUnpinnedEn[1].label, "Open in Slide Over");
+            compare(linuxUnpinnedEn[2].action, "freeform");
+            compare(linuxUnpinnedEn[2].label, "Open Floating");
+            compare(linuxUnpinnedEn[3].action, "toggle-pin");
+            compare(linuxUnpinnedEn[3].label, "Pin to Dock");
+            compare(linuxUnpinnedEn[3].danger, false);
 
-            const linuxPinned = HomeDrawerModel.drawerContextMenuItems({ id: "foot", isAndroid: false }, true);
+            const linuxUnpinnedJa = HomeDrawerModel.drawerContextMenuItems({ id: "foot", isAndroid: false }, false, "ja");
+            compare(linuxUnpinnedJa.length, 4);
+            compare(linuxUnpinnedJa[0].label, "Split View で開く");
+            compare(linuxUnpinnedJa[1].label, "Slide Over で開く");
+            compare(linuxUnpinnedJa[2].label, "フローティングで開く");
+            compare(linuxUnpinnedJa[3].label, "Dock に配置");
+
+            const linuxPinned = HomeDrawerModel.drawerContextMenuItems({ id: "foot", isAndroid: false }, true, "ja");
             compare(linuxPinned.length, 4);
             compare(linuxPinned[3].label, "Dock から外す");
 
-            const androidUnpinned = HomeDrawerModel.drawerContextMenuItems({ id: "droidloom-com.a", isAndroid: true }, false);
+            const linuxPinnedEn = HomeDrawerModel.drawerContextMenuItems({ id: "foot", isAndroid: false }, true, "en");
+            compare(linuxPinnedEn[3].label, "Unpin from Dock");
+
+            const androidUnpinned = HomeDrawerModel.drawerContextMenuItems({ id: "droidloom-com.a", isAndroid: true }, false, "ja");
             compare(androidUnpinned.length, 5);
             compare(androidUnpinned[3].label, "Dock に配置");
             compare(androidUnpinned[4].action, "uninstall");
             compare(androidUnpinned[4].label, "アンインストール");
             compare(androidUnpinned[4].danger, true);
 
-            const androidPinned = HomeDrawerModel.drawerContextMenuItems({ id: "droidloom-com.a", isAndroid: true }, true);
+            const androidPinned = HomeDrawerModel.drawerContextMenuItems({ id: "droidloom-com.a", isAndroid: true }, true, "ja");
             compare(androidPinned.length, 5);
             compare(androidPinned[3].label, "Dock から外す");
             compare(androidPinned[4].action, "uninstall");
+
+            const androidUnpinnedEn = HomeDrawerModel.drawerContextMenuItems({ id: "droidloom-com.a", isAndroid: true }, false, "en");
+            compare(androidUnpinnedEn[4].label, "Uninstall");
         }
 
         function test_live_drawer_tabs_seamless_gap_and_looping_swipe() {

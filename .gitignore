@@ -5,4 +5,5 @@ devenv.local.nix
 result
 result-*
 *.png
+!docs/assets/*.png
 *.log

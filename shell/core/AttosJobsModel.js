@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure attos-jobs status.json parser and shutdown-hold 20s login grace state machine.
 

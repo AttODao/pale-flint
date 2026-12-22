@@ -1,8 +1,10 @@
 pragma ComponentBehavior: Bound
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
 import "../../core"
 import "../../core/SettingsModel.js" as SettingsModel
+import "../../core/Strings.js" as Strings
 import "../../components"
 
 // Decoupled, responsive Settings UI hostable inside FloatingWindow, OverlayPanelWindow,
@@ -50,7 +52,7 @@ Rectangle {
 
     readonly property bool isTabletContext: Profile.isTablet || Profile.isTabletDevice
     readonly property string paneMode: SettingsModel.resolvePaneMode(root.width)
-    readonly property var categories: SettingsModel.visibleCategories(root.isTabletContext)
+    readonly property var categories: SettingsModel.visibleCategories(root.isTabletContext, Config.locale)
     readonly property var _overrideList: {
         void root._cfgRev;
         return Config.listSettingOverrides();
@@ -64,14 +66,14 @@ Rectangle {
         root._overrideList,
         root.activeCategory
     )
-    readonly property var activeCategoryMeta: SettingsModel.getCategory(root.activeCategory)
+    readonly property var activeCategoryMeta: SettingsModel.getCategory(root.activeCategory, Config.locale)
     readonly property bool showSearchResults: root.searchQuery.trim().length > 0 || root.onlyOverridden
     readonly property var searchResults: SettingsModel.filterItems(
         root.searchQuery,
         root.onlyOverridden,
         root._overrideKeySet,
         root.isTabletContext,
-        { isMineral: Theme.isMineral }
+        { isMineral: Theme.isMineral, locale: Config.locale }
     )
     readonly property bool _showSidebar: root.paneMode === "sidebar"
     readonly property bool _showRail: root.paneMode === "rail"
@@ -219,7 +221,7 @@ Rectangle {
                     height: Profile.isTablet ? 48 : 34
                     activeFocusOnTab: backBtnWrap.visible
                     Accessible.role: Accessible.Button
-                    Accessible.name: "設定一覧に戻る"
+                    Accessible.name: Strings.t("settingsBackAria", Config.locale)
 
                     Keys.onReturnPressed: function(event) {
                         root.drilldownShowingDetail = false;
@@ -256,7 +258,7 @@ Rectangle {
                         Text {
                             id: backLabel
                             anchors.centerIn: parent
-                            text: "‹ 設定"
+                            text: Strings.t("settingsBackShort", Config.locale)
                             color: Theme.chalkText
                             font.family: Theme.fontSans
                             font.pixelSize: Theme.px(13)
@@ -315,7 +317,7 @@ Rectangle {
                         font.pixelSize: Theme.px(13)
                         clip: true
                         Accessible.role: Accessible.EditableText
-                        Accessible.name: "設定を検索"
+                        Accessible.name: Strings.t("settingsSearchAria", Config.locale)
                         onTextChanged: root.searchQuery = text
                         onActiveFocusChanged: root._syncSearchOskFocus()
 
@@ -323,7 +325,7 @@ Rectangle {
                             anchors.fill: parent
                             verticalAlignment: Text.AlignVCenter
                             visible: searchInput.text.length === 0
-                            text: root._isDrilldown ? "設定を検索..." : "設定を検索... (Ctrl+F / /)"
+                            text: root._isDrilldown ? Strings.t("settingsSearchPlaceholderShort", Config.locale) : Strings.t("settingsSearchPlaceholder", Config.locale)
                             color: Theme.flintTextMuted
                             font.family: Theme.fontSans
                             font.pixelSize: Theme.px(12)
@@ -340,7 +342,7 @@ Rectangle {
                         height: parent.height
                         activeFocusOnTab: clearSearchBtn.visible
                         Accessible.role: Accessible.Button
-                        Accessible.name: "検索をクリア"
+                        Accessible.name: Strings.t("settingsClearSearchAria", Config.locale)
 
                         Keys.onReturnPressed: function(event) {
                             searchInput.text = "";
@@ -407,7 +409,7 @@ Rectangle {
                     Accessible.role: Accessible.CheckBox
                     Accessible.checkable: true
                     Accessible.checked: root.onlyOverridden
-                    Accessible.name: "変更済みのみ表示"
+                    Accessible.name: Strings.t("settingsOverridesOnlyAria", Config.locale)
 
                     Keys.onReturnPressed: function(event) {
                         root.onlyOverridden = !root.onlyOverridden;
@@ -426,7 +428,7 @@ Rectangle {
                         id: overrideFilterBadge
                         anchors.centerIn: parent
                         maxWidth: Math.max(80, toolbarCol.width)
-                        text: "変更済みのみ (" + root.totalOverrideCount + ")"
+                        text: Strings.t("settingsOverridesOnlyLabel", Config.locale, { count: root.totalOverrideCount })
                         uppercase: false
                         active: root.onlyOverridden
                         showCornerNotch: root.onlyOverridden
@@ -477,7 +479,7 @@ Rectangle {
                     opacity: root.activeCategoryOverrideCount > 0 ? 1.0 : 0.45
                     activeFocusOnTab: pageResetWrap.visible && root.activeCategoryOverrideCount > 0
                     Accessible.role: Accessible.Button
-                    Accessible.name: root._confirmPageReset ? "本当にリセットを確定" : "このページをNix既定値に戻す"
+                    Accessible.name: root._confirmPageReset ? Strings.t("settingsResetPageConfirmAria", Config.locale) : Strings.t("settingsResetPageAria", Config.locale)
 
                     Keys.onReturnPressed: function(event) {
                         if (root.activeCategoryOverrideCount > 0) {
@@ -503,9 +505,10 @@ Rectangle {
                         anchors.centerIn: parent
                         maxWidth: Math.max(80, toolbarCol.width)
                         text: root._confirmPageReset
-                            ? "本当にリセット"
-                            : ("↺ このページをNix既定値に戻す"
-                                + (root.activeCategoryOverrideCount > 0 ? " (" + root.activeCategoryOverrideCount + ")" : ""))
+                            ? Strings.t("settingsResetPageConfirm", Config.locale)
+                            : (root.activeCategoryOverrideCount > 0
+                                ? Strings.t("settingsResetPageLabelCount", Config.locale, { count: root.activeCategoryOverrideCount })
+                                : Strings.t("settingsResetPageLabel", Config.locale))
                         uppercase: false
                         active: false
                         showCornerNotch: false
@@ -561,7 +564,7 @@ Rectangle {
                     height: implicitHeight
                     activeFocusOnTab: visible
                     Accessible.role: Accessible.Button
-                    Accessible.name: "リセットをキャンセル"
+                    Accessible.name: Strings.t("settingsCancelResetAria", Config.locale)
 
                     Keys.onReturnPressed: function(event) {
                         root._confirmPageReset = false;
@@ -582,7 +585,7 @@ Rectangle {
                     InlayBadge {
                         id: pageResetCancelBadge
                         anchors.centerIn: parent
-                        text: "キャンセル"
+                        text: Strings.t("cancel", Config.locale)
                         uppercase: false
                         active: false
                         showCornerNotch: false
@@ -601,6 +604,145 @@ Rectangle {
                             root._confirmPageReset = false;
                             confirmPageResetTimer.stop();
                         }
+                    }
+                }
+
+                // Language selector (AUTO / EN / JA)
+                Row {
+                    id: localeSelectorRow
+                    objectName: "settingsLocaleSelector"
+                    spacing: 4
+                    Accessible.role: Accessible.Grouping
+                    Accessible.name: Strings.t("settingsLocaleAria", Config.locale)
+
+                    readonly property string configuredLocale: (Config.shell && Config.shell.locale)
+                        ? String(Config.shell.locale).trim().toLowerCase()
+                        : "auto"
+
+                    Repeater {
+                        model: [
+                            { value: "auto", labelKey: "settingsLocaleAuto" },
+                            { value: "en", label: "EN" },
+                            { value: "ja", label: "日本語" }
+                        ]
+
+                        delegate: Item {
+                            id: locChoice
+                            required property var modelData
+                            readonly property bool selected: localeSelectorRow.configuredLocale === locChoice.modelData.value
+                            readonly property string choiceText: locChoice.modelData.labelKey
+                                ? Strings.t(locChoice.modelData.labelKey, Config.locale)
+                                : String(locChoice.modelData.label || "")
+
+                            objectName: "settingsLocaleBtn_" + locChoice.modelData.value
+                            implicitWidth: locBadge.implicitWidth
+                            implicitHeight: Math.max(Profile.isTablet ? 48 : 28, locBadge.implicitHeight)
+                            width: implicitWidth
+                            height: implicitHeight
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.RadioButton
+                            Accessible.checked: locChoice.selected
+                            Accessible.name: locChoice.choiceText
+
+                            Keys.onReturnPressed: function(event) {
+                                Config.setStateValue("shell.locale", locChoice.modelData.value);
+                                event.accepted = true;
+                            }
+                            Keys.onEnterPressed: function(event) {
+                                Config.setStateValue("shell.locale", locChoice.modelData.value);
+                                event.accepted = true;
+                            }
+                            Keys.onSpacePressed: function(event) {
+                                Config.setStateValue("shell.locale", locChoice.modelData.value);
+                                event.accepted = true;
+                            }
+
+                            InlayBadge {
+                                id: locBadge
+                                anchors.centerIn: parent
+                                text: locChoice.choiceText
+                                uppercase: false
+                                active: locChoice.selected
+                                showCornerNotch: locChoice.selected
+                                chamferSize: Theme.chamferSm
+                                fontPixelSize: Theme.px(11)
+                                horizontalPadding: 8
+                                verticalPadding: Profile.isTablet ? 10 : 4
+                                inactiveFillColor: (!Profile.isTablet && locHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate
+                                inactiveTextColor: Theme.chalkText
+                                activeFillColor: Theme.chalkSurface
+                                activeTextColor: Theme.inkOnChalk
+                                borderColor: locChoice.activeFocus
+                                    ? Theme.sparkAmber
+                                    : (locChoice.selected ? Theme.chalkSurface : Theme.hairlineOuter)
+                            }
+
+                            HoverHandler {
+                                id: locHover
+                                enabled: !Profile.isTablet
+                                cursorShape: Qt.PointingHandCursor
+                            }
+
+                            TapHandler {
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                onTapped: Config.setStateValue("shell.locale", locChoice.modelData.value)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Config parse error warning banner (P1-4)
+            ChamferSurface {
+                id: configParseErrorBanner
+                objectName: "configParseErrorBanner"
+                visible: {
+                    void root._cfgRev;
+                    return Config.configParseError.length > 0;
+                }
+                width: parent.width
+                implicitHeight: configErrCol.implicitHeight + 16
+                height: visible ? implicitHeight : 0
+                chamferTL: false
+                chamferTR: true
+                chamferBL: false
+                chamferBR: false
+                chamferSize: Theme.chamferSm
+                fillColor: Theme.dangerBg
+                borderColor: Theme.dangerOxide
+                borderWidth: Theme.borderWidth
+                cornerNotch: true
+                sparkColor: Theme.dangerOxide
+
+                Column {
+                    id: configErrCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 2
+
+                    Text {
+                        width: parent.width
+                        text: "⚠ " + Strings.t("configParseErrorTitle", Config.locale)
+                        color: Theme.dangerOxide
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.px(11)
+                        font.weight: Font.Bold
+                        wrapMode: Text.Wrap
+                    }
+
+                    Text {
+                        width: parent.width
+                        text: {
+                            void root._cfgRev;
+                            return Config.configParseError;
+                        }
+                        color: Theme.chalkText
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.px(10)
+                        wrapMode: Text.WrapAnywhere
                     }
                 }
             }
@@ -848,8 +990,8 @@ Rectangle {
                         Text {
                             width: parent.width
                             text: root.onlyOverridden && root.searchQuery.trim().length === 0
-                                ? ("OVERRIDES // " + root.searchResults.length + " 件")
-                                : ("SEARCH RESULTS // " + root.searchResults.length + " 件")
+                                ? Strings.t("settingsOverridesHeader", Config.locale, { count: root.searchResults.length })
+                                : Strings.t("settingsSearchResultsHeader", Config.locale, { count: root.searchResults.length })
                             color: Theme.flintTextMuted
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.px(10)
@@ -861,8 +1003,8 @@ Rectangle {
                             visible: root.searchResults.length === 0
                             width: parent.width
                             text: root.onlyOverridden
-                                ? "変更済みの設定項目はありません (すべて Nix 既定値)"
-                                : "一致する設定項目が見つかりません"
+                                ? Strings.t("settingsNoOverrides", Config.locale)
+                                : Strings.t("settingsNoSearchMatches", Config.locale)
                             color: Theme.flintTextMuted
                             font.family: Theme.fontSans
                             font.pixelSize: Theme.px(13)

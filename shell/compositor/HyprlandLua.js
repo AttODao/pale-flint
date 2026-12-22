@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure Hyprland 0.55+ Lua IPC expression builders (0.57+ Lua-only: hl.dsp.*, hl.config, hl.monitor).
 // Kept free of Qt/Quickshell imports so qmltestrunner can test every builder offscreen.

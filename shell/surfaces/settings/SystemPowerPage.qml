@@ -1,4 +1,5 @@
 pragma ComponentBehavior: Bound
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
 import "../../core"
@@ -385,8 +386,8 @@ Column {
                     id: ovRow
                     required property var modelData
                     readonly property string keyText: String(ovRow.modelData.key || "")
-                    readonly property string curText: SettingsModel.formatValue(ovRow.modelData.value)
-                    readonly property string nixText: SettingsModel.formatValue(ovRow.modelData.nixValue)
+                    readonly property string curText: SettingsModel.formatValue(ovRow.modelData.value, Config.locale)
+                    readonly property string nixText: SettingsModel.formatValue(ovRow.modelData.nixValue, Config.locale)
                     readonly property int _padLeft: 10
                     readonly property int _padRight: 8
                     readonly property int _padV: 8

@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 var DEFAULT_SPLIT_RATIO = 0.5;
 var DEFAULT_MARGIN = 12;

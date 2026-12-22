@@ -229,7 +229,11 @@ Item {
             compare(homePill.radius, 0);
             verify(cover !== null && cover.visible);
             verify(hero !== null && hero.dateAbove === true);
-            verify(hint !== null && hint.text === "上にスワイプしてロック解除");
+            verify(hint !== null && hint.text === "Swipe up to unlock");
+            Config.setStateValue("shell.locale", "ja");
+            compare(hint.text, "上にスワイプしてロック解除");
+            Config.setStateValue("shell.locale", "en");
+            compare(hint.text, "Swipe up to unlock");
             verify(coverMedia !== null && coverMedia.visible);
             verify(coverNotif !== null && coverNotif.visible);
             verify(cancelBtn !== null && !cancelBtn.visible);

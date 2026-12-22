@@ -1,4 +1,5 @@
 pragma ComponentBehavior: Bound
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
 import Quickshell
@@ -42,6 +43,7 @@ ShellRoot {
             || Quickshell.env("PALE_FLINT_CONFIG")
             || "/etc/pale-flint/greeter.json";
         const stPath = Quickshell.env("PALE_FLINT_GREETER_STATE") || "";
+        Config.systemLocale = Quickshell.env("LC_ALL") || Quickshell.env("LC_MESSAGES") || Quickshell.env("LANG") || "";
         Config.configurePaths(cfgPath, stPath);
         greetdAuthService.loadLastState();
 

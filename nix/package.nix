@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 {
   lib,
   stdenvNoCC,
@@ -24,13 +25,22 @@
 }:
 
 let
+  qsVersion = quickshell.version or "";
+  minQsVersion = "0.3.2";
+  qsVersionOk =
+    qsVersion == ""
+    || lib.hasPrefix "0-unstable" qsVersion
+    || lib.versionAtLeast qsVersion minQsVersion;
+
   fontconfigFile = writeText "pale-flint-fonts.conf" ''
     <?xml version="1.0"?>
     <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
     <fontconfig>
       <include ignore_missing="yes">/etc/fonts/fonts.conf</include>
       <include ignore_missing="yes">~/.config/fontconfig/fonts.conf</include>
+      <dir prefix="xdg">fonts</dir>
       <dir>${nerd-fonts.symbols-only}/share/fonts</dir>
+      <dir>${nerd-fonts.inconsolata}/share/fonts</dir>
     </fontconfig>
   '';
 
@@ -69,6 +79,7 @@ let
     }:
     ''
       makeWrapper "${quickshell}/bin/quickshell" "$out/bin/${name}" \
+        --run 'if [ -z "''${PALE_FLINT_FONTCONFIG_SAVED:-}" ]; then export PALE_FLINT_FONTCONFIG_SAVED=1; if [ -n "''${FONTCONFIG_FILE+x}" ]; then export PALE_FLINT_ORIG_FONTCONFIG_FILE="''${FONTCONFIG_FILE}"; else export PALE_FLINT_ORIG_FONTCONFIG_UNSET=1; fi; fi' \
         --set-default QML_XHR_ALLOW_FILE_READ 1 \
         --set-default QML_XHR_ALLOW_FILE_WRITE 1 \
         --set-default FONTCONFIG_FILE "$out/share/pale-flint/fonts.conf" \
@@ -215,6 +226,8 @@ let
     }
   ];
 in
+assert lib.assertMsg qsVersionOk
+  "pale-flint requires quickshell >= ${minQsVersion} (found ${qsVersion}). Use the flake's nixpkgs input or overlay a newer quickshell package.";
 stdenvNoCC.mkDerivation {
   pname = "pale-flint";
   version = "0.0.1";

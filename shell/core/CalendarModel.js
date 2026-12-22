@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure Calendar grid and agenda model for CalendarPopover.
 // Produces a deterministic 6-row x 7-column (42-cell) month grid.

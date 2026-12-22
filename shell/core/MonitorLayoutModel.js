@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure per-monitor output layout resolution model (C5).
 // Exact output name match > "*" wildcard fallback > profile defaults.

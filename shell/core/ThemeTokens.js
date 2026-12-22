@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 var MIN_FONT_SCALE = 0.85;
 var MAX_FONT_SCALE = 1.75;

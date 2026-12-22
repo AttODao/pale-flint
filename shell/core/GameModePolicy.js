@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure policy model for Game / Accidental-Touch Guard Mode.
 // Supports automatic game app detection, fullscreen auto-activation,

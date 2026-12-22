@@ -1,10 +1,12 @@
 pragma Singleton
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
 import "ConfigOverrideModel.js" as ConfigOverrideModel
 import "GestureBindingsModel.js" as GestureBindings
 import "ListUtil.js" as ListUtil
 import "FileIO.js" as FileIO
+import "Strings.js" as Strings
 
 QtObject {
     id: root
@@ -14,6 +16,8 @@ QtObject {
     property string configPath: ""
     property string statePath: ""
     property bool loaded: false
+    property string systemLocale: ""
+    property string configParseError: ""
 
     readonly property var _defaultConfigTemplate: _buildDefaultConfig()
 
@@ -25,6 +29,11 @@ QtObject {
     // Convenience reactive top-level properties.
     readonly property string profile: String(mergedData.profile || "desktop")
     readonly property var shell: mergedData.shell || _defaultConfigTemplate.shell
+    readonly property string locale: Strings.resolveLocale(
+        (shell && shell.locale) ? shell.locale : "auto",
+        systemLocale,
+        ""
+    )
     readonly property var convergence: mergedData.convergence || _defaultConfigTemplate.convergence
     readonly property var theme: mergedData.theme || _defaultConfigTemplate.theme
     readonly property var tablet: mergedData.tablet || _defaultConfigTemplate.tablet
@@ -60,6 +69,7 @@ QtObject {
         return {
             profile: "desktop",
             shell: {
+                locale: "auto",
                 launchAppsAsSystemdServices: "auto"
             },
             convergence: {
@@ -384,6 +394,29 @@ QtObject {
         return raw;
     }
 
+    function _normalizeThemePreset(raw) {
+        if (!raw || typeof raw !== "object" || !raw.theme || typeof raw.theme !== "object") {
+            return raw;
+        }
+        const th = raw.theme;
+        const hasPreset = (th.preset !== undefined && th.preset !== null && String(th.preset).trim().length > 0);
+        const hasPalette = (th.palette !== undefined && th.palette !== null && String(th.palette).trim().length > 0);
+        if (!hasPreset && hasPalette) {
+            const out = deepMerge(raw, {});
+            out.theme.preset = String(th.palette).trim();
+            return out;
+        }
+        return raw;
+    }
+
+    function _normalizeLoadedConfig(raw) {
+        return _normalizeThemePreset(_normalizeLegacyTabletRotation(raw));
+    }
+
+    function _readJsonResult(path) {
+        return FileIO.readJsonResult(path);
+    }
+
     function _readJsonFile(path) {
         return FileIO.readJson(path);
     }
@@ -409,8 +442,29 @@ QtObject {
     }
 
     function reload() {
-        var loadedCfg = _normalizeLegacyTabletRotation(_readJsonFile(configPath));
-        var loadedState = _normalizeLegacyTabletRotation(_readJsonFile(statePath));
+        var cfgRes = _readJsonResult(configPath);
+        var stateRes = _readJsonResult(statePath);
+        var loadedCfg = null;
+        if (!cfgRes.ok) {
+            configParseError = "Failed to parse " + configPath + ": " + cfgRes.error;
+            console.error("pale-flint: " + configParseError);
+        } else if (cfgRes.exists && (!cfgRes.data || typeof cfgRes.data !== "object" || ListUtil.isListLike(cfgRes.data))) {
+            configParseError = "Failed to parse " + configPath + ": expected top-level JSON object";
+            console.error("pale-flint: " + configParseError);
+        } else {
+            configParseError = "";
+            loadedCfg = _normalizeLoadedConfig(cfgRes.data);
+        }
+
+        var loadedState = null;
+        if (!stateRes.ok) {
+            console.error("pale-flint: Failed to parse " + statePath + ": " + stateRes.error);
+        } else if (stateRes.exists && (!stateRes.data || typeof stateRes.data !== "object" || ListUtil.isListLike(stateRes.data))) {
+            console.error("pale-flint: Failed to parse " + statePath + ": expected top-level JSON object");
+        } else {
+            loadedState = _normalizeLegacyTabletRotation(stateRes.data);
+        }
+
         configData = deepMerge(_defaultConfigTemplate, loadedCfg || {});
         stateData = loadedState || {};
         mergedData = deepMerge(configData, stateData);
@@ -420,6 +474,7 @@ QtObject {
     }
 
     function resetToDefaults() {
+        configParseError = "";
         configData = defaultConfig();
         stateData = {};
         mergedData = defaultConfig();
@@ -492,12 +547,25 @@ QtObject {
         return stateData;
     }
 
+    function _effectiveConfigForOverrides() {
+        if (configData && typeof configData === "object"
+                && configData.dock && typeof configData.dock === "object"
+                && configData.dock.pinned === undefined
+                && configData.dock.pinnedApps !== undefined) {
+            const out = deepMerge(configData, {});
+            out.dock.pinned = ListUtil.toArray(configData.dock.pinnedApps);
+            return out;
+        }
+        return configData;
+    }
+
     function hasStateOverride(dottedKey) {
         var effectiveKey = String(dottedKey || "").trim();
         if (effectiveKey === "tablet.rotationLocked") {
             effectiveKey = "tablet.autoRotate";
         }
-        return ConfigOverrideModel.hasStateOverride(configData, _effectiveStateForOverrides(), effectiveKey);
+        const cfg = (effectiveKey === "dock.pinned") ? _effectiveConfigForOverrides() : configData;
+        return ConfigOverrideModel.hasStateOverride(cfg, _effectiveStateForOverrides(), effectiveKey);
     }
 
     function nixBaseValue(dottedKey) {
@@ -506,7 +574,8 @@ QtObject {
             const baseRotate = ConfigOverrideModel.nixBaseValue(configData, "tablet.autoRotate");
             return (baseRotate === undefined) ? undefined : !baseRotate;
         }
-        return ConfigOverrideModel.nixBaseValue(configData, effectiveKey);
+        const cfg = (effectiveKey === "dock.pinned") ? _effectiveConfigForOverrides() : configData;
+        return ConfigOverrideModel.nixBaseValue(cfg, effectiveKey);
     }
 
     function clearStateValue(dottedKey) {
@@ -580,7 +649,8 @@ QtObject {
 
     // Apply an in-memory declarative config object (useful for tests & hot reload).
     function loadConfigObject(obj) {
-        var normalized = _normalizeLegacyTabletRotation(obj || {});
+        configParseError = "";
+        var normalized = _normalizeLoadedConfig(obj || {});
         configData = deepMerge(_defaultConfigTemplate, normalized || {});
         mergedData = deepMerge(configData, stateData);
         loaded = true;

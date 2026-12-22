@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure notification grouping and relative-time formatting model (zero Quickshell imports).
 

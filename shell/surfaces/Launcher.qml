@@ -1,4 +1,5 @@
 pragma ComponentBehavior: Bound
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
 import "../core"
@@ -484,11 +485,11 @@ OverlayPanelWindow {
                             anchors.fill: parent
                             verticalAlignment: Text.AlignVCenter
                             visible: searchInput.text.length === 0
-                            text: root.effectiveMode === "emoji" ? Strings.COPY.launcherSearchEmoji
-                                : (root.effectiveMode === "svc" ? Strings.COPY.launcherSearchSvc
-                                : (root.effectiveMode === "snippets" ? Strings.COPY.launcherSearchSnip
-                                : (root.effectiveMode === "calc" ? Strings.COPY.launcherSearchCalc
-                                : (root.configuredSnippets.length > 0 ? Strings.COPY.launcherSearchAppsWithSnip : Strings.COPY.launcherSearchApps))))
+                            text: root.effectiveMode === "emoji" ? Strings.t("launcherSearchEmoji", Config.locale)
+                                : (root.effectiveMode === "svc" ? Strings.t("launcherSearchSvc", Config.locale)
+                                : (root.effectiveMode === "snippets" ? Strings.t("launcherSearchSnip", Config.locale)
+                                : (root.effectiveMode === "calc" ? Strings.t("launcherSearchCalc", Config.locale)
+                                : (root.configuredSnippets.length > 0 ? Strings.t("launcherSearchAppsWithSnip", Config.locale) : Strings.t("launcherSearchApps", Config.locale)))))
                             color: Theme.flintTextMuted
                             font.family: Theme.fontSans
                             font.pixelSize: Theme.px(15)

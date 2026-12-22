@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 { pkgs, ... }:
 
 {
@@ -25,12 +26,27 @@
 
     test.exec = ''
       set -euo pipefail
-      QT_QPA_PLATFORM=offscreen \
-      QML_XHR_ALLOW_FILE_READ=1 \
-      QML_XHR_ALLOW_FILE_WRITE=1 \
-      PALE_FLINT_COMPOSITOR=mock \
-      PALE_FLINT_FIXTURE="$PWD/tests/fixtures/default-fixture.json" \
-        qmltestrunner -input tests/qml -import shell -import "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml" -import "${pkgs.quickshell}/lib/qt-6/qml"
+      sandbox="$(mktemp -d)"
+      trap 'rm -rf "$sandbox"' EXIT
+      export HOME="$sandbox"
+      export XDG_CONFIG_HOME="$sandbox/config"
+      export XDG_STATE_HOME="$sandbox/state"
+      export QT_QPA_PLATFORM=offscreen
+      export QML_XHR_ALLOW_FILE_READ=1
+      export QML_XHR_ALLOW_FILE_WRITE=1
+      export PALE_FLINT_COMPOSITOR=mock
+      export PALE_FLINT_FIXTURE="$PWD/tests/fixtures/default-fixture.json"
+      export PALE_FLINT_FUTABA_COLORS="$sandbox/futaba/colors.conf"
+      mkdir -p "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$sandbox/futaba"
+      IMPORT_ARGS=(
+        "-import" "shell"
+        "-import" "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml"
+      )
+      if [ -d "${pkgs.quickshell}/lib/qt-6/qml" ]; then
+        IMPORT_ARGS+=("-import" "${pkgs.quickshell}/lib/qt-6/qml")
+      fi
+      IMPORT_ARGS+=("-import" "tests/qml/stubs")
+      qmltestrunner -input tests/qml "''${IMPORT_ARGS[@]}"
     '';
 
     check.exec = ''

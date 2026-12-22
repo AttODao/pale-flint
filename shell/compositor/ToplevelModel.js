@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 .import "../core/ListUtil.js" as ListUtil
 

@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure geometry & state model for floating window 4-corner snapping
 // (strictly respecting top StatusBar and 52px 3-button NavBar) and

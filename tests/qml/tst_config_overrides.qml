@@ -175,21 +175,24 @@ TestCase {
         Config.setStateValue("launcher.history", ["nix"]);
         Config.setStateValue("quickNotes", { draft: "hello" });
         Config.setStateValue("clipboard.pinnedIds", ["clip-1", "clip-2"]);
+        Config.setStateValue("dock.pinned", ["footclient", "floorp"]);
         Config.setStateValue("home.pageOrder", ["main", "tools"]);
         Config.setStateValue("windowState", { lastMode: "split" });
         Config.setStateValue("runtime", { tipDismissed: true });
 
-        // Only setting overrides appear, sorted alphabetically.
+        // Only setting overrides appear, sorted alphabetically (dead home.pageOrder is no longer exempted,
+        // while dock.pinned IS preserved as user dock state and never reported against undefined).
         var list = Config.listSettingOverrides();
-        compare(list.length, 3);
-        compare(Config.settingOverrideCount, 3);
+        compare(list.length, 4);
+        compare(Config.settingOverrideCount, 4);
         compare(list[0].key, "audio.overdrive");
         compare(list[0].value, true);
         compare(list[0].nixValue, false);
-        compare(list[1].key, "launcher.snippets");
-        compare(list[2].key, "theme.fontScale");
-        compare(list[2].value, 1.15);
-        compare(list[2].nixValue, 1.0);
+        compare(list[1].key, "home.pageOrder");
+        compare(list[2].key, "launcher.snippets");
+        compare(list[3].key, "theme.fontScale");
+        compare(list[3].value, 1.15);
+        compare(list[3].nixValue, 1.0);
 
         tc.changedKeys = [];
         tc.reloadCount = 0;
@@ -215,12 +218,38 @@ TestCase {
         compare(Config.stateData.launcher.history, ["nix"]);
         compare(Config.stateData.quickNotes.draft, "hello");
         compare(Config.stateData.clipboard.pinnedIds, ["clip-1", "clip-2"]);
-        compare(Config.stateData.home.pageOrder, ["main", "tools"]);
+        compare(Config.stateData.dock.pinned, ["footclient", "floorp"]);
+        compare(Config.stateData.home, undefined);
         compare(Config.stateData.windowState.lastMode, "split");
         compare(Config.stateData.runtime.tipDismissed, true);
 
         // Repeating clearAllSettingOverrides is a no-op returning false.
         verify(!Config.clearAllSettingOverrides());
+    }
+
+    function test_dock_pinned_override_compares_against_pinnedApps() {
+        Config.loadConfigObject({
+            dock: { pinnedApps: ["footclient", "floorp"] }
+        });
+        compare(Config.nixBaseValue("dock.pinned"), ["footclient", "floorp"]);
+        verify(!Config.hasStateOverride("dock.pinned"));
+
+        // Matching runtime pin list is not reported as an override.
+        Config.setStateValue("dock.pinned", ["footclient", "floorp"]);
+        verify(!Config.hasStateOverride("dock.pinned"));
+        compare(Config.listSettingOverrides().length, 0);
+
+        // Divergent runtime pin list is detected by explicit per-key check, yet preserved on clearAll.
+        Config.setStateValue("dock.pinned", ["footclient", "yazi"]);
+        verify(Config.hasStateOverride("dock.pinned"));
+        compare(Config.listSettingOverrides().length, 0);
+        verify(!Config.clearAllSettingOverrides());
+        compare(Config.stateData.dock.pinned, ["footclient", "yazi"]);
+
+        // Explicit reset clears runtime dock.pinned back to Nix baseline.
+        verify(Config.clearStateValue("dock.pinned"));
+        compare(Config.stateData.dock, undefined);
+        verify(!Config.hasStateOverride("dock.pinned"));
     }
 
     function test_empty_parent_object_ignored_and_pruned() {

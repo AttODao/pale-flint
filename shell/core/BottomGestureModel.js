@@ -1,4 +1,5 @@
 .pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Pure Android-style bottom-edge gesture state machine for NavBar.qml:
 // - Quick swipe up -> "home"

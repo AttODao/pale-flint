@@ -1,8 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import "../core"
 import "../core/ListUtil.js" as ListUtil
+import "../core/AppLaunchModel.js" as AppLaunchModel
 import "ToplevelModel.js" as ToplevelModel
 import "HyprlandLua.js" as HyprlandLua
 import "HyprlandCompat.js" as HyprlandCompat
@@ -694,6 +696,12 @@ Scope {
     }
 
     function execApp(command) {
-        _dispatch(HyprlandCompat.execCmd(command, _ipcMode));
+        const cleanedCmd = AppLaunchModel.wrapShellCommandWithCleanFontconfig(command, {
+            saved: Quickshell.env("PALE_FLINT_FONTCONFIG_SAVED") || "",
+            origUnset: Quickshell.env("PALE_FLINT_ORIG_FONTCONFIG_UNSET") || "",
+            origFontconfig: Quickshell.env("PALE_FLINT_ORIG_FONTCONFIG_FILE") || "",
+            currentFontconfig: Quickshell.env("FONTCONFIG_FILE") || ""
+        });
+        _dispatch(HyprlandCompat.execCmd(cleanedCmd, _ipcMode));
     }
 }

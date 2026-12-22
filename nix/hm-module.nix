@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 {
   config,
   lib,
@@ -66,7 +67,7 @@ let
     profile = cfg.profile;
 
     shell = {
-      inherit (cfg.shell) launchAppsAsSystemdServices;
+      inherit (cfg.shell) locale launchAppsAsSystemdServices;
     };
 
     convergence = {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -514,7 +515,13 @@ Scope {
                 { hasUwsm: hasUwsm, hasSystemdRun: hasSystemdRun }
             );
             if (scopedArgv.length > 0) {
-                const detachedCmd = ["sh", "-c", "\"$@\" </dev/null >/dev/null 2>&1 &", "sh"].concat(scopedArgv);
+                const fcArgs = AppLaunchModel.buildCleanFontconfigEnvArgs({
+                    saved: Quickshell.env("PALE_FLINT_FONTCONFIG_SAVED") || "",
+                    origUnset: Quickshell.env("PALE_FLINT_ORIG_FONTCONFIG_UNSET") || "",
+                    origFontconfig: Quickshell.env("PALE_FLINT_ORIG_FONTCONFIG_FILE") || "",
+                    currentFontconfig: Quickshell.env("FONTCONFIG_FILE") || ""
+                });
+                const detachedCmd = ["sh", "-c", "\"$@\" </dev/null >/dev/null 2>&1 &", "sh"].concat(fcArgs).concat(scopedArgv);
                 scopedLaunchProcComp.createObject(root, {
                     command: detachedCmd,
                     running: true
@@ -525,7 +532,13 @@ Scope {
             }
         }
 
-        if (app && app.entry && typeof app.entry.execute === "function") {
+        const fallbackFcArgs = AppLaunchModel.buildCleanFontconfigEnvArgs({
+            saved: Quickshell.env("PALE_FLINT_FONTCONFIG_SAVED") || "",
+            origUnset: Quickshell.env("PALE_FLINT_ORIG_FONTCONFIG_UNSET") || "",
+            origFontconfig: Quickshell.env("PALE_FLINT_ORIG_FONTCONFIG_FILE") || "",
+            currentFontconfig: Quickshell.env("FONTCONFIG_FILE") || ""
+        });
+        if (app && app.entry && typeof app.entry.execute === "function" && fallbackFcArgs.length === 0) {
             app.entry.execute();
         } else if (app && app.execString) {
             const cleaned = AppLaunchModel.cleanExecCommand(app.execString);
