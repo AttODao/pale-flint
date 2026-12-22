@@ -31,6 +31,8 @@ Scope {
     signal toplevelOpened(var toplevel)
     signal toplevelClosed(string address)
     signal configReloaded()
+    signal futabaVisibilityChanged(bool visible)
+    signal futabaSplitChanged(bool split)
 
     property int _revision: 0
     property var _knownAddresses: ({})
@@ -41,6 +43,8 @@ Scope {
     property bool _ipcProbed: false
     property string _hyprlandVersion: ""
     property string _activeLayout: "dwindle"
+    property bool _futabaLoaded: false
+    property bool _futabaProbed: false
     property var _savedDecoration: null
     property bool _isGaplessApplied: false
     property bool _snapshotInFlight: false
@@ -51,6 +55,8 @@ Scope {
     readonly property bool ipcProbed: _ipcProbed
     readonly property string hyprlandVersion: _hyprlandVersion
     readonly property string activeLayout: _activeLayout
+    readonly property bool futabaLoaded: _futabaLoaded
+    readonly property bool futabaProbed: _futabaProbed
 
     Timer {
         id: _refreshBumpTimer
@@ -146,6 +152,19 @@ Scope {
                 root._resetDecorationSnapshot();
                 root._probeCompositorCapabilities();
                 root.configReloaded();
+            }
+            if (evName === "futaba") {
+                const evData = (event && event.data !== undefined && event.data !== null) ? String(event.data) : "";
+                const parsed = HyprlandCompat.parseFutabaEvent(evName, evData);
+                if (parsed) {
+                    root._futabaLoaded = true;
+                    root._futabaProbed = true;
+                    if (parsed.kind === "visible") {
+                        root.futabaVisibilityChanged(parsed.value);
+                    } else if (parsed.kind === "split") {
+                        root.futabaSplitChanged(parsed.value);
+                    }
+                }
             }
             if (evName === "focusedmon"
                     || evName === "focusedmonv2"
@@ -310,6 +329,14 @@ Scope {
                 root._ipcProbed = true;
             });
         }
+        probeRunner.enqueue(["hyprctl", "plugins", "list", "-j"], function(code, out) {
+            if (code === 0) {
+                root._futabaLoaded = HyprlandCompat.parseFutabaLoadedFromPluginsJson(out);
+            } else {
+                root._futabaLoaded = false;
+            }
+            root._futabaProbed = true;
+        });
         _refreshActiveLayout();
     }
 
@@ -617,8 +644,21 @@ Scope {
     }
 
     function oskCommand(action) {
-        const argv = HyprlandCompat.oskCommandArgv(action, _ipcMode);
-        _runCmd(argv);
+        const normalized = HyprlandCompat.normalizeOskAction(action);
+        const dispatchExpr = HyprlandCompat.oskDispatchExpr(normalized);
+        let dispatched = false;
+        if (dispatchExpr && typeof Hyprland.dispatch === "function") {
+            try {
+                Hyprland.dispatch(dispatchExpr);
+                dispatched = true;
+            } catch (e) {
+                dispatched = false;
+            }
+        }
+        if (!dispatched) {
+            const argv = HyprlandCompat.oskCommandArgv(normalized, _ipcMode);
+            _runCmd(argv);
+        }
     }
 
     function _applyGaplessFromSnapshot() {

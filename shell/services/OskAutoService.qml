@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "../core"
 import "../compositor"
 import "../core/OskAutoPolicy.js" as Policy
 
-// Auto-show / auto-hide service for futaba OSK driven by pale-flint-osk-focus-watch
-// (fcitx5 D-Bus text-input focus watcher). Suppressed when a physical keyboard is
-// attached, debounced on focus-out to prevent flicker, and logs transitions once.
+// Auto-show / auto-hide service for OSK backends ("auto" | "futaba" | "builtin" | "wvkbd" | "squeekboard").
+// Synchronizes visibility state with futaba>>visible socket2 events, drives built-in
+// session TouchKeyboard for shell text inputs when futaba is absent, and dispatches
+// wvkbd/squeekboard when configured.
 Scope {
     id: root
 
@@ -17,20 +19,56 @@ Scope {
     property bool _externalFocused: false
     property bool _shellInputFocused: false
     property var _shellInputSources: ({})
+    property var _shellInputTargets: ({})
+    property var _shellInputOrder: []
+    property var activeShellInputTarget: null
+    property bool _builtinManualOpen: false
     property bool suppressed: false
     property bool dpmsOff: false
     property bool lockActive: false
     property bool _lastEffectiveFocused: false
+    // Optional test hook: function(argv) -> void. When null, spawns Quickshell.Io.Process.
+    property var externalCommandRunner: null
 
-    readonly property bool effectiveFocused: !suppressed && (_externalFocused || _shellInputFocused)
+    readonly property string configuredBackend: Policy.normalizeBackend(
+        (Config.tablet && Config.tablet.osk) ? Config.tablet.osk.backend : "auto"
+    )
+    readonly property string effectiveBackend: Policy.resolveEffectiveBackend(
+        configuredBackend,
+        CompositorAdapter.futabaLoaded
+    )
+    readonly property bool builtinActive: effectiveBackend === "builtin"
+    readonly property bool showBuiltinKeyboard: builtinActive
+        && !suppressed
+        && !dpmsOff
+        && !lockActive
+        && policyState.visible
+        && (_shellInputFocused || _builtinManualOpen)
+    readonly property bool effectiveFocused: !suppressed && (
+        builtinActive ? _shellInputFocused : (_externalFocused || _shellInputFocused)
+    )
     readonly property bool autoShowEnabled: !Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false
     readonly property bool hideOnPhysicalKeyboard: !Config.tablet || !Config.tablet.osk || Config.tablet.osk.hideOnPhysicalKeyboard !== false
     readonly property int hideDelayMs: (Config.tablet && Config.tablet.osk && typeof Config.tablet.osk.hideDelayMs === "number" && Config.tablet.osk.hideDelayMs >= 0)
         ? Config.tablet.osk.hideDelayMs
         : Policy.DEFAULT_HIDE_DELAY_MS
-    readonly property bool watcherActive: Profile.isTabletDevice && autoShowEnabled && !dpmsOff && !lockActive
+    readonly property bool watcherActive: Profile.isTabletDevice
+        && autoShowEnabled
+        && !dpmsOff
+        && !lockActive
+        && effectiveBackend !== "builtin"
 
     signal oskFocusChanged(bool focused)
+
+    Connections {
+        target: CompositorAdapter
+        function onFutabaVisibilityChanged(visible) {
+            if (root.effectiveBackend !== "futaba") return;
+            hideTimer.stop();
+            const res = Policy.onExternalVisibilityChanged(root.policyState, !!visible);
+            root.policyState = res.state;
+        }
+    }
 
     function setAutoShow(enabled) {
         Config.setStateValue("tablet.osk.autoShow", !!enabled);
@@ -40,7 +78,7 @@ Scope {
         setAutoShow(!autoShowEnabled);
     }
 
-    function setShellInputFocused(focused, source) {
+    function setShellInputFocused(focused, source, target) {
         const key = String(source || "default");
         const nextMap = {};
         const cur = root._shellInputSources || {};
@@ -49,21 +87,151 @@ Scope {
                 nextMap[k] = true;
             }
         }
+        const nextTargets = {};
+        const curTargets = root._shellInputTargets || {};
+        for (const tk in curTargets) {
+            if (Object.prototype.hasOwnProperty.call(curTargets, tk) && curTargets[tk]) {
+                nextTargets[tk] = curTargets[tk];
+            }
+        }
+        const nextOrder = [];
+        const curOrder = root._shellInputOrder || [];
+        for (let i = 0; i < curOrder.length; i++) {
+            if (curOrder[i] !== key) {
+                nextOrder.push(curOrder[i]);
+            }
+        }
         if (focused) {
             nextMap[key] = true;
+            if (target) {
+                nextTargets[key] = target;
+            }
+            nextOrder.push(key);
         } else {
             delete nextMap[key];
+            delete nextTargets[key];
         }
         root._shellInputSources = nextMap;
+        root._shellInputTargets = nextTargets;
+        root._shellInputOrder = nextOrder;
         root._shellInputFocused = Object.keys(nextMap).length > 0;
+        let resolvedTarget = null;
+        for (let j = nextOrder.length - 1; j >= 0; j--) {
+            const candidate = nextTargets[nextOrder[j]];
+            if (candidate) {
+                resolvedTarget = candidate;
+                break;
+            }
+        }
+        root.activeShellInputTarget = resolvedTarget;
         root._syncFocus(Date.now());
     }
 
+    function sendBuiltinKey(ch) {
+        const target = root.activeShellInputTarget;
+        if (!target || !ch) return false;
+        const text = String(ch);
+        if (typeof target.appendChar === "function") {
+            target.appendChar(text);
+            return true;
+        }
+        if (typeof target.insert === "function" && typeof target.cursorPosition === "number") {
+            if (target.selectionStart !== undefined && target.selectionEnd !== undefined
+                    && target.selectionStart !== target.selectionEnd
+                    && typeof target.remove === "function") {
+                const start = Math.min(target.selectionStart, target.selectionEnd);
+                const end = Math.max(target.selectionStart, target.selectionEnd);
+                target.remove(start, end);
+            }
+            target.insert(target.cursorPosition, text);
+            return true;
+        }
+        return false;
+    }
+
+    function sendBuiltinBackspace() {
+        const target = root.activeShellInputTarget;
+        if (!target) return false;
+        if (typeof target.backspace === "function") {
+            target.backspace();
+            return true;
+        }
+        if (typeof target.remove === "function" && typeof target.cursorPosition === "number") {
+            if (target.selectionStart !== undefined && target.selectionEnd !== undefined
+                    && target.selectionStart !== target.selectionEnd) {
+                const start = Math.min(target.selectionStart, target.selectionEnd);
+                const end = Math.max(target.selectionStart, target.selectionEnd);
+                target.remove(start, end);
+                return true;
+            }
+            if (target.cursorPosition > 0) {
+                target.remove(target.cursorPosition - 1, target.cursorPosition);
+                return true;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    function sendBuiltinSubmit() {
+        const target = root.activeShellInputTarget;
+        if (!target) return false;
+        if (typeof target.submit === "function") {
+            target.submit();
+            return true;
+        }
+        if (typeof target.accepted === "function") {
+            target.accepted();
+            return true;
+        }
+        if (typeof target.insert === "function" && typeof target.cursorPosition === "number") {
+            target.insert(target.cursorPosition, "\n");
+            return true;
+        }
+        return false;
+    }
+
+    function _dispatchBackendAction(action) {
+        const backend = root.effectiveBackend;
+        const act = String(action || "toggle").trim().toLowerCase();
+        if (backend === "builtin") {
+            if (act === "hide") {
+                root._builtinManualOpen = false;
+            }
+            return true;
+        }
+        if (backend === "wvkbd" || backend === "squeekboard") {
+            if (act !== "show" && act !== "hide" && act !== "toggle") {
+                return false;
+            }
+            const argv = Policy.externalBackendCommand(backend, act);
+            if (!argv) return false;
+            if (typeof root.externalCommandRunner === "function") {
+                root.externalCommandRunner(argv);
+                return true;
+            }
+            externalOskProc.command = argv;
+            externalOskProc.running = true;
+            return true;
+        }
+        CompositorAdapter.oskCommand(act);
+        return true;
+    }
+
     function _syncFocus(nowMs) {
-        const eff = !root.suppressed && (root._externalFocused || root._shellInputFocused);
+        const eff = !root.suppressed && (
+            root.builtinActive ? root._shellInputFocused : (root._externalFocused || root._shellInputFocused)
+        );
         if (eff === root._lastEffectiveFocused) return;
         root._lastEffectiveFocused = eff;
         root.handleFocusEvent(eff, nowMs);
+    }
+
+    onEffectiveBackendChanged: {
+        if (!builtinActive) {
+            root._builtinManualOpen = false;
+        }
+        root._syncFocus(Date.now());
     }
 
     onWatcherActiveChanged: {
@@ -78,8 +246,9 @@ Scope {
             hideTimer.stop();
             const wasFocused = root._lastEffectiveFocused;
             root._lastEffectiveFocused = false;
+            root._builtinManualOpen = false;
             root.policyState = Policy.onSuppressed(root.policyState).state;
-            CompositorAdapter.oskCommand("hide");
+            root._dispatchBackendAction("hide");
             if (wasFocused) {
                 root.oskFocusChanged(false);
             }
@@ -106,7 +275,7 @@ Scope {
             hideTimer.restart();
         }
         if (res.action === "show") {
-            CompositorAdapter.oskCommand("show");
+            root._dispatchBackendAction("show");
         }
         oskFocusChanged(eff);
         return res;
@@ -116,6 +285,29 @@ Scope {
         const res = Policy.onManualCommand(policyState, action);
         policyState = res.state;
         hideTimer.stop();
+        if (root.effectiveBackend === "builtin") {
+            const act = String(action || "toggle").trim().toLowerCase();
+            if (act === "show" || act === "hide" || act === "toggle") {
+                root._builtinManualOpen = !!res.state.visible;
+            }
+        }
+        return res;
+    }
+
+    function requestOskCommand(action) {
+        const act = String(action || "toggle").trim().toLowerCase();
+        if (act === "show" || act === "hide" || act === "toggle") {
+            root.handleManualOskCommand(act);
+            if (root.effectiveBackend === "builtin") {
+                return true;
+            }
+            return root._dispatchBackendAction(act);
+        }
+        if (root.effectiveBackend === "futaba") {
+            CompositorAdapter.oskCommand(act);
+            return true;
+        }
+        return false;
     }
 
     function _handleLine(line) {
@@ -124,7 +316,7 @@ Scope {
         try {
             const obj = JSON.parse(raw);
             if (obj && typeof obj.focused === "boolean") {
-                daemon.markHealthy("pale-flint: OskAutoService active (fcitx5 focus watcher)");
+                daemon.markHealthy("pale-flint: OskAutoService active (IME focus watcher)");
                 root._externalFocused = obj.focused;
                 root._syncFocus(Date.now());
             }
@@ -141,9 +333,14 @@ Scope {
             const res = Policy.onHideTimerExpired(root.policyState);
             root.policyState = res.state;
             if (res.action === "hide") {
-                CompositorAdapter.oskCommand("hide");
+                root._builtinManualOpen = false;
+                root._dispatchBackendAction("hide");
             }
         }
+    }
+
+    Process {
+        id: externalOskProc
     }
 
     DaemonProcess {

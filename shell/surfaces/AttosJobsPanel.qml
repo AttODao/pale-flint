@@ -98,7 +98,8 @@ OverlayPanelWindow {
                     }
 
                     Text {
-                        text: "ATTOS-JOBS" + (root.attosJobsService && root.attosJobsService.host ? (" // " + String(root.attosJobsService.host).toUpperCase()) : "")
+                        text: ((root.attosJobsService && root.attosJobsService.source === "systemd-inhibit") ? "SHUTDOWN INHIBITORS" : "ATTOS-JOBS")
+                            + (root.attosJobsService && root.attosJobsService.host ? (" // " + String(root.attosJobsService.host).toUpperCase()) : "")
                         color: Theme.chalkText
                         font.family: Theme.fontMono
                         font.pixelSize: Theme.px(12)

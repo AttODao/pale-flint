@@ -64,6 +64,7 @@ PanelWindow {
     signal recorderToggleRequested()
     signal homeRequested()
     signal multitaskRequested()
+    signal oskToggleRequested()
     signal hotCornerTriggered(string action)
 
     readonly property var customModuleNames: (Config.bar && Config.bar.customModules && typeof Config.bar.customModules === "object")

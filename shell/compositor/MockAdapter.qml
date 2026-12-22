@@ -23,11 +23,15 @@ QtObject {
     property string mockMonitorsJson: ""
     property bool mockDevicesQueryOk: true
     property var mockDevicesObj: null
+    property bool futabaLoaded: false
+    property bool futabaProbed: false
 
     signal stateUpdated()
     signal toplevelOpened(var toplevel)
     signal toplevelClosed(string address)
     signal configReloaded()
+    signal futabaVisibilityChanged(bool visible)
+    signal futabaSplitChanged(bool split)
 
     function openToplevel(toplevel) {
         const norm = ToplevelModel.normalizeToplevel(toplevel);

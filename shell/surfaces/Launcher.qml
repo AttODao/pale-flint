@@ -404,7 +404,8 @@ OverlayPanelWindow {
                         text: root.queryText
                         onActiveFocusChanged: {
                             if (root.oskAutoService) {
-                                root.oskAutoService.setShellInputFocused(activeFocus && root.active, "launcher");
+                                const focused = !!(activeFocus && root.active);
+                                root.oskAutoService.setShellInputFocused(focused, "launcher", focused ? searchInput : null);
                             }
                         }
                         onTextChanged: {

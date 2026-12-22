@@ -18,7 +18,8 @@ OverlayPanelWindow {
 
     function _syncOskFocus() {
         if (root.oskAutoService) {
-            root.oskAutoService.setShellInputFocused(!!(passwordInput.activeFocus && root.active), "polkit");
+            const focused = !!(passwordInput.activeFocus && root.active);
+            root.oskAutoService.setShellInputFocused(focused, "polkit", focused ? passwordInput : null);
         }
     }
 

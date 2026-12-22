@@ -20,7 +20,8 @@ OverlayPanelWindow {
 
     function _syncOskFocus() {
         if (root.oskAutoService) {
-            root.oskAutoService.setShellInputFocused(!!(searchInput.activeFocus && root.active), "clipboard");
+            const focused = !!(searchInput.activeFocus && root.active);
+            root.oskAutoService.setShellInputFocused(focused, "clipboard", focused ? searchInput : null);
         }
     }
 

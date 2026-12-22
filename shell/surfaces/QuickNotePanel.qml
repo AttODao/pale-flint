@@ -269,7 +269,8 @@ OverlayPanelWindow {
                             font.pixelSize: Theme.px(14)
                             onActiveFocusChanged: {
                                 if (root.oskAutoService) {
-                                    root.oskAutoService.setShellInputFocused(activeFocus && root.active, "quick-note");
+                                    const focused = !!(activeFocus && root.active);
+                                    root.oskAutoService.setShellInputFocused(focused, "quick-note", focused ? noteEdit : null);
                                 }
                             }
                             onTextChanged: {

@@ -6,20 +6,22 @@ import "../core/FileIO.js" as FileIO
 import "../core/ListUtil.js" as ListUtil
 import "../core/AttosJobsModel.js" as AttosJobsModel
 
-// Polls Config.integrations.attosJobs.statusFile (/run/attos-jobs/status.json)
-// every 2-3s, exposes running jobs & shutdown-hold state, auto-opens AttosJobsPanel
-// once after loginGraceSec (20s) when preparingForShutdown && items.length > 0,
-// and dispatches stop/pause/resume actions via attos-jobs CLI.
+// Monitors Config.integrations.attosJobs.statusFile (/run/attos-jobs/status.json)
+// when attosJobs is enabled, or falls back to systemd-logind ListInhibitors
+// (via busctl / systemd-inhibit --list --json=short) when attosJobs is disabled.
 QtObject {
     id: root
 
     readonly property bool enabled: !!(Config.integrations && Config.integrations.attosJobs && Config.integrations.attosJobs.enabled === true)
+    readonly property bool inhibitorFallbackEnabled: !enabled && (!Config.integrations || !Config.integrations.inhibitors || Config.integrations.inhibitors.enabled !== false)
+    readonly property string source: enabled ? "attos-jobs" : (inhibitorFallbackEnabled ? "systemd-inhibit" : "none")
     readonly property string statusFile: (Config.integrations && Config.integrations.attosJobs && Config.integrations.attosJobs.statusFile)
         ? String(Config.integrations.attosJobs.statusFile)
         : "/run/attos-jobs/status.json"
     readonly property int pollIntervalMs: (Config.integrations && Config.integrations.attosJobs && typeof Config.integrations.attosJobs.pollIntervalMs === "number")
         ? Math.max(1000, Config.integrations.attosJobs.pollIntervalMs)
         : 2500
+    readonly property int inhibitorPollIntervalMs: Math.max(10000, pollIntervalMs)
     readonly property int loginGraceSec: (Config.integrations && Config.integrations.attosJobs && typeof Config.integrations.attosJobs.loginGraceSec === "number")
         ? Config.integrations.attosJobs.loginGraceSec
         : 20
@@ -28,6 +30,10 @@ QtObject {
         : "attos-jobs"
 
     property bool available: false
+    property bool usingInhibitors: false
+    property bool _inhibitorUnavailable: false
+    property string _inhibitorBuf: ""
+    property string _prepShutdownBuf: ""
     property string host: ""
     property bool preparingForShutdown: false
     property bool paused: false
@@ -42,22 +48,74 @@ QtObject {
 
     Component.onCompleted: {
         _graceState = AttosJobsModel.createGraceState(Date.now(), loginGraceSec);
-        if (enabled) pollNow();
+        if (enabled || inhibitorFallbackEnabled) pollNow();
     }
 
     function pollNow() {
-        if (!enabled || !statusFile) return;
-        const raw = FileIO.readText(statusFile);
-        if (raw !== null && raw.length > 0) {
-            applyRawStatus(raw, Date.now());
+        if (enabled) {
+            usingInhibitors = false;
+            if (!statusFile) return;
+            const raw = FileIO.readText(statusFile);
+            if (raw !== null && raw.length > 0) {
+                applyRawStatus(raw, Date.now());
+            } else {
+                available = false;
+                items = [];
+                preparingForShutdown = false;
+            }
+            return;
+        }
+        if (inhibitorFallbackEnabled && !_inhibitorUnavailable) {
+            _pollInhibitors();
         } else {
             available = false;
+            usingInhibitors = false;
             items = [];
             preparingForShutdown = false;
         }
     }
 
+    function _pollInhibitors() {
+        if (inhibitorProc.running) return;
+        _inhibitorBuf = "";
+        _prepShutdownBuf = "";
+        inhibitorProc.command = [
+            "sh", "-c",
+            "if command -v busctl >/dev/null 2>&1; then " +
+            "  busctl --system --json=short call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager ListInhibitors 2>/dev/null || exit 2; " +
+            "  printf '\\n__PF_PREP__\\n'; " +
+            "  busctl --system --json=short get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager PreparingForShutdown 2>/dev/null || printf '{}'; " +
+            "elif command -v systemd-inhibit >/dev/null 2>&1; then " +
+            "  systemd-inhibit --list --json=short 2>/dev/null || exit 2; " +
+            "else " +
+            "  exit 127; " +
+            "fi"
+        ];
+        inhibitorProc.running = true;
+    }
+
+    function applyInhibitorsJson(rawJson, prepJsonOrBool, nowMs) {
+        const prep = (typeof prepJsonOrBool === "boolean")
+            ? prepJsonOrBool
+            : AttosJobsModel.parsePreparingForShutdownJson(String(prepJsonOrBool || ""));
+        const parsed = AttosJobsModel.parseInhibitorsJson(rawJson, prep);
+        usingInhibitors = parsed.valid;
+        available = parsed.valid;
+        host = parsed.host;
+        preparingForShutdown = parsed.preparingForShutdown;
+        paused = false;
+        shutdownCountdownSec = 0;
+        items = parsed.items;
+
+        const evalRes = AttosJobsModel.evaluateAutoOpen(_graceState, parsed, nowMs !== undefined ? nowMs : Date.now());
+        _graceState = evalRes.state;
+        if (evalRes.shouldOpen) {
+            autoOpenRequested();
+        }
+    }
+
     function applyRawStatus(rawJson, nowMs) {
+        usingInhibitors = false;
         const parsed = AttosJobsModel.parseStatusJson(rawJson);
         available = parsed.valid;
         host = parsed.host;
@@ -74,19 +132,22 @@ QtObject {
     }
 
     function stopJob(jobId) {
-        if (!jobId) return;
+        if (!enabled || !jobId) return;
         _runCli(["stop", String(jobId)], "stop:" + jobId);
     }
 
     function stopAll() {
+        if (!enabled) return;
         _runCli(["stop", "--all"], "stop-all");
     }
 
     function pause() {
+        if (!enabled) return;
         _runCli(["pause"], "pause");
     }
 
     function resume() {
+        if (!enabled) return;
         _runCli(["resume"], "resume");
     }
 
@@ -99,10 +160,44 @@ QtObject {
     property string _lastAction: ""
 
     property Timer _pollTimer: Timer {
-        interval: root.pollIntervalMs
+        interval: root.enabled ? root.pollIntervalMs : root.inhibitorPollIntervalMs
         repeat: true
-        running: root.enabled
+        running: root.enabled || (root.inhibitorFallbackEnabled && !root._inhibitorUnavailable)
         onTriggered: root.pollNow()
+    }
+
+    property Process _inhibitorProc: Process {
+        id: inhibitorProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = String(text || "");
+                const sep = "\n__PF_PREP__\n";
+                const idx = raw.indexOf(sep);
+                if (idx >= 0) {
+                    root._inhibitorBuf = raw.slice(0, idx).trim();
+                    root._prepShutdownBuf = raw.slice(idx + sep.length).trim();
+                } else {
+                    root._inhibitorBuf = raw.trim();
+                    root._prepShutdownBuf = "";
+                }
+            }
+        }
+        onExited: function(code) {
+            if (code === 127) {
+                root._inhibitorUnavailable = true;
+                root.usingInhibitors = false;
+                root.available = false;
+                root.items = [];
+                return;
+            }
+            if (code === 0 && root._inhibitorBuf.length > 0) {
+                root.applyInhibitorsJson(root._inhibitorBuf, root._prepShutdownBuf, Date.now());
+            } else {
+                root.available = false;
+                root.usingInhibitors = false;
+                root.items = [];
+            }
+        }
     }
 
     property Process _cliProc: Process {

@@ -175,9 +175,15 @@ ShellRoot {
             }
         }
 
-        const futabaPath = Quickshell.env("PALE_FLINT_FUTABA_COLORS")
+        const futabaEnv = (Quickshell.env("PALE_FLINT_FUTABA_COLORS") || "").trim();
+        const futabaPath = futabaEnv
             || (xdgConfig ? (xdgConfig + "/futaba/colors.conf") : "");
+        futabaSync.explicitOutputOverride = futabaEnv.length > 0;
         futabaSync.outputPath = futabaPath;
+        if (futabaPath.length > 0 && futabaEnv.length === 0) {
+            futabaDirProbeProc.command = ["sh", "-c", "test -d \"$(dirname \"$1\")\"", "sh", futabaPath];
+            futabaDirProbeProc.running = true;
+        }
 
         const hyprSig = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "";
         if (hyprSig.length > 0 && !lockScreen.locked) {
@@ -192,6 +198,13 @@ ShellRoot {
 
     Process {
         id: atomicWriteProc
+    }
+
+    Process {
+        id: futabaDirProbeProc
+        onExited: function(code) {
+            futabaSync.configDirExists = (code === 0);
+        }
     }
 
     Process {
@@ -212,6 +225,11 @@ ShellRoot {
 
     FutabaSync {
         id: futabaSync
+        futabaDetected: CompositorAdapter.futabaLoaded
+        futabaConfigured: !!(Config.tablet && Config.tablet.osk && (
+            Config.tablet.osk.backend === "futaba"
+            || Config.tablet.osk.futabaConfigured === true
+        ))
         atomicWriter: function(path, content) {
             if (!path || path.length === 0) return false;
             atomicWriteProc.command = [
@@ -846,8 +864,7 @@ ShellRoot {
         }
 
         onOskActionRequested: function(action) {
-            oskAutoSvc.handleManualOskCommand(action);
-            CompositorAdapter.oskCommand(action);
+            oskAutoSvc.requestOskCommand(action);
         }
 
         onWindowActionRequested: function(action) {
@@ -1135,6 +1152,7 @@ ShellRoot {
             onRecorderToggleRequested: recorderSvc.toggle()
             onHomeRequested: root.performHomeShow()
             onMultitaskRequested: root.performPanelToggle("multitask", true)
+            onOskToggleRequested: ipcRouter.dispatch("osk", "toggle", [])
             onHotCornerTriggered: function(action) {
                 root.dispatchBinding(action);
             }
@@ -1252,6 +1270,7 @@ ShellRoot {
         id: freeformHeader
         tabletWindowService: tabletWindowSvc
         isHomeVisible: root.isHomeVisible
+        onOskToggleRequested: ipcRouter.dispatch("osk", "toggle", [])
     }
 
     FreeformStashTab {
@@ -1285,6 +1304,7 @@ ShellRoot {
         onGestureBindingTriggered: function(bindingStr) {
             root.dispatchBinding(bindingStr, true);
         }
+        onOskToggleRequested: ipcRouter.dispatch("osk", "toggle", [])
     }
 
     NotificationToasts {
@@ -1596,6 +1616,11 @@ ShellRoot {
 
     CheatSheetOverlay {
         id: cheatSheetOverlay
+    }
+
+    SessionTouchKeyboard {
+        id: sessionTouchKeyboard
+        oskAutoService: oskAutoSvc
     }
 
     LockScreen {

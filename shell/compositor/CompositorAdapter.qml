@@ -18,12 +18,16 @@ QtObject {
     readonly property var focusedMonitor: impl ? impl.focusedMonitor : null
     readonly property var activeWorkspace: impl ? impl.activeWorkspace : null
     readonly property var activeToplevel: impl ? impl.activeToplevel : null
+    readonly property bool futabaLoaded: !!(impl && impl.futabaLoaded)
+    readonly property bool futabaProbed: !!(impl && impl.futabaProbed)
 
     signal adapterReady(string backendName)
     signal stateUpdated()
     signal toplevelOpened(var toplevel)
     signal toplevelClosed(string address)
     signal configReloaded()
+    signal futabaVisibilityChanged(bool visible)
+    signal futabaSplitChanged(bool split)
 
     property Connections _implConn: Connections {
         target: root.impl
@@ -39,6 +43,12 @@ QtObject {
         }
         function onConfigReloaded() {
             root.configReloaded();
+        }
+        function onFutabaVisibilityChanged(visible) {
+            root.futabaVisibilityChanged(!!visible);
+        }
+        function onFutabaSplitChanged(split) {
+            root.futabaSplitChanged(!!split);
         }
     }
 

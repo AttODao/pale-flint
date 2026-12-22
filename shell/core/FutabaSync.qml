@@ -7,7 +7,14 @@ QtObject {
 
     // Target path for futaba's colors.conf (overridable via PALE_FLINT_FUTABA_COLORS or tests).
     property string outputPath: ""
-    property bool enabled: Theme.syncFutaba
+    property var mode: Theme.syncFutabaMode // true | false | "auto"
+    property bool futabaDetected: false
+    property bool futabaConfigured: false
+    property bool configDirExists: false
+    property bool explicitOutputOverride: false
+    readonly property bool shouldSync: (mode === true)
+        || (mode === "auto" && (explicitOutputOverride || futabaDetected || futabaConfigured || configDirExists))
+    property bool enabled: shouldSync
     property string lastWrittenContent: ""
     property int syncCount: 0
 

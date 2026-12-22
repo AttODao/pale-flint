@@ -85,7 +85,8 @@ Rectangle {
 
     function _syncSearchOskFocus() {
         if (root._oskService) {
-            root._oskService.setShellInputFocused(!!(searchInput.activeFocus && root.visible), "settings-search");
+            const focused = !!(searchInput.activeFocus && root.visible);
+            root._oskService.setShellInputFocused(focused, "settings-search", focused ? searchInput : null);
         }
     }
 

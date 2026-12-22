@@ -524,16 +524,72 @@ function monitorCommandArgv(spec, mode) {
     return expr ? ["hyprctl", "eval", expr] : null;
 }
 
-function oskCommandArgv(action, mode) {
-    var normalized = (action === "split") ? "toggle_split" : action;
+function normalizeOskAction(action) {
+    var normalized = (action === "split") ? "toggle_split" : String(action || "toggle");
     if (normalized !== "toggle" && normalized !== "show" && normalized !== "hide"
             && normalized !== "toggle_split" && normalized !== "reset") {
-        normalized = "toggle";
+        return "toggle";
     }
+    return normalized;
+}
+
+function oskDispatchExpr(action) {
+    return "futaba:" + normalizeOskAction(action);
+}
+
+function oskCommandArgv(action, mode) {
+    var normalized = normalizeOskAction(action);
     if (normalizeIpcMode(mode) === "legacy") {
         return ["hyprctl", "dispatch", "futaba:" + normalized];
     }
     return ["hyprctl", "eval", "hl.plugin.futaba." + normalized + "()"];
+}
+
+function parseFutabaLoadedFromPluginsJson(rawJson) {
+    if (rawJson === null || rawJson === undefined) return false;
+    var text = String(rawJson).trim();
+    if (!text) return false;
+    var parsed = null;
+    try {
+        parsed = JSON.parse(text);
+    } catch (e) {
+        return false;
+    }
+    if (!parsed || typeof parsed !== "object" || typeof parsed.length !== "number") {
+        return false;
+    }
+    for (var i = 0; i < parsed.length; i++) {
+        var entry = parsed[i];
+        if (!entry || typeof entry !== "object") continue;
+        var name = String(entry.name || "").trim().toLowerCase();
+        if (name === "futaba") {
+            return true;
+        }
+    }
+    return false;
+}
+
+function parseFutabaEvent(evName, evData) {
+    if (String(evName || "").trim().toLowerCase() !== "futaba") {
+        return null;
+    }
+    var raw = (evData === null || evData === undefined) ? "" : String(evData).trim();
+    var parts = raw.split(",");
+    if (parts.length < 2) {
+        return null;
+    }
+    var kind = String(parts[0] || "").trim().toLowerCase();
+    var valRaw = String(parts[1] || "").trim().toLowerCase();
+    if (kind !== "visible" && kind !== "split") {
+        return null;
+    }
+    if (valRaw === "1" || valRaw === "true" || valRaw === "on") {
+        return { kind: kind, value: true };
+    }
+    if (valRaw === "0" || valRaw === "false" || valRaw === "off") {
+        return { kind: kind, value: false };
+    }
+    return null;
 }
 
 // Layout-aware Split View command builders for scrolling, dwindle, and master layouts.

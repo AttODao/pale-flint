@@ -93,16 +93,21 @@ Scope {
             const execStr = String(entry.execString || "");
             const wmClass = String(entry.startupClass || "");
             const cats = ListUtil.toArray(entry.categories);
-            let droidloomCat = false;
+            let androidCat = false;
             for (let c = 0; c < cats.length; c++) {
-                if (String(cats[c] || "").toLowerCase().indexOf("droidloom") >= 0) {
-                    droidloomCat = true;
+                const lowerCat = String(cats[c] || "").toLowerCase();
+                if (lowerCat.indexOf("droidloom") >= 0 || lowerCat.indexOf("waydroid") >= 0) {
+                    androidCat = true;
                     break;
                 }
             }
-            const isAndroidEntry = entryId.toLowerCase().indexOf("droidloom-") === 0
-                || droidloomCat
-                || execStr.indexOf("droidloomctl") >= 0;
+            const lowerEntryId = entryId.toLowerCase();
+            const isAndroidEntry = lowerEntryId.indexOf("droidloom-") === 0
+                || lowerEntryId.indexOf("waydroid.") === 0
+                || lowerEntryId.indexOf("waydroid-") === 0
+                || androidCat
+                || execStr.indexOf("droidloomctl") >= 0
+                || execStr.indexOf("waydroid") >= 0;
             const androidPkg = _deriveAndroidPackage(entryId, "", isAndroidEntry);
             result.push({
                 id: entryId,
@@ -165,8 +170,12 @@ Scope {
             return directPkg;
         }
         const idStr = String(entryId || "").trim();
-        if (isAndroid && idStr.toLowerCase().indexOf("droidloom-") === 0) {
+        const lowerId = idStr.toLowerCase();
+        if (isAndroid && lowerId.indexOf("droidloom-") === 0) {
             return idStr.slice("droidloom-".length).trim();
+        }
+        if (isAndroid && lowerId.indexOf("waydroid.") === 0) {
+            return idStr.slice("waydroid.".length).trim();
         }
         return "";
     }
@@ -278,16 +287,21 @@ Scope {
             const directId = String(direct.id || key);
             const directExec = String(direct.execString || "");
             const directCats = ListUtil.toArray(direct.categories);
-            let directDroidloomCat = false;
+            let directAndroidCat = false;
             for (let dc = 0; dc < directCats.length; dc++) {
-                if (String(directCats[dc] || "").toLowerCase().indexOf("droidloom") >= 0) {
-                    directDroidloomCat = true;
+                const lowerDirectCat = String(directCats[dc] || "").toLowerCase();
+                if (lowerDirectCat.indexOf("droidloom") >= 0 || lowerDirectCat.indexOf("waydroid") >= 0) {
+                    directAndroidCat = true;
                     break;
                 }
             }
-            const directAndroid = directId.toLowerCase().indexOf("droidloom-") === 0
-                || directDroidloomCat
-                || directExec.indexOf("droidloomctl") >= 0;
+            const lowerDirectId = directId.toLowerCase();
+            const directAndroid = lowerDirectId.indexOf("droidloom-") === 0
+                || lowerDirectId.indexOf("waydroid.") === 0
+                || lowerDirectId.indexOf("waydroid-") === 0
+                || directAndroidCat
+                || directExec.indexOf("droidloomctl") >= 0
+                || directExec.indexOf("waydroid") >= 0;
             return {
                 id: directId,
                 name: String(direct.name || key),
@@ -613,8 +627,11 @@ Scope {
                 const lowerDm = String(parts[6] || "").toLowerCase();
                 const explicitPkg = String(parts[8] || "").trim();
                 const isAndroidEntry = lowerId.indexOf("droidloom") >= 0
+                    || lowerId.indexOf("waydroid") >= 0
                     || lowerExec.indexOf("droidloomctl") >= 0
+                    || lowerExec.indexOf("waydroid") >= 0
                     || lowerCats.indexOf("droidloom") >= 0
+                    || lowerCats.indexOf("waydroid") >= 0
                     || lowerDm === "true"
                     || explicitPkg.length > 0;
                 root._pendingExtra.push({

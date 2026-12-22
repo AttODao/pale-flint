@@ -30,6 +30,7 @@ Scope {
     signal quickSwitchNextRequested()
     signal quickSwitchPrevRequested()
     signal gestureBindingTriggered(string bindingStr)
+    signal oskToggleRequested()
 
     readonly property bool isButtonsMode: Profile.isTablet && Profile.navBarMode === "buttons"
     readonly property bool isGestureMode: (Profile.isTablet || Profile.keepTabletGestures) && Profile.navBarMode !== "buttons"
@@ -521,7 +522,7 @@ Scope {
                     variant: "ghost"
                     buttonSize: 44
                     accessibleLabel: "Keyboard"
-                    onClicked: CompositorAdapter.oskCommand("toggle")
+                    onClicked: root.oskToggleRequested()
                 }
             }
         }

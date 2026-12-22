@@ -152,9 +152,9 @@ in
       };
 
       syncFutaba = lib.mkOption {
-        type = lib.types.bool;
-        default = true;
-        description = "Synchronize theme palette tokens into ~/.config/futaba/colors.conf for the futaba OSK.";
+        type = lib.types.either lib.types.bool (lib.types.enum [ "auto" ]);
+        default = "auto";
+        description = "Synchronize theme palette tokens into ~/.config/futaba/colors.conf for the futaba OSK (\"auto\" writes only when futaba is detected, configured, or ~/.config/futaba already exists).";
       };
 
       reducedMotion = lib.mkOption {

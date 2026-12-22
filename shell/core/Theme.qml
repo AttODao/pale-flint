@@ -16,7 +16,16 @@ QtObject {
     readonly property string mode: isDarkOnly ? "dark" : String((Config.theme && Config.theme.mode) || "dark")
     readonly property bool isDark: mode !== "light"
     readonly property bool isLight: mode === "light"
-    readonly property bool syncFutaba: !Config.theme || Config.theme.syncFutaba !== false
+    readonly property var syncFutabaMode: {
+        if (!Config.theme || Config.theme.syncFutaba === undefined || Config.theme.syncFutaba === null) {
+            return "auto";
+        }
+        if (Config.theme.syncFutaba === "auto") {
+            return "auto";
+        }
+        return Config.theme.syncFutaba !== false;
+    }
+    readonly property bool syncFutaba: syncFutabaMode !== false
     readonly property bool reducedMotion: !!(Config.theme && Config.theme.reducedMotion === true)
     readonly property var _motion: MotionTokens.resolveMotion(reducedMotion)
     readonly property int snapFastMs: _motion.snapFastMs

@@ -12,6 +12,10 @@ TestCase {
     FutabaSync {
         id: futabaSync
         outputPath: "/tmp/test-futaba-colors.conf"
+        futabaDetected: false
+        futabaConfigured: false
+        configDirExists: false
+        explicitOutputOverride: false
         atomicWriter: function(path, content) {
             testCase.capturedPath = path;
             testCase.capturedContent = content;
@@ -22,6 +26,10 @@ TestCase {
     function init() {
         Config.resetToDefaults();
         Theme.loadCustomPaletteObject(null);
+        futabaSync.futabaDetected = false;
+        futabaSync.futabaConfigured = false;
+        futabaSync.configDirExists = false;
+        futabaSync.explicitOutputOverride = false;
         capturedPath = "";
         capturedContent = "";
     }
@@ -118,11 +126,45 @@ TestCase {
             "text = #eae9e4\n" +
             "text_special = #181a1d\n" +
             "accent = #e0a35c\n";
+        compare(Theme.syncFutabaMode, "auto");
+        verify(Theme.syncFutaba);
         compare(Theme.futabaColorsConf(), expectedMineral);
         compare(futabaSync.formattedContent, expectedMineral);
+
+        // In default "auto" mode without futaba detected/configured/dir present, do not write.
+        verify(!futabaSync.shouldSync);
+        verify(!futabaSync.syncNow());
+        compare(capturedPath, "");
+
+        // Once futaba is detected, "auto" writes immediately.
+        futabaSync.futabaDetected = true;
+        verify(futabaSync.shouldSync);
         verify(futabaSync.syncNow());
         compare(capturedPath, "/tmp/test-futaba-colors.conf");
         compare(capturedContent, expectedMineral);
+
+        // configDirExists or futabaConfigured also enables "auto".
+        futabaSync.futabaDetected = false;
+        verify(!futabaSync.shouldSync);
+        futabaSync.configDirExists = true;
+        verify(futabaSync.shouldSync);
+        futabaSync.configDirExists = false;
+        futabaSync.futabaConfigured = true;
+        verify(futabaSync.shouldSync);
+
+        // Explicit mode false suppresses sync even when futaba is detected.
+        Config.loadConfigObject({ theme: { syncFutaba: false } });
+        compare(Theme.syncFutabaMode, false);
+        verify(!Theme.syncFutaba);
+        verify(!futabaSync.shouldSync);
+        verify(!futabaSync.syncNow());
+
+        // Explicit mode true always syncs.
+        futabaSync.futabaConfigured = false;
+        Config.loadConfigObject({ theme: { syncFutaba: true } });
+        compare(Theme.syncFutabaMode, true);
+        verify(futabaSync.shouldSync);
+        verify(futabaSync.syncNow());
 
         // Still emits mineral dark colors even if light mode is requested
         Theme.setMode("light");

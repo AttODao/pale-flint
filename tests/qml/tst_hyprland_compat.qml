@@ -204,9 +204,24 @@ TestCase {
         compare(monLeg[3], "DSI-1,preferred,auto,auto,transform,1");
 
         // OSK command
+        compare(HyprlandCompat.normalizeOskAction("split"), "toggle_split");
+        compare(HyprlandCompat.normalizeOskAction("bogus"), "toggle");
+        compare(HyprlandCompat.oskDispatchExpr("show"), "futaba:show");
+        compare(HyprlandCompat.oskDispatchExpr("split"), "futaba:toggle_split");
         compare(HyprlandCompat.oskCommandArgv("split", "lua"), ["hyprctl", "eval", "hl.plugin.futaba.toggle_split()"]);
         compare(HyprlandCompat.oskCommandArgv("show", "legacy"), ["hyprctl", "dispatch", "futaba:show"]);
         compare(HyprlandCompat.oskCommandArgv("invalid", "legacy"), ["hyprctl", "dispatch", "futaba:toggle"]);
+
+        // futaba plugin detection & socket2 event parsing
+        verify(HyprlandCompat.parseFutabaLoadedFromPluginsJson('[{"name":"hyprgrass"},{"name":"futaba"}]'));
+        verify(!HyprlandCompat.parseFutabaLoadedFromPluginsJson('[{"name":"hyprgrass"}]'));
+        verify(!HyprlandCompat.parseFutabaLoadedFromPluginsJson("not-json"));
+        compare(HyprlandCompat.parseFutabaEvent("futaba", "visible,1"), { kind: "visible", value: true });
+        compare(HyprlandCompat.parseFutabaEvent("futaba", "visible,0"), { kind: "visible", value: false });
+        compare(HyprlandCompat.parseFutabaEvent("futaba", "split,1"), { kind: "split", value: true });
+        compare(HyprlandCompat.parseFutabaEvent("futaba", "split,0"), { kind: "split", value: false });
+        verify(HyprlandCompat.parseFutabaEvent("other", "visible,1") === null);
+        verify(HyprlandCompat.parseFutabaEvent("futaba", "unknown,1") === null);
     }
 
     function test_split_view_commands_all_three_layouts() {

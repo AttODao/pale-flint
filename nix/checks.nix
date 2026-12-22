@@ -1939,6 +1939,16 @@ in
         if [ -n "''${MOCK_SEND_LOG:-}" ]; then
           printf 'send\n' >> "$MOCK_SEND_LOG"
         fi
+        case "$*" in
+          *"org.freedesktop.DBus.NameHasOwner"*"org.freedesktop.IBus"*)
+            if [ "''${MOCK_IBUS_AVAILABLE:-0}" = "1" ]; then
+              printf 'boolean true\n'
+            else
+              printf 'boolean false\n'
+            fi
+            exit 0
+            ;;
+        esac
         if [ "''${MOCK_DBUS_FAIL:-0}" = "1" ]; then
           exit 1
         fi
@@ -1947,6 +1957,17 @@ in
 
         cat > "$TMPDIR/mocks/dbus-monitor" <<'EOF'
         #!/bin/sh
+        if [ "''${MOCK_MONITOR_MODE:-events}" = "ibus" ]; then
+          printf 'signal member=FocusIn\n'
+          sleep 0.1
+          printf 'signal member=FocusOut\n'
+          sleep 0.1
+          printf 'signal member=FocusIn\n'
+          sleep 0.1
+          printf 'signal member=Destroy\n'
+          sleep 0.1
+          exit 0
+        fi
         if [ "''${MOCK_MONITOR_MODE:-events}" = "silent" ]; then
           # Stay open briefly so read -t triggers periodic polling, then swap fixture and EOF.
           sleep 0.25
@@ -1982,18 +2003,32 @@ in
         [ -x "${pkg}/bin/pale-flint-osk-focus-watch" ]
         bin="${self}/helpers/osk-focus-watch"
 
-        # 1. Unavailable fcitx5 exits 127 (both helper and wrapped binary)
+        # 1. Unavailable fcitx5/ibus, missing DBUS, or futaba native auto_show all exit 0 cleanly
         export MOCK_DEBUG_FILE="$TMPDIR/dbg-empty"
         : > "$MOCK_DEBUG_FILE"
-        if MOCK_DBUS_FAIL=1 bash "$bin" >/dev/null 2>&1; then
-          echo "FAIL: expected exit 127 when fcitx5 unavailable" >&2
+        if ! MOCK_DBUS_FAIL=1 MOCK_IBUS_AVAILABLE=0 bash "$bin" >/dev/null 2>&1; then
+          echo "FAIL: expected exit 0 when fcitx5 and ibus unavailable" >&2
           exit 1
-        else
-          rc=$?
-          [ "$rc" -eq 127 ] || { echo "FAIL: expected rc=127, got $rc" >&2; exit 1; }
         fi
-        if env -u DBUS_SESSION_BUS_ADDRESS "${pkg}/bin/pale-flint-osk-focus-watch" >/dev/null 2>&1; then
-          echo "FAIL: expected wrapped binary exit 127 without DBUS_SESSION_BUS_ADDRESS" >&2
+        if ! env -u DBUS_SESSION_BUS_ADDRESS "${pkg}/bin/pale-flint-osk-focus-watch" >/dev/null 2>&1; then
+          echo "FAIL: expected wrapped binary exit 0 without DBUS_SESSION_BUS_ADDRESS" >&2
+          exit 1
+        fi
+        : > "$TMPDIR/auto-show-send-log"
+        if ! MOCK_SEND_LOG="$TMPDIR/auto-show-send-log" PALE_FLINT_FUTABA_AUTO_SHOW=1 bash "$bin" >/dev/null 2>&1; then
+          echo "FAIL: expected exit 0 when PALE_FLINT_FUTABA_AUTO_SHOW=1" >&2
+          exit 1
+        fi
+        [ ! -s "$TMPDIR/auto-show-send-log" ] || { echo "FAIL: must skip dbus-send when futaba auto_show active" >&2; exit 1; }
+
+        # 1b. IBus fallback emits focused true/false on FocusIn/FocusOut/Destroy
+        out_ibus="$(MOCK_DBUS_FAIL=1 MOCK_IBUS_AVAILABLE=1 MOCK_MONITOR_MODE=ibus bash "$bin")"
+        expected_ibus="$(printf '{"focused":false}\n{"focused":true}\n{"focused":false}\n{"focused":true}\n{"focused":false}')"
+        if [ "$out_ibus" != "$expected_ibus" ]; then
+          echo "FAIL [ibus]: expected:" >&2
+          printf '%s\n' "$expected_ibus" >&2
+          echo "actual:" >&2
+          printf '%s\n' "$out_ibus" >&2
           exit 1
         fi
 
@@ -3077,6 +3112,124 @@ in
         test ! -e "$stage/usr/local/bin/pale-flint-ctl"
         test ! -e "$stage/usr/local/share/pale-flint"
         test ! -e "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Settings.desktop"
+
+        touch "$out"
+      '';
+
+  wave-pf4 =
+    let
+      fakeFutabaPkg = pkgs.runCommand "fake-futaba-plugin" { } ''
+        mkdir -p "$out/lib/hyprland/plugins"
+        touch "$out/lib/hyprland/plugins/libfutaba.so"
+      '';
+      defaultSyncHm = evalHm system {
+        programs.pale-flint = {
+          enable = true;
+          profile = "tablet";
+        };
+      };
+      boolFalseSyncHm = evalHm system {
+        programs.pale-flint = {
+          enable = true;
+          profile = "desktop";
+          theme.syncFutaba = false;
+        };
+      };
+      futabaWiredHm = evalHm system {
+        programs.pale-flint = {
+          enable = true;
+          profile = "tablet";
+          tablet.osk = {
+            backend = "auto";
+            futabaPackage = fakeFutabaPkg;
+          };
+          hyprland = {
+            enable = true;
+            format = "both";
+          };
+        };
+      };
+      waydroidHm = evalHm system {
+        programs.pale-flint = {
+          enable = true;
+          profile = "tablet";
+          tablet.android = {
+            enable = true;
+            provider = "waydroid";
+          };
+        };
+      };
+      legacyDroidloomHm = evalHm system {
+        programs.pale-flint = {
+          enable = true;
+          profile = "tablet";
+          tablet.droidloom.enabled = true;
+        };
+      };
+    in
+    pkgs.runCommand "pale-flint-wave-pf4-test"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.jq
+          pkgs.lua5_5
+          pkgs.shellcheck
+          pkgs.gnugrep
+        ];
+        defaultCfg = defaultSyncHm.config.xdg.configFile."pale-flint/config.json".source;
+        boolFalseCfg = boolFalseSyncHm.config.xdg.configFile."pale-flint/config.json".source;
+        futabaCfg = futabaWiredHm.config.xdg.configFile."pale-flint/config.json".source;
+        futabaConf = futabaWiredHm.config.xdg.configFile."pale-flint/hyprland.conf".text;
+        futabaLua = futabaWiredHm.config.xdg.configFile."pale-flint/hyprland.lua".text;
+        waydroidCfg = waydroidHm.config.xdg.configFile."pale-flint/config.json".source;
+        legacyDlCfg = legacyDroidloomHm.config.xdg.configFile."pale-flint/config.json".source;
+        passAsFile = [
+          "futabaConf"
+          "futabaLua"
+        ];
+      }
+      ''
+        set -euo pipefail
+
+        # 1. syncFutaba defaults to "auto" while accepting bool true/false.
+        jq -e '.theme.syncFutaba == "auto" and .tablet.osk.backend == "auto" and .tablet.osk.futabaConfigured == false and .integrations.inhibitors.enabled == true' "$defaultCfg" > /dev/null
+        jq -e '.theme.syncFutaba == false' "$boolFalseCfg" > /dev/null
+        jq -e '.tablet.osk.futabaConfigured == true' "$futabaCfg" > /dev/null
+
+        # 2. futabaPackage emits plugin load + Architectural Mineral defaults in both .conf and .lua.
+        luac -p "$futabaLuaPath"
+        grep -q 'plugin = .*/lib/hyprland/plugins/libfutaba\.so' "$futabaConfPath"
+        grep -q 'blur = false' "$futabaConfPath"
+        grep -q 'opacity = 1\.0' "$futabaConfPath"
+        grep -q 'corner_style = chamfer' "$futabaConfPath"
+        grep -q 'show_on_lock = false' "$futabaConfPath"
+        grep -q 'edge_margin = 36' "$futabaConfPath"
+
+        grep -q 'libfutaba\.so' "$futabaLuaPath"
+        grep -q 'blur = false,' "$futabaLuaPath"
+        grep -q 'opacity = 1\.0,' "$futabaLuaPath"
+        grep -q 'corner_style = "chamfer",' "$futabaLuaPath"
+        grep -q 'show_on_lock = false,' "$futabaLuaPath"
+        grep -q 'edge_margin = 36,' "$futabaLuaPath"
+        grep -q 'hl\.plugin\.load(M\.futaba_plugin)' "$futabaLuaPath"
+
+        # 3. Android provider generalization (waydroid default + legacy droidloom compat).
+        jq -e '.tablet.android.enable == true and .tablet.android.provider == "waydroid" and .tablet.android.unitName == "waydroid-container.service"' "$waydroidCfg" > /dev/null
+        jq -e '.tablet.droidloom.enabled == true and .tablet.android.enable == true and .tablet.android.provider == "droidloom" and .tablet.android.unitName == "droidloom.service"' "$legacyDlCfg" > /dev/null
+
+        # 4. Headless Hyprland smoke script & osk-focus-watch syntax/lint + README accuracy.
+        test -x "${self}/tests/headless/hyprland-smoke.sh"
+        bash -n "${self}/tests/headless/hyprland-smoke.sh"
+        bash -n "${self}/helpers/osk-focus-watch"
+        shellcheck "${self}/tests/headless/hyprland-smoke.sh" "${self}/helpers/osk-focus-watch"
+        grep -q '^export AQ_BACKEND=headless$' "${self}/tests/headless/hyprland-smoke.sh"
+        grep -q '^export AQ_NO_MODIFIERS=1$' "${self}/tests/headless/hyprland-smoke.sh"
+        grep -q 'PALE_FLINT_COMPOSITOR=hyprland' "${self}/tests/headless/hyprland-smoke.sh"
+        grep -q 'WLR_BACKENDS=headless' "${self}/README.md"
+        grep -q 'AQ_BACKEND=headless' "${self}/README.md"
+        grep -q 'hyprland-smoke.sh' "${self}/README.md"
+        grep -q 'futabaPackage' "${self}/README.md"
+        grep -q 'make install' "${self}/README.md"
 
         touch "$out"
       '';

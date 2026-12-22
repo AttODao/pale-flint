@@ -16,6 +16,8 @@ PanelWindow {
     property var tabletWindowService: null
     property bool isHomeVisible: false
 
+    signal oskToggleRequested()
+
     readonly property var activeWin: CompositorAdapter.activeToplevel
     readonly property string winAddress: activeWin ? String(activeWin.address || "") : ""
     readonly property string winTitle: activeWin ? String(activeWin.title || activeWin.appId || "Window") : ""
@@ -240,7 +242,7 @@ PanelWindow {
                 variant: "tonal"
                 buttonSize: 44
                 accessibleLabel: "Toggle keyboard"
-                onClicked: CompositorAdapter.oskCommand("toggle")
+                onClicked: root.oskToggleRequested()
             }
 
             Rectangle {

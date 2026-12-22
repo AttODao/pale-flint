@@ -1,7 +1,7 @@
 .pragma library
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Pure attos-jobs status.json parser and shutdown-hold 20s login grace state machine.
+// Pure attos-jobs status.json and systemd-logind inhibitor parser plus shutdown-hold 20s login grace state machine.
 
 function formatDuration(sec) {
     const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -105,6 +105,104 @@ function parseStatusJson(rawText) {
     } catch (e) {
         return empty;
     }
+}
+
+function _hasShutdownWhat(whatRaw) {
+    const parts = String(whatRaw || "").toLowerCase().split(":");
+    for (let i = 0; i < parts.length; i++) {
+        if (parts[i].trim() === "shutdown") {
+            return true;
+        }
+    }
+    return false;
+}
+
+function _normalizeInhibitorTuple(what, who, why, mode, uid, pid, idx) {
+    if (!_hasShutdownWhat(what)) return null;
+    const whoText = String(who || "unknown").trim();
+    const whyText = String(why || "").trim();
+    const modeText = String(mode || "inhibit").trim().toLowerCase();
+    const pidNum = (typeof pid === "number" && isFinite(pid)) ? Math.floor(pid) : 0;
+    const ownerText = (uid !== undefined && uid !== null && uid !== "") ? ("uid:" + uid) : "";
+    const subtitleParts = [modeText];
+    if (ownerText.length > 0) subtitleParts.push(ownerText);
+    if (pidNum > 0) subtitleParts.push("pid:" + pidNum);
+    return {
+        id: "inhibit-" + (pidNum > 0 ? pidNum : idx) + "-" + whoText.replace(/[^A-Za-z0-9._-]+/g, "_"),
+        title: whyText.length > 0 ? (whoText + " — " + whyText) : whoText,
+        kind: modeText,
+        owner: ownerText,
+        elapsedText: "",
+        memoryText: "",
+        subtitle: subtitleParts.join(" · "),
+        pid: pidNum,
+        stoppable: false
+    };
+}
+
+// Parses output from either:
+// - `busctl --system --json=short call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager ListInhibitors`
+//   (`{"type":"a(ssssuu)","data":[[[what,who,why,mode,uid,pid],...]]}`)
+// - `systemd-inhibit --list --json=short` / array of `{what,who,why,mode,uid,pid}` objects
+function parseInhibitorsJson(rawText, preparingForShutdown) {
+    const empty = {
+        valid: false,
+        host: "",
+        preparingForShutdown: !!preparingForShutdown,
+        paused: false,
+        shutdownCountdownSec: 0,
+        items: []
+    };
+    if (!rawText || typeof rawText !== "string" || rawText.trim().length === 0) {
+        return empty;
+    }
+    try {
+        const obj = JSON.parse(rawText);
+        let rows = null;
+        if (obj && typeof obj === "object" && Array.isArray(obj.data) && obj.data.length > 0 && Array.isArray(obj.data[0])) {
+            rows = obj.data[0];
+        } else if (Array.isArray(obj)) {
+            rows = obj;
+        } else if (obj && typeof obj === "object" && Array.isArray(obj.data)) {
+            rows = obj.data;
+        } else {
+            return empty;
+        }
+        const items = [];
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i];
+            let norm = null;
+            if (Array.isArray(row) && row.length >= 4) {
+                norm = _normalizeInhibitorTuple(row[0], row[1], row[2], row[3], row[4], row[5], i);
+            } else if (row && typeof row === "object") {
+                norm = _normalizeInhibitorTuple(row.what, row.who, row.why, row.mode, row.uid, row.pid, i);
+            }
+            if (norm) items.push(norm);
+        }
+        return {
+            valid: true,
+            host: "systemd-logind",
+            preparingForShutdown: !!preparingForShutdown,
+            paused: false,
+            shutdownCountdownSec: 0,
+            items: items
+        };
+    } catch (e) {
+        return empty;
+    }
+}
+
+function parsePreparingForShutdownJson(rawText) {
+    if (!rawText || typeof rawText !== "string") return false;
+    try {
+        const obj = JSON.parse(rawText.trim());
+        if (obj && typeof obj === "object" && typeof obj.data === "boolean") {
+            return obj.data;
+        }
+    } catch (e) {
+        // Ignore parse failures.
+    }
+    return false;
 }
 
 function createGraceState(startMs, graceSec) {

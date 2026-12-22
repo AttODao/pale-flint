@@ -424,7 +424,11 @@ Item {
                 stateAccentColor: Theme.sparkAmber,
                 onToggle: function() {
                     root.closeRequested();
-                    CompositorAdapter.oskCommand("toggle");
+                    if (root.oskAutoService && typeof root.oskAutoService.requestOskCommand === "function") {
+                        root.oskAutoService.requestOskCommand("toggle");
+                    } else {
+                        CompositorAdapter.oskCommand("toggle");
+                    }
                 },
                 pageId: pageId
             };

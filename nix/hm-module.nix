@@ -14,6 +14,44 @@ let
 
   normalizePalettePreset = palette: if palette == "monochrome-indigo" then "monochrome" else palette;
 
+  effectiveAndroidEnabled = cfg.tablet.android.enable || cfg.tablet.droidloom.enabled;
+  effectiveAndroidProvider =
+    if cfg.tablet.android.enable then
+      cfg.tablet.android.provider
+    else if cfg.tablet.droidloom.enabled then
+      "droidloom"
+    else
+      cfg.tablet.android.provider;
+  effectiveAndroidUnitName =
+    if cfg.tablet.android.enable && cfg.tablet.android.unitName != null then
+      cfg.tablet.android.unitName
+    else if effectiveAndroidProvider == "droidloom" then
+      cfg.tablet.droidloom.unitName
+    else
+      "waydroid-container.service";
+  effectiveAndroidDesktopDir =
+    if cfg.tablet.android.desktopDir != null then
+      cfg.tablet.android.desktopDir
+    else if cfg.tablet.droidloom.desktopDir != null then
+      cfg.tablet.droidloom.desktopDir
+    else
+      "";
+  effectiveAndroidPatterns =
+    if cfg.tablet.android.notificationAppPatterns != null then
+      cfg.tablet.android.notificationAppPatterns
+    else if effectiveAndroidProvider == "droidloom" then
+      cfg.tablet.droidloom.notificationAppPatterns
+    else
+      [
+        "waydroid"
+        "android"
+      ];
+  effectiveAndroidBadge =
+    if cfg.tablet.android.enable then
+      cfg.tablet.android.showAndroidBadge
+    else
+      cfg.tablet.droidloom.showAndroidBadge;
+
   caldavSources = lib.concatLists (
     lib.mapAttrsToList (
       _key: acc:
@@ -186,6 +224,14 @@ let
       homeGrid = {
         inherit (cfg.tablet.homeGrid) columnsLandscape columnsPortrait;
       };
+      android = {
+        enable = effectiveAndroidEnabled;
+        provider = effectiveAndroidProvider;
+        unitName = effectiveAndroidUnitName;
+        desktopDir = effectiveAndroidDesktopDir;
+        showAndroidBadge = effectiveAndroidBadge;
+        notificationAppPatterns = effectiveAndroidPatterns;
+      };
       droidloom = {
         inherit (cfg.tablet.droidloom)
           enabled
@@ -228,10 +274,12 @@ let
       };
       osk = {
         inherit (cfg.tablet.osk)
+          backend
           autoShow
           hideOnPhysicalKeyboard
           hideDelayMs
           ;
+        futabaConfigured = cfg.tablet.osk.futabaPackage != null;
       };
       slideOver = {
         inherit (cfg.tablet.slideOver)
@@ -356,6 +404,9 @@ let
     };
 
     integrations = {
+      inhibitors = {
+        enabled = cfg.integrations.inhibitors.enable;
+      };
       attosJobs = {
         enabled = cfg.integrations.attosJobs.enable;
         inherit (cfg.integrations.attosJobs) statusFile loginGraceSec pollIntervalMs;

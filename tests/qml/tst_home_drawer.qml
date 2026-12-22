@@ -396,7 +396,7 @@ Item {
             verify(dlSvcSrc.indexOf("signal uninstallFinished(") >= 0);
             verify(dlSvcSrc.indexOf("function uninstallApp(") >= 0);
             verify(dlSvcSrc.indexOf("pale-flint-droidloom-uninstall") >= 0);
-            verify(dlSvcSrc.indexOf("Only Droidloom Android apps can be uninstalled.") >= 0);
+            verify(dlSvcSrc.indexOf("Only Android container apps can be uninstalled.") >= 0);
 
             const helperSrc = _readRelativeFile("../../helpers/droidloom-uninstall");
             verify(helperSrc.length > 0, "helpers/droidloom-uninstall must exist");

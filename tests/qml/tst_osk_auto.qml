@@ -110,4 +110,61 @@ TestCase {
         verify(!sup.state.pendingHide);
         compare(sup.state.manualOverride, "");
     }
+
+    function test_backend_resolution_and_external_commands() {
+        compare(Policy.normalizeBackend("AUTO"), "auto");
+        compare(Policy.normalizeBackend("futaba"), "futaba");
+        compare(Policy.normalizeBackend("builtin"), "builtin");
+        compare(Policy.normalizeBackend("wvkbd"), "wvkbd");
+        compare(Policy.normalizeBackend("squeekboard"), "squeekboard");
+        compare(Policy.normalizeBackend("unknown"), "auto");
+
+        compare(Policy.resolveEffectiveBackend("auto", false), "builtin");
+        compare(Policy.resolveEffectiveBackend("auto", true), "futaba");
+        compare(Policy.resolveEffectiveBackend("futaba", false), "futaba");
+        compare(Policy.resolveEffectiveBackend("builtin", true), "builtin");
+        compare(Policy.resolveEffectiveBackend("wvkbd", false), "wvkbd");
+        compare(Policy.resolveEffectiveBackend("squeekboard", true), "squeekboard");
+
+        verify(Policy.externalBackendCommand("futaba", "toggle") === null);
+        verify(Policy.externalBackendCommand("builtin", "show") === null);
+        const wvShow = Policy.externalBackendCommand("wvkbd", "show");
+        verify(wvShow && wvShow[2].indexOf("wvkbd-mobintl") >= 0);
+        verify(wvShow[2].indexOf("USR2") >= 0);
+        const wvHide = Policy.externalBackendCommand("wvkbd", "hide");
+        verify(wvHide && wvHide[2].indexOf("USR1") >= 0);
+        const sqShow = Policy.externalBackendCommand("squeekboard", "show");
+        compare(sqShow[0], "busctl");
+        compare(sqShow[sqShow.length - 1], "true");
+        const sqHide = Policy.externalBackendCommand("squeekboard", "hide");
+        compare(sqHide[sqHide.length - 1], "false");
+    }
+
+    function test_external_visibility_sync() {
+        let st = Policy.createState();
+        st = Policy.onFocusEvent(st, true, 1000, {
+            enabled: true,
+            isTabletDevice: true,
+            hideOnPhysicalKbd: true,
+            hardwareInputAttached: false
+        }).state;
+        verify(st.visible);
+
+        // External dismissal while still focused records manualOverride = "hide"
+        st = Policy.onExternalVisibilityChanged(st, false).state;
+        verify(!st.visible);
+        verify(!st.pendingHide);
+        compare(st.manualOverride, "hide");
+
+        // External reopen clears manualOverride
+        st = Policy.onExternalVisibilityChanged(st, true).state;
+        verify(st.visible);
+        compare(st.manualOverride, "");
+
+        // External dismissal while unfocused leaves manualOverride empty
+        st = Policy.onFocusEvent(st, false, 1500, {}).state;
+        st = Policy.onExternalVisibilityChanged(st, false).state;
+        verify(!st.visible);
+        compare(st.manualOverride, "");
+    }
 }

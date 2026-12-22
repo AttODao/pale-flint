@@ -81,7 +81,7 @@ QtObject {
             theme: {
                 preset: "architectural-mineral",
                 mode: "dark",
-                syncFutaba: true,
+                syncFutaba: "auto",
                 reducedMotion: false,
                 blur: null,
                 fonts: {
@@ -124,6 +124,14 @@ QtObject {
                     "picture-in-picture",
                     "pip"
                 ],
+                android: {
+                    enable: false,
+                    provider: "waydroid",
+                    showAndroidBadge: true,
+                    desktopDir: "",
+                    unitName: "",
+                    notificationAppPatterns: []
+                },
                 droidloom: {
                     enabled: false,
                     showAndroidBadge: true,
@@ -164,6 +172,8 @@ QtObject {
                     stashEdge: "right"
                 },
                 osk: {
+                    backend: "auto",
+                    futabaConfigured: false,
                     autoShow: true,
                     hideOnPhysicalKeyboard: true,
                     hideDelayMs: 250,
@@ -307,6 +317,9 @@ QtObject {
                 path: ""
             },
             integrations: {
+                inhibitors: {
+                    enabled: true
+                },
                 attosJobs: {
                     enabled: false,
                     statusFile: "/run/attos-jobs/status.json",

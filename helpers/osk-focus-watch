@@ -1,26 +1,38 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # pale-flint osk-focus-watch helper
-# Aligned with fcitx5 D-Bus Controller1.DebugInfo protocol:
-#   Bus:       org.fcitx.Fcitx5
-#   Path:      /controller
-#   Interface: org.fcitx.Fcitx.Controller1 (DebugInfo() -> string listing IC focus)
-# Ignores pale-flint/quickshell's own D-Bus InputContext so futaba only shows when
-# an external app actually has a focused text input field. Uses event-driven
-# dbus-monitor signal triggers with a low-frequency fallback check (default 5s)
-# so Wayland text-input-v3 transitions without StatusNotifierItem signals are
-# still caught without 0.45s polling overhead.
+# Focus-tracking fallback for OSKs without native compositor text-input auto_show:
+# - Exits 0 immediately if futaba native `auto_show` is enabled.
+# - Primary backend: fcitx5 D-Bus Controller1.DebugInfo protocol (`org.fcitx.Fcitx5`),
+#   ignoring pale-flint/quickshell's own InputContext.
+# - Fallback backend: IBus (`org.freedesktop.IBus.InputContext` FocusIn/FocusOut/Destroy).
+# - Exits 0 cleanly (instead of 127) when neither fcitx5 nor IBus (or session D-Bus)
+#   is available.
 # Emits clean JSON lines: {"focused":true} / {"focused":false}
 set -euo pipefail
 
+# Skip D-Bus polling when futaba's native Wayland text-input auto_show is active.
+if [[ "${PALE_FLINT_FUTABA_AUTO_SHOW:-}" == "1" || "${PALE_FLINT_FUTABA_AUTO_SHOW:-}" == "true" ]]; then
+  printf '{"info":"futaba native auto_show active; skipping focus watcher"}\n' >&2
+  exit 0
+fi
+
+if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprctl >/dev/null 2>&1; then
+  futaba_opt="$(hyprctl getoption plugin:futaba:auto_show -j 2>/dev/null || true)"
+  if [[ "$futaba_opt" =~ \"bool\"[[:space:]]*:[[:space:]]*true || "$futaba_opt" =~ \"int\"[[:space:]]*:[[:space:]]*1([^0-9]|$) ]]; then
+    printf '{"info":"futaba native auto_show active; skipping focus watcher"}\n' >&2
+    exit 0
+  fi
+fi
+
 if [[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then
-  printf '{"error":"no session dbus"}\n' >&2
-  exit 127
+  printf '{"info":"no session dbus; focus watcher idle"}\n' >&2
+  exit 0
 fi
 
 if ! command -v dbus-monitor >/dev/null 2>&1 || ! command -v dbus-send >/dev/null 2>&1; then
-  printf '{"error":"dbus tools not found"}\n' >&2
-  exit 127
+  printf '{"info":"dbus tools not found; focus watcher idle"}\n' >&2
+  exit 0
 fi
 
 poll_sec="${PALE_FLINT_OSK_POLL_SEC:-5}"
@@ -75,6 +87,14 @@ query_external_text_focus() {
   parse_debug_info "$out"
 }
 
+ibus_available() {
+  local out
+  out="$(dbus-send --session --print-reply=literal \
+    --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+    org.freedesktop.DBus.NameHasOwner string:org.freedesktop.IBus 2>/dev/null || true)"
+  [[ "$out" =~ (^|[[:space:]])boolean[[:space:]]+true($|[[:space:]]) || "$out" == *"true"* ]]
+}
+
 last_state=""
 emit_state() {
   local next="$1"
@@ -84,46 +104,88 @@ emit_state() {
   fi
 }
 
-# Verify org.fcitx.Fcitx5 is reachable on the session bus; exit cleanly if absent.
-if ! query_external_text_focus >/dev/null; then
-  printf '{"error":"org.fcitx.Fcitx5 unavailable"}\n' >&2
-  exit 127
-fi
-# Never auto-show futaba on startup.
-emit_state "false"
+run_fcitx5_watch() {
+  # Never auto-show OSK on startup.
+  emit_state "false"
 
-exec {mon_fd}< <(exec dbus-monitor --session \
-  "interface='org.fcitx.Fcitx.InputContext1',member='FocusIn'" \
-  "interface='org.fcitx.Fcitx.InputContext1',member='FocusOut'" \
-  "interface='org.fcitx.Fcitx.InputContext1',member='DestroyIC'" \
-  "sender='org.fcitx.Fcitx5',interface='org.kde.StatusNotifierItem'" \
-  "sender='org.fcitx.Fcitx5',interface='org.fcitx.Fcitx.Controller1'" \
-  2>/dev/null)
-mon_pid=$!
+  exec {mon_fd}< <(exec dbus-monitor --session \
+    "interface='org.fcitx.Fcitx.InputContext1',member='FocusIn'" \
+    "interface='org.fcitx.Fcitx.InputContext1',member='FocusOut'" \
+    "interface='org.fcitx.Fcitx.InputContext1',member='DestroyIC'" \
+    "sender='org.fcitx.Fcitx5',interface='org.kde.StatusNotifierItem'" \
+    "sender='org.fcitx.Fcitx5',interface='org.fcitx.Fcitx.Controller1'" \
+    2>/dev/null)
+  mon_pid=$!
 
-cleanup() {
-  kill "$mon_pid" 2>/dev/null || true
-  wait "$mon_pid" 2>/dev/null || true
-}
-trap cleanup EXIT
-trap 'exit 0' TERM INT
+  cleanup() {
+    kill "$mon_pid" 2>/dev/null || true
+    wait "$mon_pid" 2>/dev/null || true
+  }
+  trap cleanup EXIT
+  trap 'exit 0' TERM INT
 
-while true; do
-  rc=0
-  IFS= read -u "$mon_fd" -t "$poll_sec" -r line || rc=$?
-  if ((rc == 0)); then
-    case "$line" in
-      *"member=FocusIn"*|*"member=FocusOut"*|*"member=DestroyIC"*|*"member=NewIcon"*|*"member=NewToolTip"*|*"member=NewStatus"*|*"org.fcitx.Fcitx.Controller1"*)
-        if cur_state="$(query_external_text_focus)"; then
-          emit_state "$cur_state"
-        fi
-        ;;
-    esac
-  elif ((rc > 128)); then
-    if cur_state="$(query_external_text_focus)"; then
-      emit_state "$cur_state"
+  while true; do
+    rc=0
+    IFS= read -u "$mon_fd" -t "$poll_sec" -r line || rc=$?
+    if ((rc == 0)); then
+      case "$line" in
+        *"member=FocusIn"*|*"member=FocusOut"*|*"member=DestroyIC"*|*"member=NewIcon"*|*"member=NewToolTip"*|*"member=NewStatus"*|*"org.fcitx.Fcitx.Controller1"*)
+          if cur_state="$(query_external_text_focus)"; then
+            emit_state "$cur_state"
+          fi
+          ;;
+      esac
+    elif ((rc > 128)); then
+      if cur_state="$(query_external_text_focus)"; then
+        emit_state "$cur_state"
+      fi
+    else
+      break
     fi
-  else
-    break
-  fi
-done
+  done
+}
+
+run_ibus_watch() {
+  # Never auto-show OSK on startup.
+  emit_state "false"
+
+  exec {mon_fd}< <(exec dbus-monitor --session \
+    "interface='org.freedesktop.IBus.InputContext',member='FocusIn'" \
+    "interface='org.freedesktop.IBus.InputContext',member='FocusOut'" \
+    "interface='org.freedesktop.IBus.InputContext',member='Destroy'" \
+    2>/dev/null)
+  mon_pid=$!
+
+  cleanup() {
+    kill "$mon_pid" 2>/dev/null || true
+    wait "$mon_pid" 2>/dev/null || true
+  }
+  trap cleanup EXIT
+  trap 'exit 0' TERM INT
+
+  while true; do
+    rc=0
+    IFS= read -u "$mon_fd" -r line || rc=$?
+    if ((rc == 0)); then
+      case "$line" in
+        *"member=FocusIn"*)
+          emit_state "true"
+          ;;
+        *"member=FocusOut"*|*"member=Destroy"*)
+          emit_state "false"
+          ;;
+      esac
+    else
+      break
+    fi
+  done
+}
+
+if query_external_text_focus >/dev/null; then
+  run_fcitx5_watch
+elif ibus_available; then
+  run_ibus_watch
+else
+  printf '{"info":"no supported IME focus backend (fcitx5/ibus) available"}\n' >&2
+  exit 0
+fi

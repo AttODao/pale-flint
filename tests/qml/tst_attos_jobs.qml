@@ -97,4 +97,36 @@ TestCase {
         const r = AttosJobsModel.evaluateAutoOpen(grace, emptyHold, t0 + 60000);
         compare(r.shouldOpen, false);
     }
+
+    function test_parse_logind_inhibitors_busctl_and_flat_formats() {
+        const busctlJson = JSON.stringify({
+            type: "a(ssssuu)",
+            data: [[
+                ["shutdown:sleep", "backup-daemon", "Snapshot running", "delay", 1000, 4242],
+                ["idle", "mpv", "Video playback", "block", 1000, 5000],
+                ["shutdown", "fwupd", "Updating firmware", "block", 0, 777]
+            ]]
+        });
+        const parsedBusctl = AttosJobsModel.parseInhibitorsJson(busctlJson, true);
+        verify(parsedBusctl.valid);
+        compare(parsedBusctl.host, "systemd-logind");
+        compare(parsedBusctl.preparingForShutdown, true);
+        compare(parsedBusctl.items.length, 2);
+        compare(parsedBusctl.items[0].kind, "delay");
+        compare(parsedBusctl.items[0].stoppable, false);
+        verify(parsedBusctl.items[0].title.indexOf("backup-daemon") >= 0);
+        compare(parsedBusctl.items[1].pid, 777);
+
+        const flatJson = JSON.stringify([
+            { what: "shutdown", who: "nix-daemon", why: "System build", mode: "delay", uid: 0, pid: 123 }
+        ]);
+        const parsedFlat = AttosJobsModel.parseInhibitorsJson(flatJson, false);
+        verify(parsedFlat.valid);
+        compare(parsedFlat.preparingForShutdown, false);
+        compare(parsedFlat.items.length, 1);
+        compare(parsedFlat.items[0].stoppable, false);
+
+        verify(AttosJobsModel.parsePreparingForShutdownJson('{"type":"b","data":true}'));
+        verify(!AttosJobsModel.parsePreparingForShutdownJson('{"type":"b","data":false}'));
+    }
 }

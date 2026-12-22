@@ -123,7 +123,11 @@ Grid {
                 checked: false,
                 onToggle: function() {
                     grid.closeRequested();
-                    CompositorAdapter.oskCommand("toggle");
+                    if (grid.oskAutoService && typeof grid.oskAutoService.requestOskCommand === "function") {
+                        grid.oskAutoService.requestOskCommand("toggle");
+                    } else {
+                        CompositorAdapter.oskCommand("toggle");
+                    }
                 }
             };
         },

@@ -21,9 +21,17 @@ Item {
     Accessible.role: Accessible.Button
     Accessible.name: "スクリーンキーボード"
 
-    Keys.onReturnPressed: function(event) { CompositorAdapter.oskCommand("toggle"); event.accepted = true; }
-    Keys.onEnterPressed: function(event) { CompositorAdapter.oskCommand("toggle"); event.accepted = true; }
-    Keys.onSpacePressed: function(event) { CompositorAdapter.oskCommand("toggle"); event.accepted = true; }
+    function _triggerOskToggle() {
+        if (root.bar && typeof root.bar.oskToggleRequested === "function") {
+            root.bar.oskToggleRequested();
+        } else {
+            CompositorAdapter.oskCommand("toggle");
+        }
+    }
+
+    Keys.onReturnPressed: function(event) { root._triggerOskToggle(); event.accepted = true; }
+    Keys.onEnterPressed: function(event) { root._triggerOskToggle(); event.accepted = true; }
+    Keys.onSpacePressed: function(event) { root._triggerOskToggle(); event.accepted = true; }
 
     ChamferSurface {
         objectName: "oskPlate"
@@ -62,6 +70,6 @@ Item {
     TapHandler {
         id: oskTap
         gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: CompositorAdapter.oskCommand("toggle")
+        onTapped: root._triggerOskToggle()
     }
 }

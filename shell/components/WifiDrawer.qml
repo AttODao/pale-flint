@@ -58,7 +58,7 @@ Surface {
         const focused = !!(pwInput.activeFocus && root.visible && root.passwordPromptSsid.length > 0);
         root.inputFocusChanged(focused);
         if (root.oskAutoService) {
-            root.oskAutoService.setShellInputFocused(focused, "wifi-drawer");
+            root.oskAutoService.setShellInputFocused(focused, "wifi-drawer", focused ? pwInput : null);
         }
     }
 

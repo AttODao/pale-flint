@@ -540,11 +540,52 @@ in
         };
       };
 
+      android = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Enable Android container app, notification, and service integration.";
+        };
+
+        provider = lib.mkOption {
+          type = lib.types.enum [
+            "waydroid"
+            "droidloom"
+          ];
+          default = "waydroid";
+          description = "Android container provider (\"waydroid\" or \"droidloom\").";
+        };
+
+        desktopDir = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = "Optional custom directory containing Android .desktop files.";
+        };
+
+        unitName = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = "Optional systemd unit override (null selects waydroid-container.service or droidloom.service by provider).";
+        };
+
+        showAndroidBadge = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Show a subtle Android badge on Android app icons in the launcher and home screen.";
+        };
+
+        notificationAppPatterns = lib.mkOption {
+          type = lib.types.nullOr (lib.types.listOf lib.types.str);
+          default = null;
+          description = "Optional notification app name patterns treated as Android notifications (null uses provider defaults).";
+        };
+      };
+
       droidloom = {
         enabled = lib.mkOption {
           type = lib.types.bool;
           default = false;
-          description = "Enable Droidloom Android app, notification, and service integration.";
+          description = "Backwards-compatible alias to enable Droidloom Android app, notification, and service integration (prefer tablet.android with provider = \"droidloom\").";
         };
 
         desktopDir = lib.mkOption {
@@ -682,22 +723,40 @@ in
       };
 
       osk = {
+        backend = lib.mkOption {
+          type = lib.types.enum [
+            "auto"
+            "futaba"
+            "builtin"
+            "wvkbd"
+            "squeekboard"
+          ];
+          default = "auto";
+          description = "On-screen keyboard backend: \"auto\" uses futaba when loaded and falls back to the built-in QML TouchKeyboard for shell inputs; or explicitly select \"futaba\", \"builtin\", \"wvkbd\", or \"squeekboard\".";
+        };
+
+        futabaPackage = lib.mkOption {
+          type = lib.types.nullOr lib.types.package;
+          default = null;
+          description = "Optional futaba Hyprland plugin package (e.g. inputs.futaba.packages.\${system}.default). When set, pale-flint emits plugin loading and Architectural Mineral defaults (blur = false, opacity = 1.0, corner_style = \"chamfer\", show_on_lock = false, edge_margin = 36) in both hyprland.conf and hyprland.lua.";
+        };
+
         autoShow = lib.mkOption {
           type = lib.types.bool;
           default = true;
-          description = "Automatically show/hide futaba on-screen keyboard on text input focus changes via fcitx5 D-Bus.";
+          description = "Automatically show/hide the on-screen keyboard on text input focus changes.";
         };
 
         hideOnPhysicalKeyboard = lib.mkOption {
           type = lib.types.bool;
           default = true;
-          description = "Suppress automatic futaba OSK popups when a physical keyboard is attached.";
+          description = "Suppress automatic OSK popups when a physical keyboard is attached.";
         };
 
         hideDelayMs = lib.mkOption {
           type = lib.types.ints.unsigned;
           default = 250;
-          description = "Debounce delay in milliseconds before hiding futaba after text focus is lost.";
+          description = "Debounce delay in milliseconds before hiding the OSK after text focus is lost.";
         };
       };
 
@@ -1102,6 +1161,14 @@ in
     };
 
     integrations = {
+      inhibitors = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Monitor systemd-logind shutdown inhibitors (ListInhibitors / systemd-inhibit --list) when attosJobs is disabled.";
+        };
+      };
+
       attosJobs = {
         enable = lib.mkOption {
           type = lib.types.bool;
