@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../core"
 import "../core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
+import "../core/NightlightModel.js" as NightlightModel
 import "../compositor"
 
 // Unified 2-column Quick Settings / Control Center ToggleTile grid.
@@ -88,10 +89,15 @@ Grid {
             };
         },
         nightlight: function() {
+            const nlForce = !!(Config.nightlight && Config.nightlight.force);
+            const nlTemp = NightlightModel.clampTemp(
+                Config.nightlight ? Config.nightlight.nightTemp : undefined,
+                NightlightModel.DEFAULT_NIGHT_TEMP
+            );
             return {
                 icon: "󰖔",
                 subtitle: grid.nightlightEnabled
-                    ? (((Config.nightlight && Config.nightlight.nightTemp) ? Config.nightlight.nightTemp : 4500) + "K")
+                    ? (nlForce ? ("常時 " + nlTemp + "K") : (nlTemp + "K"))
                     : "オフ",
                 checked: grid.nightlightEnabled,
                 onToggle: function(next) { Config.setStateValue("nightlight.enabled", next); }

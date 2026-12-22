@@ -1141,6 +1141,12 @@ in
         description = "Whether nightlight color temperature adjustment is enabled by default.";
       };
 
+      force = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Always apply nightTemp continuously regardless of time of day (ignores daytime/nighttime schedule).";
+      };
+
       dayTemp = lib.mkOption {
         type = lib.types.ints.positive;
         default = 6500;
@@ -1151,6 +1157,18 @@ in
         type = lib.types.ints.positive;
         default = 4500;
         description = "Nighttime color temperature in Kelvin.";
+      };
+
+      nightStart = lib.mkOption {
+        type = lib.types.str;
+        default = "18:00";
+        description = "Local time (HH:MM) when scheduled nighttime color temperature begins (ignored when force = true).";
+      };
+
+      nightEnd = lib.mkOption {
+        type = lib.types.str;
+        default = "06:00";
+        description = "Local time (HH:MM) when scheduled daytime color temperature resumes (ignored when force = true).";
       };
 
       disableOnHdr = lib.mkOption {

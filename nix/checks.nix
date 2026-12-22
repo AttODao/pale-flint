@@ -3321,4 +3321,71 @@ in
 
         touch "$out"
       '';
+
+  wave-w2-nightlight =
+    let
+      pfPkg = self.packages.${system}.default;
+      defaultW2Hm = evalHm system {
+        programs.pale-flint = {
+          enable = true;
+          profile = "tablet";
+        };
+      };
+      customW2Hm = evalHm system {
+        programs.pale-flint = {
+          enable = true;
+          profile = "tablet";
+          nightlight = {
+            enabled = true;
+            force = true;
+            dayTemp = 5200;
+            nightTemp = 3400;
+            nightStart = "19:30";
+            nightEnd = "07:15";
+          };
+        };
+      };
+    in
+    pkgs.runCommand "pale-flint-wave-w2-nightlight"
+      {
+        nativeBuildInputs = [
+          pkgs.jq
+          pkgs.gnugrep
+        ];
+        defaultCfg = defaultW2Hm.config.xdg.configFile."pale-flint/config.json".source;
+        customCfg = customW2Hm.config.xdg.configFile."pale-flint/config.json".source;
+      }
+      ''
+        set -euo pipefail
+
+        # 1. Verify HM nightlight defaults emit force/nightStart/nightEnd.
+        jq -e '
+          .nightlight.enabled == false and
+          .nightlight.force == false and
+          .nightlight.dayTemp == 6500 and
+          .nightlight.nightTemp == 4500 and
+          .nightlight.nightStart == "18:00" and
+          .nightlight.nightEnd == "06:00"
+        ' "$defaultCfg" > /dev/null
+
+        # 2. Verify custom HM nightlight options serialize cleanly.
+        jq -e '
+          .nightlight.enabled == true and
+          .nightlight.force == true and
+          .nightlight.dayTemp == 5200 and
+          .nightlight.nightTemp == 3400 and
+          .nightlight.nightStart == "19:30" and
+          .nightlight.nightEnd == "07:15"
+        ' "$customCfg" > /dev/null
+
+        # 3. Verify hyprsunset is wrapped onto pale-flint's PATH.
+        wrap="${pfPkg}/bin/pale-flint"
+        test -x "$wrap"
+        grep -qE "PATH=.*hyprsunset.*/bin" "$wrap"
+        hs_bin="$(grep -oE "/nix/store/[^:[:space:]\"]*hyprsunset[^:[:space:]\"]*/bin" "$wrap" | head -n 1)"
+        test -n "$hs_bin"
+        test -x "$hs_bin/hyprsunset"
+
+        touch "$out"
+      '';
 }

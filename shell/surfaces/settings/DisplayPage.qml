@@ -7,6 +7,7 @@ import "../../core"
 import "../../core/ListUtil.js" as ListUtil
 import "../../core/ExtraDimModel.js" as ExtraDimModel
 import "../../core/DisplayModeModel.js" as DisplayModeModel
+import "../../core/NightlightModel.js" as NightlightModel
 import "../../compositor"
 import "../../components"
 
@@ -46,15 +47,21 @@ Column {
     }
 
     readonly property bool nightlightEnabled: !!(Config.nightlight && Config.nightlight.enabled)
-    readonly property int nightTempValue: (Config.nightlight && typeof Config.nightlight.nightTemp === "number")
-        ? Math.max(2500, Math.min(5500, Math.round(Config.nightlight.nightTemp)))
-        : 4500
-    readonly property int dayTempValue: (Config.nightlight && typeof Config.nightlight.dayTemp === "number")
-        ? Math.round(Config.nightlight.dayTemp)
-        : 6500
+    readonly property bool nightlightForce: !!(Config.nightlight && Config.nightlight.force)
+    readonly property int nightTempValue: NightlightModel.clampTemp(
+        Config.nightlight ? Config.nightlight.nightTemp : undefined,
+        NightlightModel.DEFAULT_NIGHT_TEMP
+    )
+    readonly property int dayTempValue: NightlightModel.clampTemp(
+        Config.nightlight ? Config.nightlight.dayTemp : undefined,
+        NightlightModel.DEFAULT_DAY_TEMP
+    )
     readonly property bool nightlightDisableOnHdr: !(Config.nightlight && Config.nightlight.disableOnHdr === false)
     readonly property bool nightlightHdrDetected: !!(nightlightSvc && nightlightSvc.hdrDetected)
     readonly property bool nightlightSkippedForHdr: !!(nightlightSvc && nightlightSvc.skippedForHdr)
+    readonly property int nightlightEffectiveTemp: (nightlightSvc && typeof nightlightSvc.effectiveTemp === "number" && nightlightSvc.effectiveTemp > 0)
+        ? Math.round(nightlightSvc.effectiveTemp)
+        : (nightlightForce ? nightTempValue : dayTempValue)
 
     readonly property bool refreshAvailable: !!(displayModeSvc && displayModeSvc.enabled && displayModeSvc.available
         && ListUtil.isListLike(displayModeSvc.availableRates)
@@ -209,7 +216,11 @@ Column {
             label: "夜間照明 (Nightlight)"
             description: root.nightlightSkippedForHdr
                 ? "HDR モニター検出中のため hyprsunset / wlsunset の適用をスキップしています"
-                : "画面の色温度を暖色方向へ調整します"
+                : (root.nightlightEnabled
+                    ? (root.nightlightForce
+                        ? ("常時適用中 " + root.nightTempValue + "K")
+                        : ("スケジュール適用中 " + root.nightlightEffectiveTemp + "K"))
+                    : "画面の色温度を暖色方向へ調整します")
             highlighted: root.highlightItemId === "nightlight.enabled"
 
             SettingToggle {
@@ -225,9 +236,27 @@ Column {
         }
 
         SettingRow {
+            configKey: "nightlight.force"
+            label: "常時適用 (時間帯を無視)"
+            description: "ON にすると昼夜を問わず常に夜間の色温度を適用します（OFF 時は日中・夜間の色温度を時刻で切替）"
+            highlighted: root.highlightItemId === "nightlight.force"
+
+            SettingToggle {
+                checked: root.nightlightForce
+                onToggled: function(nextOn) {
+                    if (root.nightlightSvc && typeof root.nightlightSvc.setForce === "function") {
+                        root.nightlightSvc.setForce(nextOn);
+                    } else {
+                        Config.setStateValue("nightlight.force", !!nextOn);
+                    }
+                }
+            }
+        }
+
+        SettingRow {
             configKey: "nightlight.nightTemp"
             label: "夜間の色温度"
-            description: "2500K (強暖色) 〜 5500K (微暖色): 現在 " + root.nightTempValue + "K"
+            description: "2500K (強暖色) 〜 6500K (標準白): 現在 " + root.nightTempValue + "K"
             stacked: true
             highlighted: root.highlightItemId === "nightlight.nightTemp"
             valueFormatter: function(val) {
@@ -238,14 +267,18 @@ Column {
             ChannelSlider {
                 width: parent.width
                 height: Profile.isTablet ? 48 : 38
-                from: 2500
-                to: 5500
+                from: NightlightModel.MIN_TEMP
+                to: NightlightModel.MAX_TEMP
                 iconText: "󰖨"
                 label: root.nightTempValue + "K"
                 value: root.nightTempValue
                 onMoved: function(v) {
-                    const snapped = Math.max(2500, Math.min(5500, Math.round(v / 100) * 100));
-                    Config.setStateValue("nightlight.nightTemp", snapped);
+                    const snapped = NightlightModel.snapTemp(v, NightlightModel.DEFAULT_NIGHT_TEMP);
+                    if (root.nightlightSvc && typeof root.nightlightSvc.setNightTemp === "function") {
+                        root.nightlightSvc.setNightTemp(snapped);
+                    } else {
+                        Config.setStateValue("nightlight.nightTemp", snapped);
+                    }
                 }
             }
         }
@@ -253,7 +286,9 @@ Column {
         SettingRow {
             configKey: "nightlight.dayTemp"
             label: "日中の色温度"
-            description: "wlsunset 使用時の昼間色温度 (" + root.dayTempValue + "K)"
+            description: root.nightlightForce
+                ? ("常時適用 ON のため現在は夜間色温度が優先されています (設定値: " + root.dayTempValue + "K)")
+                : ("2500K (強暖色) 〜 6500K (標準白): 現在 " + root.dayTempValue + "K")
             stacked: true
             highlighted: root.highlightItemId === "nightlight.dayTemp"
             valueFormatter: function(val) {
@@ -261,18 +296,23 @@ Column {
                 return isFinite(n) ? (Math.round(n) + "K") : "6500K";
             }
 
-            SegmentedChoiceRow {
+            ChannelSlider {
                 width: parent.width
-                monospace: true
-                fontSize: Theme.px(11)
-                currentValue: root.dayTempValue
-                options: [
-                    { value: 5500, label: "5500K" },
-                    { value: 6000, label: "6000K" },
-                    { value: 6500, label: "6500K" }
-                ]
-                onSelected: function(v) {
-                    Config.setStateValue("nightlight.dayTemp", Number(v));
+                height: Profile.isTablet ? 48 : 38
+                interactive: true
+                opacity: root.nightlightForce ? 0.65 : 1.0
+                from: NightlightModel.MIN_TEMP
+                to: NightlightModel.MAX_TEMP
+                iconText: "󰖙"
+                label: root.dayTempValue + "K"
+                value: root.dayTempValue
+                onMoved: function(v) {
+                    const snapped = NightlightModel.snapTemp(v, NightlightModel.DEFAULT_DAY_TEMP);
+                    if (root.nightlightSvc && typeof root.nightlightSvc.setDayTemp === "function") {
+                        root.nightlightSvc.setDayTemp(snapped);
+                    } else {
+                        Config.setStateValue("nightlight.dayTemp", snapped);
+                    }
                 }
             }
         }

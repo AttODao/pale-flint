@@ -287,8 +287,11 @@ QtObject {
             },
             nightlight: {
                 enabled: false,
+                force: false,
                 dayTemp: 6500,
                 nightTemp: 4500,
+                nightStart: "18:00",
+                nightEnd: "06:00",
                 disableOnHdr: true,
                 backend: "auto"
             },

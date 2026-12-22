@@ -6,6 +6,7 @@ import "../core"
 import "../core/AudioMixerModel.js" as MixerModel
 import "../core/ListUtil.js" as ListUtil
 import "../core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
+import "../core/NightlightModel.js" as NightlightModel
 import "../compositor"
 
 // Architectural Mineral 1-screen modular Control Center grid sized cleanly for
@@ -61,6 +62,11 @@ Item {
     readonly property bool dndEnabled: !!(notificationService && notificationService.dnd)
     readonly property bool rotationLocked: sensorService ? sensorService.rotationLocked : Profile.rotationLocked
     readonly property bool nightlightEnabled: !!(Config.nightlight && Config.nightlight.enabled)
+    readonly property bool nightlightForce: !!(Config.nightlight && Config.nightlight.force)
+    readonly property int nightTempValue: NightlightModel.clampTemp(
+        Config.nightlight ? Config.nightlight.nightTemp : undefined,
+        NightlightModel.DEFAULT_NIGHT_TEMP
+    )
     readonly property bool threeButtonNav: Profile.navBarMode === "buttons"
     readonly property bool convergenceAuto: convergenceService ? convergenceService.autoSwitchEnabled : Profile.autoSwitchEnabled
     readonly property bool gameModeActive: !!(gameModeService && gameModeService.active)
@@ -248,7 +254,9 @@ Item {
                 visible: true,
                 icon: "󰖔",
                 title: label,
-                shortLabel: "ナイト",
+                shortLabel: (root.nightlightEnabled && root.nightlightForce)
+                    ? ("常時 " + root.nightTempValue + "K")
+                    : "ナイト",
                 checked: root.nightlightEnabled,
                 stateSteps: 0,
                 stateIndex: -1,
@@ -1162,7 +1170,9 @@ Item {
                     width: parent.tileW
                     height: parent.tileH
                     iconText: "󰖔"
-                    labelText: "ナイト"
+                    labelText: (root.nightlightEnabled && root.nightlightForce)
+                        ? ("常時 " + root.nightTempValue + "K")
+                        : "ナイト"
                     checked: root.nightlightEnabled
                     onTapped: Config.setStateValue("nightlight.enabled", !root.nightlightEnabled)
                     onLongPressed: root.openSettingsPageRequested("display")

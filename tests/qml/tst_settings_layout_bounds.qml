@@ -33,7 +33,11 @@ Item {
         id: mockNightlight
         property bool hdrDetected: true
         property bool skippedForHdr: true
+        property int effectiveTemp: 3600
         function setEnabled(v) {}
+        function setForce(v) {}
+        function setDayTemp(v) {}
+        function setNightTemp(v) {}
     }
 
     QtObject {
@@ -608,7 +612,15 @@ Item {
                 statePath: "/home/alice/.local/state/pale-flint/very/long/runtime/state/path/state.json",
                 theme: { preset: "architectural-mineral", fontScale: 1.0, reducedMotion: false },
                 display: { extraDim: { enable: false, intensity: 0.2 } },
-                nightlight: { enabled: false, nightTemp: 4500, dayTemp: 6500, disableOnHdr: true },
+                nightlight: {
+                    enabled: false,
+                    force: false,
+                    nightTemp: 4500,
+                    dayTemp: 6500,
+                    nightStart: "18:00",
+                    nightEnd: "06:00",
+                    disableOnHdr: true
+                },
                 audio: { overdrive: false },
                 bar: { position: "top", clockFormat: "HH:mm" },
                 dock: {
@@ -635,7 +647,10 @@ Item {
             });
             // Active overrides including long array & string overrides
             Config.setStateValue("display.extraDim.enable", true);
+            Config.setStateValue("nightlight.enabled", true);
+            Config.setStateValue("nightlight.force", true);
             Config.setStateValue("nightlight.nightTemp", 3600);
+            Config.setStateValue("nightlight.dayTemp", 5800);
             Config.setStateValue("audio.overdrive", true);
             Config.setStateValue("theme.fontScale", 1.1);
             Config.setStateValue("bar.clockFormat", "M月d日(ddd) HH:mm");
@@ -731,7 +746,7 @@ Item {
             Profile.hardwareInputAttached = false;
             verify(Profile.isTablet);
 
-            const widths = [340, 560, 860, 1200];
+            const widths = [340, 560, 640, 860, 1200];
             const cats = ["display", "audio", "network", "appearance", "shell", "tablet", "system"];
 
             for (let wi = 0; wi < widths.length; wi++) {
@@ -817,6 +832,7 @@ Item {
             const requiredDisplayLabels = [
                 "Extra Dim (極低輝度)",
                 "夜間照明 (Nightlight)",
+                "常時適用 (時間帯を無視)",
                 "HDR 保護"
             ];
 

@@ -160,6 +160,17 @@ var SEARCH_ITEMS = [
         legacyOnly: false
     },
     {
+        id: "nightlight.force",
+        categoryId: "display",
+        labelKey: "settings.item.nightlight.force.label",
+        descKey: "settings.item.nightlight.force.desc",
+        configKey: "nightlight.force",
+        keywords: "nightlight force always on constant continuous schedule 常時 適用 ずっと 固定 夜間照明 色温度",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
         id: "nightlight.nightTemp",
         categoryId: "display",
         labelKey: "settings.item.nightlight.nightTemp.label",

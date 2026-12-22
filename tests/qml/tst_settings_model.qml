@@ -199,6 +199,10 @@ TestCase {
         verify(locEnHits.some(function(item) { return item.configKey === "shell.locale"; }));
         const locJaHits = SettingsModel.filterItems("言語", false, {}, false, { isMineral: true, locale: "ja" });
         verify(locJaHits.some(function(item) { return item.configKey === "shell.locale"; }));
+        const forceJaHits = SettingsModel.filterItems("常時", false, {}, false, { isMineral: true, locale: "ja" });
+        verify(forceJaHits.some(function(item) { return item.id === "nightlight.force" && item.configKey === "nightlight.force"; }));
+        const forceEnHits = SettingsModel.filterItems("always on", false, {}, false, { isMineral: true, locale: "en" });
+        verify(forceEnHits.some(function(item) { return item.id === "nightlight.force" && item.configKey === "nightlight.force"; }));
 
         // Localization updates titles and descriptions cleanly
         compare(SettingsModel.getCategory("display", "en").title, "Display & Nightlight");

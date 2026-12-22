@@ -20,6 +20,7 @@
   networkmanager,
   bluez,
   pipewire,
+  hyprsunset ? null,
   nerd-fonts,
   writeText,
 }:
@@ -213,7 +214,8 @@ let
         bluez
         coreutils
         jq
-      ];
+      ]
+      ++ lib.optional (hyprsunset != null) hyprsunset;
     }
     {
       name = "pale-flint-greeter-ui";

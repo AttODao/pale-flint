@@ -62,4 +62,5 @@ NotificationWakeModel 1.0 NotificationWakeModel.js
 ConfigOverrideModel 1.0 ConfigOverrideModel.js
 SettingsModel 1.0 SettingsModel.js
 CheatSheetModel 1.0 CheatSheetModel.js
+NightlightModel 1.0 NightlightModel.js
 Strings 1.0 Strings.js

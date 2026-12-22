@@ -394,8 +394,11 @@ let
     nightlight = {
       inherit (cfg.nightlight)
         enabled
+        force
         dayTemp
         nightTemp
+        nightStart
+        nightEnd
         disableOnHdr
         backend
         ;
