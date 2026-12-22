@@ -1271,9 +1271,8 @@ TestCase {
                && hyprSrc.indexOf("root._hasFocusedWindow = String(event.data !== undefined && event.data !== null ? event.data : \"\").trim().length > 0;") >= 0,
                "HyprlandAdapter.qml must update _hasFocusedWindow on activewindowv2");
         verify(hyprSrc.indexOf("evName === \"activewindow\"") >= 0
-               && hyprSrc.indexOf("String(event.data || \"\").trim() === \",\"") >= 0
-               && hyprSrc.indexOf("root._hasFocusedWindow = false;") >= 0,
-               "HyprlandAdapter.qml must clear _hasFocusedWindow on empty activewindow");
+               && hyprSrc.indexOf("root._hasFocusedWindow = (String(event.data || \"\").trim() !== \",\" && String(event.data || \"\").trim().length > 0);") >= 0,
+               "HyprlandAdapter.qml must update _hasFocusedWindow on both empty and non-empty activewindow");
         verify(hyprSrc.indexOf("if (!root._hasFocusedWindow) return null;") >= 0,
                "HyprlandAdapter.qml activeToplevel must return null when !_hasFocusedWindow");
         verify(hyprSrc.indexOf("norm.workspaceId !== root.activeWorkspace.id") >= 0
@@ -1300,5 +1299,74 @@ TestCase {
         verify(gmBlock.length > 0, "shell.qml must define GameModeService { id: gameModeSvc }");
         verify(gmBlock.indexOf("isHomeVisible: root.isHomeVisible") >= 0,
                "shell.qml must wire isHomeVisible: root.isHomeVisible onto gameModeSvc");
+    }
+
+    function test_hyprlandRevisionBindingsAndOverlayDragResets() {
+        const hyprSrc = _readRelativeFile("../../shell/compositor/HyprlandAdapter.qml");
+        verify(hyprSrc.length > 0, "Failed to read shell/compositor/HyprlandAdapter.qml");
+
+        const revisionProps = ["monitors", "workspaces", "focusedMonitor", "activeWorkspace"];
+        for (let i = 0; i < revisionProps.length; i++) {
+            const propName = revisionProps[i];
+            const propIdx = hyprSrc.indexOf("readonly property var " + propName + ":");
+            verify(propIdx >= 0, "HyprlandAdapter.qml must define " + propName);
+            const propBlock = hyprSrc.slice(propIdx, propIdx + 160);
+            verify(propBlock.indexOf("void root._revision;") >= 0,
+                   "HyprlandAdapter.qml " + propName + " binding must depend on void root._revision;");
+        }
+
+        verify(hyprSrc.indexOf("root._hasFocusedWindow = (String(event.data || \"\").trim() !== \",\" && String(event.data || \"\").trim().length > 0);") >= 0,
+               "HyprlandAdapter.qml activewindow must handle both empty and non-empty event data");
+        const openWinIdx = hyprSrc.indexOf("evName === \"openwindow\"");
+        const moveWinIdx = hyprSrc.indexOf("evName === \"movewindow\"", openWinIdx);
+        verify(openWinIdx >= 0 && moveWinIdx > openWinIdx, "HyprlandAdapter.qml must handle openwindow");
+        const openWinBlock = hyprSrc.slice(openWinIdx, moveWinIdx);
+        verify(openWinBlock.indexOf("root._hasFocusedWindow = true;") >= 0,
+               "HyprlandAdapter.qml openwindow must assert root._hasFocusedWindow = true");
+        const wsEvIdx = hyprSrc.indexOf("if (evName === \"workspace\" || evName === \"workspacev2\")");
+        verify(wsEvIdx >= 0, "HyprlandAdapter.qml must immediately bump _revision on workspace/workspacev2");
+        const wsEvBlock = hyprSrc.slice(wsEvIdx, wsEvIdx + 120);
+        verify(wsEvBlock.indexOf("root._revision++;") >= 0,
+               "HyprlandAdapter.qml workspace/workspacev2 branch must increment root._revision++");
+
+        const triggerSrc = _readRelativeFile("../../shell/surfaces/StatusBarPeekTrigger.qml");
+        verify(triggerSrc.length > 0, "Failed to read shell/surfaces/StatusBarPeekTrigger.qml");
+        verify(triggerSrc.indexOf("onVisibleChanged: triggerArea._resetState()") >= 0,
+               "StatusBarPeekTrigger.qml must reset triggerArea state on visible change");
+
+        const statusBarSrc = _readRelativeFile("../../shell/surfaces/StatusBar.qml");
+        verify(statusBarSrc.length > 0, "Failed to read shell/surfaces/StatusBar.qml");
+        verify(statusBarSrc.indexOf("onVisibleChanged: pullDownZone._resetState()") >= 0,
+               "StatusBar.qml must reset pullDownZone state on root visible change");
+        const pullIdx = statusBarSrc.indexOf("id: pullDownZone");
+        const hotCornersIdx = statusBarSrc.indexOf("BarHotCorners {", pullIdx);
+        verify(pullIdx >= 0 && hotCornersIdx > pullIdx, "StatusBar.qml must define pullDownZone");
+        const pullBlock = statusBarSrc.slice(pullIdx, hotCornersIdx);
+        verify(pullBlock.indexOf("function _resetState()") >= 0
+               && pullBlock.indexOf("onCanceled:") >= 0
+               && pullBlock.indexOf("pullDownZone._resetState();") >= 0,
+               "StatusBar.qml pullDownZone must reset state on canceled");
+
+        const navSrc = _readRelativeFile("../../shell/surfaces/NavBar.qml");
+        verify(navSrc.length > 0, "Failed to read shell/surfaces/NavBar.qml");
+        const resetIdx = navSrc.indexOf("function _resetGestureState()");
+        const updateDragIdx = navSrc.indexOf("function _updateDrag(", resetIdx);
+        verify(resetIdx >= 0 && updateDragIdx > resetIdx, "NavBar.qml must define _resetGestureState()");
+        const resetBlock = navSrc.slice(resetIdx, updateDragIdx);
+        verify(resetBlock.indexOf("bottomLeftCornerZone._triggered = false;") >= 0,
+               "NavBar.qml _resetGestureState() must reset bottomLeftCornerZone._triggered");
+        verify(resetBlock.indexOf("bottomRightCornerZone._triggered = false;") >= 0,
+               "NavBar.qml _resetGestureState() must reset bottomRightCornerZone._triggered");
+
+        const stashSrc = _readRelativeFile("../../shell/surfaces/FreeformStashTab.qml");
+        verify(stashSrc.length > 0, "Failed to read shell/surfaces/FreeformStashTab.qml");
+        verify(stashSrc.indexOf("onVisibleChanged: unstashSwipeDrag._triggered = false") >= 0,
+               "FreeformStashTab.qml must reset unstashSwipeDrag._triggered on root visible change");
+        const dragIdx = stashSrc.indexOf("id: unstashSwipeDrag");
+        verify(dragIdx >= 0, "FreeformStashTab.qml must define unstashSwipeDrag");
+        const dragBlock = stashSrc.slice(dragIdx);
+        verify(dragBlock.indexOf("onCanceled:") >= 0
+               && dragBlock.indexOf("_triggered = false;") >= 0,
+               "FreeformStashTab.qml unstashSwipeDrag must reset _triggered on canceled");
     }
 }

@@ -256,6 +256,7 @@ PanelWindow {
     )
 
     visible: root.barState.visible
+    onVisibleChanged: pullDownZone._resetState()
 
     readonly property bool privacyIndicatorEnabled: !Config.bar || Config.bar.privacyIndicator !== false
     readonly property var privacyState: PrivacyModel.evaluatePrivacy(
@@ -396,6 +397,11 @@ PanelWindow {
                 property bool triggered: false
                 property real pressX: 0
 
+                function _resetState() {
+                    pullDownZone.triggered = false;
+                    pullDownZone.pressX = 0;
+                }
+
                 function _maybeTrigger() {
                     if (!pullDownDrag.active || pullDownZone.triggered) {
                         return;
@@ -434,14 +440,14 @@ PanelWindow {
                             pullDownZone.pressX = centroid.pressPosition.x;
                             pullDownZone._maybeTrigger();
                         } else {
-                            pullDownZone.triggered = false;
+                            pullDownZone._resetState();
                         }
                     }
 
                     onActiveTranslationChanged: pullDownZone._maybeTrigger()
 
                     onCanceled: {
-                        pullDownZone.triggered = false;
+                        pullDownZone._resetState();
                     }
                 }
             }

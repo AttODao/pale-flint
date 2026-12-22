@@ -43,6 +43,8 @@ PanelWindow {
         barHeight: Profile.barHeight
     }).triggerVisible
 
+    onVisibleChanged: triggerArea._resetState()
+
     anchors {
         top: true
         left: true

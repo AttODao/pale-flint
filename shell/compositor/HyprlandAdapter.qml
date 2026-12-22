@@ -12,15 +12,27 @@ import "HyprlandCompat.js" as HyprlandCompat
 Scope {
     id: root
 
-    readonly property var monitors: Hyprland.monitors ? Hyprland.monitors.values : []
-    readonly property var workspaces: Hyprland.workspaces ? Hyprland.workspaces.values : []
+    readonly property var monitors: {
+        void root._revision;
+        return Hyprland.monitors ? Hyprland.monitors.values : [];
+    }
+    readonly property var workspaces: {
+        void root._revision;
+        return Hyprland.workspaces ? Hyprland.workspaces.values : [];
+    }
     readonly property var _rawToplevels: Hyprland.toplevels ? Hyprland.toplevels.values : []
     readonly property var toplevels: {
         void root._revision;
         return ToplevelModel.filterLiveHyprlandToplevels(_rawToplevels, root._closedAddresses);
     }
-    readonly property var focusedMonitor: Hyprland.focusedMonitor
-    readonly property var activeWorkspace: Hyprland.focusedWorkspace
+    readonly property var focusedMonitor: {
+        void root._revision;
+        return Hyprland.focusedMonitor;
+    }
+    readonly property var activeWorkspace: {
+        void root._revision;
+        return Hyprland.focusedWorkspace;
+    }
     readonly property var activeToplevel: {
         void root._revision;
         if (!root._hasFocusedWindow) return null;
@@ -104,10 +116,8 @@ Scope {
                 root._hasFocusedWindow = String(event.data !== undefined && event.data !== null ? event.data : "").trim().length > 0;
                 root._revision++;
             } else if (evName === "activewindow") {
-                if (String(event.data || "").trim() === ",") {
-                    root._hasFocusedWindow = false;
-                    root._revision++;
-                }
+                root._hasFocusedWindow = (String(event.data || "").trim() !== "," && String(event.data || "").trim().length > 0);
+                root._revision++;
             }
             if (evName === "changefloatingmode") {
                 const evData = (event && event.data !== undefined && event.data !== null) ? String(event.data) : "";
@@ -154,6 +164,7 @@ Scope {
                     }
                     root._closedAddresses = nextClosed;
                 }
+                root._hasFocusedWindow = true;
                 root._refreshToplevels();
                 root._revision++;
             } else if (evName === "movewindow"
@@ -166,6 +177,9 @@ Scope {
                     || evName === "activewindowv2"
                     || evName === "workspace"
                     || evName === "workspacev2") {
+                if (evName === "workspace" || evName === "workspacev2") {
+                    root._revision++;
+                }
                 _refreshRequestTimer.interval = 35;
                 _refreshRequestTimer.restart();
             }

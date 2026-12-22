@@ -169,6 +169,8 @@ Scope {
                     root.dockRevealProgress = 0;
                     gestureZone._resetDragMetrics();
                     gestureZone._resetPillVisual();
+                    bottomLeftCornerZone._triggered = false;
+                    bottomRightCornerZone._triggered = false;
                 }
 
                 function _updateDrag(dx, dy) {

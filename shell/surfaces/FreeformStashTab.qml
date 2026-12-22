@@ -26,6 +26,7 @@ PanelWindow {
     readonly property var appInfo: (appRegistry && entryAppId) ? appRegistry.byId(entryAppId) : null
 
     visible: stashedCount > 0 && !root.gameModeSuppressTouch
+    onVisibleChanged: unstashSwipeDrag._triggered = false
 
     anchors {
         left: onLeftEdge
