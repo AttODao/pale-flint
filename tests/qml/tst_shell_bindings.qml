@@ -1261,4 +1261,44 @@ TestCase {
         verify(dockSrc.indexOf("mask: dockWindow.dragRevealing ? emptyDragRevealMask : null") >= 0,
                "Dock.qml dockWindow must apply emptyDragRevealMask while dragRevealing");
     }
+
+    function test_emptyWorkspaceActiveToplevelAndHomeGameModeInvariants() {
+        const hyprSrc = _readRelativeFile("../../shell/compositor/HyprlandAdapter.qml");
+        verify(hyprSrc.length > 0, "Failed to read shell/compositor/HyprlandAdapter.qml");
+        verify(hyprSrc.indexOf("property bool _hasFocusedWindow: true") >= 0,
+               "HyprlandAdapter.qml must define _hasFocusedWindow");
+        verify(hyprSrc.indexOf("evName === \"activewindowv2\"") >= 0
+               && hyprSrc.indexOf("root._hasFocusedWindow = String(event.data !== undefined && event.data !== null ? event.data : \"\").trim().length > 0;") >= 0,
+               "HyprlandAdapter.qml must update _hasFocusedWindow on activewindowv2");
+        verify(hyprSrc.indexOf("evName === \"activewindow\"") >= 0
+               && hyprSrc.indexOf("String(event.data || \"\").trim() === \",\"") >= 0
+               && hyprSrc.indexOf("root._hasFocusedWindow = false;") >= 0,
+               "HyprlandAdapter.qml must clear _hasFocusedWindow on empty activewindow");
+        verify(hyprSrc.indexOf("if (!root._hasFocusedWindow) return null;") >= 0,
+               "HyprlandAdapter.qml activeToplevel must return null when !_hasFocusedWindow");
+        verify(hyprSrc.indexOf("norm.workspaceId !== root.activeWorkspace.id") >= 0
+               && hyprSrc.indexOf("!norm.pinned") >= 0,
+               "HyprlandAdapter.qml activeToplevel must reject non-pinned off-workspace toplevels");
+
+        const gameModeSrc = _readRelativeFile("../../shell/services/GameModeService.qml");
+        verify(gameModeSrc.length > 0, "Failed to read shell/services/GameModeService.qml");
+        verify(gameModeSrc.indexOf("property bool isHomeVisible: false") >= 0,
+               "GameModeService.qml must define isHomeVisible property");
+        verify(gameModeSrc.indexOf("enabled && autoEligible && !isHomeVisible && Policy.shouldAutoActivate(") >= 0,
+               "GameModeService.qml must gate autoActive on !isHomeVisible");
+
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.length > 0, "Failed to read shell/shell.qml");
+        const gmBlocks = _extractNamedBlocks(shellSrc, "GameModeService");
+        let gmBlock = "";
+        for (let i = 0; i < gmBlocks.length; i++) {
+            if (gmBlocks[i].indexOf("id: gameModeSvc") >= 0) {
+                gmBlock = gmBlocks[i];
+                break;
+            }
+        }
+        verify(gmBlock.length > 0, "shell.qml must define GameModeService { id: gameModeSvc }");
+        verify(gmBlock.indexOf("isHomeVisible: root.isHomeVisible") >= 0,
+               "shell.qml must wire isHomeVisible: root.isHomeVisible onto gameModeSvc");
+    }
 }

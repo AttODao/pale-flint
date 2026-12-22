@@ -13,6 +13,7 @@ QtObject {
     id: root
 
     property var _guardState: Policy.createState()
+    property bool isHomeVisible: false
 
     readonly property bool enabled: !Config.tablet || !Config.tablet.gameMode || Config.tablet.gameMode.enable !== false
     readonly property bool manualActive: !!(Config.tablet && Config.tablet.gameModeManual === true)
@@ -31,7 +32,7 @@ QtObject {
     readonly property bool desktopAutoEnable: !!(Config.tablet && Config.tablet.gameMode && Config.tablet.gameMode.desktopAutoEnable === true)
     readonly property bool autoEligible: Profile.isTablet || desktopAutoEnable
 
-    readonly property bool autoActive: enabled && autoEligible && Policy.shouldAutoActivate(CompositorAdapter.activeToplevel, {
+    readonly property bool autoActive: enabled && autoEligible && !isHomeVisible && Policy.shouldAutoActivate(CompositorAdapter.activeToplevel, {
         enabled: enabled,
         autoAppPatterns: autoAppPatterns,
         autoOnFullscreen: autoOnFullscreen

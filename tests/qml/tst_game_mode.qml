@@ -46,6 +46,7 @@ TestCase {
                 { address: "0x5", appId: "com.SEGA.pjsekai", title: "Project SEKAI", lastIpcObject: { "class": "com.SEGA.pjsekai", contentType: 3 }, fullscreen: false, focused: false }
             ]
         });
+        svc.isHomeVisible = false;
         svc.resetGuard();
         armedSpy.clear();
     }
@@ -403,5 +404,31 @@ TestCase {
         compare(armedSpy.count, 2);
         verify(svc.checkEdgeGesture("recents:toggle", 7500));
         compare(armedSpy.count, 2);
+    }
+
+    function test_isHomeVisible_clears_autoActive_even_with_game_toplevel() {
+        // Focus a game window (Arcaea) -> autoActive & suppressTouchGestures engage.
+        CompositorAdapter.focusToplevel("0x2");
+        verify(svc.autoActive);
+        verify(svc.active);
+        verify(svc.suppressTouchGestures);
+
+        // Returning to HomeScreen suppresses autoActive even if activeToplevel is stale.
+        svc.isHomeVisible = true;
+        verify(!svc.autoActive);
+        verify(!svc.active);
+        verify(!svc.suppressTouchGestures);
+
+        // Same for contentType="game" window (Phigros).
+        CompositorAdapter.focusToplevel("0x4");
+        verify(!svc.autoActive);
+        verify(!svc.active);
+        verify(!svc.suppressTouchGestures);
+
+        // Leaving HomeScreen restores autoActive for the focused game window.
+        svc.isHomeVisible = false;
+        verify(svc.autoActive);
+        verify(svc.active);
+        verify(svc.suppressTouchGestures);
     }
 }

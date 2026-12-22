@@ -409,6 +409,7 @@ ShellRoot {
 
     GameModeService {
         id: gameModeSvc
+        isHomeVisible: root.isHomeVisible
         onDoubleSwipeArmed: function(action, hintText) {
             osdOverlay.show("󰊗", hintText, 0, false, false);
         }

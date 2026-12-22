@@ -23,8 +23,19 @@ Scope {
     readonly property var activeWorkspace: Hyprland.focusedWorkspace
     readonly property var activeToplevel: {
         void root._revision;
+        if (!root._hasFocusedWindow) return null;
         const norm = ToplevelModel.normalizeToplevel(Hyprland.activeToplevel);
-        return ToplevelModel.isLiveHyprlandToplevel(norm, root._closedAddresses) ? norm : null;
+        if (!ToplevelModel.isLiveHyprlandToplevel(norm, root._closedAddresses)) return null;
+        if (root.activeWorkspace
+                && typeof root.activeWorkspace.id === "number"
+                && root.activeWorkspace.id > 0
+                && norm
+                && norm.workspaceId > 0
+                && norm.workspaceId !== root.activeWorkspace.id
+                && !norm.pinned) {
+            return null;
+        }
+        return norm;
     }
 
     signal stateUpdated()
@@ -35,6 +46,7 @@ Scope {
     signal futabaSplitChanged(bool split)
 
     property int _revision: 0
+    property bool _hasFocusedWindow: true
     property var _knownAddresses: ({})
     property var _closedAddresses: ({})
     property var _floatingMirror: ({})
@@ -88,6 +100,15 @@ Scope {
         target: Hyprland
         function onRawEvent(event) {
             const evName = (event && event.name) ? String(event.name) : "";
+            if (evName === "activewindowv2") {
+                root._hasFocusedWindow = String(event.data !== undefined && event.data !== null ? event.data : "").trim().length > 0;
+                root._revision++;
+            } else if (evName === "activewindow") {
+                if (String(event.data || "").trim() === ",") {
+                    root._hasFocusedWindow = false;
+                    root._revision++;
+                }
+            }
             if (evName === "changefloatingmode") {
                 const evData = (event && event.data !== undefined && event.data !== null) ? String(event.data) : "";
                 const parts = evData.split(",");
