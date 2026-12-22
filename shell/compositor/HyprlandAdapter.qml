@@ -221,6 +221,12 @@ Scope {
         if (typeof Hyprland.refreshToplevels === "function") {
             Hyprland.refreshToplevels();
         }
+        if (typeof Hyprland.refreshMonitors === "function") {
+            Hyprland.refreshMonitors();
+        }
+        if (typeof Hyprland.refreshWorkspaces === "function") {
+            Hyprland.refreshWorkspaces();
+        }
         _refreshBumpTimer.restart();
     }
 

@@ -16,6 +16,7 @@ QtObject {
 
     property bool isHomeVisible: false
     property bool hasCoveringWindow: false
+    property bool gameModeSuppressTouch: false
     property bool peeking: false
     property bool pointerHovered: false
     property int peekGeneration: 0
@@ -63,12 +64,15 @@ QtObject {
         return [];
     }
 
-    readonly property bool isOverlayPeek: enabled && (
+    readonly property bool isOverlayPeek: enabled && !(gameModeSuppressTouch && !isHomeVisible) && (
         (Profile.isTabletFullscreen && !isHomeVisible && peeking)
         || (Profile.isTabletWindowed && smartAutoHide && hasCoveringWindow && peeking)
     )
     readonly property bool isVisible: {
         if (!enabled) {
+            return false;
+        }
+        if (gameModeSuppressTouch && !isHomeVisible) {
             return false;
         }
         if (Profile.isTabletWindowed) {

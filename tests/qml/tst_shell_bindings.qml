@@ -164,8 +164,37 @@ TestCase {
         verify(stashSrc.indexOf("visible: stashedCount > 0 && !root.gameModeSuppressTouch") >= 0,
                "FreeformStashTab must hide when gameModeSuppressTouch is true");
 
+        const dockSrc = _readRelativeFile("../../shell/surfaces/Dock.qml");
+        verify(dockSrc.indexOf("property bool gameModeSuppressTouch: false") >= 0,
+               "Dock must expose gameModeSuppressTouch");
+        verify(dockSrc.indexOf("onGameModeSuppressTouchChanged:") >= 0,
+               "Dock must react to gameModeSuppressTouch changes by hiding active peek");
+        verify(dockSrc.indexOf("gameModeSuppressTouch: root.gameModeSuppressTouch") >= 0,
+               "Dock must pass gameModeSuppressTouch into DockController");
+        const wsIdx = dockSrc.indexOf("readonly property int activeWorkspaceId:");
+        verify(wsIdx >= 0, "Dock must define activeWorkspaceId");
+        const wsBlock = dockSrc.slice(wsIdx, wsIdx + 550);
+        verify(wsBlock.indexOf("const activeWs = CompositorAdapter.activeWorkspace;") >= 0,
+               "Dock activeWorkspaceId must reactively read CompositorAdapter.activeWorkspace");
+        verify(wsBlock.indexOf("const focusedMon = CompositorAdapter.focusedMonitor;") >= 0,
+               "Dock activeWorkspaceId must read CompositorAdapter.focusedMonitor");
+
+        const hyprSrc = _readRelativeFile("../../shell/compositor/HyprlandAdapter.qml");
+        const refreshIdx = hyprSrc.indexOf("function _refreshToplevels()");
+        verify(refreshIdx >= 0, "HyprlandAdapter must define _refreshToplevels()");
+        const refreshBlock = hyprSrc.slice(refreshIdx, refreshIdx + 400);
+        verify(refreshBlock.indexOf("Hyprland.refreshMonitors") >= 0,
+               "HyprlandAdapter._refreshToplevels must refresh monitors when available");
+        verify(refreshBlock.indexOf("Hyprland.refreshWorkspaces") >= 0,
+               "HyprlandAdapter._refreshToplevels must refresh workspaces when available");
+
         verify(shellSrc.indexOf("gameModeSuppressTouch: gameModeSvc.suppressTouchGestures") >= 0,
                "shell.qml must wire gameModeSuppressTouch: gameModeSvc.suppressTouchGestures");
+        const dockInstIdx = shellSrc.indexOf("Dock {");
+        verify(dockInstIdx >= 0, "shell.qml must instantiate Dock");
+        const dockInstBlock = shellSrc.slice(dockInstIdx, dockInstIdx + 450);
+        verify(dockInstBlock.indexOf("gameModeSuppressTouch: gameModeSvc.suppressTouchGestures") >= 0,
+               "shell.qml must pass gameModeSuppressTouch: gameModeSvc.suppressTouchGestures to Dock");
 
         const recentsIdx = shellSrc.indexOf("\"recents\": {");
         verify(recentsIdx >= 0, "shell.qml _overlayRegistry must define recents");

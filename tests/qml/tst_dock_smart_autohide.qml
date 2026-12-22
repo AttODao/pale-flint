@@ -16,6 +16,7 @@ TestCase {
         Profile.hardwareInputAttached = false;
         dockCtrl.isHomeVisible = false;
         dockCtrl.hasCoveringWindow = false;
+        dockCtrl.gameModeSuppressTouch = false;
         dockCtrl.hide();
         dockCtrl.pointerHovered = false;
     }
@@ -133,5 +134,43 @@ TestCase {
 
         dockCtrl.dismissOutside();
         verify(!dockCtrl.isVisible);
+    }
+
+    function test_gameModeSuppressTouchForceHidesDockOffHome() {
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: { displayMode: "fullscreen", navBarMode: "gestures" },
+            dock: { enabled: true, smartAutoHide: true }
+        });
+
+        // Stale hasCoveringWindow=false or active peeking must still be hidden in game mode off Home.
+        dockCtrl.isHomeVisible = false;
+        dockCtrl.hasCoveringWindow = false;
+        verify(dockCtrl.isVisible);
+
+        dockCtrl.gameModeSuppressTouch = true;
+        verify(!dockCtrl.isVisible);
+        verify(!dockCtrl.isOverlayPeek);
+
+        dockCtrl.peek();
+        verify(dockCtrl.peeking);
+        verify(!dockCtrl.isVisible);
+        verify(!dockCtrl.isOverlayPeek);
+
+        // Tablet windowed mode also stays hidden when gameModeSuppressTouch is true off Home.
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: { displayMode: "windowed", navBarMode: "gestures" },
+            dock: { enabled: true, smartAutoHide: true }
+        });
+        dockCtrl.hasCoveringWindow = false;
+        verify(!dockCtrl.isVisible);
+        dockCtrl.hasCoveringWindow = true;
+        verify(!dockCtrl.isVisible);
+        verify(!dockCtrl.isOverlayPeek);
+
+        // Returning to Home allows the Dock to show again.
+        dockCtrl.isHomeVisible = true;
+        verify(dockCtrl.isVisible);
     }
 }

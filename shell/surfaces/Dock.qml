@@ -29,7 +29,14 @@ Scope {
     property var tabletWindowService: null
     property var slideOverService: null
     property bool isHomeVisible: false
+    property bool gameModeSuppressTouch: false
     property real dragRevealProgress: 0
+
+    onGameModeSuppressTouchChanged: {
+        if (gameModeSuppressTouch) {
+            ctrl.hide();
+        }
+    }
 
     readonly property string outputName: (targetScreen && targetScreen.name) ? String(targetScreen.name) : ""
     readonly property var monitorLayout: MonitorLayout.resolveMonitorConfig(
@@ -86,7 +93,17 @@ Scope {
     }
 
     readonly property int activeWorkspaceId: {
+        const activeWs = CompositorAdapter.activeWorkspace;
+        const focusedMon = CompositorAdapter.focusedMonitor;
         const mons = CompositorAdapter.monitors;
+        const monCount = ListUtil.isListLike(mons) ? mons.length : 0;
+        if (activeWs && typeof activeWs.id === "number"
+                && (root.outputName.length === 0
+                    || !focusedMon
+                    || String(focusedMon.name || "") === root.outputName
+                    || monCount <= 1)) {
+            return activeWs.id;
+        }
         if (ListUtil.isListLike(mons) && root.outputName.length > 0) {
             for (let i = 0; i < mons.length; i++) {
                 const m = mons[i];
@@ -95,14 +112,15 @@ Scope {
                 }
             }
         }
-        return (CompositorAdapter.activeWorkspace && typeof CompositorAdapter.activeWorkspace.id === "number")
-            ? CompositorAdapter.activeWorkspace.id
+        return (activeWs && typeof activeWs.id === "number")
+            ? activeWs.id
             : -1;
     }
 
     DockController {
         id: ctrl
         isHomeVisible: root.isHomeVisible
+        gameModeSuppressTouch: root.gameModeSuppressTouch
         hasCoveringWindow: ctrl.computeHasCoveringWindow(
             CompositorAdapter.toplevels,
             root.activeWorkspaceId,

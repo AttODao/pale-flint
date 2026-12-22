@@ -1242,6 +1242,7 @@ ShellRoot {
             tabletWindowService: tabletWindowSvc
             slideOverService: slideOverSvc
             isHomeVisible: root.isHomeVisible
+            gameModeSuppressTouch: gameModeSvc.suppressTouchGestures
             dragRevealProgress: navBar.dockRevealProgress
             onOverlayPeekingChanged: root._syncDockPeekState()
             onLauncherRequested: ipcRouter.launcherOpen("apps")
