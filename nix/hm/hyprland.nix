@@ -344,6 +344,8 @@ let
         opacity = 1.0
         corner_style = chamfer
         show_on_lock = false
+        auto_show = ${lib.boolToString cfg.tablet.osk.autoShow}
+        auto_hide_delay_ms = ${toString cfg.tablet.osk.hideDelayMs}
         edge_margin = 36
         colors_file = ~/.config/futaba/colors.conf
       }
@@ -376,6 +378,8 @@ let
             opacity = 1.0,
             corner_style = "chamfer",
             show_on_lock = false,
+            auto_show = ${lib.boolToString cfg.tablet.osk.autoShow},
+            auto_hide_delay_ms = ${toString cfg.tablet.osk.hideDelayMs},
             edge_margin = 36,
             colors_file = "~/.config/futaba/colors.conf",
           }''

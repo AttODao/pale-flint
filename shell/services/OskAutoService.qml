@@ -27,6 +27,8 @@ Scope {
     property bool dpmsOff: false
     property bool lockActive: false
     property bool _lastEffectiveFocused: false
+    property var _lastSyncedFutabaAutoShow: null
+    property bool _lastNativeFutabaAutoShowDesired: false
     // Optional test hook: function(argv) -> void. When null, spawns Quickshell.Io.Process.
     property var externalCommandRunner: null
 
@@ -47,18 +49,29 @@ Scope {
     readonly property bool effectiveFocused: !suppressed && (
         builtinActive ? _shellInputFocused : (_externalFocused || _shellInputFocused)
     )
+    readonly property bool oskVisible: !suppressed && !dpmsOff && !lockActive && !!(policyState && policyState.visible)
     readonly property bool autoShowEnabled: !Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false
     readonly property bool hideOnPhysicalKeyboard: !Config.tablet || !Config.tablet.osk || Config.tablet.osk.hideOnPhysicalKeyboard !== false
+    readonly property bool nativeFutabaAutoShowDesired: Profile.isTabletDevice
+        && effectiveBackend === "futaba"
+        && autoShowEnabled
+        && !(hideOnPhysicalKeyboard && Profile.hardwareInputAttached)
     readonly property int hideDelayMs: (Config.tablet && Config.tablet.osk && typeof Config.tablet.osk.hideDelayMs === "number" && Config.tablet.osk.hideDelayMs >= 0)
         ? Config.tablet.osk.hideDelayMs
         : Policy.DEFAULT_HIDE_DELAY_MS
     readonly property bool watcherActive: Profile.isTabletDevice
         && autoShowEnabled
+        && !(hideOnPhysicalKeyboard && Profile.hardwareInputAttached)
         && !dpmsOff
         && !lockActive
         && effectiveBackend !== "builtin"
 
     signal oskFocusChanged(bool focused)
+
+    Component.onCompleted: {
+        root._lastNativeFutabaAutoShowDesired = root.nativeFutabaAutoShowDesired;
+        root._syncFutabaAutoShow();
+    }
 
     Connections {
         target: CompositorAdapter
@@ -68,6 +81,25 @@ Scope {
             const res = Policy.onExternalVisibilityChanged(root.policyState, !!visible);
             root.policyState = res.state;
         }
+        function onFutabaProbedChanged() {
+            root._syncFutabaAutoShow();
+        }
+        function onConfigReloaded() {
+            root._lastSyncedFutabaAutoShow = null;
+            root._syncFutabaAutoShow();
+        }
+    }
+
+    function _syncFutabaAutoShow() {
+        if (!CompositorAdapter.futabaProbed || root.effectiveBackend !== "futaba") {
+            return;
+        }
+        const desired = root.nativeFutabaAutoShowDesired;
+        if (desired === root._lastSyncedFutabaAutoShow) {
+            return;
+        }
+        CompositorAdapter.setFutabaAutoShow(desired);
+        root._lastSyncedFutabaAutoShow = desired;
     }
 
     function setAutoShow(enabled) {
@@ -231,7 +263,21 @@ Scope {
         if (!builtinActive) {
             root._builtinManualOpen = false;
         }
+        root._syncFutabaAutoShow();
         root._syncFocus(Date.now());
+    }
+
+    onNativeFutabaAutoShowDesiredChanged: {
+        const prevDesired = root._lastNativeFutabaAutoShowDesired;
+        const desired = root.nativeFutabaAutoShowDesired;
+        root._lastNativeFutabaAutoShowDesired = desired;
+        if (prevDesired && !desired && root.effectiveBackend === "futaba"
+                && root.policyState && root.policyState.visible) {
+            hideTimer.stop();
+            root.policyState = Policy.onSuppressed(root.policyState).state;
+            root._dispatchBackendAction("hide");
+        }
+        root._syncFutabaAutoShow();
     }
 
     onWatcherActiveChanged: {
@@ -245,10 +291,13 @@ Scope {
         if (root.suppressed) {
             hideTimer.stop();
             const wasFocused = root._lastEffectiveFocused;
+            const wasVisible = !!(root.policyState && root.policyState.visible);
             root._lastEffectiveFocused = false;
             root._builtinManualOpen = false;
             root.policyState = Policy.onSuppressed(root.policyState).state;
-            root._dispatchBackendAction("hide");
+            if (wasVisible || wasFocused) {
+                root._dispatchBackendAction("hide");
+            }
             if (wasFocused) {
                 root.oskFocusChanged(false);
             }

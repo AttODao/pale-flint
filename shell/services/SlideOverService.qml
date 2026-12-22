@@ -42,7 +42,7 @@ QtObject {
     readonly property int configuredOskInsetPx: (Config.tablet && Config.tablet.osk && typeof Config.tablet.osk.insetPx === "number" && Config.tablet.osk.insetPx >= 0)
         ? Math.round(Config.tablet.osk.insetPx)
         : Model.DEFAULT_OSK_INSET_PX
-    readonly property int oskInsetPx: (oskAutoService && oskAutoService.effectiveFocused && !Profile.hardwareInputAttached)
+    readonly property int oskInsetPx: (oskAutoService && (oskAutoService.effectiveFocused || oskAutoService.oskVisible) && !Profile.hardwareInputAttached)
         ? configuredOskInsetPx
         : 0
     readonly property int showToggleDebounceMs: 250
@@ -67,7 +67,11 @@ QtObject {
 
     property Connections _oskConn: Connections {
         target: root.oskAutoService
+        ignoreUnknownSignals: true
         function onEffectiveFocusedChanged() {
+            root._relayoutIfVisible();
+        }
+        function onOskVisibleChanged() {
             root._relayoutIfVisible();
         }
     }

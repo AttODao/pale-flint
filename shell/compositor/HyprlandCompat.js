@@ -549,6 +549,14 @@ function oskCommandArgv(action, mode) {
     return ["hyprctl", "eval", "hl.plugin.futaba." + normalized + "()"];
 }
 
+function futabaAutoShowArgv(enabled, mode) {
+    var on = !!enabled;
+    if (normalizeIpcMode(mode) === "legacy") {
+        return ["hyprctl", "keyword", "plugin:futaba:auto_show", on ? "1" : "0"];
+    }
+    return ["hyprctl", "eval", "hl.config({ plugin = { futaba = { auto_show = " + (on ? "true" : "false") + " } } })"];
+}
+
 function parseFutabaLoadedFromPluginsJson(rawJson) {
     if (rawJson === null || rawJson === undefined) return false;
     var text = String(rawJson).trim();

@@ -16,6 +16,7 @@ TestCase {
     QtObject {
         id: mockOsk
         property bool effectiveFocused: false
+        property bool oskVisible: false
     }
 
     function init() {
@@ -49,6 +50,7 @@ TestCase {
         svc.topBarInsetOverride = undefined;
         svc.oskAutoService = null;
         mockOsk.effectiveFocused = false;
+        mockOsk.oskVisible = false;
         svc.reset();
     }
 
@@ -302,6 +304,18 @@ TestCase {
 
         // Hiding OSK restores full drawer height smoothly.
         mockOsk.effectiveFocused = false;
+        compare(svc.oskInsetPx, 0);
+        compare(svc.drawerRect.height, fullH);
+
+        // Native futaba oskVisible drives inset even when effectiveFocused is false.
+        mockOsk.oskVisible = true;
+        compare(svc.oskInsetPx, 300);
+        verify(svc.drawerRect.height < fullH);
+        Profile.hardwareInputAttached = true;
+        compare(svc.oskInsetPx, 0);
+        Profile.hardwareInputAttached = false;
+        compare(svc.oskInsetPx, 300);
+        mockOsk.oskVisible = false;
         compare(svc.oskInsetPx, 0);
         compare(svc.drawerRect.height, fullH);
     }

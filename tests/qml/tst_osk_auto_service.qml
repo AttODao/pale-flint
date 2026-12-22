@@ -42,6 +42,16 @@ Item {
             return out;
         }
 
+        function _futabaAutoShowCommands() {
+            const out = [];
+            for (let i = 0; i < adapter.commandLog.length; i++) {
+                if (adapter.commandLog[i].command === "setFutabaAutoShow") {
+                    out.push(adapter.commandLog[i].args.enabled);
+                }
+            }
+            return out;
+        }
+
         function _resetState() {
             Config.resetToDefaults();
             Config.loadConfigObject({
@@ -79,6 +89,8 @@ Item {
             oskAutoService._builtinManualOpen = false;
             oskAutoService._shellInputFocused = false;
             oskAutoService._lastEffectiveFocused = false;
+            oskAutoService._lastSyncedFutabaAutoShow = null;
+            oskAutoService._lastNativeFutabaAutoShowDesired = oskAutoService.nativeFutabaAutoShowDesired;
             oskAutoService.externalCommandRunner = null;
             oskAutoService.policyState = ({
                 focused: false,
@@ -89,6 +101,7 @@ Item {
             });
             sampleInput.text = "";
             sampleInput.acceptedCount = 0;
+            adapter.futabaAutoShow = null;
             adapter.commandLog = [];
             focusSpy.clear();
         }
@@ -267,6 +280,123 @@ Item {
             compare(dispatched[1][0], "busctl");
             compare(dispatched[1][dispatched[1].length - 1], "false");
             compare(_oskCommands().length, 0);
+        }
+
+        function test_native_futaba_auto_show_sync_and_reload() {
+            adapter.futabaLoaded = true;
+            adapter.futabaProbed = false;
+            oskAutoService._lastSyncedFutabaAutoShow = null;
+            adapter.commandLog = [];
+
+            // No sync before futabaProbed becomes true.
+            oskAutoService._syncFutabaAutoShow();
+            compare(_futabaAutoShowCommands(), []);
+
+            // Probing completes -> syncs true immediately.
+            adapter.futabaProbed = true;
+            compare(_futabaAutoShowCommands(), [true]);
+            compare(adapter.futabaAutoShow, true);
+
+            // Redundant call is deduplicated.
+            adapter.commandLog = [];
+            oskAutoService._syncFutabaAutoShow();
+            compare(_futabaAutoShowCommands(), []);
+
+            // Simulate native futaba visible while watcher exited (no _externalFocused).
+            adapter.futabaVisibilityChanged(true);
+            verify(oskAutoService.oskVisible);
+            verify(!oskAutoService.effectiveFocused);
+
+            // Disabling autoShow syncs false, hides visible OSK, and clears oskVisible.
+            adapter.commandLog = [];
+            oskAutoService.setAutoShow(false);
+            compare(_futabaAutoShowCommands(), [false]);
+            compare(adapter.futabaAutoShow, false);
+            compare(_oskCommands(), ["hide"]);
+            verify(!oskAutoService.oskVisible);
+            compare(oskAutoService.watcherActive, false);
+
+            // configReloaded resets cache and immediately re-syncs current desired state (false).
+            adapter.commandLog = [];
+            adapter.configReloaded();
+            compare(_futabaAutoShowCommands(), [false]);
+
+            // Re-enabling autoShow syncs true again.
+            adapter.commandLog = [];
+            oskAutoService.setAutoShow(true);
+            compare(_futabaAutoShowCommands(), [true]);
+            compare(adapter.futabaAutoShow, true);
+            compare(oskAutoService.watcherActive, true);
+
+            // Physical keyboard attached while futaba is visible pauses watcher, syncs false, and hides OSK.
+            adapter.futabaVisibilityChanged(true);
+            verify(oskAutoService.oskVisible);
+            adapter.commandLog = [];
+            Profile.hardwareInputAttached = true;
+            compare(oskAutoService.nativeFutabaAutoShowDesired, false);
+            compare(oskAutoService.watcherActive, false);
+            compare(_futabaAutoShowCommands(), [false]);
+            compare(_oskCommands(), ["hide"]);
+            verify(!oskAutoService.oskVisible);
+
+            // configReloaded preserves physical-keyboard suppression.
+            adapter.commandLog = [];
+            adapter.configReloaded();
+            compare(_futabaAutoShowCommands(), [false]);
+
+            // Detaching keyboard restores auto_show and watcher.
+            adapter.commandLog = [];
+            Profile.hardwareInputAttached = false;
+            compare(oskAutoService.nativeFutabaAutoShowDesired, true);
+            compare(oskAutoService.watcherActive, true);
+            compare(_futabaAutoShowCommands(), [true]);
+        }
+
+        function test_osk_visible_reflects_futaba_events_and_guards() {
+            adapter.futabaLoaded = true;
+            verify(!oskAutoService.oskVisible);
+
+            adapter.futabaVisibilityChanged(true);
+            verify(oskAutoService.oskVisible);
+            verify(!oskAutoService.effectiveFocused);
+
+            oskAutoService.dpmsOff = true;
+            verify(!oskAutoService.oskVisible);
+            oskAutoService.dpmsOff = false;
+            verify(oskAutoService.oskVisible);
+
+            oskAutoService.lockActive = true;
+            verify(!oskAutoService.oskVisible);
+            oskAutoService.lockActive = false;
+            verify(oskAutoService.oskVisible);
+
+            adapter.futabaVisibilityChanged(false);
+            verify(!oskAutoService.oskVisible);
+        }
+
+        function test_suppressed_skips_hide_when_already_hidden_but_hides_when_visible() {
+            adapter.futabaLoaded = true;
+            verify(!oskAutoService.policyState.visible);
+            verify(!oskAutoService._lastEffectiveFocused);
+            adapter.commandLog = [];
+            focusSpy.clear();
+
+            // Already hidden and unfocused -> no spurious hide command.
+            oskAutoService.suppressed = true;
+            compare(_oskCommands(), []);
+            compare(focusSpy.count, 0);
+
+            oskAutoService.suppressed = false;
+            adapter.commandLog = [];
+
+            // Visible solely via native futaba>>visible,1 -> suppressed dispatches hide and clears oskVisible.
+            adapter.futabaVisibilityChanged(true);
+            verify(oskAutoService.oskVisible);
+            verify(!oskAutoService._lastEffectiveFocused);
+            oskAutoService.suppressed = true;
+            compare(_oskCommands(), ["hide"]);
+            verify(!oskAutoService.oskVisible);
+            verify(!oskAutoService.policyState.visible);
         }
     }
 }

@@ -16,6 +16,7 @@ TestCase {
     QtObject {
         id: mockOsk
         property bool effectiveFocused: false
+        property bool oskVisible: false
     }
 
     SignalSpy {
@@ -287,6 +288,16 @@ TestCase {
 
         Profile.hardwareInputAttached = false;
         mockOsk.effectiveFocused = false;
+
+        // Native futaba oskVisible drives inset even when effectiveFocused is false.
+        mockOsk.oskVisible = true;
+        compare(svc.oskInsetPx, 300);
+        Profile.hardwareInputAttached = true;
+        compare(svc.oskInsetPx, 0);
+        Profile.hardwareInputAttached = false;
+        compare(svc.oskInsetPx, 300);
+        mockOsk.oskVisible = false;
+        compare(svc.oskInsetPx, 0);
     }
 
     function test_configReloaded_resyncs_tablet_layout_style() {

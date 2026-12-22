@@ -25,6 +25,7 @@ QtObject {
     property var mockDevicesObj: null
     property bool futabaLoaded: false
     property bool futabaProbed: false
+    property var futabaAutoShow: null
 
     signal stateUpdated()
     signal toplevelOpened(var toplevel)
@@ -470,6 +471,11 @@ QtObject {
         var valid = (action === "toggle" || action === "show" || action === "hide" || action === "toggle_split" || action === "reset");
         var normalized = (action === "split") ? "toggle_split" : (valid ? action : "toggle");
         _record("oskCommand", { action: normalized });
+    }
+
+    function setFutabaAutoShow(enabled) {
+        futabaAutoShow = !!enabled;
+        _record("setFutabaAutoShow", { enabled: !!enabled });
     }
 
     function setTabletGaplessStyle(gapless) {

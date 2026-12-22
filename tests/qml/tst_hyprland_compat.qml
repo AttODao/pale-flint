@@ -214,6 +214,26 @@ TestCase {
         compare(HyprlandCompat.oskCommandArgv("split", "lua"), ["hyprctl", "eval", "hl.plugin.futaba.toggle_split()"]);
         compare(HyprlandCompat.oskCommandArgv("show", "legacy"), ["hyprctl", "dispatch", "futaba:show"]);
         compare(HyprlandCompat.oskCommandArgv("invalid", "legacy"), ["hyprctl", "dispatch", "futaba:toggle"]);
+        compare(
+            HyprlandCompat.futabaAutoShowArgv(true, "lua"),
+            ["hyprctl", "eval", "hl.config({ plugin = { futaba = { auto_show = true } } })"]
+        );
+        compare(
+            HyprlandCompat.futabaAutoShowArgv(false, "lua"),
+            ["hyprctl", "eval", "hl.config({ plugin = { futaba = { auto_show = false } } })"]
+        );
+        compare(
+            HyprlandCompat.futabaAutoShowArgv(true),
+            ["hyprctl", "eval", "hl.config({ plugin = { futaba = { auto_show = true } } })"]
+        );
+        compare(
+            HyprlandCompat.futabaAutoShowArgv(true, "legacy"),
+            ["hyprctl", "keyword", "plugin:futaba:auto_show", "1"]
+        );
+        compare(
+            HyprlandCompat.futabaAutoShowArgv(false, "legacy"),
+            ["hyprctl", "keyword", "plugin:futaba:auto_show", "0"]
+        );
 
         // futaba plugin detection & socket2 event parsing
         verify(HyprlandCompat.parseFutabaLoadedFromPluginsJson('[{"name":"hyprgrass"},{"name":"futaba"}]'));
@@ -297,6 +317,7 @@ TestCase {
         verify(adapterSrc.indexOf("HyprlandCompat.DECORATION_KEYS") >= 0);
         verify(adapterSrc.indexOf("HyprlandCompat.detectIpcModeFromProbe") >= 0);
         verify(adapterSrc.indexOf("HyprlandCompat.oskDispatchExpr(normalized, _ipcMode)") >= 0);
+        verify(adapterSrc.indexOf("HyprlandCompat.futabaAutoShowArgv(!!enabled, _ipcMode)") >= 0);
         verify(adapterSrc.indexOf("rounding = 10") < 0);
 
         const greeterSrc = _readRelativeFile("../../shell/greeter.qml");

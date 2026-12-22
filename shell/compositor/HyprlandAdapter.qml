@@ -702,6 +702,12 @@ Scope {
         }
     }
 
+    function setFutabaAutoShow(enabled) {
+        const sig = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "";
+        if (!sig) return;
+        _runCmd(HyprlandCompat.futabaAutoShowArgv(!!enabled, _ipcMode));
+    }
+
     function _applyGaplessFromSnapshot() {
         const cmd = HyprlandCompat.tabletStyleCommand(true, _savedDecoration, _ipcMode);
         if (!cmd) return;

@@ -3198,6 +3198,22 @@ in
           };
         };
       };
+      futabaCustomOskHm = evalHm system {
+        programs.pale-flint = {
+          enable = true;
+          profile = "tablet";
+          tablet.osk = {
+            backend = "futaba";
+            futabaPackage = fakeFutabaPkg;
+            autoShow = false;
+            hideDelayMs = 400;
+          };
+          hyprland = {
+            enable = true;
+            format = "both";
+          };
+        };
+      };
       waydroidHm = evalHm system {
         programs.pale-flint = {
           enable = true;
@@ -3230,11 +3246,15 @@ in
         futabaCfg = futabaWiredHm.config.xdg.configFile."pale-flint/config.json".source;
         futabaConf = futabaWiredHm.config.xdg.configFile."pale-flint/hyprland.conf".text;
         futabaLua = futabaWiredHm.config.xdg.configFile."pale-flint/hyprland.lua".text;
+        futabaCustomConf = futabaCustomOskHm.config.xdg.configFile."pale-flint/hyprland.conf".text;
+        futabaCustomLua = futabaCustomOskHm.config.xdg.configFile."pale-flint/hyprland.lua".text;
         waydroidCfg = waydroidHm.config.xdg.configFile."pale-flint/config.json".source;
         legacyDlCfg = legacyDroidloomHm.config.xdg.configFile."pale-flint/config.json".source;
         passAsFile = [
           "futabaConf"
           "futabaLua"
+          "futabaCustomConf"
+          "futabaCustomLua"
         ];
       }
       ''
@@ -3252,6 +3272,8 @@ in
         grep -q 'opacity = 1\.0' "$futabaConfPath"
         grep -q 'corner_style = chamfer' "$futabaConfPath"
         grep -q 'show_on_lock = false' "$futabaConfPath"
+        grep -q 'auto_show = true' "$futabaConfPath"
+        grep -q 'auto_hide_delay_ms = 250' "$futabaConfPath"
         grep -q 'edge_margin = 36' "$futabaConfPath"
 
         grep -q 'libfutaba\.so' "$futabaLuaPath"
@@ -3259,8 +3281,16 @@ in
         grep -q 'opacity = 1\.0,' "$futabaLuaPath"
         grep -q 'corner_style = "chamfer",' "$futabaLuaPath"
         grep -q 'show_on_lock = false,' "$futabaLuaPath"
+        grep -q 'auto_show = true,' "$futabaLuaPath"
+        grep -q 'auto_hide_delay_ms = 250,' "$futabaLuaPath"
         grep -q 'edge_margin = 36,' "$futabaLuaPath"
         grep -q 'hl\.plugin\.load(M\.futaba_plugin)' "$futabaLuaPath"
+
+        luac -p "$futabaCustomLuaPath"
+        grep -q 'auto_show = false' "$futabaCustomConfPath"
+        grep -q 'auto_hide_delay_ms = 400' "$futabaCustomConfPath"
+        grep -q 'auto_show = false,' "$futabaCustomLuaPath"
+        grep -q 'auto_hide_delay_ms = 400,' "$futabaCustomLuaPath"
 
         # 3. Android provider generalization (waydroid default + legacy droidloom compat).
         jq -e '.tablet.android.enable == true and .tablet.android.provider == "waydroid" and .tablet.android.unitName == "waydroid-container.service"' "$waydroidCfg" > /dev/null
