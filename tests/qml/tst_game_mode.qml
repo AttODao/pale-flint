@@ -310,40 +310,98 @@ TestCase {
         verify(!svc.suppressTouchGestures);
     }
 
-    function test_suppress_touch_gestures_hard_blocks_edge_gestures() {
+    function test_suppress_touch_gestures_hard_blocks_non_escape_and_allows_double_swipe_escape() {
         // Default config has suppressTouchGestures: true.
         compare(Config.tablet.gameMode.suppressTouchGestures, true);
         verify(svc.suppressTouchGesturesConfig);
 
-        // Policy hard-blocks without arming when suppressTouchGestures is true.
-        var res1 = Policy.evaluateEdgeGesture(Policy.createState(), "dock:peek", 1000, 2500, {
-            active: true,
-            requireDoubleSwipe: true,
-            suppressTouchGestures: true
-        });
-        verify(!res1.allow);
-        verify(!res1.armed);
-        verify(res1.blocked);
-        compare(res1.state.armedAction, "");
+        // Escape action classifier.
+        verify(Policy.isGameEscapeAction("home:show"));
+        verify(Policy.isGameEscapeAction("recents:toggle"));
+        verify(!Policy.isGameEscapeAction("dock:peek"));
+        verify(!Policy.isGameEscapeAction("bar:peek"));
+        verify(!Policy.isGameEscapeAction("slideover:show"));
+        verify(!Policy.isGameEscapeAction("panel:notifications"));
+        verify(!Policy.isGameEscapeAction("panel:quick-settings"));
 
-        var res2 = Policy.evaluateEdgeGesture(res1.state, "dock:peek", 1200, 2500, {
-            active: true,
-            requireDoubleSwipe: true,
-            suppressTouchGestures: true
-        });
-        verify(!res2.allow);
-        verify(!res2.armed);
-        verify(res2.blocked);
+        // Policy hard-blocks all non-escape edge gestures without arming even on repeated swipes.
+        var blockedActions = [
+            "dock:peek",
+            "bar:peek",
+            "slideover:show",
+            "panel:notifications",
+            "panel:quick-settings",
+            "corner-bl",
+            "corner-br"
+        ];
+        for (var i = 0; i < blockedActions.length; i++) {
+            var act = blockedActions[i];
+            var r1 = Policy.evaluateEdgeGesture(Policy.createState(), act, 1000, 2500, {
+                active: true,
+                requireDoubleSwipe: true,
+                suppressTouchGestures: true
+            });
+            verify(!r1.allow, act + " must not allow on 1st swipe");
+            verify(!r1.armed, act + " must not arm on 1st swipe");
+            verify(r1.blocked, act + " must be hard-blocked on 1st swipe");
+            compare(r1.state.armedAction, "");
 
-        // Service hard-blocks repeated edge gestures and never emits doubleSwipeArmed.
+            var r2 = Policy.evaluateEdgeGesture(r1.state, act, 1200, 2500, {
+                active: true,
+                requireDoubleSwipe: true,
+                suppressTouchGestures: true
+            });
+            verify(!r2.allow, act + " must not allow on 2nd swipe");
+            verify(!r2.armed, act + " must not arm on 2nd swipe");
+            verify(r2.blocked, act + " must remain hard-blocked on 2nd swipe");
+        }
+
+        // Policy allows double-swipe confirmation for escape actions (home:show, recents:toggle)
+        // even when suppressTouchGestures is true.
+        var escapeActions = ["home:show", "recents:toggle"];
+        for (var j = 0; j < escapeActions.length; j++) {
+            var esc = escapeActions[j];
+            var e1 = Policy.evaluateEdgeGesture(Policy.createState(), esc, 2000, 2500, {
+                active: true,
+                requireDoubleSwipe: true,
+                suppressTouchGestures: true
+            });
+            verify(!e1.allow, esc + " 1st swipe should arm, not immediately allow");
+            verify(e1.armed, esc + " 1st swipe should arm");
+            verify(!e1.blocked, esc + " 1st swipe should not hard-block");
+            compare(e1.state.armedAction, esc);
+
+            var e2 = Policy.evaluateEdgeGesture(e1.state, esc, 2500, 2500, {
+                active: true,
+                requireDoubleSwipe: true,
+                suppressTouchGestures: true
+            });
+            verify(e2.allow, esc + " 2nd swipe within window should allow");
+            verify(!e2.armed, esc + " 2nd swipe should disarm");
+            compare(e2.state.armedAction, "");
+        }
+
+        // Service verifies both hard-block for non-escape actions and double-swipe escape
+        // while Game Mode + suppressTouchGestures are active.
         CompositorAdapter.focusToplevel("0x4");
         verify(svc.active);
         verify(svc.suppressTouchGestures);
         armedSpy.clear();
         verify(!svc.checkEdgeGesture("dock:peek", 5000));
         verify(!svc.checkEdgeGesture("dock:peek", 5300));
-        verify(!svc.checkEdgeGesture("home:show", 5600));
-        verify(!svc.checkEdgeGesture("home:show", 5900));
+        verify(!svc.checkEdgeGesture("bar:peek", 5400));
+        verify(!svc.checkEdgeGesture("panel:notifications", 5500));
+        verify(!svc.checkEdgeGesture("panel:quick-settings", 5600));
         compare(armedSpy.count, 0);
+
+        verify(!svc.checkEdgeGesture("home:show", 6000));
+        compare(armedSpy.count, 1);
+        verify(svc.checkEdgeGesture("home:show", 6400));
+        compare(armedSpy.count, 1);
+
+        verify(!svc.checkEdgeGesture("recents:toggle", 7000));
+        compare(armedSpy.count, 2);
+        verify(svc.checkEdgeGesture("recents:toggle", 7500));
+        compare(armedSpy.count, 2);
     }
 }

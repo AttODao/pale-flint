@@ -166,6 +166,12 @@ TestCase {
 
         verify(shellSrc.indexOf("gameModeSuppressTouch: gameModeSvc.suppressTouchGestures") >= 0,
                "shell.qml must wire gameModeSuppressTouch: gameModeSvc.suppressTouchGestures");
+
+        const recentsIdx = shellSrc.indexOf("\"recents\": {");
+        verify(recentsIdx >= 0, "shell.qml _overlayRegistry must define recents");
+        const recentsBlock = shellSrc.slice(recentsIdx, recentsIdx + 240);
+        verify(recentsBlock.indexOf("guardKey: \"recents:toggle\"") >= 0,
+               "shell.qml recents panel entry must set guardKey: \"recents:toggle\"");
     }
 
     function test_startupLockRestoreCheckWiring() {

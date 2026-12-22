@@ -22,6 +22,19 @@ var FULLSCREEN_GESTURE_ACTIONS = [
     "mru:switch"
 ];
 
+var GAME_ESCAPE_ACTIONS = [
+    "home:show",
+    "recents:toggle"
+];
+
+function isGameEscapeAction(action) {
+    var act = String(action || "").trim().toLowerCase();
+    for (var i = 0; i < GAME_ESCAPE_ACTIONS.length; i++) {
+        if (GAME_ESCAPE_ACTIONS[i] === act) return true;
+    }
+    return false;
+}
+
 function isFullscreenGestureAction(action) {
     var act = String(action || "").trim().toLowerCase();
     for (var i = 0; i < FULLSCREEN_GESTURE_ACTIONS.length; i++) {
@@ -106,7 +119,8 @@ function shouldAutoActivate(toplevel, options) {
 
 // Evaluate an edge-triggered gesture while Game Mode is active.
 // When suppressTouchGestures is true:
-//   - Hard-blocks immediately without arming double-swipe.
+//   - Escape actions (home:show, recents:toggle) fall through to double-swipe confirmation.
+//   - All other edge actions hard-block immediately without arming double-swipe.
 // When requireDoubleSwipe is true:
 //   - First swipe records { armedAction: action, armedAtMs: nowMs } and returns { allow: false, armed: true, state }.
 //   - Second matching swipe within windowMs returns { allow: true, armed: false, state: createState() }.
@@ -121,7 +135,7 @@ function evaluateEdgeGesture(state, action, nowMs, windowMs, options) {
     var act = String(action || "");
     var now = Number(nowMs || 0);
 
-    if (active && suppressTouchGestures) {
+    if (active && suppressTouchGestures && !isGameEscapeAction(act)) {
         return {
             allow: false,
             armed: false,

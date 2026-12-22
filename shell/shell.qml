@@ -597,7 +597,7 @@ ShellRoot {
         "recents": {
             item: recentsOverview,
             defaultTab: "",
-            guardKey: "",
+            guardKey: "recents:toggle",
             openFn: function(_tab) { recentsOverview.open(); },
             closeFn: function() { recentsOverview.close(); }
         },
