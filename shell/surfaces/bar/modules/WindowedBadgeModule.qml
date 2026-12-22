@@ -17,6 +17,9 @@ Item {
         : (isConvergedWindowed
             ? "CONVERGED"
             : (isWindowed ? "WINDOWED" : (isHome ? "HOME" : "FULL")))
+    readonly property string modeIcon: isLaptopOnTablet
+        ? "󰌢"
+        : (isWindowed ? "󰕮" : (isHome ? "󰋜" : "󰊓"))
     readonly property bool isMultitaskActive: isWindowed || isLaptopOnTablet
     readonly property bool moduleVisible: Profile.isTablet || isLaptopOnTablet
     readonly property bool canToggle: Profile.isTablet || isLaptopOnTablet
@@ -47,7 +50,9 @@ Item {
     InlayBadge {
         id: badge
         anchors.centerIn: parent
-        height: (Profile.isTablet || root.isLaptopOnTablet) ? 28 : 22
+        height: (Profile.isTablet || root.isLaptopOnTablet) ? 34 : 22
+        iconText: Profile.isPortrait ? "" : root.modeIcon
+        iconPixelSize: Theme.px(15)
         text: root.modeLabel
         active: root.isMultitaskActive
         showCornerNotch: root.isMultitaskActive
@@ -56,9 +61,9 @@ Item {
         chamferBL: false
         chamferBR: false
         chamferSize: Theme.chamferSm
-        fontPixelSize: Theme.px(10)
-        horizontalPadding: 8
-        verticalPadding: 3
+        fontPixelSize: Theme.px((Profile.isTablet || root.isLaptopOnTablet) ? 12 : 10)
+        horizontalPadding: (Profile.isTablet || root.isLaptopOnTablet) ? (Profile.isPortrait ? 8 : 10) : 8
+        verticalPadding: (Profile.isTablet || root.isLaptopOnTablet) ? 5 : 3
         borderColor: root.activeFocus ? Theme.focusRing : (root.isMultitaskActive ? Theme.chalkSurface : Theme.controlBorder)
         clickable: false
     }

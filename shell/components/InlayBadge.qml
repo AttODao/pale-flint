@@ -7,6 +7,8 @@ Item {
     id: root
 
     property string text: ""
+    property string iconText: ""
+    property int iconPixelSize: Theme.px(14)
     property bool active: false
     property bool showCornerNotch: true
     property bool chamferTL: false
@@ -28,10 +30,19 @@ Item {
 
     signal clicked()
 
+    readonly property bool _hasIcon: String(root.iconText || "").length > 0
+    readonly property int _iconGap: (root._hasIcon && root.displayText.length > 0) ? 5 : 0
+    readonly property real _contentImplicitWidth: root._hasIcon
+        ? (badgeIcon.implicitWidth + root._iconGap + badgeText.implicitWidth)
+        : badgeText.implicitWidth
+    readonly property real _contentImplicitHeight: root._hasIcon
+        ? Math.max(badgeIcon.implicitHeight, badgeText.implicitHeight)
+        : badgeText.implicitHeight
+
     implicitWidth: root.maxWidth > 0
-        ? Math.min(root.maxWidth, badgeText.implicitWidth + horizontalPadding * 2)
-        : (badgeText.implicitWidth + horizontalPadding * 2)
-    implicitHeight: Math.max(18, badgeText.implicitHeight + verticalPadding * 2)
+        ? Math.min(root.maxWidth, root._contentImplicitWidth + horizontalPadding * 2)
+        : (root._contentImplicitWidth + horizontalPadding * 2)
+    implicitHeight: Math.max(18, root._contentImplicitHeight + verticalPadding * 2)
 
     activeFocusOnTab: root.clickable && root.enabled && root.visible
     opacity: root.enabled ? 1.0 : 0.42
@@ -95,27 +106,45 @@ Item {
             }
         }
 
-        Text {
-            id: badgeText
-            objectName: "inlayBadgeText"
+        Row {
+            id: badgeRow
             anchors.centerIn: parent
-            width: {
-                const bound = root.maxWidth > 0
-                    ? (plate.width > 0 ? Math.min(plate.width, root.maxWidth) : root.maxWidth)
-                    : plate.width;
-                return bound > 0
-                    ? Math.min(implicitWidth, Math.max(0, bound - root.horizontalPadding * 2))
-                    : implicitWidth;
+            spacing: root._iconGap
+
+            Text {
+                id: badgeIcon
+                objectName: "inlayBadgeIcon"
+                visible: root._hasIcon
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.iconText
+                color: root.resolvedTextColor
+                font.family: Theme.fontMono
+                font.pixelSize: Math.round(root.iconPixelSize)
             }
-            horizontalAlignment: Text.AlignHCenter
-            elide: (plate.width > 0 || root.maxWidth > 0) ? Text.ElideRight : Text.ElideNone
-            text: root.displayText
-            color: root.resolvedTextColor
-            font.family: root.uppercase ? Theme.fontMono : Theme.fontSans
-            font.pixelSize: Math.round(root.fontPixelSize)
-            font.weight: Font.DemiBold
-            font.letterSpacing: root.uppercase ? 0.8 : 0.2
-            font.features: ({ "tnum": 1 })
+
+            Text {
+                id: badgeText
+                objectName: "inlayBadgeText"
+                anchors.verticalCenter: parent.verticalCenter
+                width: {
+                    const bound = root.maxWidth > 0
+                        ? (plate.width > 0 ? Math.min(plate.width, root.maxWidth) : root.maxWidth)
+                        : plate.width;
+                    const iconReserve = root._hasIcon ? (badgeIcon.implicitWidth + root._iconGap) : 0;
+                    return bound > 0
+                        ? Math.min(implicitWidth, Math.max(0, bound - root.horizontalPadding * 2 - iconReserve))
+                        : implicitWidth;
+                }
+                horizontalAlignment: Text.AlignHCenter
+                elide: (plate.width > 0 || root.maxWidth > 0) ? Text.ElideRight : Text.ElideNone
+                text: root.displayText
+                color: root.resolvedTextColor
+                font.family: root.uppercase ? Theme.fontMono : Theme.fontSans
+                font.pixelSize: Math.round(root.fontPixelSize)
+                font.weight: Font.DemiBold
+                font.letterSpacing: root.uppercase ? 0.8 : 0.2
+                font.features: ({ "tnum": 1 })
+            }
         }
     }
 

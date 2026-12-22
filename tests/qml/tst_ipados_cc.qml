@@ -477,6 +477,7 @@ Item {
             const dndIcon = _findByObjectName(ccGrid, "ipadosDndIcon");
             const wifiExpand = _findByObjectName(ccGrid, "ipadosWifiExpandBtn");
             const btExpand = _findByObjectName(ccGrid, "ipadosBtExpandBtn");
+            const vpnExpand = _findByObjectName(ccGrid, "ipadosTailscaleExpandBtn");
             const btChevron = _findByObjectName(ccGrid, "ipadosBtExpandBtnGlyph");
 
             verify(connMod !== null, "Missing ipadosConnModule");
@@ -486,6 +487,7 @@ Item {
             verify(dndIcon !== null, "Missing ipadosDndIcon");
             verify(wifiExpand !== null, "Missing ipadosWifiExpandBtn");
             verify(btExpand !== null, "Missing ipadosBtExpandBtn");
+            verify(vpnExpand !== null, "Missing ipadosTailscaleExpandBtn");
             verify(btChevron !== null, "Missing ipadosBtExpandBtnGlyph");
 
             const wifiPos = wifiIcon.mapToItem(connMod, 0, 0);
@@ -494,6 +496,7 @@ Item {
             const dndPos = dndIcon.mapToItem(connMod, 0, 0);
             const wifiExpandPos = wifiExpand.mapToItem(connMod, 0, 0);
             const btExpandPos = btExpand.mapToItem(connMod, 0, 0);
+            const vpnExpandPos = vpnExpand.mapToItem(connMod, 0, 0);
             const btChevronPos = btChevron.mapToItem(connMod, 0, 0);
 
             // Identical 40x40 icon boxes.
@@ -506,13 +509,19 @@ Item {
             compare(dndIcon.width, 40);
             compare(dndIcon.height, 40);
 
-            // Exact 0px horizontal row axis alignment (expandable cells shift left inside toggle half).
-            verify(wifiPos.x < vpnPos.x || Math.abs(wifiPos.x - vpnPos.x) <= 20,
-                   "Left column x unexpected: wifi=" + wifiPos.x + " vpn=" + vpnPos.x);
-            verify(btPos.x < dndPos.x || Math.abs(btPos.x - dndPos.x) <= 20,
-                   "Right column x unexpected: bt=" + btPos.x + " dnd=" + dndPos.x);
+            // Exact 0px column and row axis alignment across all 4 cells.
+            verify(wifiPos.x === vpnPos.x,
+                   "Left column x mismatch: wifi=" + wifiPos.x + " vpn=" + vpnPos.x);
+            verify(btPos.x === dndPos.x,
+                   "Right column x mismatch: bt=" + btPos.x + " dnd=" + dndPos.x);
             verify(wifiPos.y === btPos.y, "Top row y mismatch: wifi=" + wifiPos.y + " bt=" + btPos.y);
             verify(vpnPos.y === dndPos.y, "Bottom row y mismatch: vpn=" + vpnPos.y + " dnd=" + dndPos.y);
+
+            // Balanced left/right visual outer margins inside connModule (<= 2px difference).
+            const rightMarginFromChevron = connMod.width - (btChevronPos.x + btChevron.width);
+            verify(Math.abs(wifiPos.x - rightMarginFromChevron) <= 2,
+                   "Left/right outer margin imbalance: left=" + wifiPos.x + " rightFromChevron=" + rightMarginFromChevron
+                   + " chevronX=" + btChevronPos.x + " chevronW=" + btChevron.width + " connW=" + connMod.width);
 
             // Expand chevron centered inside btExpand within 1px.
             const btChevronCenterX = btChevronPos.x + btChevron.width / 2;
@@ -526,14 +535,17 @@ Item {
             verify(btExpandPos.x + btExpand.width <= connMod.width - 3,
                    "Right expand zone crosses 3px inset hairline: right=" + (btExpandPos.x + btExpand.width) + " limit=" + (connMod.width - 3));
 
-            // Non-overlapping widened expand zones (36px tablet / 24px desktop).
-            const expectedExpandW = Profile.isTablet ? 36 : 24;
+            // Non-overlapping expand zones (28px tablet / 24px desktop).
+            const expectedExpandW = Profile.isTablet ? 28 : 24;
             compare(wifiExpand.width, expectedExpandW);
             compare(btExpand.width, expectedExpandW);
+            compare(vpnExpand.width, expectedExpandW);
             verify(wifiPos.x + wifiIcon.width <= wifiExpandPos.x,
                    "Wi-Fi icon overlaps expand zone: iconRight=" + (wifiPos.x + wifiIcon.width) + " expandX=" + wifiExpandPos.x);
             verify(btPos.x + btIcon.width <= btExpandPos.x,
                    "BT icon overlaps expand zone: iconRight=" + (btPos.x + btIcon.width) + " expandX=" + btExpandPos.x);
+            verify(vpnPos.x + vpnIcon.width <= vpnExpandPos.x,
+                   "VPN icon overlaps expand zone: iconRight=" + (vpnPos.x + vpnIcon.width) + " expandX=" + vpnExpandPos.x);
         }
     }
 }

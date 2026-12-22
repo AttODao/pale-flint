@@ -515,8 +515,31 @@ Item {
             const badgeSrc = modSources["WindowedBadgeModule"];
             verify(badgeSrc.indexOf("readonly property bool moduleVisible: Profile.isTablet || isLaptopOnTablet") !== -1);
             verify(badgeSrc.indexOf("readonly property bool canToggle: Profile.isTablet || isLaptopOnTablet") !== -1);
-            verify(badgeSrc.indexOf("height: (Profile.isTablet || root.isLaptopOnTablet) ? 28 : 22") !== -1);
+            verify(badgeSrc.indexOf("height: (Profile.isTablet || root.isLaptopOnTablet) ? 34 : 22") !== -1);
+            verify(badgeSrc.indexOf("iconText: Profile.isPortrait ? \"\" : root.modeIcon") !== -1);
+            verify(badgeSrc.indexOf("iconPixelSize: Theme.px(15)") !== -1);
+            verify(badgeSrc.indexOf("fontPixelSize: Theme.px((Profile.isTablet || root.isLaptopOnTablet) ? 12 : 10)") !== -1);
             verify(badgeSrc.indexOf('Profile.setTabletDisplayMode("windowed")') !== -1);
+
+            const oskSrc = modSources["OskModule"];
+            verify(oskSrc.indexOf("width: root.isTab ? 44 : 28") !== -1);
+            verify(oskSrc.indexOf("height: root.isTab ? 34 : 24") !== -1);
+            verify(oskSrc.indexOf("Theme.px(root.isTab ? 20 : 13)") !== -1);
+
+            const privModSrc = modSources["PrivacyModule"];
+            verify(privModSrc.indexOf("ChamferSurface {") !== -1);
+            verify(privModSrc.indexOf("height: root.isTab ? 34 : 22") !== -1);
+            verify(privModSrc.indexOf("Theme.px(root.isTab ? 17 : 11)") !== -1);
+
+            const sysModSrc = modSources["SystemClusterModule"];
+            verify(sysModSrc.indexOf("Math.max(root.isTab ? 34 : 24, clusterRow.implicitHeight + (root.isTab ? 10 : 8))") !== -1);
+            verify(sysModSrc.indexOf("Theme.px(root.isTab ? 18 : 12)") !== -1);
+            verify(sysModSrc.indexOf("Theme.px(root.isTab ? 17 : 12)") !== -1);
+            verify(sysModSrc.indexOf("Theme.px(root.isTab ? 16 : 12)") !== -1);
+            verify(sysModSrc.indexOf("Theme.px(root.isTab ? 14 : 10)") !== -1);
+            verify(sysModSrc.indexOf("sysClusterDivider") !== -1);
+            verify(sysModSrc.indexOf("implicitHeight: root.isTab ? 10 : 6") !== -1);
+            verify(sysModSrc.indexOf("emptyColor: Theme.controlBorder") !== -1);
 
             const notifSrc = modSources["NotificationsModule"];
             verify(notifSrc.indexOf("isTabFs") < 0);

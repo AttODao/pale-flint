@@ -25,9 +25,10 @@ Item {
     Keys.onSpacePressed: function(event) { CompositorAdapter.oskCommand("toggle"); event.accepted = true; }
 
     ChamferSurface {
+        objectName: "oskPlate"
         anchors.centerIn: parent
-        width: root.isTab ? 42 : 28
-        height: root.isTab ? 30 : 24
+        width: root.isTab ? 44 : 28
+        height: root.isTab ? 34 : 24
         chamferTL: false
         chamferTR: true
         chamferBL: false
@@ -35,18 +36,19 @@ Item {
         chamferSize: Theme.chamferSm
         fillColor: oskTap.pressed
             ? Theme.surfacePress
-            : ((!root.isTab && oskHover.hovered) ? Theme.surfaceHigh : "transparent")
+            : (root.isTab ? Theme.flintPlate : (oskHover.hovered ? Theme.surfaceHigh : "transparent"))
         borderColor: root.activeFocus
             ? Theme.focusRing
-            : ((oskTap.pressed || (!root.isTab && oskHover.hovered)) ? Theme.controlBorder : "transparent")
-        borderWidth: root.activeFocus ? 2 : ((oskTap.pressed || (!root.isTab && oskHover.hovered)) ? Theme.borderWidth : 0)
+            : ((root.isTab || oskTap.pressed || oskHover.hovered) ? Theme.controlBorder : "transparent")
+        borderWidth: root.activeFocus ? 2 : ((root.isTab || oskTap.pressed || oskHover.hovered) ? Theme.borderWidth : 0)
 
         Text {
+            objectName: "oskGlyph"
             anchors.centerIn: parent
             text: "󰌌"
             color: Theme.chalkText
             font.family: Theme.fontMono
-            font.pixelSize: Theme.px(root.isTab ? 15 : 13)
+            font.pixelSize: Theme.px(root.isTab ? 20 : 13)
         }
     }
 

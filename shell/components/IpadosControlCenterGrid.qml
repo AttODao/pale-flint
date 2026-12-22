@@ -532,7 +532,8 @@ Item {
         signal expanded()
         signal longPressed()
 
-        height: 62
+        readonly property int expandSlotWidth: Math.min(Profile.isTablet ? 28 : 24, Math.max(20, width - 44))
+        height: 64
 
         MouseArea {
             id: toggleArea
@@ -561,8 +562,8 @@ Item {
         Column {
             id: contentCol
             anchors.left: parent.left
-            anchors.right: cell.expandable ? expandZone.left : parent.right
             anchors.verticalCenter: parent.verticalCenter
+            width: Math.max(40, cell.width - cell.expandSlotWidth)
             spacing: 4
 
             ChamferSurface {
@@ -599,7 +600,7 @@ Item {
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: parent.width - 8
+                width: parent.width - 2
                 height: 14
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
@@ -619,7 +620,7 @@ Item {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            width: Profile.isTablet ? 36 : 24
+            width: cell.expandSlotWidth
 
             Text {
                 objectName: cell.expandObjectName ? (cell.expandObjectName + "Glyph") : ""
@@ -902,14 +903,12 @@ Item {
                 Grid {
                     id: connGrid
                     anchors.centerIn: parent
-                    readonly property int visualCenterOffset: -Math.min(7, Math.max(0, Math.floor((connModule.width - width) / 2) - 3))
-                    anchors.horizontalCenterOffset: visualCenterOffset
                     columns: 2
-                    columnSpacing: 8
+                    columnSpacing: 6
                     rowSpacing: 8
 
-                    readonly property int cellW: Math.max(60, Math.floor((connModule.width - 20 - columnSpacing) / 2))
-                    readonly property int cellH: Math.max(56, Math.floor((connModule.height - 20 - rowSpacing) / 2))
+                    readonly property int cellW: Math.max(60, Math.floor((connModule.width - 16 - columnSpacing) / 2))
+                    readonly property int cellH: Math.max(56, Math.floor((connModule.height - 16 - rowSpacing) / 2))
                     width: cellW * 2 + columnSpacing
                     height: cellH * 2 + rowSpacing
 
