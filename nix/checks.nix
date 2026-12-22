@@ -555,6 +555,7 @@ in
     assert tabletNixos.config.security.pam.services ? pale-flint;
     assert lib.elem "pale-flint" (providedSessionsOf tabletNixos.config);
     assert tabletHm.config.systemd.user.services ? pale-flint;
+    assert tabletHm.config.systemd.user.services.pale-flint.Service ? ExecStartPre;
     assert !(tabletHm.config.systemd.user.services.pale-flint.Service ? KillMode);
     assert tabletHm.config.systemd.user.services.pale-flint.Unit.StartLimitIntervalSec == 30;
     assert tabletHm.config.systemd.user.services.pale-flint.Unit.StartLimitBurst == 5;
@@ -645,7 +646,9 @@ in
           .tablet.slideOver.margin == 16 and
           .tablet.display.refreshControl == true and
           (.tablet.display.refreshPresets | length == 4) and
+          .tablet.display.refreshRate == null and
           .tablet.display.battery60Hz == false and
+          .tablet.power.powerProfile == null and
           .tablet.power.chargeLimitEnable == true and
           .tablet.power.chargeLimitActive == false and
           .tablet.power.chargeLimitPercent == 80 and
@@ -3230,6 +3233,91 @@ in
         grep -q 'hyprland-smoke.sh' "${self}/README.md"
         grep -q 'futabaPackage' "${self}/README.md"
         grep -q 'make install' "${self}/README.md"
+
+        touch "$out"
+      '';
+
+  wave-w1-atomic-state =
+    let
+      customW1Hm = evalHm system {
+        programs.pale-flint = {
+          enable = true;
+          profile = "tablet";
+          tablet = {
+            display.refreshRate = 120;
+            power.powerProfile = "performance";
+          };
+        };
+      };
+      defaultW1Hm = evalHm system {
+        programs.pale-flint = {
+          enable = true;
+          profile = "tablet";
+        };
+      };
+      execStartPre = defaultW1Hm.config.systemd.user.services.pale-flint.Service.ExecStartPre;
+    in
+    pkgs.runCommand "pale-flint-wave-w1-atomic-state"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.coreutils
+          pkgs.jq
+          pkgs.python3
+        ];
+        defaultCfg = defaultW1Hm.config.xdg.configFile."pale-flint/config.json".source;
+        customCfg = customW1Hm.config.xdg.configFile."pale-flint/config.json".source;
+      }
+      ''
+        set -euo pipefail
+
+        # 1. Verify HM options serialize cleanly in config.json.
+        jq -e '.tablet.display.refreshRate == null and .tablet.power.powerProfile == null' "$defaultCfg" > /dev/null
+        jq -e '.tablet.display.refreshRate == 120 and .tablet.power.powerProfile == "performance"' "$customCfg" > /dev/null
+
+        # 2. Verify ExecStartPre creates $XDG_STATE_HOME/pale-flint (both unset fallback and explicit).
+        home_fallback="$TMPDIR/home-fallback"
+        mkdir -p "$home_fallback"
+        env -u XDG_STATE_HOME HOME="$home_fallback" ${execStartPre}
+        test -d "$home_fallback/.local/state/pale-flint"
+
+        explicit_state="$TMPDIR/custom-xdg-state"
+        env XDG_STATE_HOME="$explicit_state" HOME="$home_fallback" ${execStartPre}
+        test -d "$explicit_state/pale-flint"
+
+        # 3. Extract and execute the exact atomic writer command from shell/shell.qml into a non-existent directory.
+        writer_cmd="$(python3 - "${self}/shell/shell.qml" <<'PY'
+        import re, sys
+        src = open(sys.argv[1], encoding="utf-8").read()
+        m = re.search(r'configStateWriteProc\.command\s*=\s*\[\s*"sh",\s*"-c",\s*\n\s*"((?:[^"\\]|\\.)*)"', src)
+        assert m, "configStateWriteProc atomic writer shell command not found in shell/shell.qml"
+        cmd = m.group(1).replace('\\"', '"').replace('\\\\', '\\')
+        print(cmd, end="")
+        PY
+        )"
+
+        state_file="$TMPDIR/missing-parent/nested/state.json"
+        payload1=$'{\n  "tablet": {\n    "display": {\n      "refreshRate": 120\n    },\n    "power": {\n      "powerProfile": "saver"\n    }\n  }\n}\n'
+        sh -c "$writer_cmd" sh "$state_file" "$payload1"
+
+        test -s "$state_file"
+        test "$(stat -c '%a' "$state_file")" = "600"
+        jq -e '.tablet.display.refreshRate == 120 and .tablet.power.powerProfile == "saver"' "$state_file" > /dev/null
+        test "$(find "$(dirname "$state_file")" -maxdepth 1 -name '.state.json.*' | wc -l)" -eq 0
+
+        # 4. Atomic overwrite keeps mode 600, updates payload cleanly, and leaves zero temp files.
+        payload2=$'{\n  "tablet": {\n    "display": {\n      "refreshRate": 90\n    },\n    "power": {\n      "powerProfile": "performance"\n    }\n  }\n}\n'
+        sh -c "$writer_cmd" sh "$state_file" "$payload2"
+
+        test -s "$state_file"
+        test "$(stat -c '%a' "$state_file")" = "600"
+        jq -e '.tablet.display.refreshRate == 90 and .tablet.power.powerProfile == "performance"' "$state_file" > /dev/null
+        test "$(find "$(dirname "$state_file")" -maxdepth 1 -name '.state.json.*' | wc -l)" -eq 0
+
+        # 5. Simulated Nix config.json update leaves state.json intact and override wins on merge.
+        nix_cfg="$TMPDIR/config.json"
+        jq '.tablet.display.refreshRate = 60 | .tablet.power.powerProfile = "balanced"' "$defaultCfg" > "$nix_cfg"
+        jq -e -s '(.[0] * .[1]) | .tablet.display.refreshRate == 90 and .tablet.power.powerProfile == "performance"' "$nix_cfg" "$state_file" > /dev/null
 
         touch "$out"
       '';

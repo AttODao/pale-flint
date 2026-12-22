@@ -2,6 +2,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Services.UPower
+import "../core"
 import "../core/PeripheralBatteryModel.js" as PeripheralBatteryModel
 
 Scope {
@@ -35,6 +36,96 @@ Scope {
         if (powerProfile === PowerProfile.Performance) return "performance";
         return "balanced";
     }
+    readonly property string persistedProfileKey: {
+        const raw = (Config.tablet && Config.tablet.power
+            && Config.tablet.power.powerProfile !== null
+            && Config.tablet.power.powerProfile !== undefined)
+            ? String(Config.tablet.power.powerProfile).trim().toLowerCase()
+            : "";
+        if (raw === "saver" || raw === "balanced" || raw === "performance") return raw;
+        return "";
+    }
+    property string _lastAppliedPersistedKey: ""
+    property bool _writingPersistedKey: false
+    property bool _hadPersistedOverride: false
+
+    Component.onCompleted: {
+        _syncFromConfig(false);
+    }
+
+    property Connections _configConns: Connections {
+        target: Config
+        function onReloaded() {
+            root._syncFromConfig(false);
+        }
+        function onStateKeyChanged(key) {
+            if (root._matchesPowerProfileKey(key)) {
+                root._syncFromConfig(true);
+            }
+        }
+    }
+
+    function _matchesPowerProfileKey(key) {
+        const k = String(key || "");
+        return k === "tablet.power.powerProfile"
+            || k === "tablet.power"
+            || k === "tablet.power."
+            || k === "tablet"
+            || k === "tablet."
+            || k === "*";
+    }
+
+    function _normalizeProfileKey(key) {
+        const k = String(key || "").trim().toLowerCase();
+        if (k === "saver" || k === "power-saver" || k === "powersaver") {
+            return "saver";
+        }
+        if (k === "performance") {
+            return hasPerformanceProfile ? "performance" : "balanced";
+        }
+        return "balanced";
+    }
+
+    function _applyProfileKeyOnly(key) {
+        const resolved = _normalizeProfileKey(key);
+        if (resolved === "saver") {
+            PowerProfiles.profile = PowerProfile.PowerSaver;
+        } else if (resolved === "performance") {
+            PowerProfiles.profile = PowerProfile.Performance;
+        } else {
+            PowerProfiles.profile = PowerProfile.Balanced;
+        }
+        return resolved;
+    }
+
+    function _persistProfileKey(resolvedKey) {
+        _lastAppliedPersistedKey = resolvedKey;
+        _hadPersistedOverride = true;
+        if (!Config.tablet || !Config.tablet.power || Config.tablet.power.powerProfile !== resolvedKey) {
+            _writingPersistedKey = true;
+            Config.setStateValue("tablet.power.powerProfile", resolvedKey);
+            _writingPersistedKey = false;
+        }
+    }
+
+    function _syncFromConfig(isReset) {
+        if (_writingPersistedKey || !Config.loaded) return;
+        const key = persistedProfileKey;
+        if (key.length > 0) {
+            _hadPersistedOverride = true;
+            if (isReset || key !== _lastAppliedPersistedKey) {
+                _lastAppliedPersistedKey = key;
+                _applyProfileKeyOnly(key);
+            }
+        } else if (isReset && _hadPersistedOverride) {
+            _hadPersistedOverride = false;
+            _lastAppliedPersistedKey = "";
+            _applyProfileKeyOnly("balanced");
+        } else {
+            _hadPersistedOverride = false;
+            _lastAppliedPersistedKey = "";
+        }
+    }
 
     readonly property string batteryIcon: {
         if (!hasBattery) return "󰚥";
@@ -47,27 +138,31 @@ Scope {
     }
 
     function setPowerProfile(nextProfile) {
-        PowerProfiles.profile = nextProfile;
+        let key = "balanced";
+        if (nextProfile === PowerProfile.PowerSaver) {
+            key = "saver";
+        } else if (nextProfile === PowerProfile.Performance) {
+            key = "performance";
+        }
+        const resolved = _applyProfileKeyOnly(key);
+        _persistProfileKey(resolved);
     }
 
     function setPowerProfileByKey(key) {
-        const k = String(key || "").trim().toLowerCase();
-        if (k === "saver" || k === "power-saver" || k === "powersaver") {
-            PowerProfiles.profile = PowerProfile.PowerSaver;
-        } else if (k === "performance" && hasPerformanceProfile) {
-            PowerProfiles.profile = PowerProfile.Performance;
-        } else {
-            PowerProfiles.profile = PowerProfile.Balanced;
-        }
+        const resolved = _applyProfileKeyOnly(key);
+        _persistProfileKey(resolved);
     }
 
     function cyclePowerProfile() {
+        let nextKey = "saver";
         if (PowerProfiles.profile === PowerProfile.PowerSaver) {
-            PowerProfiles.profile = PowerProfile.Balanced;
+            nextKey = "balanced";
         } else if (PowerProfiles.profile === PowerProfile.Balanced && hasPerformanceProfile) {
-            PowerProfiles.profile = PowerProfile.Performance;
+            nextKey = "performance";
         } else {
-            PowerProfiles.profile = PowerProfile.PowerSaver;
+            nextKey = "saver";
         }
+        const resolved = _applyProfileKeyOnly(nextKey);
+        _persistProfileKey(resolved);
     }
 }

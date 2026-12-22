@@ -77,6 +77,26 @@ ShellRoot {
     property var mruOrder: []
     property var _pendingNotifRecords: []
     property bool _osdReady: false
+    property string _pendingStatePath: ""
+    property string _pendingStatePayload: ""
+    property bool _hasPendingStateWrite: false
+
+    function _launchStateWrite(path, payload) {
+        if (!path || path.length === 0) return false;
+        if (configStateWriteProc.running) {
+            root._pendingStatePath = String(path);
+            root._pendingStatePayload = String(payload);
+            root._hasPendingStateWrite = true;
+            return true;
+        }
+        configStateWriteProc.command = [
+            "sh", "-c",
+            "dir=$(dirname -- \"$1\") && mkdir -p -- \"$dir\" && tmp=$(mktemp \"$dir/.state.json.XXXXXX\") && { printf '%s' \"$2\" > \"$tmp\" && chmod 600 \"$tmp\" && mv -f -- \"$tmp\" \"$1\" || { rm -f -- \"$tmp\"; exit 1; }; }",
+            "sh", String(path), String(payload)
+        ];
+        configStateWriteProc.running = true;
+        return true;
+    }
 
     function _effectiveLidStatePath() {
         const raw = (Config.idle && Config.idle.lidStatePath) ? String(Config.idle.lidStatePath).trim() : "";
@@ -163,6 +183,9 @@ ShellRoot {
             || (xdgConfig ? (xdgConfig + "/pale-flint/config.json") : "");
         const stPath = Quickshell.env("PALE_FLINT_STATE")
             || (xdgState ? (xdgState + "/pale-flint/state.json") : "");
+        Config.stateWriter = function(path, payload) {
+            return root._launchStateWrite(path, payload);
+        };
         Config.configurePaths(cfgPath, stPath);
         root._osdReady = true;
 
@@ -193,6 +216,29 @@ ShellRoot {
                     lockScreen.lock();
                 }
             });
+        }
+    }
+
+    Component.onDestruction: {
+        if (Config._saveStateTimer.running || Config._stateDirty) {
+            Config.saveStateNow();
+        }
+    }
+
+    Process {
+        id: configStateWriteProc
+        onExited: function(code) {
+            if (code !== 0) {
+                console.error("pale-flint: failed to persist state.json (exit " + code + ")");
+            }
+            if (root._hasPendingStateWrite) {
+                const nextPath = root._pendingStatePath;
+                const nextPayload = root._pendingStatePayload;
+                root._pendingStatePath = "";
+                root._pendingStatePayload = "";
+                root._hasPendingStateWrite = false;
+                root._launchStateWrite(nextPath, nextPayload);
+            }
         }
     }
 

@@ -819,6 +819,12 @@ in
           description = "Preferred refresh rate presets (Hz) shown when supported by the active monitor.";
         };
 
+        refreshRate = lib.mkOption {
+          type = lib.types.nullOr lib.types.ints.positive;
+          default = null;
+          description = "Optional preferred display refresh rate in Hz persisted/applied on startup and Hyprland reload (null keeps compositor default).";
+        };
+
         battery60Hz = lib.mkOption {
           type = lib.types.bool;
           default = false;
@@ -827,6 +833,18 @@ in
       };
 
       power = {
+        powerProfile = lib.mkOption {
+          type = lib.types.nullOr (
+            lib.types.enum [
+              "saver"
+              "balanced"
+              "performance"
+            ]
+          );
+          default = null;
+          description = "Optional power profile persisted/restored on startup (null leaves power-profiles-daemon default unchanged).";
+        };
+
         chargeLimitEnable = lib.mkOption {
           type = lib.types.bool;
           default = true;

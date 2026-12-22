@@ -123,10 +123,18 @@ Column {
 
         SettingRow {
             visible: root.powerSvc !== null
+            configKey: "tablet.power.powerProfile"
             label: "電源プロファイル"
             description: "消費電力とパフォーマンスのバランスを切り替えます"
             stacked: true
             highlighted: root.highlightItemId === "system.powerProfile"
+            valueFormatter: function(val) {
+                const k = (val === null || val === undefined) ? "" : String(val).trim().toLowerCase();
+                if (k === "saver") return "省電力";
+                if (k === "balanced") return "バランス";
+                if (k === "performance") return "高性能";
+                return "既定 (システム)";
+            }
 
             SegmentedChoiceRow {
                 width: parent.width

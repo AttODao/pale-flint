@@ -295,11 +295,13 @@ let
         inherit (cfg.tablet.display)
           refreshControl
           refreshPresets
+          refreshRate
           battery60Hz
           ;
       };
       power = {
         inherit (cfg.tablet.power)
+          powerProfile
           chargeLimitEnable
           chargeLimitActive
           chargeLimitPercent
@@ -451,6 +453,10 @@ let
 
   validatedConfigJson = jsonFormat.generate "pale-flint-config.json" finalConfig;
 
+  ensureStateDir = pkgs.writeShellScript "pale-flint-ensure-state-dir" ''
+    exec ${pkgs.coreutils}/bin/mkdir -p "''${XDG_STATE_HOME:-$HOME/.local/state}/pale-flint"
+  '';
+
   hyprlandFragments = import ./hm/hyprland.nix {
     inherit lib cfg;
   };
@@ -495,6 +501,7 @@ in
             StartLimitBurst = 5;
           };
           Service = {
+            ExecStartPre = "${ensureStateDir}";
             ExecStart = "${cfg.package}/bin/pale-flint";
             Restart = "on-failure";
             RestartSec = 2;

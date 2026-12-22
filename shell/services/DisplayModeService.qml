@@ -24,9 +24,19 @@ QtObject {
     property bool _userOverrodeOnBattery: false
     property bool _wasOnBattery: false
     property bool _wasBattery60HzEnabled: false
+    property int _appliedPersistedHz: 0
+    property int _applyRetryCount: 0
+    property int _lastPersistedRefreshRate: 0
+    property bool _writingPersistedHz: false
 
     readonly property bool enabled: !Config.tablet || !Config.tablet.display || Config.tablet.display.refreshControl !== false
     readonly property bool battery60HzEnabled: !!(Config.tablet && Config.tablet.display && Config.tablet.display.battery60Hz === true)
+    readonly property int persistedRefreshRate: {
+        const raw = (Config.tablet && Config.tablet.display) ? Config.tablet.display.refreshRate : null;
+        if (raw === null || raw === undefined) return 0;
+        const n = Number(raw);
+        return (isFinite(n) && n > 0) ? Math.round(n) : 0;
+    }
     readonly property bool _onBattery: !!(powerService && powerService.hasBattery && !powerService.isCharging && !powerService.isFullyCharged)
     readonly property var configuredPresets: (Config.tablet && Config.tablet.display && ListUtil.isListLike(Config.tablet.display.refreshPresets))
         ? ListUtil.toArray(Config.tablet.display.refreshPresets)
@@ -37,6 +47,7 @@ QtObject {
     Component.onCompleted: {
         _wasOnBattery = _onBattery;
         _wasBattery60HzEnabled = battery60HzEnabled;
+        _lastPersistedRefreshRate = persistedRefreshRate;
         if (enabled) {
             refresh();
         }
@@ -61,6 +72,82 @@ QtObject {
         }
         function onIsFullyChargedChanged() {
             root._syncAutoRefreshRate(false);
+        }
+    }
+
+    property Connections _compositorConns: Connections {
+        target: CompositorAdapter
+        ignoreUnknownSignals: true
+        function onConfigReloaded() {
+            if (!root.enabled) return;
+            root._applyRetryCount = 0;
+            root._appliedPersistedHz = 0;
+            root.refresh();
+        }
+    }
+
+    property Connections _configConns: Connections {
+        target: Config
+        function onConfigFileReloaded() {
+            root._handlePersistedRefreshRateChange();
+        }
+        function onStateKeyChanged(key) {
+            if (root._matchesRefreshRateKey(key)) {
+                root._handlePersistedRefreshRateChange();
+            }
+        }
+    }
+
+    function _matchesRefreshRateKey(key) {
+        const k = String(key || "");
+        return k === "tablet.display.refreshRate"
+            || k === "tablet.display"
+            || k === "tablet.display."
+            || k === "tablet"
+            || k === "tablet."
+            || k === "*";
+    }
+
+    function _findMatchingRate(targetHz) {
+        const target = Math.round(Number(targetHz || 0));
+        if (!isFinite(target) || target <= 0) return 0;
+        const rates = ListUtil.toArray(root.availableRates);
+        for (let i = 0; i < rates.length; i++) {
+            if (Math.round(Number(rates[i])) === target) return target;
+        }
+        for (let j = 0; j < rates.length; j++) {
+            const r = Math.round(Number(rates[j]));
+            if (isFinite(r) && r > 0 && Math.abs(r - target) <= 1) return r;
+        }
+        return 0;
+    }
+
+    function _handlePersistedRefreshRateChange() {
+        const nextHz = root.persistedRefreshRate;
+        const prevHz = root._lastPersistedRefreshRate;
+        root._lastPersistedRefreshRate = nextHz;
+        if (root._writingPersistedHz) return;
+        if (nextHz === prevHz) return;
+
+        root._applyRetryCount = 0;
+        root._appliedPersistedHz = 0;
+        if (!root.enabled) return;
+
+        if (nextHz > 0) {
+            if (!root._applyInFlight) {
+                root.refresh();
+            }
+        } else if (prevHz > 0) {
+            root._preferredAcHz = 0;
+            if (root.available && !(root.battery60HzEnabled && root._onBattery)) {
+                const fallbackHz = Model.pickPreferredAcRefreshRate(root.availableRates, 0, 0);
+                if (fallbackHz > 0) {
+                    root._preferredAcHz = fallbackHz;
+                    if (!root._applyInFlight && Math.round(root.currentHz) !== fallbackHz) {
+                        root._requestRefreshRate(fallbackHz);
+                    }
+                }
+            }
         }
     }
 
@@ -133,7 +220,16 @@ QtObject {
         root.availableRates = ListUtil.isListLike(parsed.availableRates)
             ? ListUtil.toArray(parsed.availableRates)
             : [];
-        if (root.available && root._preferredAcHz <= 0) {
+        const matchedPersistedHz = (root.available && root.persistedRefreshRate > 0)
+            ? root._findMatchingRate(root.persistedRefreshRate)
+            : 0;
+        if (matchedPersistedHz > 0) {
+            root._preferredAcHz = matchedPersistedHz;
+            if (Math.round(root.currentHz) === matchedPersistedHz) {
+                root._applyRetryCount = 0;
+                root._appliedPersistedHz = matchedPersistedHz;
+            }
+        } else if (root.available && root._preferredAcHz <= 0) {
             root._preferredAcHz = root._onBattery
                 ? Model.pickPreferredAcRefreshRate(root.availableRates, root.currentHz, 0)
                 : (root.currentHz > 0 ? root.currentHz : Model.pickPreferredAcRefreshRate(root.availableRates, 0, 0));
@@ -145,7 +241,17 @@ QtObject {
                 root._applyMonitorSpec(root._monitorInfo, pendingHz);
             }
         } else if (root.available && !root._applyInFlight) {
-            root._syncAutoRefreshRate(true);
+            if (!(root.battery60HzEnabled && root._onBattery)
+                    && matchedPersistedHz > 0
+                    && Math.round(root.currentHz) !== matchedPersistedHz
+                    && root._applyRetryCount < 2
+                    && root._monitorInfo) {
+                root._applyRetryCount++;
+                root._appliedPersistedHz = matchedPersistedHz;
+                root._applyMonitorSpec(root._monitorInfo, matchedPersistedHz);
+            } else {
+                root._syncAutoRefreshRate(true);
+            }
         }
     }
 
@@ -209,10 +315,18 @@ QtObject {
         if (!isFinite(target) || target <= 0) return false;
         if (_applyInFlight) return false;
 
-        if (!_onBattery) {
+        if (!_onBattery || !battery60HzEnabled) {
             _preferredAcHz = target;
             _autoAppliedBatteryHz = 0;
-        } else if (battery60HzEnabled) {
+            _applyRetryCount = 0;
+            _appliedPersistedHz = target;
+            _lastPersistedRefreshRate = target;
+            if (persistedRefreshRate !== target) {
+                _writingPersistedHz = true;
+                Config.setStateValue("tablet.display.refreshRate", target);
+                _writingPersistedHz = false;
+            }
+        } else {
             _userOverrodeOnBattery = true;
             _autoAppliedBatteryHz = 0;
         }

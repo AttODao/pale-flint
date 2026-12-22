@@ -59,13 +59,32 @@ TestCase {
         verify(!SettingsModel.keyBelongsToCategory("profileExtra", "system"));
         verify(SettingsModel.keyBelongsToCategory("idle.lockAfterSec", "system"));
 
+        // Longest-prefix routing avoids double-counting tablet.display.* and tablet.power.* under tablet.
+        verify(SettingsModel.keyBelongsToCategory("tablet.display.refreshRate", "display"));
+        verify(!SettingsModel.keyBelongsToCategory("tablet.display.refreshRate", "tablet"));
+        verify(SettingsModel.keyBelongsToCategory("tablet.display.battery60Hz", "display"));
+        verify(!SettingsModel.keyBelongsToCategory("tablet.display.battery60Hz", "tablet"));
+        verify(SettingsModel.keyBelongsToCategory("tablet.power.powerProfile", "system"));
+        verify(!SettingsModel.keyBelongsToCategory("tablet.power.powerProfile", "tablet"));
+        verify(SettingsModel.keyBelongsToCategory("tablet.power.chargeLimitPercent", "system"));
+        verify(!SettingsModel.keyBelongsToCategory("tablet.power.chargeLimitPercent", "tablet"));
+        verify(SettingsModel.keyBelongsToCategory("tablet.displayMode", "tablet"));
+        verify(!SettingsModel.keyBelongsToCategory("tablet.displayMode", "display"));
+
         const overrides = [
             { key: "display.extraDim.enable", value: true, nixValue: false },
             { key: "nightlight.nightTemp", value: 3800, nixValue: 4500 },
+            { key: "tablet.display.refreshRate", value: 120, nixValue: null },
+            { key: "tablet.display.battery60Hz", value: true, nixValue: false },
+            { key: "tablet.power.powerProfile", value: "saver", nixValue: null },
+            { key: "tablet.power.chargeLimitPercent", value: 85, nixValue: 80 },
+            { key: "tablet.osk.autoShow", value: false, nixValue: true },
             { key: "audio.overdrive", value: true, nixValue: false },
             { key: "theme.fontScale", value: 1.1, nixValue: 1.0 }
         ];
-        compare(SettingsModel.countCategoryOverrides(overrides, "display"), 2);
+        compare(SettingsModel.countCategoryOverrides(overrides, "display"), 4);
+        compare(SettingsModel.countCategoryOverrides(overrides, "system"), 2);
+        compare(SettingsModel.countCategoryOverrides(overrides, "tablet"), 1);
         compare(SettingsModel.countCategoryOverrides(overrides, "audio"), 1);
         compare(SettingsModel.countCategoryOverrides(overrides, "appearance"), 1);
         compare(SettingsModel.countCategoryOverrides(overrides, "network"), 0);
@@ -165,11 +184,15 @@ TestCase {
         const nonMineralLegacy = SettingsModel.filterItems("surfaceOpacity", false, {}, true, { isMineral: false });
         compare(nonMineralLegacy.length, 1);
 
-        // display.battery60Hz searchability under battery / 60hz / refresh
+        // display.battery60Hz & display.refreshRate & system.powerProfile configKeys
         const bat60Hits = SettingsModel.filterItems("60hz", false, {}, true, { isMineral: true });
         verify(bat60Hits.some(function(item) { return item.id === "display.battery60Hz" && item.configKey === "tablet.display.battery60Hz"; }));
         const batRefreshHits = SettingsModel.filterItems("battery refresh", false, {}, true, { isMineral: true });
         verify(batRefreshHits.some(function(item) { return item.id === "display.battery60Hz"; }));
+        const refreshHits = SettingsModel.filterItems("refreshRate", false, {}, true, { isMineral: true });
+        verify(refreshHits.some(function(item) { return item.id === "display.refreshRate" && item.configKey === "tablet.display.refreshRate"; }));
+        const powerHits = SettingsModel.filterItems("powerProfile", false, {}, false, { isMineral: true });
+        verify(powerHits.some(function(item) { return item.id === "system.powerProfile" && item.configKey === "tablet.power.powerProfile"; }));
 
         // shell.locale is searchable in both EN and JA
         const locEnHits = SettingsModel.filterItems("language", false, {}, false, { isMineral: true, locale: "en" });

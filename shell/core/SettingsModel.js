@@ -21,7 +21,7 @@ var CATEGORIES = [
         icon: "󰃟",
         subtitle: Strings.t("settings.cat.display.subtitle", Strings.DEFAULT_LOCALE),
         tabletOnly: false,
-        prefixes: ["display.", "nightlight."]
+        prefixes: ["display.", "nightlight.", "tablet.display."]
     },
     {
         id: "audio",
@@ -93,7 +93,7 @@ var CATEGORIES = [
         icon: "󰒓",
         subtitle: Strings.t("settings.cat.system.subtitle", Strings.DEFAULT_LOCALE),
         tabletOnly: false,
-        prefixes: ["idle.", "profile", "shell.", "wallpaper.", "integrations.", "greeter."]
+        prefixes: ["idle.", "profile", "shell.", "wallpaper.", "integrations.", "greeter.", "tablet.power."]
     }
 ];
 
@@ -197,7 +197,7 @@ var SEARCH_ITEMS = [
         categoryId: "display",
         labelKey: "settings.item.display.refreshRate.label",
         descKey: "settings.item.display.refreshRate.desc",
-        configKey: "",
+        configKey: "tablet.display.refreshRate",
         keywords: "refresh rate hz fps 駆動周波数 リフレッシュレート",
         tabletOnly: false,
         nixReadOnly: false,
@@ -860,7 +860,7 @@ var SEARCH_ITEMS = [
         categoryId: "system",
         labelKey: "settings.item.system.powerProfile.label",
         descKey: "settings.item.system.powerProfile.desc",
-        configKey: "",
+        configKey: "tablet.power.powerProfile",
         keywords: "power profile saver balanced performance 電源 プロファイル 省電力 高性能",
         tabletOnly: false,
         nixReadOnly: false,
@@ -1012,14 +1012,28 @@ function keyMatchesPrefix(dottedKey, prefix) {
     return k === p || k.indexOf(p + ".") === 0;
 }
 
-function keyBelongsToCategory(dottedKey, categoryId) {
-    var cat = getCategory(categoryId);
-    if (!cat || cat.id !== String(categoryId || "").trim().toLowerCase()) return false;
-    var prefixes = ListUtil.toArray(cat.prefixes);
-    for (var i = 0; i < prefixes.length; i++) {
-        if (keyMatchesPrefix(dottedKey, prefixes[i])) return true;
+function resolveCategoryForKey(dottedKey) {
+    var bestCategoryId = "";
+    var bestPrefixLen = -1;
+    for (var i = 0; i < CATEGORIES.length; i++) {
+        var cat = CATEGORIES[i];
+        var prefixes = ListUtil.toArray(cat.prefixes);
+        for (var j = 0; j < prefixes.length; j++) {
+            var p = String(prefixes[j] || "").trim();
+            if (!p) continue;
+            if (keyMatchesPrefix(dottedKey, p) && p.length > bestPrefixLen) {
+                bestPrefixLen = p.length;
+                bestCategoryId = cat.id;
+            }
+        }
     }
-    return false;
+    return bestCategoryId;
+}
+
+function keyBelongsToCategory(dottedKey, categoryId) {
+    var target = String(categoryId || "").trim().toLowerCase();
+    if (!target || !isValidCategory(target)) return false;
+    return resolveCategoryForKey(dottedKey) === target;
 }
 
 function buildOverrideKeySet(overrideList) {

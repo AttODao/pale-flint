@@ -60,6 +60,10 @@ Item {
             displayModeService._userOverrodeOnBattery = false;
             displayModeService._wasOnBattery = false;
             displayModeService._wasBattery60HzEnabled = false;
+            displayModeService._appliedPersistedHz = 0;
+            displayModeService._applyRetryCount = 0;
+            displayModeService._lastPersistedRefreshRate = 0;
+            displayModeService._writingPersistedHz = false;
             hzSpy.clear();
         }
 
@@ -285,6 +289,182 @@ Item {
                     }
                 }
             });
+            compare(displayModeService.currentHz, 120);
+        }
+
+        function test_persisted_refresh_rate_saves_restores_reapplies_and_resets() {
+            const makeMonitorsJson = function(hz, modes) {
+                return JSON.stringify([
+                    {
+                        name: "DSI-1",
+                        width: 3200,
+                        height: 2136,
+                        refreshRate: hz,
+                        x: 0,
+                        y: 0,
+                        scale: 2,
+                        transform: 0,
+                        focused: true,
+                        availableModes: modes || [
+                            "3200x2136@60.00Hz",
+                            "3200x2136@90.00Hz",
+                            "3200x2136@120.00Hz",
+                            "3200x2136@144.00Hz"
+                        ]
+                    }
+                ]);
+            };
+            const applyCmds = function() {
+                return adapter.commandLog.filter(function(c) { return c.command === "applyMonitorConfig"; });
+            };
+
+            Config.loadConfigObject({
+                profile: "tablet",
+                tablet: {
+                    display: {
+                        refreshControl: true,
+                        refreshPresets: [60, 90, 120, 144],
+                        refreshRate: null,
+                        battery60Hz: false
+                    }
+                }
+            });
+            adapter.mockMonitorsJson = makeMonitorsJson(60);
+            displayModeService.refresh();
+            compare(displayModeService.currentHz, 60);
+            compare(applyCmds().length, 0);
+
+            // Manual change persists to stateData and applies exactly once (no self-echo double apply).
+            adapter.commandLog = [];
+            verify(displayModeService.setRefreshRate(120));
+            compare(Config.stateData.tablet.display.refreshRate, 120);
+            compare(displayModeService.persistedRefreshRate, 120);
+            compare(displayModeService.currentHz, 120);
+            compare(applyCmds().length, 1);
+
+            // Simulate restart / Hyprland reset to 60 Hz -> refresh restores 120 Hz.
+            adapter.commandLog = [];
+            displayModeService._preferredAcHz = 0;
+            displayModeService._applyRetryCount = 0;
+            adapter.mockMonitorsJson = makeMonitorsJson(60);
+            displayModeService.refresh();
+            compare(displayModeService.currentHz, 120);
+            compare(applyCmds().length, 1);
+
+            // Stubborn monitor still returning 60 Hz stops after retry cap (2 attempts per reload cycle).
+            displayModeService._applyRetryCount = 0;
+            adapter.commandLog = [];
+            adapter.mockMonitorsJson = makeMonitorsJson(60);
+            displayModeService.refresh();
+            displayModeService.refresh();
+            displayModeService.refresh();
+            compare(applyCmds().length, 2);
+
+            // Hyprland configReloaded resets retry cap and immediately re-applies persisted rate.
+            adapter.commandLog = [];
+            adapter.configReloaded();
+            compare(displayModeService.currentHz, 120);
+            compare(applyCmds().length, 1);
+
+            // Reset to Nix default (null) reverts to highest available rate (144 Hz).
+            adapter.commandLog = [];
+            adapter.mockMonitorsJson = makeMonitorsJson(120);
+            verify(Config.clearStateValue("tablet.display.refreshRate"));
+            compare(displayModeService.persistedRefreshRate, 0);
+            compare(displayModeService.currentHz, 144);
+            compare(applyCmds().length, 1);
+
+            // Reset when Nix configured 90 Hz restores 90 Hz.
+            Config.loadConfigObject({
+                profile: "tablet",
+                tablet: {
+                    display: {
+                        refreshControl: true,
+                        refreshPresets: [60, 90, 120, 144],
+                        refreshRate: 90,
+                        battery60Hz: false
+                    }
+                }
+            });
+            adapter.mockMonitorsJson = makeMonitorsJson(120);
+            displayModeService.setRefreshRate(120);
+            compare(Config.stateData.tablet.display.refreshRate, 120);
+            adapter.commandLog = [];
+            verify(Config.clearStateValue("tablet.display.refreshRate"));
+            compare(displayModeService.persistedRefreshRate, 90);
+            compare(displayModeService.currentHz, 90);
+            compare(applyCmds().length, 1);
+
+            // Unsupported persisted rate is ignored.
+            adapter.commandLog = [];
+            adapter.mockMonitorsJson = makeMonitorsJson(90);
+            Config.setStateValue("tablet.display.refreshRate", 165);
+            compare(applyCmds().length, 0);
+            compare(displayModeService.currentHz, 90);
+
+            // Near-match within 1 Hz (available 59 Hz vs persisted 60 Hz) matches and applies cleanly.
+            Config.loadConfigObject({
+                profile: "tablet",
+                tablet: {
+                    display: {
+                        refreshControl: true,
+                        refreshPresets: [59, 120],
+                        refreshRate: null,
+                        battery60Hz: false
+                    }
+                }
+            });
+            adapter.commandLog = [];
+            displayModeService._applyRetryCount = 0;
+            adapter.mockMonitorsJson = makeMonitorsJson(120, [
+                "3200x2136@59.00Hz",
+                "3200x2136@120.00Hz"
+            ]);
+            Config.setStateValue("tablet.display.refreshRate", 60);
+            compare(displayModeService.currentHz, 59);
+            compare(applyCmds().length, 1);
+
+            // While on battery with battery60Hz disabled, manual rate change DOES persist.
+            Config.resetToDefaults();
+            mockPower.hasBattery = true;
+            mockPower.isCharging = false;
+            mockPower.isFullyCharged = false;
+            displayModeService.powerService = mockPower;
+            displayModeService._lastPersistedRefreshRate = 0;
+            displayModeService._applyRetryCount = 0;
+            adapter.mockMonitorsJson = makeMonitorsJson(144);
+            displayModeService.refresh();
+            adapter.commandLog = [];
+            verify(displayModeService.setRefreshRate(90));
+            compare(Config.stateData.tablet.display.refreshRate, 90);
+
+            // With battery60Hz enabled on battery, persisted AC rate (120 Hz) is preserved and 60 Hz is applied.
+            displayModeService._userOverrodeOnBattery = false;
+            displayModeService._autoAppliedBatteryHz = 0;
+            displayModeService._applyRetryCount = 0;
+            Config.loadConfigObject({
+                profile: "tablet",
+                tablet: {
+                    display: {
+                        refreshControl: true,
+                        refreshPresets: [60, 90, 120, 144],
+                        refreshRate: 120,
+                        battery60Hz: true
+                    }
+                }
+            });
+            Config.clearStateValue("tablet.display.refreshRate");
+            adapter.commandLog = [];
+            adapter.mockMonitorsJson = makeMonitorsJson(144);
+            displayModeService.refresh();
+            compare(displayModeService._preferredAcHz, 120);
+            compare(displayModeService.currentHz, 60);
+
+            // Manual override on battery does NOT overwrite persisted AC rate (120 Hz).
+            displayModeService.setRefreshRate(90);
+            compare(displayModeService.persistedRefreshRate, 120);
+            compare(displayModeService.currentHz, 90);
+            mockPower.isCharging = true;
             compare(displayModeService.currentHz, 120);
         }
     }

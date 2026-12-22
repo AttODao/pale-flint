@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../../core"
+import "../../core/ListUtil.js" as ListUtil
 import "../../core/SettingsModel.js" as SettingsModel
 import "../../core/Strings.js" as Strings
 import "../../components"
@@ -120,9 +121,14 @@ Rectangle {
     function _resetActiveCategory() {
         root._confirmPageReset = false;
         confirmPageResetTimer.stop();
-        const prefixes = SettingsModel.categoryPrefixes(root.activeCategory);
-        for (let i = 0; i < prefixes.length; i++) {
-            Config.clearStatePrefix(String(prefixes[i]));
+        const overrides = Config.listSettingOverrides();
+        const arr = ListUtil.isListLike(overrides) ? ListUtil.toArray(overrides) : [];
+        for (let i = 0; i < arr.length; i++) {
+            const entry = arr[i];
+            if (!entry || !entry.key) continue;
+            if (SettingsModel.keyBelongsToCategory(entry.key, root.activeCategory)) {
+                Config.clearStateValue(String(entry.key));
+            }
         }
     }
 

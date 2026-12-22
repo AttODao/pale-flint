@@ -18,6 +18,9 @@ QtObject {
     property bool loaded: false
     property string systemLocale: ""
     property string configParseError: ""
+    property string stateParseError: ""
+    property var stateWriter: null
+    property bool _stateDirty: false
 
     readonly property var _defaultConfigTemplate: _buildDefaultConfig()
 
@@ -190,9 +193,11 @@ QtObject {
                 display: {
                     refreshControl: true,
                     refreshPresets: [60, 90, 120, 144],
+                    refreshRate: null,
                     battery60Hz: false
                 },
                 power: {
+                    powerProfile: null,
                     chargeLimitEnable: true,
                     chargeLimitActive: false,
                     chargeLimitPercent: 80,
@@ -435,7 +440,16 @@ QtObject {
     }
 
     function _writeJsonFile(path, obj) {
-        return FileIO.writeJson(path, obj);
+        try {
+            const payload = JSON.stringify(obj, null, 2) + "\n";
+            if (typeof stateWriter === "function") {
+                return !!stateWriter(path, payload);
+            }
+            return FileIO.writeText(path, payload);
+        } catch (e) {
+            console.error("pale-flint: Failed to serialize " + path + ": " + e);
+            return false;
+        }
     }
 
     function expandHome(path) {
@@ -471,10 +485,13 @@ QtObject {
 
         var loadedState = null;
         if (!stateRes.ok) {
-            console.error("pale-flint: Failed to parse " + statePath + ": " + stateRes.error);
+            stateParseError = "Failed to parse " + statePath + ": " + stateRes.error;
+            console.error("pale-flint: " + stateParseError);
         } else if (stateRes.exists && (!stateRes.data || typeof stateRes.data !== "object" || ListUtil.isListLike(stateRes.data))) {
-            console.error("pale-flint: Failed to parse " + statePath + ": expected top-level JSON object");
+            stateParseError = "Failed to parse " + statePath + ": expected top-level JSON object";
+            console.error("pale-flint: " + stateParseError);
         } else {
+            stateParseError = "";
             loadedState = _normalizeLegacyTabletRotation(stateRes.data);
         }
 
@@ -487,7 +504,10 @@ QtObject {
     }
 
     function resetToDefaults() {
+        _saveStateTimer.stop();
+        _stateDirty = false;
         configParseError = "";
+        stateParseError = "";
         configData = defaultConfig();
         stateData = {};
         mergedData = defaultConfig();
@@ -497,7 +517,7 @@ QtObject {
     }
 
     property Timer _saveStateTimer: Timer {
-        interval: 150
+        interval: 80
         repeat: false
         onTriggered: root.saveStateNow()
     }
@@ -505,15 +525,25 @@ QtObject {
     function saveStateNow() {
         _saveStateTimer.stop();
         if (statePath && statePath.length > 0) {
+            _stateDirty = false;
             if (_writeJsonFile(statePath, stateData)) {
                 stateSaved(statePath);
             }
+        } else {
+            _stateDirty = false;
         }
     }
 
     function saveState() {
         if (statePath && statePath.length > 0) {
+            _stateDirty = true;
             _saveStateTimer.restart();
+        }
+    }
+
+    Component.onDestruction: {
+        if (_saveStateTimer.running || _stateDirty) {
+            saveStateNow();
         }
     }
 

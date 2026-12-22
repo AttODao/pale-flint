@@ -9,6 +9,12 @@ TestCase {
     name: "ConfigDiagnosticsAndFontconfigTests"
 
     function init() {
+        Config.stateWriter = null;
+        Config.resetToDefaults();
+    }
+
+    function cleanup() {
+        Config.stateWriter = null;
         Config.resetToDefaults();
     }
 
@@ -139,5 +145,119 @@ TestCase {
             origFontconfig: "",
             currentFontconfig: "/etc/fonts/fonts.conf"
         }), "foot");
+    }
+
+    function test_stateWriterRoutesAtomicPayloadsAndTracksDirty() {
+        const calls = [];
+        let savedSignals = 0;
+        const onSaved = function() { savedSignals++; };
+        Config.stateSaved.connect(onSaved);
+
+        try {
+            Config.statePath = "/tmp/nonexistent-pf-state/state.json";
+            Config.stateWriter = function(path, payload) {
+                calls.push({ path: path, payload: payload });
+                return true;
+            };
+
+            compare(Config._saveStateTimer.interval, 80);
+            compare(Config._stateDirty, false);
+
+            Config.setStateValue("tablet.display.refreshRate", 120);
+            verify(Config._stateDirty);
+            verify(Config._saveStateTimer.running);
+
+            Config.saveStateNow();
+            compare(Config._stateDirty, false);
+            compare(Config._saveStateTimer.running, false);
+            compare(calls.length, 1);
+            compare(calls[0].path, "/tmp/nonexistent-pf-state/state.json");
+            verify(calls[0].payload.slice(-1) === "\n");
+            const parsed = JSON.parse(calls[0].payload);
+            compare(parsed.tablet.display.refreshRate, 120);
+            compare(savedSignals, 1);
+
+            // Returning false from stateWriter suppresses stateSaved.
+            Config.stateWriter = function() { return false; };
+            Config.setStateValue("tablet.power.powerProfile", "saver");
+            Config.saveStateNow();
+            compare(Config._stateDirty, false);
+            compare(savedSignals, 1);
+        } finally {
+            Config.stateSaved.disconnect(onSaved);
+        }
+    }
+
+    function test_malformedStateSetsErrorWithoutAutoOverwrite() {
+        const calls = [];
+        Config.stateWriter = function(path, payload) {
+            calls.push({ path: path, payload: payload });
+            return true;
+        };
+
+        const badUrl = Qt.resolvedUrl("../fixtures/malformed-json.txt");
+        Config.configurePaths("", badUrl);
+        verify(Config.stateParseError.length > 0);
+        verify(Config.stateParseError.indexOf("Failed to parse") === 0);
+        compare(calls.length, 0);
+        compare(Config._stateDirty, false);
+
+        const missingUrl = Qt.resolvedUrl("../fixtures/definitely-missing-state.json");
+        Config.configurePaths("", missingUrl);
+        compare(Config.stateParseError, "");
+        compare(calls.length, 0);
+    }
+
+    function test_stateOverridesSurviveConfigReload() {
+        Config.loadConfigObject({
+            tablet: {
+                display: { refreshRate: 60 },
+                power: { powerProfile: "balanced" }
+            }
+        });
+        Config.setStateValue("tablet.display.refreshRate", 120);
+        Config.setStateValue("tablet.power.powerProfile", "saver");
+
+        // Simulate a Nix config update changing base values.
+        Config.loadConfigObject({
+            tablet: {
+                display: { refreshRate: 90 },
+                power: { powerProfile: "performance" }
+            }
+        });
+        compare(Config.tablet.display.refreshRate, 120);
+        compare(Config.nixBaseValue("tablet.display.refreshRate"), 90);
+        verify(Config.hasStateOverride("tablet.display.refreshRate"));
+
+        compare(Config.tablet.power.powerProfile, "saver");
+        compare(Config.nixBaseValue("tablet.power.powerProfile"), "performance");
+        verify(Config.hasStateOverride("tablet.power.powerProfile"));
+    }
+
+    function test_configAndShellAtomicWriterContract() {
+        const readRel = function(relPath) {
+            const xhr = new XMLHttpRequest();
+            xhr.open("GET", Qt.resolvedUrl(relPath), false);
+            xhr.send();
+            return (xhr.status === 0 || xhr.status === 200) ? String(xhr.responseText || "") : "";
+        };
+
+        const cfgSrc = readRel("../../shell/core/Config.qml");
+        verify(cfgSrc.length > 0);
+        verify(cfgSrc.indexOf("import Quickshell") < 0, "Config.qml must stay free of Quickshell imports");
+        verify(cfgSrc.indexOf("property var stateWriter: null") >= 0);
+        verify(cfgSrc.indexOf("Component.onDestruction:") >= 0);
+
+        const shellSrc = readRel("../../shell/shell.qml");
+        verify(shellSrc.length > 0);
+        const writerIdx = shellSrc.indexOf("Config.stateWriter =");
+        const configureIdx = shellSrc.indexOf("Config.configurePaths(");
+        verify(writerIdx >= 0 && configureIdx > writerIdx, "shell.qml must wire Config.stateWriter before Config.configurePaths");
+        verify(shellSrc.indexOf("mkdir -p") >= 0);
+        verify(shellSrc.indexOf("mktemp") >= 0);
+        verify(shellSrc.indexOf("chmod 600") >= 0);
+        verify(shellSrc.indexOf("mv -f") >= 0);
+        verify(shellSrc.indexOf("_hasPendingStateWrite") >= 0);
+        verify(shellSrc.indexOf("Component.onDestruction:") >= 0);
     }
 }

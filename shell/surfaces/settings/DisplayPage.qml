@@ -314,12 +314,19 @@ Column {
         title: "REFRESH RATE"
 
         SettingRow {
+            configKey: "tablet.display.refreshRate"
             label: "駆動周波数 (Hz)"
             description: (root.displayModeSvc && root.displayModeSvc.monitorName)
                 ? ("対象出力: " + root.displayModeSvc.monitorName)
                 : "現在のディスプレイのリフレッシュレートを切り替えます"
             stacked: true
             highlighted: root.highlightItemId === "display.refreshRate"
+            valueFormatter: function(val) {
+                const n = Number(val);
+                return (val !== null && val !== undefined && isFinite(n) && n > 0)
+                    ? (Math.round(n) + " Hz")
+                    : "既定 (自動)";
+            }
 
             SegmentedChoiceRow {
                 width: parent.width
