@@ -174,6 +174,7 @@ QtObject {
                 },
                 power: {
                     chargeLimitEnable: true,
+                    chargeLimitActive: false,
                     chargeLimitPercent: 80,
                     sysfsPath: ""
                 },

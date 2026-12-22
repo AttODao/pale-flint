@@ -18,6 +18,7 @@ QtObject {
     property string lastError: ""
 
     readonly property bool featureEnabled: !Config.tablet || !Config.tablet.power || Config.tablet.power.chargeLimitEnable !== false
+    readonly property bool desiredActive: !!(Config.tablet && Config.tablet.power && Config.tablet.power.chargeLimitActive === true)
     readonly property int targetLimit: (Config.tablet && Config.tablet.power && typeof Config.tablet.power.chargeLimitPercent === "number")
         ? Model.clampLimit(Config.tablet.power.chargeLimitPercent)
         : Model.DEFAULT_TARGET_LIMIT
@@ -36,9 +37,17 @@ QtObject {
     property string _helperBin: ""
     property string _statusOutBuf: ""
     property string _setOutBuf: ""
+    property bool _autoApplyDone: false
+    property int _probeRetries: 0
+    readonly property int _maxProbeRetries: 5
+    property string _probedSysfsPath: ""
+    property bool _configLoadedSeen: false
+    property bool _lastFeatureEnabled: true
 
     Component.onCompleted: {
         _helperBin = _resolveHelper();
+        _configLoadedSeen = Config.loaded;
+        _lastFeatureEnabled = featureEnabled;
         if (featureEnabled) {
             refresh();
         }
@@ -62,13 +71,38 @@ QtObject {
         statusUpdated();
     }
 
+    function _maybeAutoApply() {
+        if (_autoApplyDone || !Config.loaded || !featureEnabled || !supported || !writable) {
+            return;
+        }
+        const plan = Model.shouldAutoApply({
+            supported: supported,
+            backend: backend,
+            limit: currentLimit,
+            enabled: enabled,
+            writable: writable
+        }, desiredActive, targetLimit);
+        _autoApplyDone = true;
+        if (plan.apply && !setProc.running) {
+            _setOutBuf = "";
+            const args = [_helperBin, "set", plan.value];
+            if (configuredSysfsPath.length > 0) {
+                args.push(configuredSysfsPath);
+            }
+            setProc.command = args;
+            setProc.running = true;
+        }
+    }
+
     function refresh() {
         if (!featureEnabled) {
+            probeRetryTimer.stop();
             supported = false;
             return;
         }
         if (statusProc.running) return;
         _statusOutBuf = "";
+        _probedSysfsPath = configuredSysfsPath;
         const args = [_helperBin, "status"];
         if (configuredSysfsPath.length > 0) {
             args.push(configuredSysfsPath);
@@ -80,7 +114,9 @@ QtObject {
     function setLimit(pct) {
         if (!featureEnabled) return false;
         const clamped = Model.clampLimit(pct);
+        _autoApplyDone = true;
         Config.setStateValue("tablet.power.chargeLimitPercent", clamped);
+        Config.setStateValue("tablet.power.chargeLimitActive", clamped < 100);
         if (!supported || setProc.running) return false;
         _setOutBuf = "";
         const args = [_helperBin, "set", String(clamped)];
@@ -93,8 +129,11 @@ QtObject {
     }
 
     function setEnabled(on) {
-        if (!featureEnabled || !supported || setProc.running) return false;
+        if (!featureEnabled) return false;
         const wantOn = !!on;
+        _autoApplyDone = true;
+        Config.setStateValue("tablet.power.chargeLimitActive", wantOn);
+        if (!supported || !writable || setProc.running) return false;
         const val = (backend === "conservation")
             ? (wantOn ? "1" : "0")
             : (wantOn ? String(targetLimit) : "100");
@@ -112,6 +151,38 @@ QtObject {
         return setEnabled(!enabled);
     }
 
+    property Timer _probeRetryTimer: Timer {
+        id: probeRetryTimer
+        interval: 2000
+        repeat: false
+        onTriggered: {
+            if (root.featureEnabled && (!root.supported || !root.writable)) {
+                root.refresh();
+            }
+        }
+    }
+
+    property Connections _configConn: Connections {
+        target: Config
+        function onReloaded() {
+            if (!Config.loaded) return;
+            const firstLoad = !root._configLoadedSeen;
+            root._configLoadedSeen = true;
+            const featChanged = (root.featureEnabled !== root._lastFeatureEnabled);
+            root._lastFeatureEnabled = root.featureEnabled;
+
+            if (!root.featureEnabled) {
+                probeRetryTimer.stop();
+                root.supported = false;
+                return;
+            }
+            if (firstLoad || featChanged || root.configuredSysfsPath !== root._probedSysfsPath) {
+                root._probeRetries = 0;
+                root.refresh();
+            }
+        }
+    }
+
     property Process _statusProc: Process {
         id: statusProc
         stdout: StdioCollector {
@@ -124,6 +195,20 @@ QtObject {
                 root.supported = false;
             }
             root._statusOutBuf = "";
+
+            if (root.featureEnabled && root.configuredSysfsPath !== root._probedSysfsPath) {
+                root._probeRetries = 0;
+                Qt.callLater(root.refresh);
+                return;
+            }
+
+            if (root.featureEnabled && (!root.supported || !root.writable) && root._probeRetries < root._maxProbeRetries) {
+                root._probeRetries += 1;
+                probeRetryTimer.restart();
+            } else {
+                probeRetryTimer.stop();
+                root._maybeAutoApply();
+            }
         }
     }
 

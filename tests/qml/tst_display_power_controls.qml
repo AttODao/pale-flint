@@ -153,6 +153,120 @@ TestCase {
         compare(ChargeLimit.formatTileSubtitle(unsup, 80), "未対応");
     }
 
+    function test_charge_limit_should_auto_apply() {
+        // Reboot restore: threshold reset to 100 while desiredActive=true -> apply "80"
+        const rebooted = {
+            supported: true,
+            backend: "threshold",
+            limit: 100,
+            enabled: false,
+            writable: true
+        };
+        const pReboot = ChargeLimit.shouldAutoApply(rebooted, true, 80);
+        compare(pReboot.apply, true);
+        compare(pReboot.value, "80");
+
+        // Already at desired limit -> no-op
+        const already80 = {
+            supported: true,
+            backend: "threshold",
+            limit: 80,
+            enabled: true,
+            writable: true
+        };
+        const pAlready = ChargeLimit.shouldAutoApply(already80, true, 80);
+        compare(pAlready.apply, false);
+        compare(pAlready.value, "");
+
+        // Threshold active at different limit -> re-apply desired limit
+        const at90 = {
+            supported: true,
+            backend: "threshold",
+            limit: 90,
+            enabled: true,
+            writable: true
+        };
+        const pDiff = ChargeLimit.shouldAutoApply(at90, true, 80);
+        compare(pDiff.apply, true);
+        compare(pDiff.value, "80");
+
+        // desiredActive=false -> no-op
+        const pInactive = ChargeLimit.shouldAutoApply(rebooted, false, 80);
+        compare(pInactive.apply, false);
+        compare(pInactive.value, "");
+
+        // writable=false -> no-op
+        const ro = {
+            supported: true,
+            backend: "threshold",
+            limit: 100,
+            enabled: false,
+            writable: false
+        };
+        const pRo = ChargeLimit.shouldAutoApply(ro, true, 80);
+        compare(pRo.apply, false);
+        compare(pRo.value, "");
+
+        // unsupported / null -> no-op
+        const pUnsup = ChargeLimit.shouldAutoApply({ supported: false, writable: true, backend: "none", limit: 100, enabled: false }, true, 80);
+        compare(pUnsup.apply, false);
+        compare(pUnsup.value, "");
+        const pNull = ChargeLimit.shouldAutoApply(null, true, 80);
+        compare(pNull.apply, false);
+        compare(pNull.value, "");
+
+        // conservation backend: false -> apply "1", true -> no-op
+        const consOff = {
+            supported: true,
+            backend: "conservation",
+            limit: 100,
+            enabled: false,
+            writable: true
+        };
+        const pConsOff = ChargeLimit.shouldAutoApply(consOff, true, 80);
+        compare(pConsOff.apply, true);
+        compare(pConsOff.value, "1");
+
+        const consOn = {
+            supported: true,
+            backend: "conservation",
+            limit: 80,
+            enabled: true,
+            writable: true
+        };
+        const pConsOn = ChargeLimit.shouldAutoApply(consOn, true, 80);
+        compare(pConsOn.apply, false);
+        compare(pConsOn.value, "");
+
+        // Clamped out-of-range limits
+        const pLow = ChargeLimit.shouldAutoApply(rebooted, true, 30);
+        compare(pLow.apply, true);
+        compare(pLow.value, "50");
+
+        const pHigh = ChargeLimit.shouldAutoApply(rebooted, true, 120);
+        compare(pHigh.apply, false);
+        compare(pHigh.value, "");
+
+        const pExact100 = ChargeLimit.shouldAutoApply(rebooted, true, 100);
+        compare(pExact100.apply, false);
+        compare(pExact100.value, "");
+
+        const pBad = ChargeLimit.shouldAutoApply(rebooted, true, "bad");
+        compare(pBad.apply, true);
+        compare(pBad.value, "80");
+
+        // Default/omitted backend treated as threshold
+        const noBackend = {
+            supported: true,
+            limit: 100,
+            enabled: false,
+            writable: true
+        };
+        const pNoBackend = ChargeLimit.shouldAutoApply(noBackend, true, 85);
+        compare(pNoBackend.apply, true);
+        compare(pNoBackend.value, "85");
+    }
+
     function test_is_hyprland_session_locked() {
         compare(DisplayMode.isHyprlandSessionLocked(JSON.stringify([
             { name: "DSI-1", solitaryBlockedBy: ["LOCK", "WINDOWED"] }

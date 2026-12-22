@@ -180,12 +180,22 @@ Column {
         SettingRow {
             visible: !!(root.chargeLimitSvc && root.chargeLimitSvc.supported)
             label: "充電上限 / 保全モード"
-            description: root.chargeLimitSvc
-                ? ("現在: " + root.chargeLimitSvc.tileSubtitle + " (" + root.chargeLimitSvc.backend + ")")
-                : ""
+            description: {
+                if (!root.chargeLimitSvc) return "";
+                let text = "現在: " + root.chargeLimitSvc.tileSubtitle + " (" + root.chargeLimitSvc.backend + ")";
+                if (!root.chargeLimitSvc.writable) {
+                    text += "（書込権限なし）";
+                }
+                const err = root.chargeLimitSvc.lastError ? String(root.chargeLimitSvc.lastError) : "";
+                if (err.length > 0) {
+                    text += " · エラー: " + err;
+                }
+                return text;
+            }
             highlighted: root.highlightItemId === "system.chargeLimit"
 
             SettingToggle {
+                enabledToggle: !!(root.chargeLimitSvc && root.chargeLimitSvc.writable)
                 checked: !!(root.chargeLimitSvc && root.chargeLimitSvc.enabled)
                 onToggled: function(nextOn) {
                     if (root.chargeLimitSvc && typeof root.chargeLimitSvc.setEnabled === "function") {

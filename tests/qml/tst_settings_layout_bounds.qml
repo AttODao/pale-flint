@@ -189,10 +189,12 @@ Item {
     QtObject {
         id: mockChargeLimit
         property bool supported: true
+        property bool writable: true
         property bool enabled: true
         property int targetLimit: 80
         property string tileSubtitle: "上限 80%"
         property string backend: "sysfs:charge_control_end_threshold"
+        property string lastError: ""
         function setEnabled(v) { enabled = !!v; }
         function setLimit(v) { targetLimit = v; }
     }

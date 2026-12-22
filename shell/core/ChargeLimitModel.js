@@ -69,6 +69,24 @@ function parseStatusJson(raw) {
     };
 }
 
+function shouldAutoApply(status, desiredActive, desiredLimit) {
+    if (!status || !status.supported || !status.writable || !desiredActive) {
+        return { apply: false, value: "" };
+    }
+    if (status.backend === "conservation") {
+        const need = !status.enabled;
+        return { apply: need, value: need ? "1" : "" };
+    }
+    const clamped = clampLimit(desiredLimit);
+    if (clamped >= 100) {
+        return { apply: false, value: "" };
+    }
+    if (!status.enabled || status.limit !== clamped) {
+        return { apply: true, value: String(clamped) };
+    }
+    return { apply: false, value: "" };
+}
+
 function formatTileSubtitle(status, targetLimit) {
     if (!status || !status.supported) {
         return "未対応";

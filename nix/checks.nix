@@ -498,6 +498,7 @@ let
         suspendAfterSec = 900;
       };
       tablet.display.battery60Hz = true;
+      tablet.power.chargeLimitActive = true;
       location.address = "Seoul";
       extraSettings = {
         notifications.dnd = true;
@@ -644,6 +645,7 @@ in
           (.tablet.display.refreshPresets | length == 4) and
           .tablet.display.battery60Hz == false and
           .tablet.power.chargeLimitEnable == true and
+          .tablet.power.chargeLimitActive == false and
           .tablet.power.chargeLimitPercent == 80 and
           .tablet.power.sysfsPath == "" and
           .tablet.snapPreview.enable == true and
@@ -924,6 +926,7 @@ in
           .idle.suspendAfterSec == 900 and
           .idle.suspendOnAc == true and
           .tablet.display.battery60Hz == true and
+          .tablet.power.chargeLimitActive == true and
           .idle.lidStatePath == "/run/yupei-lid-sleep/state" and
           .notifications.wakeScreenOnLock == false and
           .notifications.peekDurationSec == 6 and

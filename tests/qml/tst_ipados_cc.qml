@@ -97,6 +97,8 @@ Item {
         id: mockChargeLimit
         property bool supported: true
         property bool enabled: false
+        property string backend: "threshold"
+        property int currentLimit: 80
         function toggle() { enabled = !enabled; }
     }
 
@@ -251,6 +253,8 @@ Item {
             mockExtraDim.dimEnabled = false;
             mockDisplayMode.currentHz = 60;
             mockChargeLimit.enabled = false;
+            mockChargeLimit.backend = "threshold";
+            mockChargeLimit.currentLimit = 80;
             mockAudio.volume = 0.45;
             mockAudio.maxVolume = 1.5;
             mockAudio.muted = false;
@@ -423,8 +427,13 @@ Item {
             compare(mockExtraDim.dimEnabled, true);
             mouseClick(_findByObjectName(ccGrid, "ipadosStrip_refreshRate"));
             compare(mockDisplayMode.currentHz, 120);
+            compare(ccGrid._tileMeta({ isCustom: false, id: "chargeLimit" }).shortLabel, "充電上限");
             mouseClick(_findByObjectName(ccGrid, "ipadosStrip_chargeLimit"));
             compare(mockChargeLimit.enabled, true);
+            compare(ccGrid._tileMeta({ isCustom: false, id: "chargeLimit" }).shortLabel, "80%");
+            mockChargeLimit.backend = "conservation";
+            compare(ccGrid._tileMeta({ isCustom: false, id: "chargeLimit" }).shortLabel, "保全");
+            mockChargeLimit.backend = "threshold";
 
             // Scroll horizontal strip slightly to reach caffeine cleanly.
             compare(stripFlick.flickableDirection, Flickable.HorizontalFlick);

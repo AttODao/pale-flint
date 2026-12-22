@@ -166,6 +166,127 @@ Item {
             compare(chargeLimitSvc.tileSubtitle, "100%");
         }
 
+        function test_chargeLimitAutoApplyRetryAndPersistence() {
+            const sProc = chargeLimitSvc._statusProc;
+            const wProc = chargeLimitSvc._setProc;
+            const retryTimer = chargeLimitSvc._probeRetryTimer;
+
+            // Reset service internal state cleanly for deterministic testing.
+            retryTimer.stop();
+            sProc.running = false;
+            wProc.running = false;
+            wProc.command = [];
+            chargeLimitSvc._statusOutBuf = "";
+            chargeLimitSvc._setOutBuf = "";
+            chargeLimitSvc._autoApplyDone = false;
+            chargeLimitSvc._probeRetries = 0;
+            chargeLimitSvc._configLoadedSeen = false;
+            chargeLimitSvc._lastFeatureEnabled = true;
+
+            // Default chargeLimitActive is false.
+            compare(Config.tablet.power.chargeLimitActive, false);
+            compare(chargeLimitSvc.desiredActive, false);
+
+            // Simulate config loaded with chargeLimitActive=true and chargeLimitPercent=80.
+            Config.loaded = false;
+            Config.loadConfigObject({
+                profile: "tablet",
+                tablet: {
+                    power: {
+                        chargeLimitEnable: true,
+                        chargeLimitActive: true,
+                        chargeLimitPercent: 80,
+                        sysfsPath: ""
+                    }
+                }
+            });
+            compare(chargeLimitSvc.desiredActive, true);
+            compare(sProc.running, true);
+
+            // Simulate boot race: first probe unsupported -> retry 1
+            chargeLimitSvc._statusOutBuf = JSON.stringify({
+                supported: false, backend: "none", limit: 100, enabled: false, writable: false
+            });
+            sProc.running = false;
+            sProc.exited(0, 0);
+            compare(chargeLimitSvc._probeRetries, 1);
+            compare(retryTimer.running, true);
+            compare(chargeLimitSvc._autoApplyDone, false);
+
+            // Simulate udev race: supported but unwritable -> retry 2..5, then stop after 5th retry
+            for (let i = 2; i <= 5; i++) {
+                chargeLimitSvc._statusOutBuf = JSON.stringify({
+                    supported: true, backend: "threshold", limit: 100, enabled: false, writable: false
+                });
+                sProc.running = false;
+                sProc.exited(0, 0);
+                compare(chargeLimitSvc._probeRetries, i);
+                compare(retryTimer.running, true);
+            }
+            chargeLimitSvc._statusOutBuf = JSON.stringify({
+                supported: true, backend: "threshold", limit: 100, enabled: false, writable: false
+            });
+            sProc.running = false;
+            sProc.exited(0, 0);
+            compare(chargeLimitSvc._probeRetries, 5);
+            compare(retryTimer.running, false);
+            compare(chargeLimitSvc._autoApplyDone, false);
+
+            // Once sysfs becomes writable, auto-apply runs once and sets 80.
+            chargeLimitSvc._statusOutBuf = JSON.stringify({
+                supported: true, backend: "threshold", limit: 100, enabled: false, writable: true
+            });
+            sProc.running = false;
+            sProc.exited(0, 0);
+            compare(chargeLimitSvc._autoApplyDone, true);
+            compare(wProc.running, true);
+            compare(wProc.command[1], "set");
+            compare(wProc.command[2], "80");
+
+            // Subsequent status exit must not auto-apply again.
+            wProc.running = false;
+            wProc.command = [];
+            chargeLimitSvc._statusOutBuf = JSON.stringify({
+                supported: true, backend: "threshold", limit: 100, enabled: false, writable: true
+            });
+            sProc.exited(0, 0);
+            compare(wProc.running, false);
+            compare(wProc.command.length, 0);
+
+            // setEnabled(false) always persists chargeLimitActive=false even when unwritable.
+            chargeLimitSvc.writable = false;
+            compare(chargeLimitSvc.setEnabled(false), false);
+            compare(Config.tablet.power.chargeLimitActive, false);
+            compare(wProc.running, false);
+
+            // setEnabled(true) persists chargeLimitActive=true and invokes helper when writable.
+            chargeLimitSvc.writable = true;
+            compare(chargeLimitSvc.setEnabled(true), true);
+            compare(Config.tablet.power.chargeLimitActive, true);
+            compare(wProc.running, true);
+            compare(wProc.command[1], "set");
+            compare(wProc.command[2], "80");
+
+            // setLimit(100) persists limit=100 and chargeLimitActive=false.
+            wProc.running = false;
+            compare(chargeLimitSvc.setLimit(100), true);
+            compare(Config.tablet.power.chargeLimitPercent, 100);
+            compare(Config.tablet.power.chargeLimitActive, false);
+            compare(wProc.command[2], "100");
+
+            // setLimit(85) persists limit=85 and chargeLimitActive=true.
+            wProc.running = false;
+            compare(chargeLimitSvc.setLimit(85), true);
+            compare(Config.tablet.power.chargeLimitPercent, 85);
+            compare(Config.tablet.power.chargeLimitActive, true);
+            compare(wProc.command[2], "85");
+
+            // Clean up stub state so later tests see clean defaults.
+            retryTimer.stop();
+            sProc.running = false;
+            wProc.running = false;
+        }
+
         function test_powerServiceProfileLabelAndFlag() {
             const prev = PowerProfiles.profile;
             try {

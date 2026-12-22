@@ -367,7 +367,13 @@ Item {
                 visible: root.chargeLimitVisible,
                 icon: "󰂄",
                 title: label,
-                shortLabel: "充電上限",
+                shortLabel: (root.chargeLimitService && root.chargeLimitService.enabled)
+                    ? (root.chargeLimitService.backend === "conservation"
+                        ? "保全"
+                        : ((typeof root.chargeLimitService.currentLimit === "number" && root.chargeLimitService.currentLimit > 0)
+                            ? (root.chargeLimitService.currentLimit + "%")
+                            : "充電上限"))
+                    : "充電上限",
                 checked: !!(root.chargeLimitService && root.chargeLimitService.enabled),
                 stateSteps: 0,
                 stateIndex: -1,

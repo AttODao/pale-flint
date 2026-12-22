@@ -249,6 +249,7 @@ let
       power = {
         inherit (cfg.tablet.power)
           chargeLimitEnable
+          chargeLimitActive
           chargeLimitPercent
           ;
         sysfsPath = if cfg.tablet.power.sysfsPath == null then "" else cfg.tablet.power.sysfsPath;

@@ -776,6 +776,12 @@ in
           description = "Enable battery charge limit control when supported by hardware sysfs.";
         };
 
+        chargeLimitActive = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Persist and auto-restore battery charge limit protection across reboots.";
+        };
+
         chargeLimitPercent = lib.mkOption {
           type = lib.types.ints.between 50 100;
           default = 80;
