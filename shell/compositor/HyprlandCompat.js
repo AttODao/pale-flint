@@ -533,8 +533,12 @@ function normalizeOskAction(action) {
     return normalized;
 }
 
-function oskDispatchExpr(action) {
-    return "futaba:" + normalizeOskAction(action);
+function oskDispatchExpr(action, mode) {
+    var normalized = normalizeOskAction(action);
+    if (normalizeIpcMode(mode) === "legacy") {
+        return "futaba:" + normalized;
+    }
+    return "hl.plugin.futaba." + normalized;
 }
 
 function oskCommandArgv(action, mode) {

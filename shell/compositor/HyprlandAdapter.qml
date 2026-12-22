@@ -645,7 +645,7 @@ Scope {
 
     function oskCommand(action) {
         const normalized = HyprlandCompat.normalizeOskAction(action);
-        const dispatchExpr = HyprlandCompat.oskDispatchExpr(normalized);
+        const dispatchExpr = HyprlandCompat.oskDispatchExpr(normalized, _ipcMode);
         let dispatched = false;
         if (dispatchExpr && typeof Hyprland.dispatch === "function") {
             try {

@@ -206,8 +206,11 @@ TestCase {
         // OSK command
         compare(HyprlandCompat.normalizeOskAction("split"), "toggle_split");
         compare(HyprlandCompat.normalizeOskAction("bogus"), "toggle");
-        compare(HyprlandCompat.oskDispatchExpr("show"), "futaba:show");
-        compare(HyprlandCompat.oskDispatchExpr("split"), "futaba:toggle_split");
+        compare(HyprlandCompat.oskDispatchExpr("show"), "hl.plugin.futaba.show");
+        compare(HyprlandCompat.oskDispatchExpr("show", "lua"), "hl.plugin.futaba.show");
+        compare(HyprlandCompat.oskDispatchExpr("split", "lua"), "hl.plugin.futaba.toggle_split");
+        compare(HyprlandCompat.oskDispatchExpr("show", "legacy"), "futaba:show");
+        compare(HyprlandCompat.oskDispatchExpr("split", "legacy"), "futaba:toggle_split");
         compare(HyprlandCompat.oskCommandArgv("split", "lua"), ["hyprctl", "eval", "hl.plugin.futaba.toggle_split()"]);
         compare(HyprlandCompat.oskCommandArgv("show", "legacy"), ["hyprctl", "dispatch", "futaba:show"]);
         compare(HyprlandCompat.oskCommandArgv("invalid", "legacy"), ["hyprctl", "dispatch", "futaba:toggle"]);
@@ -293,6 +296,7 @@ TestCase {
         verify(adapterSrc.indexOf("\"general:layout\"") >= 0);
         verify(adapterSrc.indexOf("HyprlandCompat.DECORATION_KEYS") >= 0);
         verify(adapterSrc.indexOf("HyprlandCompat.detectIpcModeFromProbe") >= 0);
+        verify(adapterSrc.indexOf("HyprlandCompat.oskDispatchExpr(normalized, _ipcMode)") >= 0);
         verify(adapterSrc.indexOf("rounding = 10") < 0);
 
         const greeterSrc = _readRelativeFile("../../shell/greeter.qml");
