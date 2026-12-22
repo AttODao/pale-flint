@@ -114,11 +114,12 @@ OverlayPanelWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 6
 
-                    // Pause / Resume two-step button
+                    // Pause / Resume two-step button (attos-jobs only; read-only in systemd-inhibit mode)
                     ChamferSurface {
                         id: pauseBtn
                         readonly property bool isPaused: !!(root.attosJobsService && root.attosJobsService.paused)
                         readonly property bool confirming: root.confirmKey === "pause-toggle"
+                        visible: !!(root.attosJobsService && root.attosJobsService.enabled)
                         height: Profile.isTablet ? 44 : 34
                         width: confirming ? (pauseLbl.implicitWidth + 24) : (Profile.isTablet ? 44 : 34)
                         chamferTL: false
@@ -137,7 +138,7 @@ OverlayPanelWindow {
                         borderWidth: pauseBtn.activeFocus ? 2 : Theme.borderWidth
                         cornerNotch: confirming
                         sparkColor: Theme.sparkAmber
-                        activeFocusOnTab: true
+                        activeFocusOnTab: !!(root.attosJobsService && root.attosJobsService.enabled)
                         Accessible.role: Accessible.Button
                         Accessible.name: pauseBtn.confirming
                             ? (pauseBtn.isPaused ? "再開を確定" : "一時停止を確定")
@@ -224,8 +225,8 @@ OverlayPanelWindow {
                 Text {
                     anchors.left: parent.left
                     anchors.leftMargin: 14
-                    anchors.right: stopAllBtn.left
-                    anchors.rightMargin: 8
+                    anchors.right: parent.right
+                    anchors.rightMargin: stopAllBtn.visible ? (stopAllBtn.width + 18) : 14
                     anchors.verticalCenter: parent.verticalCenter
                     elide: Text.ElideRight
                     text: {
@@ -244,6 +245,7 @@ OverlayPanelWindow {
                 ChamferSurface {
                     id: stopAllBtn
                     readonly property bool confirming: root.confirmKey === "stop-all"
+                    visible: !!(root.attosJobsService && root.attosJobsService.enabled)
                     anchors.right: parent.right
                     anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
@@ -259,7 +261,7 @@ OverlayPanelWindow {
                         ? Theme.sparkAmber
                         : (confirming ? Theme.dangerFill : Theme.chalkSurface)
                     borderWidth: stopAllBtn.activeFocus ? 2 : Theme.borderWidth
-                    activeFocusOnTab: !!(root.attosJobsService && root.attosJobsService.preparingForShutdown)
+                    activeFocusOnTab: !!(root.attosJobsService && root.attosJobsService.enabled && root.attosJobsService.preparingForShutdown)
                     Accessible.role: Accessible.Button
                     Accessible.name: stopAllBtn.confirming ? "本当に全停止" : "全停止"
 

@@ -95,6 +95,11 @@ Item {
             });
             compare(jobsSvc.inhibitorFallbackEnabled, false);
             compare(jobsSvc.source, "none");
+
+            const panelSrc = _readRelativeFile("../../shell/surfaces/AttosJobsPanel.qml");
+            verify(panelSrc.indexOf("visible: !!(root.attosJobsService && root.attosJobsService.enabled)") >= 0,
+                   "AttosJobsPanel.qml must hide attos-jobs-only controls in read-only inhibitor mode");
+            verify(panelSrc.indexOf("stopAllBtn.visible ? (stopAllBtn.width + 18) : 14") >= 0);
         }
 
         function test_osk_buttons_and_session_keyboard_wiring() {
