@@ -33,6 +33,24 @@ function createState(opts) {
     };
 }
 
+function syncConfig(state, opts) {
+    const next = _clone(state);
+    if (next.busy || next.input.length > 0) {
+        return next;
+    }
+    const o = opts || {};
+    if (o.mode !== undefined) {
+        next.mode = o.mode === "pin" ? "pin" : "password";
+    }
+    if (typeof o.maxPinLength === "number") {
+        next.maxPinLength = Math.max(0, Math.round(o.maxPinLength));
+    }
+    if (typeof o.autoSubmitPin === "boolean") {
+        next.autoSubmitPin = o.autoSubmitPin;
+    }
+    return next;
+}
+
 function _clone(state) {
     return {
         input: state.input || "",

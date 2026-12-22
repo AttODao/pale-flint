@@ -140,4 +140,61 @@ TestCase {
         pw = AuthState.setInput(pw, "1234567");
         compare(AuthState.shouldAutoSubmit(pw), false);
     }
+
+    function test_sync_config_preserves_metadata_and_guards_active_input() {
+        let s = AuthState.createState({
+            mode: "password",
+            maxPinLength: 6,
+            autoSubmitPin: false,
+            promptMessage: "PIN:",
+            responseRequired: true,
+            responseVisible: false
+        });
+        s = AuthState.onPrompt(s, "2 attempts remaining", false, false, false);
+        s = AuthState.onError(s, "Wrong PIN");
+        s.authenticated = false;
+        s.promptMessage = "PIN:";
+        s.responseRequired = false;
+        s.responseVisible = true;
+
+        const synced = AuthState.syncConfig(s, {
+            mode: "pin",
+            maxPinLength: 4,
+            autoSubmitPin: true
+        });
+        compare(synced.mode, "pin");
+        compare(synced.maxPinLength, 4);
+        compare(synced.autoSubmitPin, true);
+        compare(synced.promptMessage, "PIN:");
+        compare(synced.errorMessage, "Wrong PIN");
+        compare(synced.infoMessage, "2 attempts remaining");
+        compare(synced.responseRequired, false);
+        compare(synced.responseVisible, true);
+        compare(synced.attempts, 1);
+        compare(synced.authenticated, false);
+
+        // Non-empty input is never overwritten or reconfigured.
+        const withInput = AuthState.appendChar(synced, "1");
+        const blockedInput = AuthState.syncConfig(withInput, {
+            mode: "password",
+            maxPinLength: 8,
+            autoSubmitPin: false
+        });
+        compare(blockedInput.input, "1");
+        compare(blockedInput.mode, "pin");
+        compare(blockedInput.maxPinLength, 4);
+        compare(blockedInput.autoSubmitPin, true);
+
+        // Busy state is never reconfigured.
+        const busyState = Object.assign({}, synced, { busy: true });
+        const blockedBusy = AuthState.syncConfig(busyState, {
+            mode: "password",
+            maxPinLength: 8,
+            autoSubmitPin: false
+        });
+        compare(blockedBusy.busy, true);
+        compare(blockedBusy.mode, "pin");
+        compare(blockedBusy.maxPinLength, 4);
+        compare(blockedBusy.autoSubmitPin, true);
+    }
 }

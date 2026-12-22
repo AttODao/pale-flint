@@ -541,6 +541,17 @@ let
     };
   };
 
+  pinGreeterNixos = evalNixos system {
+    services.pale-flint-greeter = {
+      enable = true;
+      profile = "tablet";
+      keypadMode = "auto";
+      enablePinPad = true;
+      maxPinLength = 6;
+      autoSubmitPin = true;
+    };
+  };
+
   providedSessionsOf =
     nixosCfg:
     lib.concatLists (
@@ -608,6 +619,7 @@ in
         noSuspendOnAcGreeterCfg="${
           noSuspendOnAcGreeterNixos.config.environment.etc."pale-flint/greeter.json".source
         }"
+        pinGreeterCfg="${pinGreeterNixos.config.environment.etc."pale-flint/greeter.json".source}"
         paletteCfg="${tabletHm.config.xdg.configFile."pale-flint/palettes/custom-night.json".source}"
 
         jq -e '
@@ -719,6 +731,10 @@ in
           .greeter.lidSwitch.enable == true and
           .greeter.defaultSession == "Hyprland (pale-flint)" and
           .greeter.stateFile == "/var/lib/pale-flint-greeter/last-session.json" and
+          .greeter.keypadMode == "auto" and
+          .greeter.enablePinPad == false and
+          .greeter.maxPinLength == 6 and
+          .greeter.autoSubmitPin == false and
           .greeter.screenOffAfterSec == null and
           .greeter.suspendAfterSec == null and
           .greeter.suspendOnAc == true and
@@ -740,6 +756,14 @@ in
           .greeter.powerButtonSuspend == true and
           .greeter.suspendOnAc == false
         ' "$noSuspendOnAcGreeterCfg" > /dev/null
+
+        jq -e '
+          .profile == "tablet" and
+          .greeter.keypadMode == "auto" and
+          .greeter.enablePinPad == true and
+          .greeter.maxPinLength == 6 and
+          .greeter.autoSubmitPin == true
+        ' "$pinGreeterCfg" > /dev/null
 
         grep -q 'hl.dsp.exec_cmd' "$hyprLuaPath"
         grep -q '{ "SUPER_L", M.ctl .. " switcher confirm", { release = true } }' "$hyprLuaPath"
@@ -867,6 +891,10 @@ in
           .greeter.lidSwitch.enable == true and
           .greeter.avatarPath == "/var/lib/AccountsService/icons/alice" and
           .greeter.defaultSession == "Hyprland (pale-flint)" and
+          .greeter.keypadMode == "auto" and
+          .greeter.enablePinPad == false and
+          .greeter.maxPinLength == 6 and
+          .greeter.autoSubmitPin == false and
           .greeter.screenOffAfterSec == 45 and
           .greeter.suspendAfterSec == 180
         ' "$greeterCfg" > /dev/null
@@ -961,7 +989,11 @@ in
           .greeter.lidSwitch.enable == true and
           .greeter.defaultUser == "" and
           .greeter.stateFile == "/var/lib/pale-flint-greeter/last-session.json" and
-          .greeter.defaultSession == "Hyprland (pale-flint)"
+          .greeter.defaultSession == "Hyprland (pale-flint)" and
+          .greeter.keypadMode == "auto" and
+          .greeter.enablePinPad == false and
+          .greeter.maxPinLength == 6 and
+          .greeter.autoSubmitPin == false
         ' "$greeterCfg" > /dev/null
 
         jq -e --slurpfile g "${self}/shell/data/gestures.json" '

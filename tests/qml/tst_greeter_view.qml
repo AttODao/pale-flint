@@ -332,6 +332,109 @@ Item {
         compare(realGreetdAuth.inputText, "");
     }
 
+    function test_greetd_greeter_pin_config_and_reload_without_begin_session() {
+        view.greetdAuth = realGreetdAuth;
+        realLaunchedSpy.clear();
+        wait(20);
+        waitForItemPolished(view);
+
+        // Defaults start in password mode with autoSubmitPin=false.
+        compare(realGreetdAuth.mode, "password");
+        compare(realGreetdAuth.maxPinLength, 6);
+        compare(realGreetdAuth.autoSubmitPin, false);
+        verify(_findByObjectName(view, "pinKey_go") !== null);
+
+        // Reloading greeter.* PIN settings updates GreetdAuth & UI without beginSession(),
+        // and takes precedence over lockScreen.* settings.
+        Config.loadConfigObject({
+            profile: "tablet",
+            lockScreen: { enablePinPad: false, maxPinLength: 8, autoSubmitPin: false },
+            greeter: {
+                keypadMode: "auto",
+                enablePinPad: true,
+                maxPinLength: 6,
+                autoSubmitPin: true
+            }
+        });
+        wait(20);
+        waitForItemPolished(view);
+
+        compare(realGreetdAuth.mode, "pin");
+        compare(realGreetdAuth.maxPinLength, 6);
+        compare(realGreetdAuth.autoSubmitPin, true);
+        compare(_findByObjectName(view, "pinKey_go"), null);
+
+        const firstFive = ["1", "2", "3", "4", "5"];
+        for (let i = 0; i < firstFive.length; i++) {
+            const keyItem = _findByObjectName(view, "pinKey_" + firstFive[i]);
+            verify(keyItem !== null);
+            mouseClick(keyItem);
+        }
+        compare(realGreetdAuth.inputText, "12345");
+        compare(realGreetdAuth.busy, false);
+        compare(realLaunchedSpy.count, 0);
+
+        const key6 = _findByObjectName(view, "pinKey_6");
+        verify(key6 !== null);
+        mouseClick(key6);
+        compare(realLaunchedSpy.count, 1);
+        compare(realLaunchedSpy.signalArguments[0][0], "Hyprland (pale-flint)");
+        compare(realGreetdAuth.authState.authenticated, true);
+        compare(realGreetdAuth.inputText, "");
+
+        // Reload with autoSubmitPin=false shows confirm button without beginSession().
+        Config.loadConfigObject({
+            profile: "tablet",
+            greeter: {
+                keypadMode: "auto",
+                enablePinPad: true,
+                maxPinLength: 6,
+                autoSubmitPin: false
+            }
+        });
+        wait(20);
+        waitForItemPolished(view);
+        compare(realGreetdAuth.mode, "pin");
+        compare(realGreetdAuth.autoSubmitPin, false);
+        verify(_findByObjectName(view, "pinKey_go") !== null);
+
+        // Reload while user has typed characters must NOT wipe inputText or mutate active state.
+        realGreetdAuth.appendChar("1");
+        realGreetdAuth.appendChar("2");
+        realGreetdAuth.appendChar("3");
+        compare(realGreetdAuth.inputText, "123");
+        Config.loadConfigObject({
+            profile: "tablet",
+            greeter: {
+                keypadMode: "password",
+                enablePinPad: false,
+                maxPinLength: 4,
+                autoSubmitPin: true
+            }
+        });
+        wait(20);
+        compare(realGreetdAuth.inputText, "123");
+        compare(realGreetdAuth.mode, "pin");
+        compare(realGreetdAuth.maxPinLength, 6);
+        compare(realGreetdAuth.autoSubmitPin, false);
+
+        // Once input is cleared, reload applies the updated greeter.* settings.
+        realGreetdAuth.setInput("");
+        Config.loadConfigObject({
+            profile: "tablet",
+            greeter: {
+                keypadMode: "password",
+                enablePinPad: false,
+                maxPinLength: 4,
+                autoSubmitPin: true
+            }
+        });
+        wait(20);
+        compare(realGreetdAuth.mode, "password");
+        compare(realGreetdAuth.maxPinLength, 4);
+        compare(realGreetdAuth.autoSubmitPin, true);
+    }
+
     function test_user_picker_switching_and_empty_default_fallback() {
         Config.loadConfigObject({ profile: "tablet" });
         compare(view.hostname, "localhost");

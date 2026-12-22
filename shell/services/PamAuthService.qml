@@ -74,6 +74,24 @@ QtObject {
         return !!(Config.lockScreen && Config.lockScreen.autoSubmitPin === true);
     }
 
+    function syncAuthConfig() {
+        if (authState.busy || authState.input.length > 0 || pam.active) {
+            return;
+        }
+        const nextMode = _defaultMode();
+        const nextMaxPinLength = _maxPinLength();
+        const nextAutoSubmitPin = _autoSubmitPin();
+        if (authState.mode !== nextMode
+                || authState.maxPinLength !== nextMaxPinLength
+                || authState.autoSubmitPin !== nextAutoSubmitPin) {
+            authState = AuthState.syncConfig(authState, {
+                mode: nextMode,
+                maxPinLength: nextMaxPinLength,
+                autoSubmitPin: nextAutoSubmitPin
+            });
+        }
+    }
+
     function _isValidPamServiceName(name) {
         return /^[A-Za-z0-9._-]+$/.test(String(name || ""));
     }
@@ -202,6 +220,14 @@ QtObject {
                 root.pamServiceMissing = false;
                 root.pamPreflightWarning = "";
             }
+        }
+    }
+
+    property Connections _configConn: Connections {
+        target: Config
+
+        function onReloaded() {
+            root.syncAuthConfig();
         }
     }
 

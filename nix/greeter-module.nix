@@ -38,6 +38,10 @@ let
       defaultSession = cfg.defaultSession;
       avatarPath = if cfg.avatarPath == null then "" else cfg.avatarPath;
       stateFile = "${cfg.stateDir}/last-session.json";
+      keypadMode = cfg.keypadMode;
+      enablePinPad = cfg.enablePinPad;
+      maxPinLength = cfg.maxPinLength;
+      autoSubmitPin = cfg.autoSubmitPin;
       screenOffAfterSec = cfg.idle.screenOffAfterSec;
       suspendAfterSec = cfg.idle.suspendAfterSec;
       suspendOnAc = cfg.idle.suspendOnAc;
@@ -125,6 +129,36 @@ in
       ];
       default = "desktop";
       description = "Device profile for the greeter UI (controls touch PIN keypad vs desktop input).";
+    };
+
+    keypadMode = lib.mkOption {
+      type = lib.types.enum [
+        "auto"
+        "pin-pad"
+        "pin"
+        "input"
+        "password"
+      ];
+      default = "auto";
+      description = "Authentication input mode on the greeter (auto defaults to password unless enablePinPad is true on tablet).";
+    };
+
+    enablePinPad = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Allow keypadMode = \"auto\" on tablet to present the numeric PIN pad instead of password input.";
+    };
+
+    maxPinLength = lib.mkOption {
+      type = lib.types.ints.between 0 32;
+      default = 6;
+      description = "Maximum PIN length when numeric PIN pad mode is active (0 disables the length cap).";
+    };
+
+    autoSubmitPin = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Automatically submit PIN input when maxPinLength digits are entered (false requires pressing the confirm key to avoid accidental pam_faillock lockouts).";
     };
 
     theme = {
