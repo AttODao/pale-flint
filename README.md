@@ -43,7 +43,7 @@ A unified, touch-first Wayland desktop shell and `greetd` login greeter built on
     enable = true;
     profile = "desktop";              # "tablet" | "desktop" | "laptop"
     output = "DP-1";                  # Primary monitor for greeter card (null = first output)
-    defaultUser = "attodao";
+    defaultUser = "alice";
     defaultSession = "Hyprland (pale-flint)";
     theme = {
       palette = "architectural-mineral"; # Default dark-only palette (monochrome-indigo / everforest also supported)
@@ -109,8 +109,8 @@ A unified, touch-first Wayland desktop shell and `greetd` login greeter built on
     };
 
     lockScreen = {
-      pamService = "login";
-      keypadMode = "auto";
+      pamService = "pale-flint"; # Registered by services.pale-flint; override to "login" for custom login-pin
+      keypadMode = "auto";       # Defaults to password; set enablePinPad = true for tablet PIN pad
     };
 
     nightlight = {

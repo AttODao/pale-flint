@@ -8,6 +8,7 @@ import "../core"
 QtObject {
     id: root
 
+    readonly property bool enabled: !!(Config.integrations && Config.integrations.recorder && Config.integrations.recorder.enabled === true)
     property bool recording: false
     property int elapsedSec: 0
     property string lastOutputPath: ""
@@ -43,7 +44,7 @@ QtObject {
     }
 
     function start() {
-        if (recording) return;
+        if (!enabled || recording) return;
         _pendingOp = "start";
         recProc.command = [
             "sh", "-c",

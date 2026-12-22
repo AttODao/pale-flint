@@ -230,6 +230,16 @@ Item {
             verify(submitPill !== null);
             mouseClick(submitPill, 1, 1);
             compare(submitSpy.count, 1);
+
+            // Variable-length PIN mode with showSubmitButton=true renders pinKey_go and emits submitPressed.
+            keypad.keypadVisible = true;
+            keypad.showSubmitButton = true;
+            waitForItemPolished(keypad);
+            const keyGoSubmit = _findByObjectName(keypad, "pinKey_go");
+            verify(keyGoSubmit !== null);
+            mouseClick(keyGoSubmit, 2, 2);
+            compare(submitSpy.count, 2);
+            keypad.showSubmitButton = false;
         }
     }
 }

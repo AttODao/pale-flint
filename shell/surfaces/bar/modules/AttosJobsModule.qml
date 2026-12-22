@@ -8,9 +8,10 @@ Item {
     id: root
 
     property var bar: null
+    readonly property bool attosJobsEnabled: !!(Config.integrations && Config.integrations.attosJobs && Config.integrations.attosJobs.enabled === true)
     readonly property int jobsCount: bar ? bar.attosJobsCount : 0
     readonly property bool preparing: !!(bar && bar.attosJobsPreparingForShutdown)
-    readonly property bool moduleVisible: jobsCount > 0 || preparing
+    readonly property bool moduleVisible: attosJobsEnabled && (jobsCount > 0 || preparing)
     readonly property int _hitH: bar ? Math.max(Theme.touchTargetMin, Number(bar.barBaseHeight || bar.implicitHeight || 0)) : Theme.touchTargetMin
 
     implicitWidth: Math.max(Theme.touchTargetMin, jobsRow.implicitWidth + 14)

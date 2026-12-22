@@ -114,6 +114,8 @@ Item {
         function test_isLidClosedText() {
             compare(WakeModel.isLidClosedText("closed"), true);
             compare(WakeModel.isLidClosedText("  CLOSED\n"), true);
+            compare(WakeModel.isLidClosedText("state:      closed\n"), true);
+            compare(WakeModel.isLidClosedText("state:      open\n"), false);
             compare(WakeModel.isLidClosedText("open"), false);
             compare(WakeModel.isLidClosedText(""), false);
             compare(WakeModel.isLidClosedText(null), false);

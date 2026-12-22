@@ -17,12 +17,15 @@ Item {
     property int authTransitionMs: Theme.panelTransitionMs
     property var beforeKeyHandler: null
     property bool pinMode: authController ? (authController.mode === "pin") : Profile.isTablet
+    property bool forceTouchKeyboard: false
+    property var keyboardTarget: null
     property int authSpacing: 24
     property alias backdropContent: backdropLayer.data
     property alias headerContent: headerLayer.data
     default property alias bodyContent: bodySlot.data
 
-    readonly property bool showTouchKeyboard: interactive && authContentVisible && Profile.isTablet && !pinMode
+    readonly property bool showTouchKeyboard: interactive && authContentVisible && Profile.isTablet && (!pinMode || forceTouchKeyboard)
+    readonly property var _effectiveKeyboardTarget: root.keyboardTarget ? root.keyboardTarget : root.authController
     readonly property int touchKeyboardBottomMargin: 16 + Profile.navBarHeight
     readonly property real keyboardReserve: showTouchKeyboard
         ? (touchKeyboard.height + touchKeyboardBottomMargin + 16)
@@ -155,14 +158,14 @@ Item {
         id: touchKeyboard
         objectName: "touchKeyboard"
         visible: root.showTouchKeyboard
-        busy: root.authController ? root.authController.busy : false
+        busy: root._effectiveKeyboardTarget ? !!root._effectiveKeyboardTarget.busy : false
         width: Math.min(touchKeyboard.maxBoardWidth, Math.max(300, parent.width - 32))
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: root.touchKeyboardBottomMargin
-        onKeyPressed: function(ch) { if (root.authController) root.authController.appendChar(ch); }
-        onBackspacePressed: { if (root.authController) root.authController.backspace(); }
-        onSubmitPressed: { if (root.authController) root.authController.submit(); }
+        onKeyPressed: function(ch) { if (root._effectiveKeyboardTarget) root._effectiveKeyboardTarget.appendChar(ch); }
+        onBackspacePressed: { if (root._effectiveKeyboardTarget) root._effectiveKeyboardTarget.backspace(); }
+        onSubmitPressed: { if (root._effectiveKeyboardTarget) root._effectiveKeyboardTarget.submit(); }
     }
 
     PowerActions {

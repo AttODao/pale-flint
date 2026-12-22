@@ -221,8 +221,8 @@ user_wake_file="${PALE_FLINT_USER_WAKE_FILE:-$runtime_dir/pale-flint-user-wake-t
 state_file="${PALE_FLINT_POWER_STATE_FILE:-$runtime_dir/pale-flint-power-sleep-state}"
 hold_file="${PALE_FLINT_POWER_HOLD_FILE:-$runtime_dir/pale-flint-power-hold-state}"
 stats_dir="${PALE_FLINT_SUSPEND_STATS_DIR:-/sys/power/suspend_stats}"
-wake_reason_file="${PALE_FLINT_WAKE_REASON_FILE:-/run/attopad-standby/wake-reason}"
-lid_state_file="${PALE_FLINT_LID_STATE_FILE:-/run/yupei-lid-sleep/state}"
+wake_reason_file="${PALE_FLINT_WAKE_REASON_FILE:-}"
+lid_state_file="${PALE_FLINT_LID_STATE_FILE:-}"
 power_supply_dir="${PALE_FLINT_POWER_SUPPLY_DIR:-/sys/class/power_supply}"
 drm_sysfs_dir="${PALE_FLINT_DRM_SYSFS_DIR:-/sys/class/drm}"
 boot_delta_cmd="${PALE_FLINT_BOOT_DELTA_MS_CMD:-}"
@@ -329,7 +329,7 @@ monitors_any_on() {
 any_drm_dsi_on() {
   local conn status dpms
   [[ -d "$drm_sysfs_dir" ]] || return 1
-  for conn in "$drm_sysfs_dir"/card*-DSI-*; do
+  for conn in "$drm_sysfs_dir"/card*-DSI-* "$drm_sysfs_dir"/card*-eDP-*; do
     [[ -d "$conn" ]] || continue
     if [[ -r "$conn/status" ]]; then
       status="$(tr -d '[:space:]' <"$conn/status" 2>/dev/null || printf '')"
@@ -351,7 +351,7 @@ wait_drm_dpms_off() {
   while ((elapsed_ms <= max_ms)); do
     found=0
     all_off=1
-    for conn in "$drm_sysfs_dir"/card*-DSI-*; do
+    for conn in "$drm_sysfs_dir"/card*-DSI-* "$drm_sysfs_dir"/card*-eDP-*; do
       [[ -d "$conn" ]] || continue
       if [[ -r "$conn/status" ]]; then
         status="$(tr -d '[:space:]' <"$conn/status" 2>/dev/null || printf '')"
@@ -414,6 +414,7 @@ read_trimmed_lower() {
 }
 
 is_dark_wake_reason() {
+  [[ -n "$wake_reason_file" ]] || return 1
   local reason
   reason="$(read_trimmed_lower "$wake_reason_file")"
   case "$reason" in
@@ -422,8 +423,25 @@ is_dark_wake_reason() {
   esac
 }
 
+_file_indicates_lid_closed() {
+  local val
+  val="$(read_trimmed_lower "$1")"
+  [[ "$val" == "closed" || "$val" == "state:closed" ]]
+}
+
 is_lid_closed() {
-  [[ "$(read_trimmed_lower "$lid_state_file")" == "closed" ]]
+  if [[ -n "$lid_state_file" ]]; then
+    _file_indicates_lid_closed "$lid_state_file"
+    return $?
+  fi
+  local f
+  for f in /proc/acpi/button/lid/*/state; do
+    [[ -r "$f" ]] || continue
+    if _file_indicates_lid_closed "$f"; then
+      return 0
+    fi
+  done
+  return 1
 }
 
 is_ac_online() {

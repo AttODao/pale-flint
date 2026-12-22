@@ -8,11 +8,11 @@ set -euo pipefail
 #   {"sleeping":false,"dark":false,"reason":"user"}
 # Exits cleanly if dbus-monitor or the system bus is unavailable.
 
-wake_reason_file="${PALE_FLINT_WAKE_REASON_FILE:-/run/attopad-standby/wake-reason}"
+wake_reason_file="${PALE_FLINT_WAKE_REASON_FILE:-}"
 
 read_wake_reason() {
   local raw=""
-  if [[ -r "$wake_reason_file" ]]; then
+  if [[ -n "$wake_reason_file" && -r "$wake_reason_file" ]]; then
     raw="$(tr -d '[:space:]' <"$wake_reason_file" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
   fi
   printf '%s\n' "$raw"

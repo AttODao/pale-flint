@@ -65,7 +65,7 @@ Item {
     readonly property bool gameModeActive: !!(gameModeService && gameModeService.active)
     readonly property bool extraDimEnabled: !!(extraDimOverlay && extraDimOverlay.dimEnabled)
     readonly property bool droidloomRunning: !!(droidloomService && droidloomService.running)
-    readonly property bool recorderEnabled: !Config.integrations || !Config.integrations.recorder || Config.integrations.recorder.enabled !== false
+    readonly property bool recorderEnabled: !!(Config.integrations && Config.integrations.recorder && Config.integrations.recorder.enabled === true)
     readonly property bool quickNoteEnabled: !Config.integrations || !Config.integrations.quickNote || Config.integrations.quickNote.enable !== false
     readonly property bool refreshRateVisible: !!(displayModeService && displayModeService.available && displayModeService.availableRates && displayModeService.availableRates.length > 1)
     readonly property bool chargeLimitVisible: !!(chargeLimitService && chargeLimitService.supported)

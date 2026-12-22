@@ -14,6 +14,7 @@ RecentsLayoutModel 1.0 RecentsLayoutModel.js
 HomeWorkspaceModel 1.0 HomeWorkspaceModel.js
 ConvergenceModel 1.0 ConvergenceModel.js
 SessionDiscovery 1.0 SessionDiscovery.js
+UserDiscovery 1.0 UserDiscovery.js
 AuthState 1.0 AuthState.js
 AttosJobsModel 1.0 AttosJobsModel.js
 QuickSwitchModel 1.0 QuickSwitchModel.js

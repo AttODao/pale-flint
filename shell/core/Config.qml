@@ -115,7 +115,7 @@ QtObject {
                     "pip"
                 ],
                 droidloom: {
-                    enabled: true,
+                    enabled: false,
                     showAndroidBadge: true,
                     desktopDir: "",
                     unitName: "droidloom.service",
@@ -207,7 +207,7 @@ QtObject {
                 modules: {
                     left: ["launcher", "workspaces", "windowTitle"],
                     center: ["clock"],
-                    right: ["attosJobs", "mpris", "recording", "tailscale", "tray", "privacy", "notifications", "systemCluster", "power"]
+                    right: ["mpris", "recording", "tailscale", "tray", "privacy", "notifications", "systemCluster", "power"]
                 },
                 sysmon: {
                     intervalMs: 3000,
@@ -231,19 +231,11 @@ QtObject {
             monitors: {},
             dock: {
                 enabled: true,
-                pinnedApps: [
-                    "footclient",
-                    "yazi",
-                    "dev.zed.Zed",
-                    "com.nousresearch.hermes",
-                    "md.obsidian.Obsidian",
-                    "floorp",
-                    "thunderbird"
-                ],
+                pinnedApps: [],
                 autoHide: false,
                 smartAutoHide: false,
                 reserveSpace: false,
-                hideMissingPinned: false,
+                hideMissingPinned: true,
                 peekTimeoutMs: 5000,
                 showRecentsDivider: true,
                 maxRecentApps: 3,
@@ -266,7 +258,7 @@ QtObject {
                 suspendAfterSec: 0,
                 respectInhibitors: true,
                 suspendOnAc: true,
-                lidStatePath: "/run/yupei-lid-sleep/state"
+                lidStatePath: null
             },
             nightlight: {
                 enabled: false,
@@ -276,8 +268,11 @@ QtObject {
                 backend: "auto"
             },
             lockScreen: {
-                pamService: "login",
+                pamService: "pale-flint",
                 keypadMode: "auto",
+                enablePinPad: false,
+                maxPinLength: 6,
+                autoSubmitPin: false,
                 twoStage: true,
                 user: "",
                 avatarPath: "",
@@ -303,7 +298,7 @@ QtObject {
             },
             integrations: {
                 attosJobs: {
-                    enabled: true,
+                    enabled: false,
                     statusFile: "/run/attos-jobs/status.json",
                     pollIntervalMs: 2500,
                     loginGraceSec: 20,
@@ -315,11 +310,11 @@ QtObject {
                     sources: []
                 },
                 tailscale: {
-                    enabled: true,
+                    enabled: false,
                     pollIntervalSec: 10
                 },
                 recorder: {
-                    enabled: true,
+                    enabled: false,
                     source: "focused",
                     codec: "hevc",
                     directory: ""

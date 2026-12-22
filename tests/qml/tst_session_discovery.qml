@@ -88,12 +88,12 @@ TestCase {
 
     function test_resolve_session_dirs() {
         const dirs = SessionDiscovery.resolveSessionDirs(
-            "/run/current-system/sw/share:/etc/profiles/per-user/attodao/share",
+            "/run/current-system/sw/share:/etc/profiles/per-user/alice/share",
             ["/custom/wayland-sessions"]
         );
         compare(dirs[0], "/custom/wayland-sessions");
         verify(dirs.indexOf("/usr/local/share/wayland-sessions") !== -1);
         verify(dirs.indexOf("/run/current-system/sw/share/wayland-sessions") !== -1);
-        verify(dirs.indexOf("/etc/profiles/per-user/attodao/share/wayland-sessions") !== -1);
+        verify(dirs.indexOf("/etc/profiles/per-user/alice/share/wayland-sessions") !== -1);
     }
 }

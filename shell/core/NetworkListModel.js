@@ -198,25 +198,51 @@ function signalIcon(signalPercent) {
     return "󰤯";
 }
 
-function buildConnectArgv(ssid, password, isSaved) {
+function formatPasswdStdin(password) {
+    return String(password || "").replace(/[\r\n]/g, "") + "\n";
+}
+
+function resolveKeyMgmt(security) {
+    var sec = String(security || "").trim();
+    if (/sae|wpa3/i.test(sec) && !/wpa2|wpa1|psk/i.test(sec)) {
+        return "sae";
+    }
+    return "wpa-psk";
+}
+
+function buildConnectArgv(ssid, password, isSaved, security) {
     var name = String(ssid || "");
     if (!name) return [];
     var pw = String(password || "");
     if (pw.length > 0) {
-        if (isSaved) {
-            return [
-                "sh",
-                "-c",
-                "nmcli connection delete \"$1\" >/dev/null 2>&1 || true; exec nmcli device wifi connect \"$1\" password \"$2\"",
-                "sh",
-                name,
-                pw
-            ];
-        }
-        return ["nmcli", "device", "wifi", "connect", name, "password", pw];
+        // Never pass the Wi-Fi passphrase via argv; read it from stdin into a 0600 temp
+        // passwd-file under XDG_RUNTIME_DIR and clean it up immediately on exit.
+        var keyMgmt = resolveKeyMgmt(security);
+        var script = [
+            "set -eu",
+            "umask 077",
+            "ssid=\"$1\"",
+            "is_saved=\"$2\"",
+            "key_mgmt=\"$3\"",
+            "rt=\"${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}\"",
+            "pf=\"$(mktemp \"$rt/pale-flint-nm.XXXXXX\")\"",
+            "trap 'rm -f -- \"$pf\"' EXIT INT TERM",
+            "chmod 600 \"$pf\"",
+            "IFS= read -r pw",
+            "printf '802-11-wireless-security.psk:%s\\n' \"$pw\" > \"$pf\"",
+            "unset pw",
+            "if [ \"$is_saved\" = \"1\" ]; then",
+            "  nmcli connection delete id \"$ssid\" >/dev/null 2>&1 || true",
+            "fi",
+            "nmcli connection add type wifi ifname '*' con-name \"$ssid\" ssid \"$ssid\" wifi-sec.key-mgmt \"$key_mgmt\" wifi-sec.psk-flags 0 >/dev/null",
+            "rc=0",
+            "nmcli connection up id \"$ssid\" passwd-file \"$pf\" || rc=$?",
+            "exit \"$rc\""
+        ].join("\n");
+        return ["sh", "-c", script, "sh", name, isSaved ? "1" : "0", keyMgmt];
     }
     if (isSaved) {
-        return ["nmcli", "connection", "up", name];
+        return ["nmcli", "connection", "up", "id", name];
     }
     return ["nmcli", "device", "wifi", "connect", name];
 }
@@ -229,11 +255,11 @@ function isAuthFailure(hadPassword, errorText) {
 function buildDisconnectArgv(ssid) {
     var name = String(ssid || "");
     if (!name) return [];
-    return ["nmcli", "connection", "down", name];
+    return ["nmcli", "connection", "down", "id", name];
 }
 
 function buildForgetArgv(ssid) {
     var name = String(ssid || "");
     if (!name) return [];
-    return ["nmcli", "connection", "delete", name];
+    return ["nmcli", "connection", "delete", "id", name];
 }

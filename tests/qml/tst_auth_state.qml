@@ -75,15 +75,32 @@ TestCase {
         compare(s.mode, "pin");
     }
 
-    function test_default_pin_length_capped_at_6_and_password_uncapped() {
+    function test_resolve_mode_defaults_safe_password_first() {
+        compare(AuthState.resolveMode("auto", false, false), "password");
+        compare(AuthState.resolveMode("auto", true, false), "password");
+        compare(AuthState.resolveMode("auto", true, true), "pin");
+        compare(AuthState.resolveMode("pin-pad", false, false), "pin");
+        compare(AuthState.resolveMode("pin", false, false), "pin");
+        compare(AuthState.resolveMode("input", true, true), "password");
+        compare(AuthState.resolveMode("password", true, true), "password");
+    }
+
+    function test_default_pin_length_capped_at_6_and_zero_uncapped() {
         let pin = AuthState.createState({ mode: "pin" });
         compare(pin.maxPinLength, 6);
+        compare(pin.autoSubmitPin, false);
         const digits = ["1", "2", "3", "4", "5", "6", "7", "8"];
         for (let i = 0; i < digits.length; i++) {
             pin = AuthState.appendChar(pin, digits[i]);
         }
         compare(pin.input, "123456");
         compare(pin.input.length, 6);
+
+        let uncapped = AuthState.createState({ mode: "pin", maxPinLength: 0 });
+        for (let k = 0; k < 10; k++) {
+            uncapped = AuthState.appendChar(uncapped, String(k));
+        }
+        compare(uncapped.input.length, 10);
 
         let pw = AuthState.createState({ mode: "password" });
         for (let j = 0; j < 24; j++) {
@@ -96,7 +113,13 @@ TestCase {
         compare(AuthState.shouldAutoSubmit(null), false);
         compare(AuthState.shouldAutoSubmit(undefined), false);
 
-        let pin = AuthState.createState({ mode: "pin", maxPinLength: 6 });
+        // Default autoSubmitPin=false never auto-submits, preventing accidental faillock lockouts.
+        let safePin = AuthState.createState({ mode: "pin", maxPinLength: 6 });
+        safePin = AuthState.setInput(safePin, "123456");
+        compare(AuthState.shouldAutoSubmit(safePin), false);
+
+        // Explicit autoSubmitPin=true auto-submits strictly at maxPinLength.
+        let pin = AuthState.createState({ mode: "pin", maxPinLength: 6, autoSubmitPin: true });
         compare(AuthState.shouldAutoSubmit(pin), false);
         const digits = ["1", "2", "3", "4", "5"];
         for (let i = 0; i < digits.length; i++) {
@@ -110,10 +133,10 @@ TestCase {
         const busyPin = Object.assign({}, pin, { busy: true });
         compare(AuthState.shouldAutoSubmit(busyPin), false);
 
-        const zeroMax = AuthState.createState({ mode: "pin", maxPinLength: 0 });
+        const zeroMax = AuthState.createState({ mode: "pin", maxPinLength: 0, autoSubmitPin: true });
         compare(AuthState.shouldAutoSubmit(zeroMax), false);
 
-        let pw = AuthState.createState({ mode: "password", maxPinLength: 6 });
+        let pw = AuthState.createState({ mode: "password", maxPinLength: 6, autoSubmitPin: true });
         pw = AuthState.setInput(pw, "1234567");
         compare(AuthState.shouldAutoSubmit(pw), false);
     }

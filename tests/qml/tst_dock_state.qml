@@ -208,7 +208,9 @@ TestCase {
             { id: "org.codeberg.dnkl.foot.desktop", name: "Foot", iconSource: "image://icon/foot", execString: "foot", startupWMClass: "foot" }
         ];
 
-        // Built-in default pins do not match any of these installed apps -> falls back to installed apps.
+        // Built-in defaults are decoupled: empty pins auto-seed installed apps and hideMissingPinned defaults true.
+        compare(Config.dock.pinnedApps, []);
+        compare(Config.dock.hideMissingPinned, true);
         const fallbackItems = dockCtrl.computeItems([], installed);
         compare(fallbackItems.length, 3);
         compare(fallbackItems[0].appId, "org.gnome.Files.desktop");
@@ -348,17 +350,19 @@ TestCase {
         compare(crowded[5].appId, "inkscape");
         compare(crowded[5].running, true);
 
-        // No divider when pinnedCount === 0.
+        // No divider when pinnedCount === 0 (explicit empty runtime state suppresses auto-seeding).
         Config.loadConfigObject({
             profile: "tablet",
             dock: { pinnedApps: [], maxRecentApps: 2 }
         });
+        Config.setStateValue("dock.pinned", []);
         const noPins = dockCtrl.computeItems(running, installed, ["mpv", "gimp"]);
         compare(noPins.length, 2);
         compare(noPins[0].section, "recent");
         compare(noPins[0].showDividerBefore, false);
 
         // Desktop keeps pinned + running only (zero closed-app regressions on PC dock).
+        Config.clearStateValue("dock.pinned");
         Config.loadConfigObject({
             profile: "desktop",
             dock: { pinnedApps: ["footclient"], maxRecentApps: 3 }

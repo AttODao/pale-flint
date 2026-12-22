@@ -58,6 +58,8 @@ in
   config = lib.mkIf cfg.enable {
     environment.systemPackages = [ cfg.package ];
 
+    security.pam.services.pale-flint = { };
+
     services.displayManager.sessionPackages = lib.mkIf cfg.session.enable [
       cfg.sessionPackage
     ];

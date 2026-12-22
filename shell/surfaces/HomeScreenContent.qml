@@ -72,7 +72,7 @@ Item {
     )
 
     readonly property var drawerTabMetrics: HomeDrawerModel.tabMetrics(Profile.isTablet)
-    readonly property var drawerTabs: HomeDrawerModel.TABS
+    readonly property bool droidloomEnabled: !!(Config.tablet && Config.tablet.droidloom && Config.tablet.droidloom.enabled === true)
 
     readonly property var configuredWidgets: {
         const list = Config.tablet ? ListUtil.toArray(Config.tablet.homeWidgets) : [];
@@ -88,7 +88,15 @@ Item {
 
     readonly property var rawApps: appRegistry ? ListUtil.toArray(appRegistry.apps) : []
     readonly property var tabCounts: HomeDrawerModel.computeTabCounts(rawApps)
+    readonly property var drawerTabs: HomeDrawerModel.visibleTabs(droidloomEnabled, tabCounts)
+    readonly property var drawerTabIds: HomeDrawerModel.visibleTabIds(droidloomEnabled, tabCounts)
     readonly property var drawerApps: HomeDrawerModel.filterAndSortApps(rawApps, activeTab)
+
+    onDrawerTabIdsChanged: {
+        if (drawerTabIds.indexOf(activeTab) === -1) {
+            activeTab = drawerTabIds.length > 0 ? drawerTabIds[0] : "ALL";
+        }
+    }
 
     readonly property bool isQuickActionAppPinned: {
         if (!quickActionApp || !quickActionApp.id) return false;
@@ -209,8 +217,9 @@ Item {
     }
 
     onActiveTabChanged: {
-        const idx = HomeDrawerModel.tabIndex(activeTab);
-        const canonical = HomeDrawerModel.TAB_IDS[idx];
+        const ids = root.drawerTabIds;
+        const idx = HomeDrawerModel.tabIndex(activeTab, ids);
+        const canonical = ids[idx];
         if (canonical !== activeTab) {
             activeTab = canonical;
             return;
@@ -227,14 +236,15 @@ Item {
     }
 
     onCurrentPageChanged: {
-        const maxIdx = HomeDrawerModel.TAB_IDS.length - 1;
+        const ids = root.drawerTabIds;
+        const maxIdx = ids.length - 1;
         const clamped = Math.max(0, Math.min(maxIdx, currentPage));
         if (clamped !== currentPage) {
             currentPage = clamped;
             return;
         }
         if (!_syncingPageFromTab) {
-            const targetTab = HomeDrawerModel.TAB_IDS[clamped];
+            const targetTab = ids[clamped];
             if (activeTab !== targetTab) {
                 _syncingTabFromPage = true;
                 activeTab = targetTab;
@@ -298,10 +308,11 @@ Item {
     }
 
     function setActiveTab(tabId, slideDir) {
-        const nextIdx = HomeDrawerModel.tabIndex(tabId);
-        const nextTab = HomeDrawerModel.TAB_IDS[nextIdx];
+        const ids = root.drawerTabIds;
+        const nextIdx = HomeDrawerModel.tabIndex(tabId, ids);
+        const nextTab = ids[nextIdx];
         if (nextTab === activeTab) return false;
-        const prevIdx = HomeDrawerModel.tabIndex(activeTab);
+        const prevIdx = HomeDrawerModel.tabIndex(activeTab, ids);
         const dir = (slideDir !== undefined && slideDir !== 0) ? (slideDir > 0 ? 1 : -1) : (nextIdx > prevIdx ? 1 : -1);
         tabSlideAnim.stop();
         _tabSlideOffset = Theme.reducedMotion ? 0 : (dir > 0 ? 22 : -22);
@@ -320,7 +331,7 @@ Item {
     function stepTab(delta) {
         const d = Number(delta) || 0;
         if (d === 0) return false;
-        return setActiveTab(HomeDrawerModel.stepTabLoop(activeTab, d), d > 0 ? 1 : -1);
+        return setActiveTab(HomeDrawerModel.stepTabLoop(activeTab, d, root.drawerTabIds), d > 0 ? 1 : -1);
     }
 
     function handleDrawerSwipe(dx, dy) {
@@ -383,7 +394,7 @@ Item {
 
     function _scrollActiveTabIntoView() {
         if (!tabRepeater || !tabFlick) return;
-        const idx = HomeDrawerModel.tabIndex(activeTab);
+        const idx = HomeDrawerModel.tabIndex(activeTab, root.drawerTabIds);
         const item = tabRepeater.itemAt(idx);
         if (!item) return;
         const left = item.x;
@@ -402,7 +413,7 @@ Item {
             _tabGapEnd = -1;
             return;
         }
-        const idx = HomeDrawerModel.tabIndex(activeTab);
+        const idx = HomeDrawerModel.tabIndex(activeTab, root.drawerTabIds);
         const item = tabRepeater.itemAt(idx);
         if (!item || item.width <= 0) {
             _tabGapStart = -1;

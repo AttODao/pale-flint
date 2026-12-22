@@ -604,8 +604,8 @@ Item {
             Config.resetToDefaults();
             Config.loadConfigObject({
                 profile: "tablet",
-                configPath: "/home/attodao/.config/pale-flint/very/long/nix/store/path/config.json",
-                statePath: "/home/attodao/.local/state/pale-flint/very/long/runtime/state/path/state.json",
+                configPath: "/home/alice/.config/pale-flint/very/long/nix/store/path/config.json",
+                statePath: "/home/alice/.local/state/pale-flint/very/long/runtime/state/path/state.json",
                 theme: { preset: "architectural-mineral", fontScale: 1.0, reducedMotion: false },
                 display: { extraDim: { enable: false, intensity: 0.2 } },
                 nightlight: { enabled: false, nightTemp: 4500, dayTemp: 6500, disableOnHdr: true },
@@ -630,7 +630,7 @@ Item {
                 },
                 wallpaper: {
                     mode: "external",
-                    path: "/home/attodao/Pictures/Wallpapers/very-long-mineral-wallpaper-filename-001.png"
+                    path: "/home/alice/Pictures/Wallpapers/very-long-mineral-wallpaper-filename-001.png"
                 }
             });
             // Active overrides including long array & string overrides

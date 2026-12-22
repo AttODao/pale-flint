@@ -51,15 +51,15 @@ TestCase {
 
         const copyOut = LauncherCustom.buildCustomExec(
             { mode: "copy", command: "mailto:{query}" },
-            "erumaru@attodao.cc"
+            "alice@example.org"
         );
         compare(copyOut.kind, "copy");
-        compare(copyOut.payload, "mailto:erumaru@attodao.cc");
+        compare(copyOut.payload, "mailto:alice@example.org");
     }
 
     function test_search_snippets_fuzzy_ranking() {
         const snippets = [
-            { name: "Work Email", text: "erumaru@attodao.cc", tags: ["mail", "contact"] },
+            { name: "Work Email", text: "alice@example.org", tags: ["mail", "contact"] },
             { name: "Shrug", text: "¯\\_(ツ)_/¯", tags: ["kaomoji", "fun"] },
             { name: "Nix Flake Check", text: "nix flake check --no-build", tags: ["nix", "dev"] }
         ];

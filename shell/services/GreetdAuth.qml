@@ -27,7 +27,9 @@ QtObject {
     property var selectedSession: null
 
     property var authState: AuthState.createState({
-        mode: Profile.isTablet ? "pin" : "password",
+        mode: _defaultMode(),
+        maxPinLength: _maxPinLength(),
+        autoSubmitPin: _autoSubmitPin(),
         responseRequired: true
     })
 
@@ -35,6 +37,8 @@ QtObject {
     readonly property bool busy: authState.busy
     readonly property string inputText: authState.input
     readonly property string mode: authState.mode
+    readonly property int maxPinLength: authState.maxPinLength
+    readonly property bool autoSubmitPin: authState.autoSubmitPin
     readonly property string errorMessage: authState.errorMessage
     readonly property string infoMessage: authState.infoMessage
     readonly property string promptMessage: authState.promptMessage
@@ -82,16 +86,52 @@ QtObject {
         stateWriter.running = true;
     }
 
+    function _defaultMode() {
+        const km = (Config.greeter && Config.greeter.keypadMode)
+            ? String(Config.greeter.keypadMode)
+            : ((Config.lockScreen && Config.lockScreen.keypadMode) ? String(Config.lockScreen.keypadMode) : "auto");
+        const enablePin = (Config.greeter && typeof Config.greeter.enablePinPad === "boolean")
+            ? Config.greeter.enablePinPad
+            : !!(Config.lockScreen && Config.lockScreen.enablePinPad === true);
+        return AuthState.resolveMode(km, Profile.isTablet, enablePin);
+    }
+
+    function _maxPinLength() {
+        if (Config.greeter && typeof Config.greeter.maxPinLength === "number") {
+            return Math.max(0, Math.round(Config.greeter.maxPinLength));
+        }
+        if (Config.lockScreen && typeof Config.lockScreen.maxPinLength === "number") {
+            return Math.max(0, Math.round(Config.lockScreen.maxPinLength));
+        }
+        return 6;
+    }
+
+    function _autoSubmitPin() {
+        if (Config.greeter && typeof Config.greeter.autoSubmitPin === "boolean") {
+            return Config.greeter.autoSubmitPin;
+        }
+        return !!(Config.lockScreen && Config.lockScreen.autoSubmitPin === true);
+    }
+
     function beginSession(user) {
-        if (user && typeof user === "string") {
-            username = user;
+        if (typeof user === "string") {
+            const trimmed = user.trim();
+            if (trimmed.length > 0) {
+                username = trimmed;
+            }
         }
         _pendingResponse = "";
         _hasPendingResponse = false;
         authState = AuthState.createState({
-            mode: Profile.isTablet ? "pin" : "password",
+            mode: _defaultMode(),
+            maxPinLength: _maxPinLength(),
+            autoSubmitPin: _autoSubmitPin(),
             responseRequired: true
         });
+        if (username.trim().length === 0) {
+            _sessionCreated = false;
+            return;
+        }
         if (mockMode) {
             _sessionCreated = true;
             return;

@@ -7,9 +7,9 @@ Item {
     id: root
 
     property var bar: null
-    readonly property bool recorderEnabled: !Config.integrations
-        || !Config.integrations.recorder
-        || Config.integrations.recorder.enabled !== false
+    readonly property bool recorderEnabled: !!(Config.integrations
+        && Config.integrations.recorder
+        && Config.integrations.recorder.enabled === true)
     readonly property bool moduleVisible: !!(bar && bar.recordingActive && recorderEnabled)
     readonly property string elapsedText: bar ? String(bar.recordingElapsedText || "") : ""
     readonly property int _hitH: bar ? Math.max(Theme.touchTargetMin, Number(bar.barBaseHeight || bar.implicitHeight || 0)) : Theme.touchTargetMin

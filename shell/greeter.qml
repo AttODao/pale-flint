@@ -8,6 +8,7 @@ import "core"
 import "core/ListUtil.js" as ListUtil
 import "core/NotificationWakeModel.js" as NotificationWakeModel
 import "core/SessionDiscovery.js" as SessionDiscovery
+import "core/UserDiscovery.js" as UserDiscovery
 import "services"
 import "surfaces"
 
@@ -15,7 +16,8 @@ import "surfaces"
 ShellRoot {
     id: root
 
-    property string hostname: "attos"
+    property string hostname: "localhost"
+    property var discoveredUsers: []
     property var discoveredSessions: []
     property var selectedSession: null
     property bool _configReady: Config.loaded
@@ -41,7 +43,31 @@ ShellRoot {
         greetdAuthService.loadLastState();
 
         hostProc.running = true;
+        _discoverUsers();
         _discoverWaylandSessions();
+    }
+
+    function _discoverUsers() {
+        userScanProc.command = [
+            "sh", "-c",
+            "if command -v getent >/dev/null 2>&1; then getent passwd; else cat /etc/passwd; fi 2>/dev/null || true"
+        ];
+        userScanProc.running = true;
+    }
+
+    function _applyRawPasswdText(text) {
+        const list = UserDiscovery.parsePasswd(text);
+        discoveredUsers = list;
+        const current = greetdAuthService.username.trim();
+        const configuredDefault = (Config.greeter && Config.greeter.defaultUser)
+            ? String(Config.greeter.defaultUser).trim()
+            : "";
+        if (current.length === 0 && configuredDefault.length === 0) {
+            const picked = UserDiscovery.selectDefaultUser(list, "", "");
+            if (picked.length > 0) {
+                greetdAuthService.beginSession(picked);
+            }
+        }
     }
 
     function _discoverWaylandSessions() {
@@ -232,6 +258,14 @@ ShellRoot {
     }
 
     Process {
+        id: userScanProc
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: root._applyRawPasswdText(this.text)
+        }
+    }
+
+    Process {
         id: sessionScanProc
         stdout: StdioCollector {
             waitForEnd: true
@@ -292,11 +326,17 @@ ShellRoot {
             GreeterView {
                 anchors.fill: parent
                 greetdAuth: greetdAuthService
+                users: root.discoveredUsers
                 sessions: root.discoveredSessions
                 selectedSession: root.selectedSession
                 isPrimary: screenWin.isPrimaryScreen
                 hostname: root.hostname
                 outputName: screenWin.modelData ? screenWin.modelData.name : ""
+                onUserSelected: function(newUser) {
+                    if (newUser && greetdAuthService.username !== newUser) {
+                        greetdAuthService.beginSession(newUser);
+                    }
+                }
                 onSessionSelected: function(sess) {
                     root.selectedSession = sess;
                     greetdAuthService.selectedSession = sess;

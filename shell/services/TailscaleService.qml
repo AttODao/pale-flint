@@ -8,7 +8,7 @@ import "../core/ListUtil.js" as ListUtil
 QtObject {
     id: root
 
-    readonly property bool enabled: !(Config.integrations && Config.integrations.tailscale && Config.integrations.tailscale.enabled === false)
+    readonly property bool enabled: !!(Config.integrations && Config.integrations.tailscale && Config.integrations.tailscale.enabled === true)
     readonly property int pollIntervalMs: (Config.integrations && Config.integrations.tailscale && typeof Config.integrations.tailscale.pollIntervalSec === "number")
         ? Math.max(3, Config.integrations.tailscale.pollIntervalSec) * 1000
         : 10000

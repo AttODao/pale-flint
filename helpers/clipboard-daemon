@@ -2,21 +2,32 @@
 # pale-flint clipboard-daemon — wl-paste --watch history store (text + image previews)
 # License: GPL-3.0-or-later
 set -euo pipefail
+umask 077
 
 STATE_DIR="${PALE_FLINT_CLIPBOARD_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/pale-flint/clipboard}"
 IMG_DIR="$STATE_DIR/images"
 DB_FILE="$STATE_DIR/history.json"
 LOCK_FILE="$STATE_DIR/.lock"
 MAX_ITEMS="${PALE_FLINT_CLIPBOARD_MAX:-100}"
+MAX_TEXT_BYTES="${PALE_FLINT_CLIPBOARD_MAX_TEXT_BYTES:-262144}"
+MAX_IMAGE_BYTES="${PALE_FLINT_CLIPBOARD_MAX_IMAGE_BYTES:-10485760}"
 
 if [[ ! "$MAX_ITEMS" =~ ^[0-9]+$ ]] || ((MAX_ITEMS < 1)); then
   MAX_ITEMS=100
 fi
+if [[ ! "$MAX_TEXT_BYTES" =~ ^[0-9]+$ ]] || ((MAX_TEXT_BYTES < 1)); then
+  MAX_TEXT_BYTES=262144
+fi
+if [[ ! "$MAX_IMAGE_BYTES" =~ ^[0-9]+$ ]] || ((MAX_IMAGE_BYTES < 1)); then
+  MAX_IMAGE_BYTES=10485760
+fi
 
 mkdir -p "$STATE_DIR" "$IMG_DIR"
+chmod 700 "$STATE_DIR" "$IMG_DIR"
 if [[ ! -f "$DB_FILE" ]]; then
   printf '[]\n' > "$DB_FILE"
 fi
+chmod 600 "$DB_FILE"
 
 TMP_FILES=()
 cleanup() {
@@ -64,6 +75,10 @@ commit_bundle_locked() {
 cmd_store() {
   local types mime=""
   types="$(wl-paste --list-types 2>/dev/null || true)"
+  # Skip password manager / secret MIME hints so credentials are never persisted.
+  if printf '%s\n' "$types" | grep -qiE 'x-kde-passwordmanagerhint|x-anjutahint|password|secret'; then
+    exit 0
+  fi
   if printf '%s\n' "$types" | grep -qx 'image/png'; then
     mime="image/png"
   elif printf '%s\n' "$types" | grep -qx 'image/jpeg'; then
@@ -81,11 +96,16 @@ cmd_store() {
     [[ "$mime" == "image/jpeg" ]] && ext="jpg"
     [[ "$mime" == "image/webp" ]] && ext="webp"
     local img_path="$IMG_DIR/$id.$ext"
-    wl-paste --type "$mime" > "$img_path" 2>/dev/null || { rm -f -- "$img_path"; exit 0; }
+    { wl-paste --type "$mime" 2>/dev/null || true; } | head -c "$((MAX_IMAGE_BYTES + 1))" > "$img_path"
     [[ -s "$img_path" ]] || { rm -f -- "$img_path"; exit 0; }
 
     local size_bytes bundle_file
     size_bytes="$(wc -c < "$img_path" | tr -d ' ')"
+    if ((size_bytes > MAX_IMAGE_BYTES)); then
+      rm -f -- "$img_path"
+      exit 0
+    fi
+    chmod 600 "$img_path"
     bundle_file="$(make_temp)"
     (
       flock -x 9
@@ -103,9 +123,13 @@ cmd_store() {
     exit 0
   fi
 
-  local text_file bundle_file
+  local text_file text_bytes bundle_file
   text_file="$(make_temp)"
-  cat > "$text_file"
+  head -c "$((MAX_TEXT_BYTES + 1))" > "$text_file" || true
+  text_bytes="$(wc -c < "$text_file" | tr -d ' ')"
+  if ((text_bytes > MAX_TEXT_BYTES)); then
+    exit 0
+  fi
   # Ignore empty / whitespace-only clipboard entries without stripping trailing newlines.
   if ! grep -q '[^[:space:]]' "$text_file"; then
     exit 0

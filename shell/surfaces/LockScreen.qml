@@ -333,6 +333,8 @@ Scope {
                                         objectName: "lockPinKeypad"
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         inputText: pamAuth.inputText
+                                        pinDotCount: pamAuth.maxPinLength > 0 ? Math.min(12, pamAuth.maxPinLength) : 6
+                                        showSubmitButton: !pamAuth.autoSubmitPin
                                         keypadVisible: pamAuth.mode === "pin"
                                         passwordVisible: pamAuth.responseVisible
                                         busy: pamAuth.busy
@@ -346,11 +348,11 @@ Scope {
                                     }
 
                                     Text {
-                                        visible: pamAuth.errorMessage.length > 0
+                                        visible: pamAuth.errorMessage.length > 0 || pamAuth.pamPreflightWarning.length > 0
                                         width: parent.width
                                         horizontalAlignment: Text.AlignHCenter
                                         wrapMode: Text.WordWrap
-                                        text: pamAuth.errorMessage
+                                        text: pamAuth.errorMessage.length > 0 ? pamAuth.errorMessage : pamAuth.pamPreflightWarning
                                         color: Theme.dangerOxide
                                         font.family: Theme.fontMono
                                         font.pixelSize: Theme.px(12)

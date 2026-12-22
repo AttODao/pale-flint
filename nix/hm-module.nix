@@ -26,6 +26,7 @@ let
               color
               username
               passwordFile
+              allowInsecureHttp
               ;
             url = acc.serverUrl;
           }
@@ -37,6 +38,7 @@ let
             color
             username
             passwordFile
+            allowInsecureHttp
             ;
           url = "${baseUrl}/${lib.removePrefix "/" cal}";
         }) acc.calendars
@@ -324,6 +326,9 @@ let
       inherit (cfg.lockScreen)
         pamService
         keypadMode
+        enablePinPad
+        maxPinLength
+        autoSubmitPin
         twoStage
         user
         blurredDesktop

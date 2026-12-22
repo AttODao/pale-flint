@@ -91,24 +91,31 @@ TestCase {
         compare(NetworkListModel.signalIcon(10), "󰤟");
         compare(NetworkListModel.signalIcon(0), "󰤯");
 
-        compare(
-            NetworkListModel.buildConnectArgv("Office;rm -rf /", "p@ss word", false),
-            ["nmcli", "device", "wifi", "connect", "Office;rm -rf /", "password", "p@ss word"]
-        );
-        compare(
-            NetworkListModel.buildConnectArgv("AttO's LAN", "p$ss;1", true),
-            [
-                "sh",
-                "-c",
-                "nmcli connection delete \"$1\" >/dev/null 2>&1 || true; exec nmcli device wifi connect \"$1\" password \"$2\"",
-                "sh",
-                "AttO's LAN",
-                "p$ss;1"
-            ]
-        );
+        const unsavedArgv = NetworkListModel.buildConnectArgv("Office;rm -rf /", "p@ss word", false, "WPA2");
+        compare(unsavedArgv[0], "sh");
+        compare(unsavedArgv[1], "-c");
+        compare(unsavedArgv[3], "sh");
+        compare(unsavedArgv[4], "Office;rm -rf /");
+        compare(unsavedArgv[5], "0");
+        compare(unsavedArgv[6], "wpa-psk");
+        verify(unsavedArgv.join(" ").indexOf("p@ss word") === -1, "password must never appear in argv");
+        verify(unsavedArgv[2].indexOf("passwd-file") >= 0);
+        verify(unsavedArgv[2].indexOf("chmod 600") >= 0);
+
+        const savedArgv = NetworkListModel.buildConnectArgv("AttO's LAN", "p$ss;1", true, "WPA3 SAE");
+        compare(savedArgv[4], "AttO's LAN");
+        compare(savedArgv[5], "1");
+        compare(savedArgv[6], "sae");
+        verify(savedArgv.join(" ").indexOf("p$ss;1") === -1, "password must never appear in argv");
+
+        compare(NetworkListModel.formatPasswdStdin("secret\r\nline"), "secretline\n");
+        compare(NetworkListModel.resolveKeyMgmt("WPA2 WPA3"), "wpa-psk");
+        compare(NetworkListModel.resolveKeyMgmt("WPA3"), "sae");
+        compare(NetworkListModel.resolveKeyMgmt("WPA2"), "wpa-psk");
+
         compare(
             NetworkListModel.buildConnectArgv("Home:5GHz", "", true),
-            ["nmcli", "connection", "up", "Home:5GHz"]
+            ["nmcli", "connection", "up", "id", "Home:5GHz"]
         );
         compare(
             NetworkListModel.buildConnectArgv("OpenCafe", "", false),
@@ -116,11 +123,11 @@ TestCase {
         );
         compare(
             NetworkListModel.buildDisconnectArgv("Home:5GHz"),
-            ["nmcli", "connection", "down", "Home:5GHz"]
+            ["nmcli", "connection", "down", "id", "Home:5GHz"]
         );
         compare(
             NetworkListModel.buildForgetArgv("Home:5GHz"),
-            ["nmcli", "connection", "delete", "Home:5GHz"]
+            ["nmcli", "connection", "delete", "id", "Home:5GHz"]
         );
     }
 

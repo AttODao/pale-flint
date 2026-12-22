@@ -51,7 +51,7 @@ Grid {
     readonly property bool threeButtonNav: Profile.navBarMode === "buttons"
     readonly property bool convergenceAuto: convergenceService ? convergenceService.autoSwitchEnabled : Profile.autoSwitchEnabled
     readonly property bool droidloomRunning: !!(droidloomService && droidloomService.running)
-    readonly property bool recorderEnabled: !Config.integrations || !Config.integrations.recorder || Config.integrations.recorder.enabled !== false
+    readonly property bool recorderEnabled: !!(Config.integrations && Config.integrations.recorder && Config.integrations.recorder.enabled === true)
 
     readonly property var _tileDescriptors: ({
         wifi: function() {

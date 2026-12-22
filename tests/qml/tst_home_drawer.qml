@@ -188,6 +188,13 @@ Item {
             compare(HomeDrawerModel.stepTabLoop("ANDROID", 2), "DEV");
             compare(HomeDrawerModel.stepTabLoop("NET", 0), "NET");
             compare(HomeDrawerModel.stepTabLoop("UNKNOWN", -1), "ANDROID");
+
+            const noAndroidIds = HomeDrawerModel.visibleTabIds(false, { ANDROID: 0 });
+            compare(noAndroidIds, ["ALL", "DEV", "NET", "MEDIA", "GAMES"]);
+            compare(HomeDrawerModel.visibleTabIds(true, { ANDROID: 0 }), ["ALL", "DEV", "NET", "MEDIA", "GAMES", "ANDROID"]);
+            compare(HomeDrawerModel.visibleTabIds(false, { ANDROID: 2 }), ["ALL", "DEV", "NET", "MEDIA", "GAMES", "ANDROID"]);
+            compare(HomeDrawerModel.stepTabLoop("ALL", -1, noAndroidIds), "GAMES");
+            compare(HomeDrawerModel.stepTabLoop("GAMES", 1, noAndroidIds), "ALL");
         }
 
         function test_classifyDrawerSwipe_thresholds_and_vertical_rejection() {

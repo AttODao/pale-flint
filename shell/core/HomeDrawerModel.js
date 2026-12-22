@@ -186,26 +186,51 @@ function computeTabCounts(apps) {
     return counts;
 }
 
-function tabIndex(tabId) {
+function visibleTabs(droidloomEnabled, counts) {
+    var androidCount = (counts && typeof counts.ANDROID === "number") ? counts.ANDROID : 0;
+    if (!!droidloomEnabled || androidCount > 0) {
+        return TABS.slice();
+    }
+    var out = [];
+    for (var i = 0; i < TABS.length; i++) {
+        if (TABS[i].id !== "ANDROID") {
+            out.push(TABS[i]);
+        }
+    }
+    return out;
+}
+
+function visibleTabIds(droidloomEnabled, counts) {
+    var tabs = visibleTabs(droidloomEnabled, counts);
+    var ids = [];
+    for (var i = 0; i < tabs.length; i++) {
+        ids.push(tabs[i].id);
+    }
+    return ids;
+}
+
+function tabIndex(tabId, tabIds) {
+    var list = (tabIds && ListUtil.isListLike(tabIds) && tabIds.length > 0) ? ListUtil.toArray(tabIds) : TAB_IDS;
     var target = String(tabId || "ALL").trim().toUpperCase();
-    for (var i = 0; i < TAB_IDS.length; i++) {
-        if (TAB_IDS[i] === target) {
+    for (var i = 0; i < list.length; i++) {
+        if (list[i] === target) {
             return i;
         }
     }
     return 0;
 }
 
-function stepTabLoop(tabId, delta) {
-    var idx = tabIndex(tabId);
+function stepTabLoop(tabId, delta, tabIds) {
+    var list = (tabIds && ListUtil.isListLike(tabIds) && tabIds.length > 0) ? ListUtil.toArray(tabIds) : TAB_IDS;
+    var idx = tabIndex(tabId, list);
     var rawDelta = Number(delta);
     if (isNaN(rawDelta) || !isFinite(rawDelta) || rawDelta === 0) {
-        return TAB_IDS[idx];
+        return list[idx];
     }
     var step = rawDelta < 0 ? Math.ceil(rawDelta) : Math.floor(rawDelta);
-    var len = TAB_IDS.length;
+    var len = list.length;
     var next = ((idx + step) % len + len) % len;
-    return TAB_IDS[next];
+    return list[next];
 }
 
 function classifyDrawerSwipe(dx, dy) {

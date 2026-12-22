@@ -484,9 +484,13 @@ QtObject {
             items.push(_buildDockItem(appId, matchedApp, wins, true, key, "pinned", false));
         }
 
-        // If built-in/configured pins matched zero installed apps and zero running windows,
-        // fall back cleanly to the first 6 installed XDG apps so fresh installs show real icons.
-        if (installed.length > 0 && matchedPinnedCount === 0 && pins.length > 0) {
+        // If built-in/default pins are empty or matched zero installed apps and zero running windows
+        // (and the user did not explicitly unpin everything in runtime state), fall back cleanly to
+        // up to 6 installed XDG apps so fresh installs show real icons instead of empty/broken placeholders.
+        const hasExplicitEmptyStatePins = !!(Config.stateData && Config.stateData.dock
+            && ListUtil.isListLike(Config.stateData.dock.pinned)
+            && ListUtil.toArray(Config.stateData.dock.pinned).length === 0);
+        if (installed.length > 0 && matchedPinnedCount === 0 && !hasExplicitEmptyStatePins) {
             items.length = 0;
             for (const k in seen) {
                 delete seen[k];

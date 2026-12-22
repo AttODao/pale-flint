@@ -94,13 +94,20 @@ QtObject {
         const url = String(src.url);
         const username = String(src.username || "");
         const passwordFile = String(src.passwordFile);
+        const allowInsecureHttp = src.allowInsecureHttp === true;
         _currentSourceName = name;
         _currentSourceColor = String(src.color || "");
-        fetchProc.command = [
-            "sh", "-c",
-            "if command -v pale-flint-caldav-fetch >/dev/null 2>&1; then exec pale-flint-caldav-fetch \"$1\" \"$2\" \"$3\" \"$4\"; else exit 127; fi",
-            "sh", url, username, passwordFile, name
-        ];
+        fetchProc.command = allowInsecureHttp
+            ? [
+                "sh", "-c",
+                "if command -v pale-flint-caldav-fetch >/dev/null 2>&1; then exec pale-flint-caldav-fetch --allow-insecure-http \"$1\" \"$2\" \"$3\" \"$4\"; else exit 127; fi",
+                "sh", url, username, passwordFile, name
+            ]
+            : [
+                "sh", "-c",
+                "if command -v pale-flint-caldav-fetch >/dev/null 2>&1; then exec pale-flint-caldav-fetch \"$1\" \"$2\" \"$3\" \"$4\"; else exit 127; fi",
+                "sh", url, username, passwordFile, name
+            ];
         fetchProc.running = true;
     }
 

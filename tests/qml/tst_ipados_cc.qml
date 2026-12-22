@@ -229,7 +229,9 @@ Item {
             Config.resetToDefaults();
             Config.loadConfigObject({
                 profile: "tablet",
-                theme: { reducedMotion: true }
+                theme: { reducedMotion: true },
+                integrations: { recorder: { enabled: true } },
+                tablet: { droidloom: { enabled: true } }
             });
             Profile.hardwareInputAttached = false;
             slider.from = 0.0;

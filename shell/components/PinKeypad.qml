@@ -10,6 +10,7 @@ Column {
 
     property string inputText: ""
     property int pinDotCount: 6
+    property bool showSubmitButton: false
     property bool keypadVisible: true
     property bool passwordVisible: false
     property bool _revealPassword: false
@@ -127,24 +128,26 @@ Column {
             rowSpacing: 0
 
             Repeater {
-                model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"]
+                model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", root.showSubmitButton ? "go" : "", "0", "del"]
 
                 Item {
                     id: keyCell
                     required property string modelData
                     readonly property bool isEmpty: modelData === ""
                     readonly property bool isDel: modelData === "del"
+                    readonly property bool isGo: modelData === "go"
                     objectName: keyCell.isEmpty ? "pinKey_empty" : ("pinKey_" + modelData)
 
                     width: root.cellWidth
                     height: root.cellHeight
                     activeFocusOnTab: !keyCell.isEmpty && !root.busy && root.keypadVisible && root.visible
                     Accessible.role: Accessible.Button
-                    Accessible.name: keyCell.isEmpty ? "" : (keyCell.isDel ? "削除" : keyCell.modelData)
+                    Accessible.name: keyCell.isEmpty ? "" : (keyCell.isDel ? "削除" : (keyCell.isGo ? "送信" : keyCell.modelData))
 
                     Keys.onReturnPressed: function(event) {
                         if (!keyCell.isEmpty && !root.busy) {
                             if (keyCell.isDel) root.backspacePressed();
+                            else if (keyCell.isGo) root.submitPressed();
                             else root.digitPressed(keyCell.modelData);
                             event.accepted = true;
                         }
@@ -152,6 +155,7 @@ Column {
                     Keys.onEnterPressed: function(event) {
                         if (!keyCell.isEmpty && !root.busy) {
                             if (keyCell.isDel) root.backspacePressed();
+                            else if (keyCell.isGo) root.submitPressed();
                             else root.digitPressed(keyCell.modelData);
                             event.accepted = true;
                         }
@@ -159,6 +163,7 @@ Column {
                     Keys.onSpacePressed: function(event) {
                         if (!keyCell.isEmpty && !root.busy) {
                             if (keyCell.isDel) root.backspacePressed();
+                            else if (keyCell.isGo) root.submitPressed();
                             else root.digitPressed(keyCell.modelData);
                             event.accepted = true;
                         }
@@ -176,8 +181,10 @@ Column {
                         chamferBL: true
                         chamferBR: true
                         chamferSize: Theme.chamferSm
+                        cornerNotch: keyCell.isGo
                         sparkColor: root.errorState ? Theme.dangerOxide : Theme.sparkAmber
                         fillColor: {
+                            if (keyCell.isGo) return keyTap.pressed ? Theme.chalkText : Theme.chalkSurface;
                             if (keyTap.pressed) return Theme.chalkSurface;
                             if (!Profile.isTablet && keyHover.hovered) return Theme.surfaceHigh;
                             return Theme.flintPlate;
@@ -185,7 +192,7 @@ Column {
                         borderColor: {
                             if (root.errorState) return Theme.dangerOxide;
                             if (keyCell.activeFocus) return Theme.focusRing;
-                            if (keyTap.pressed) return Theme.chalkSurface;
+                            if (keyCell.isGo || keyTap.pressed) return Theme.chalkSurface;
                             return Theme.controlBorder;
                         }
                         borderWidth: keyCell.activeFocus ? 2 : Theme.borderWidth
@@ -198,13 +205,15 @@ Column {
 
                         Text {
                             anchors.centerIn: parent
-                            text: keyCell.isDel ? "⌫" : keyCell.modelData
-                            color: keyTap.pressed
+                            text: keyCell.isDel ? "⌫" : (keyCell.isGo ? "✓" : keyCell.modelData)
+                            color: keyCell.isGo
                                 ? Theme.inkOnChalk
-                                : ((root.errorState && keyCell.isDel) ? Theme.dangerOxide : Theme.chalkText)
+                                : (keyTap.pressed
+                                    ? Theme.inkOnChalk
+                                    : ((root.errorState && keyCell.isDel) ? Theme.dangerOxide : Theme.chalkText))
                             font.family: Theme.fontMono
-                            font.pixelSize: keyCell.isDel ? 20 : 22
-                            font.weight: Font.Medium
+                            font.pixelSize: (keyCell.isDel || keyCell.isGo) ? 20 : 22
+                            font.weight: keyCell.isGo ? Font.DemiBold : Font.Medium
                             font.features: ({ "tnum": 1 })
                         }
                     }
@@ -222,6 +231,8 @@ Column {
                         onTapped: {
                             if (keyCell.isDel) {
                                 root.backspacePressed();
+                            } else if (keyCell.isGo) {
+                                root.submitPressed();
                             } else {
                                 root.digitPressed(keyCell.modelData);
                             }

@@ -178,17 +178,29 @@ Scope {
         const name = String(ssid || "");
         if (!name || _actionInFlight) return;
         const isSaved = Boolean(_savedMap && _savedMap[name]);
-        const argv = NetworkListModel.buildConnectArgv(name, password, isSaved);
+        let security = "";
+        const list = Array.isArray(_nmcliWifiList) ? _nmcliWifiList : [];
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && list[i].ssid === name) {
+                security = String(list[i].security || "");
+                break;
+            }
+        }
+        const pw = String(password || "");
+        const argv = NetworkListModel.buildConnectArgv(name, pw, isSaved, security);
         if (argv.length === 0) return;
         lastError = "";
         connectingSsid = name;
         _lastAttemptSsid = name;
-        _lastAttemptHadPassword = String(password || "").length > 0;
+        _lastAttemptHadPassword = pw.length > 0;
         _actionInFlight = true;
         _actionProc._errText = "";
         _actionProc._outText = "";
         _actionProc.command = argv;
         _actionProc.running = true;
+        if (_lastAttemptHadPassword) {
+            _actionProc.write(NetworkListModel.formatPasswdStdin(pw));
+        }
     }
 
     function disconnectWifi(ssid) {
@@ -263,6 +275,7 @@ Scope {
 
     property Process _actionProc: Process {
         id: actionProc
+        stdinEnabled: true
         property string _errText: ""
         property string _outText: ""
         stdout: StdioCollector {

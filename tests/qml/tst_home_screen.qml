@@ -217,11 +217,12 @@ Item {
             compare(homeContent.activeTab, "ALL");
             compare(homeContent.currentPage, 0);
 
-            // prevPage from ALL loops to ANDROID.
+            // With droidloom disabled by default and 0 Android apps, ANDROID tab is hidden
+            // so prevPage from ALL loops to GAMES.
             homeContent.prevPage();
             wait(30);
-            compare(homeContent.activeTab, "ANDROID");
-            compare(homeContent.currentPage, 5);
+            compare(homeContent.activeTab, "GAMES");
+            compare(homeContent.currentPage, 4);
             compare(drawerGrid.count, 0);
 
             // currentPage direct write syncs activeTab.

@@ -5,6 +5,7 @@ Reads password from a runtime passwordFile path (never logged, never in argv).
 Usage: caldav-fetch <url> <username> <password_file> [source_name] [days_before] [days_after]
 """
 
+import argparse
 import base64
 import datetime
 import json
@@ -12,8 +13,78 @@ import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+
+MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+_DANGEROUS_XML_BYTES_RE = re.compile(rb"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+_DANGEROUS_XML_TEXT_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+
+
+def _url_origin(url: str) -> tuple[str, str, int]:
+    parsed = urllib.parse.urlsplit(url)
+    scheme = (parsed.scheme or "").lower()
+    host = (parsed.hostname or "").lower()
+    port = parsed.port
+    if port is None:
+        port = 443 if scheme == "https" else (80 if scheme == "http" else 0)
+    return (scheme, host, port)
+
+
+def validate_url(url: str, allow_insecure_http: bool = False) -> None:
+    parsed = urllib.parse.urlsplit(url)
+    scheme = (parsed.scheme or "").lower()
+    host = (parsed.hostname or "").lower()
+    if not host:
+        raise ValueError("CalDAV URL must include a hostname")
+    if scheme == "https":
+        return
+    if scheme == "http" and (allow_insecure_http or host in LOOPBACK_HOSTS):
+        return
+    raise ValueError(f"Refusing insecure or unsupported CalDAV URL scheme: {scheme or 'none'}")
+
+
+def _strip_auth_headers(req: urllib.request.Request) -> None:
+    for hdr_dict in (req.headers, req.unredirected_hdrs):
+        for key in [k for k in hdr_dict if k.lower() == "authorization"]:
+            del hdr_dict[key]
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def __init__(self, allow_insecure_http: bool = False) -> None:
+        super().__init__()
+        self.allow_insecure_http = allow_insecure_http
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        validate_url(newurl, self.allow_insecure_http)
+        new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new_req is not None and _url_origin(req.full_url) != _url_origin(newurl):
+            _strip_auth_headers(new_req)
+        return new_req
+
+
+def parse_caldav_xml(xml_bytes: bytes, source_name: str) -> list[dict]:
+    if len(xml_bytes) > MAX_RESPONSE_BYTES:
+        raise ValueError(f"CalDAV response exceeds {MAX_RESPONSE_BYTES} byte limit")
+    if _DANGEROUS_XML_BYTES_RE.search(xml_bytes):
+        raise ValueError("Refusing XML payload containing DOCTYPE or ENTITY declarations")
+    decoded = ""
+    if xml_bytes.startswith((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff")):
+        decoded = xml_bytes.decode("utf-32", errors="ignore")
+    elif xml_bytes.startswith((b"\xff\xfe", b"\xfe\xff")) or b"\x00<\x00" in xml_bytes[:64]:
+        decoded = xml_bytes.decode("utf-16", errors="ignore")
+    else:
+        decoded = xml_bytes.decode("utf-8", errors="ignore")
+    if _DANGEROUS_XML_TEXT_RE.search(decoded):
+        raise ValueError("Refusing XML payload containing DOCTYPE or ENTITY declarations")
+    root = ET.fromstring(xml_bytes)
+    events: list[dict] = []
+    for elem in root.iter():
+        if elem.tag.endswith("calendar-data") and elem.text:
+            events.extend(parse_vevents(elem.text, source_name))
+    return events
 
 
 def read_password(path: str) -> str:
@@ -113,7 +184,16 @@ def parse_vevents(ics_text: str, source_name: str) -> list[dict]:
     return events
 
 
-def fetch_caldav(url: str, username: str, password: str, source_name: str, days_before: int, days_after: int) -> list[dict]:
+def fetch_caldav(
+    url: str,
+    username: str,
+    password: str,
+    source_name: str,
+    days_before: int,
+    days_after: int,
+    allow_insecure_http: bool = False,
+) -> list[dict]:
+    validate_url(url, allow_insecure_http)
     now = datetime.datetime.now(datetime.timezone.utc)
     start = (now - datetime.timedelta(days=days_before)).strftime("%Y%m%dT000000Z")
     end = (now + datetime.timedelta(days=days_after)).strftime("%Y%m%dT235959Z")
@@ -140,39 +220,56 @@ def fetch_caldav(url: str, username: str, password: str, source_name: str, days_
         token = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")
         req.add_header("Authorization", f"Basic {token}")
 
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        xml_bytes = resp.read()
+    opener = urllib.request.build_opener(_SafeRedirectHandler(allow_insecure_http))
+    with opener.open(req, timeout=15) as resp:
+        xml_bytes = resp.read(MAX_RESPONSE_BYTES + 1)
 
-    root = ET.fromstring(xml_bytes)
-    events: list[dict] = []
-    for elem in root.iter():
-        if elem.tag.endswith("calendar-data") and elem.text:
-            events.extend(parse_vevents(elem.text, source_name))
-    return events
+    return parse_caldav_xml(xml_bytes, source_name)
 
 
 def main() -> int:
-    if len(sys.argv) < 4:
-        sys.stderr.write("usage: caldav-fetch <url> <username> <password_file> [source_name] [days_before] [days_after]\n")
-        return 2
-    url = sys.argv[1]
-    username = sys.argv[2]
-    password_file = sys.argv[3]
-    source_name = sys.argv[4] if len(sys.argv) > 4 else "caldav"
-    days_before = int(sys.argv[5]) if len(sys.argv) > 5 else 30
-    days_after = int(sys.argv[6]) if len(sys.argv) > 6 else 90
+    parser = argparse.ArgumentParser(
+        prog="caldav-fetch",
+        description="Fetch VEVENT items from a CalDAV collection via REPORT.",
+    )
+    parser.add_argument(
+        "--allow-insecure-http",
+        action="store_true",
+        help="Allow cleartext http:// URLs for non-loopback servers.",
+    )
+    parser.add_argument("url")
+    parser.add_argument("username")
+    parser.add_argument("password_file")
+    parser.add_argument("source_name", nargs="?", default="caldav")
+    parser.add_argument("days_before", nargs="?", type=int, default=30)
+    parser.add_argument("days_after", nargs="?", type=int, default=90)
+    args = parser.parse_args()
 
     try:
-        password = read_password(password_file)
+        validate_url(args.url, args.allow_insecure_http)
+    except ValueError as exc:
+        sys.stderr.write(f"caldav-fetch: {exc}\n")
+        return 1
+
+    try:
+        password = read_password(args.password_file)
     except OSError as exc:
         # Never print password contents; only error class/message.
         sys.stderr.write(f"caldav-fetch: unable to read passwordFile: {exc.__class__.__name__}\n")
         return 1
 
     try:
-        events = fetch_caldav(url, username, password, source_name, days_before, days_after)
-    except (urllib.error.URLError, ET.ParseError, OSError) as exc:
-        sys.stderr.write(f"caldav-fetch: request failed for {source_name}: {exc.__class__.__name__}\n")
+        events = fetch_caldav(
+            args.url,
+            args.username,
+            password,
+            args.source_name,
+            args.days_before,
+            args.days_after,
+            allow_insecure_http=args.allow_insecure_http,
+        )
+    except (urllib.error.URLError, ET.ParseError, ValueError, OSError) as exc:
+        sys.stderr.write(f"caldav-fetch: request failed for {args.source_name}: {exc.__class__.__name__}\n")
         return 1
 
     sys.stdout.write(json.dumps(events, ensure_ascii=False) + "\n")

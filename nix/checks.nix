@@ -112,7 +112,7 @@ let
       };
       wallpaper = {
         mode = "builtin";
-        path = "/home/attodao/Pictures/wall.png";
+        path = "/home/alice/Pictures/wall.png";
       };
       tablet = {
         defaultWindowMode = "maximized";
@@ -293,7 +293,7 @@ let
     services.pale-flint-greeter = {
       enable = true;
       profile = "tablet";
-      defaultUser = "attodao";
+      defaultUser = "alice";
       defaultSession = "Hyprland (pale-flint)";
       theme = {
         palette = "monochrome-indigo";
@@ -391,7 +391,7 @@ let
         snippets = [
           {
             name = "Work Email";
-            text = "erumaru@attodao.cc";
+            text = "alice@example.org";
             tags = [ "mail" ];
           }
         ];
@@ -417,7 +417,7 @@ let
         reserveSpace = false;
       };
       lockScreen = {
-        avatarPath = "/home/attodao/.face";
+        avatarPath = "/home/alice/.face";
         blurredDesktop = true;
         showMedia = true;
         showNotifications = true;
@@ -441,8 +441,8 @@ let
         caldav.accounts.personal = {
           name = "Personal";
           color = "#211E55";
-          serverUrl = "https://cal.example.test/attodao/";
-          username = "attodao";
+          serverUrl = "https://cal.example.test/alice/";
+          username = "alice";
           calendars = [ "main" ];
           passwordFile = "/run/secrets/radicale-password";
         };
@@ -450,9 +450,9 @@ let
           enable = true;
           source = "DP-1";
           codec = "hevc";
-          directory = "/home/attodao/Videos/Recordings";
+          directory = "/home/alice/Videos/Recordings";
         };
-        screenshot.directory = "/home/attodao/Pictures/Screenshots";
+        screenshot.directory = "/home/alice/Pictures/Screenshots";
       };
       hyprland.enable = true;
     };
@@ -468,9 +468,9 @@ let
       enable = true;
       profile = "desktop";
       output = "DP-1";
-      defaultUser = "attodao";
+      defaultUser = "alice";
       defaultSession = "Hyprland (pale-flint)";
-      avatarPath = "/var/lib/AccountsService/icons/attodao";
+      avatarPath = "/var/lib/AccountsService/icons/alice";
       idle = {
         screenOffAfterSec = 45;
         suspendAfterSec = 180;
@@ -551,6 +551,7 @@ in
     assert tabletNixos.config.services.greetd.enable;
     assert tabletNixos.config.systemd.services.greetd.restartIfChanged == false;
     assert tabletNixos.config.hardware.sensor.iio.enable;
+    assert tabletNixos.config.security.pam.services ? pale-flint;
     assert lib.elem "pale-flint" (providedSessionsOf tabletNixos.config);
     assert tabletHm.config.systemd.user.services ? pale-flint;
     assert !(tabletHm.config.systemd.user.services.pale-flint.Service ? KillMode);
@@ -695,7 +696,7 @@ in
           .tablet.gestures.bottomRightCorner == "note" and
           .idle.lockScreenOffAfterSec == null and
           .idle.suspendOnAc == true and
-          .idle.lidStatePath == "/run/yupei-lid-sleep/state" and
+          .idle.lidStatePath == null and
           .notifications.wakeScreenOnLock == true and
           .notifications.peekDurationSec == 6 and
           .notifications.chimeEnabled == true and
@@ -823,7 +824,7 @@ in
           .dock.enabled == true and
           .dock.smartAutoHide == true and
           .dock.reserveSpace == false and
-          .lockScreen.avatarPath == "/home/attodao/.face" and
+          .lockScreen.avatarPath == "/home/alice/.face" and
           .lockScreen.blurredDesktop == true and
           .lockScreen.twoStage == true and
           .lockScreen.showMedia == true and
@@ -860,7 +861,7 @@ in
           .greeter.powerButtonSuspend == true and
           .greeter.disableInputDpmsWake == false and
           .greeter.lidSwitch.enable == true and
-          .greeter.avatarPath == "/var/lib/AccountsService/icons/attodao" and
+          .greeter.avatarPath == "/var/lib/AccountsService/icons/alice" and
           .greeter.defaultSession == "Hyprland (pale-flint)" and
           .greeter.screenOffAfterSec == 45 and
           .greeter.suspendAfterSec == 180
@@ -879,6 +880,7 @@ in
   module-eval-laptop =
     assert laptopNixos.config.services.greetd.enable;
     assert laptopNixos.config.systemd.services.greetd.restartIfChanged == false;
+    assert laptopNixos.config.security.pam.services ? pale-flint;
     assert lib.elem "pale-flint" (providedSessionsOf laptopNixos.config);
     assert !(laptopHm.config.systemd.user.services.pale-flint.Service ? KillMode);
     assert laptopHm.config.systemd.user.services.pale-flint.Unit.StartLimitIntervalSec == 30;
@@ -912,7 +914,17 @@ in
           .wallpaper.mode == "external" and
           .bar.modules.left == ["launcher", "workspaces", "windowTitle"] and
           .bar.modules.center == ["clock"] and
-          .bar.modules.right == ["attosJobs", "mpris", "recording", "tailscale", "tray", "privacy", "notifications", "systemCluster", "power"] and
+          .bar.modules.right == ["mpris", "recording", "tailscale", "tray", "privacy", "notifications", "systemCluster", "power"] and
+          .dock.pinnedApps == [] and
+          .dock.hideMissingPinned == true and
+          .tablet.droidloom.enabled == false and
+          .integrations.attosJobs.enabled == false and
+          .integrations.tailscale.enabled == false and
+          .integrations.recorder.enabled == false and
+          .lockScreen.pamService == "pale-flint" and
+          .lockScreen.enablePinPad == false and
+          .lockScreen.maxPinLength == 6 and
+          .lockScreen.autoSubmitPin == false and
           .tablet.gestures.edgeTop == "bar peek" and
           .tablet.gestures.edgeBottom == "home show" and
           .theme.mode == "light" and
@@ -927,7 +939,7 @@ in
           .idle.suspendOnAc == true and
           .tablet.display.battery60Hz == true and
           .tablet.power.chargeLimitActive == true and
-          .idle.lidStatePath == "/run/yupei-lid-sleep/state" and
+          .idle.lidStatePath == null and
           .notifications.wakeScreenOnLock == false and
           .notifications.peekDurationSec == 6 and
           .notifications.chimeEnabled == false and
@@ -1641,6 +1653,20 @@ in
       "$bin" --on-resume --dark
       assert_log "drm-dark-disconnected" ""
 
+      # 29. --on-resume --dark also detects connected eDP panel reading On
+      reset_case "drm-edp-dark-on"
+      mkdir -p "$PALE_FLINT_DRM_SYSFS_DIR/card1-eDP-1"
+      printf 'connected\n' > "$PALE_FLINT_DRM_SYSFS_DIR/card1-eDP-1/status"
+      printf 'On\n' > "$PALE_FLINT_DRM_SYSFS_DIR/card1-eDP-1/dpms"
+      "$bin" --on-resume --dark
+      assert_log "drm-edp-dark-on" 'hyprctl dispatch hl.dsp.dpms({ action = "off" })'
+
+      # 30. --notify-peek honors standard ACPI "state: closed" lid file format
+      reset_case "acpi-lid-closed"
+      printf 'state:      closed\n' > "$PALE_FLINT_LID_STATE_FILE"
+      MOCK_DPMS_STATE=off "$bin" --notify-peek
+      assert_log "acpi-lid-closed" ""
+
       touch "$out"
     '';
 
@@ -2210,6 +2236,33 @@ in
         wait
         bash "$bin" list | jq -e 'type == "array" and length >= 8' >/dev/null
 
+        # 4. Strict 0700 / 0600 permissions on clipboard state, images, and history.json
+        dir_mode="$(stat -c '%a' "$TMPDIR/clip")"
+        img_dir_mode="$(stat -c '%a' "$TMPDIR/clip/images")"
+        db_mode="$(stat -c '%a' "$TMPDIR/clip/history.json")"
+        [ "$dir_mode" = "700" ]
+        [ "$img_dir_mode" = "700" ]
+        [ "$db_mode" = "600" ]
+
+        # 5. Password manager and secret MIME hints are skipped cleanly
+        before_count="$(bash "$bin" list | jq 'length')"
+        printf 'super-secret\n' | MOCK_MIME="$(printf 'text/plain\nx-kde-passwordManagerHint')" bash "$bin" store
+        printf 'another-secret\n' | MOCK_MIME="application/x-secret" bash "$bin" store
+        after_secret_count="$(bash "$bin" list | jq 'length')"
+        [ "$before_count" -eq "$after_secret_count" ]
+
+        # 6. Oversized text and image payloads are rejected without persisting
+        PALE_FLINT_CLIPBOARD_MAX_TEXT_BYTES=16 bash -c "printf '12345678901234567' | MOCK_MIME=text/plain bash '$bin' store"
+        [ "$(bash "$bin" list | jq 'length')" -eq "$before_count" ]
+        PALE_FLINT_CLIPBOARD_MAX_IMAGE_BYTES=4 MOCK_MIME=image/png MOCK_IMG_BYTES="12345" bash "$bin" store
+        [ "$(bash "$bin" list | jq 'length')" -eq "$before_count" ]
+        [ -z "$(ls -A "$TMPDIR/clip/images")" ]
+
+        # Stored image file gets mode 0600
+        PALE_FLINT_CLIPBOARD_MAX_IMAGE_BYTES=100 MOCK_MIME=image/png MOCK_IMG_BYTES="ok" bash "$bin" store
+        ok_img="$(bash "$bin" list | jq -r '.[0].imagePath')"
+        [ "$(stat -c '%a' "$ok_img")" = "600" ]
+
         touch "$out"
       '';
 
@@ -2248,6 +2301,53 @@ in
         events = mod.parse_vevents(ics, "work")
         assert len(events) == 1, f"expected 1 event, got {events}"
         assert events[0]["title"] == "Design Review", f"VALARM overwrote title: {events[0]}"
+
+        # URL validation: reject non-loopback http:// and non-http(s) schemes
+        for bad_url in ("http://cal.example.org/alice/", "file:///etc/passwd", "ftp://cal.example.org/"):
+            try:
+                mod.validate_url(bad_url)
+                raise AssertionError(f"expected ValueError for {bad_url}")
+            except ValueError:
+                pass
+        mod.validate_url("https://cal.example.org/alice/")
+        mod.validate_url("http://localhost:5232/alice/")
+        mod.validate_url("http://127.0.0.1:5232/alice/")
+        mod.validate_url("http://[::1]:5232/alice/")
+        mod.validate_url("http://cal.example.org/alice/", allow_insecure_http=True)
+
+        # Redirect handler: strip Authorization cross-origin and reject https->http downgrade
+        import urllib.request
+        handler = mod._SafeRedirectHandler(allow_insecure_http=False)
+        req = urllib.request.Request("https://cal.example.org/a", headers={"Authorization": "Basic abc"})
+        redirected = handler.redirect_request(req, None, 302, "Found", {}, "https://other.example.org/b")
+        assert redirected is not None
+        assert "authorization" not in {k.lower() for k in redirected.headers}
+        assert "authorization" not in {k.lower() for k in redirected.unredirected_hdrs}
+        try:
+            handler.redirect_request(req, None, 302, "Found", {}, "http://cal.example.org/b")
+            raise AssertionError("expected ValueError for https->http downgrade")
+        except ValueError:
+            pass
+
+        # XML safety: reject DOCTYPE, ENTITY, UTF-16 DOCTYPE, and oversized responses
+        good_xml = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">'
+            '<D:response><D:propstat><D:prop><C:calendar-data>' + ics + '</C:calendar-data></D:prop></D:propstat></D:response>'
+            '</D:multistatus>'
+        ).encode("utf-8")
+        assert len(mod.parse_caldav_xml(good_xml, "work")) == 1
+        for bad_xml in (
+            b'<!DOCTYPE foo [<!ENTITY xxe "boom">]><r/>',
+            b'<?xml version="1.0"?><!ENTITY x "y"><r/>',
+            '<?xml version="1.0" encoding="utf-16"?><!DOCTYPE foo><r/>'.encode("utf-16"),
+            b"x" * (mod.MAX_RESPONSE_BYTES + 1),
+        ):
+            try:
+                mod.parse_caldav_xml(bad_xml, "work")
+                raise AssertionError(f"expected ValueError for bad xml len={len(bad_xml)}")
+            except ValueError:
+                pass
         PY
         touch "$out"
       '';
@@ -2477,6 +2577,83 @@ in
           printf '%s\n' "$actual_fallback" >&2
           exit 1
         fi
+
+        touch "$out"
+      '';
+
+  network-nmcli-script =
+    pkgs.runCommand "pale-flint-network-nmcli-script-test"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.coreutils
+          pkgs.gnugrep
+          pkgs.python3
+        ];
+      }
+      ''
+        set -euo pipefail
+        export HOME="$TMPDIR"
+        export XDG_RUNTIME_DIR="$TMPDIR/run"
+        mkdir -p "$XDG_RUNTIME_DIR" "$TMPDIR/mocks"
+        chmod 0700 "$XDG_RUNTIME_DIR"
+
+        cat > "$TMPDIR/mocks/nmcli" <<'EOF'
+        #!/bin/sh
+        if [ "''${1:-}" = "connection" ] && [ "''${2:-}" = "up" ]; then
+          prev=""
+          pf=""
+          for arg in "$@"; do
+            if [ "$prev" = "passwd-file" ]; then
+              pf="$arg"
+            fi
+            prev="$arg"
+          done
+          if [ -z "$pf" ] || [ ! -f "$pf" ]; then
+            echo "missing passwd-file" >&2
+            exit 99
+          fi
+          mode="$(stat -c '%a' "$pf")"
+          [ "$mode" = "600" ] || { echo "bad mode $mode" >&2; exit 98; }
+          printf '%s' "$pf" > "$MOCK_PF_PATH_FILE"
+          cat "$pf" > "$MOCK_PF_COPY"
+          printf 'nmcli %s\n' "$*" >> "$MOCK_NMCLI_LOG"
+          exit "''${MOCK_NMCLI_UP_RC:-0}"
+        fi
+        printf 'nmcli %s\n' "$*" >> "$MOCK_NMCLI_LOG"
+        exit 0
+        EOF
+        chmod 0755 "$TMPDIR/mocks/nmcli"
+
+        python3 - "${self}/shell/core/NetworkListModel.js" "$TMPDIR/run-test.sh" <<'PY'
+        import json, re, sys
+        src = open(sys.argv[1], "r", encoding="utf-8").read()
+        m = re.search(r"var script = (\[.*?\])\.join\(\"\\n\"\);", src, re.S)
+        assert m, "could not locate buildConnectArgv script array"
+        lines = json.loads(m.group(1))
+        open(sys.argv[2], "w", encoding="utf-8").write("\n".join(lines) + "\n")
+        PY
+
+        export PATH="$TMPDIR/mocks:$PATH"
+        export MOCK_NMCLI_LOG="$TMPDIR/nmcli.log"
+        export MOCK_PF_PATH_FILE="$TMPDIR/pf.path"
+        export MOCK_PF_COPY="$TMPDIR/pf.copy"
+        secret='my$super-secret;pw'
+
+        # Success case
+        : > "$MOCK_NMCLI_LOG"
+        printf '%s\n' "$secret" | sh "$TMPDIR/run-test.sh" "-weird;ssid" "1" "wpa-psk"
+        ! grep -qF "$secret" "$MOCK_NMCLI_LOG"
+        [ "$(cat "$MOCK_PF_COPY")" = "802-11-wireless-security.psk:$secret" ]
+        [ ! -e "$(cat "$MOCK_PF_PATH_FILE")" ]
+
+        # Failure case still cleans up passwd-file immediately
+        : > "$MOCK_NMCLI_LOG"
+        if printf '%s\n' "$secret" | MOCK_NMCLI_UP_RC=1 sh "$TMPDIR/run-test.sh" "CafeNet" "0" "sae"; then
+          exit 1
+        fi
+        ! grep -qF "$secret" "$MOCK_NMCLI_LOG"
+        [ ! -e "$(cat "$MOCK_PF_PATH_FILE")" ]
 
         touch "$out"
       '';

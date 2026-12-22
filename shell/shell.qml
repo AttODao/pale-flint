@@ -79,7 +79,7 @@ ShellRoot {
 
     function _effectiveLidStatePath() {
         const raw = (Config.idle && Config.idle.lidStatePath) ? String(Config.idle.lidStatePath).trim() : "";
-        return raw.length > 0 ? raw : "/run/yupei-lid-sleep/state";
+        return raw;
     }
 
     function _dispatchNotificationWake(record, isLidClosed) {
@@ -128,12 +128,20 @@ ShellRoot {
     }
 
     function _startLidStateRead() {
-        lidStateProc.command = [
-            "sh", "-c",
-            "cat \"$1\" 2>/dev/null || printf 'open\\n'",
-            "sh",
-            root._effectiveLidStatePath()
-        ];
+        const explicitPath = root._effectiveLidStatePath();
+        if (explicitPath.length > 0) {
+            lidStateProc.command = [
+                "sh", "-c",
+                "cat \"$1\" 2>/dev/null || printf 'open\\n'",
+                "sh",
+                explicitPath
+            ];
+        } else {
+            lidStateProc.command = [
+                "sh", "-c",
+                "for f in /proc/acpi/button/lid/*/state; do [ -r \"$f\" ] || continue; cat \"$f\"; exit 0; done; printf 'open\\n'"
+            ];
+        }
         lidStateProc.running = true;
     }
 

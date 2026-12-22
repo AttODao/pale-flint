@@ -43,6 +43,12 @@ let
           type = lib.types.str;
           description = "Runtime filesystem path to a file containing the CalDAV password. Must be a runtime path string (never a Nix store path).";
         };
+
+        allowInsecureHttp = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Allow cleartext http:// URLs for non-loopback CalDAV servers (strongly discouraged). Loopback URLs are always allowed.";
+        };
       };
     }
   );
@@ -288,7 +294,6 @@ in
         right = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [
-            "attosJobs"
             "mpris"
             "recording"
             "tailscale"
@@ -388,16 +393,8 @@ in
 
       pinned = lib.mkOption {
         type = lib.types.listOf lib.types.str;
-        default = [
-          "footclient"
-          "yazi"
-          "dev.zed.Zed"
-          "com.nousresearch.hermes"
-          "md.obsidian.Obsidian"
-          "floorp"
-          "thunderbird"
-        ];
-        description = "Ordered list of pinned desktop entry IDs shown on the dock.";
+        default = [ ];
+        description = "Ordered list of pinned desktop entry IDs shown on the dock (empty auto-seeds from installed XDG applications).";
       };
 
       autoHide = lib.mkOption {
@@ -414,7 +411,7 @@ in
 
       hideMissingPinned = lib.mkOption {
         type = lib.types.bool;
-        default = false;
+        default = true;
         description = "Hide configured pinned app IDs that are not installed on the current host and not running.";
       };
 
@@ -545,7 +542,7 @@ in
       droidloom = {
         enabled = lib.mkOption {
           type = lib.types.bool;
-          default = true;
+          default = false;
           description = "Enable Droidloom Android app, notification, and service integration.";
         };
 
@@ -973,17 +970,17 @@ in
       };
 
       lidStatePath = lib.mkOption {
-        type = lib.types.str;
-        default = "/run/yupei-lid-sleep/state";
-        description = "Path to the stateful lid cover file (\"closed\" suppresses lock-screen notification wake).";
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Optional path to a stateful lid cover file (\"closed\" suppresses lock-screen notification wake). When null, falls back to /proc/acpi/button/lid/*/state.";
       };
     };
 
     lockScreen = {
       pamService = lib.mkOption {
         type = lib.types.str;
-        default = "login";
-        description = "PAM service name used for lock screen authentication (default \"login\" for login-pin compatibility).";
+        default = "pale-flint";
+        description = "PAM service name used for lock screen authentication (registered by services.pale-flint; override to \"login\" for custom login-pin stacks).";
       };
 
       avatarPath = lib.mkOption {
@@ -1002,10 +999,30 @@ in
         type = lib.types.enum [
           "auto"
           "pin-pad"
+          "pin"
           "input"
+          "password"
         ];
         default = "auto";
-        description = "Authentication input mode on the lock screen (auto shows touch PIN pad on tablet and text input on desktop/laptop).";
+        description = "Authentication input mode on the lock screen (auto defaults to password unless lockScreen.enablePinPad is true on tablet).";
+      };
+
+      enablePinPad = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Allow keypadMode = \"auto\" on tablet to present the numeric PIN pad instead of password input.";
+      };
+
+      maxPinLength = lib.mkOption {
+        type = lib.types.ints.between 0 32;
+        default = 6;
+        description = "Maximum PIN length when numeric PIN pad mode is active (0 disables the length cap).";
+      };
+
+      autoSubmitPin = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Automatically submit PIN input when maxPinLength digits are entered (false requires pressing the confirm key to avoid accidental pam_faillock lockouts).";
       };
 
       twoStage = lib.mkOption {
@@ -1087,7 +1104,7 @@ in
       attosJobs = {
         enable = lib.mkOption {
           type = lib.types.bool;
-          default = true;
+          default = false;
           description = "Enable attos-jobs background job and shutdown-hold monitoring.";
         };
 
@@ -1119,7 +1136,7 @@ in
       tailscale = {
         enable = lib.mkOption {
           type = lib.types.bool;
-          default = true;
+          default = false;
           description = "Enable the Tailscale status indicator and exit-node popup.";
         };
 
@@ -1161,7 +1178,7 @@ in
       screenRecorder = {
         enable = lib.mkOption {
           type = lib.types.bool;
-          default = true;
+          default = false;
           description = "Enable the screen recorder integration (gpu-screen-recorder).";
         };
 

@@ -110,7 +110,10 @@ Item {
 
         function init() {
             Config.resetToDefaults();
-            Config.loadConfigObject({ profile: "tablet", lockScreen: { twoStage: false } });
+            Config.loadConfigObject({
+                profile: "tablet",
+                lockScreen: { twoStage: false, user: "alice", enablePinPad: true, autoSubmitPin: true }
+            });
             Profile.hardwareInputAttached = false;
             mockMpris.hasPlayer = true;
             mockMpris.isPlaying = false;

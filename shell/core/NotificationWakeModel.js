@@ -38,7 +38,8 @@ function isLidClosedText(raw) {
     if (raw === undefined || raw === null) {
         return false;
     }
-    return String(raw).trim().toLowerCase() === "closed";
+    var s = String(raw).trim().toLowerCase();
+    return s === "closed" || /^state:\s*closed(?:\s|$)/.test(s);
 }
 
 function shouldWakeForNotification(record, ctx) {

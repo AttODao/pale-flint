@@ -11,7 +11,7 @@ Item {
 
     QtObject {
         id: mockAuth
-        property string username: "attodao"
+        property string username: "alice"
         property string inputText: ""
         property string mode: "pin"
         property bool responseVisible: false
@@ -19,6 +19,16 @@ Item {
         property string promptMessage: ""
         property string errorMessage: ""
         property int submitCount: 0
+        property int beginSessionCount: 0
+        property string lastBeginUser: ""
+
+        function beginSession(user) {
+            beginSessionCount = beginSessionCount + 1;
+            lastBeginUser = String(user || "");
+            if (lastBeginUser.length > 0) {
+                username = lastBeginUser;
+            }
+        }
 
         function appendChar(ch) {
             if (busy || !ch) return;
@@ -50,7 +60,7 @@ Item {
         id: realGreetdAuth
         mockMode: true
         stateFile: ""
-        username: "attodao"
+        username: "alice"
         selectedSession: ({ name: "Hyprland (pale-flint)" })
     }
 
@@ -106,7 +116,7 @@ Item {
 
     function _findTextInput(rootItem) {
         if (!rootItem) return null;
-        if (typeof rootItem.echoMode === "number" && typeof rootItem.cursorPosition === "number") {
+        if (typeof rootItem.echoMode === "number" && rootItem.echoMode === TextInput.Password && typeof rootItem.cursorPosition === "number") {
             return rootItem;
         }
         const kids = rootItem.children || [];
@@ -117,16 +127,29 @@ Item {
         return null;
     }
 
+    SignalSpy {
+        id: userSelectedSpy
+        target: view
+        signalName: "userSelected"
+    }
+
     function init() {
         Config.resetToDefaults();
         Profile.hardwareInputAttached = false;
+        mockAuth.username = "alice";
         mockAuth.inputText = "";
         mockAuth.mode = "pin";
         mockAuth.busy = false;
         mockAuth.errorMessage = "";
         mockAuth.submitCount = 0;
+        mockAuth.beginSessionCount = 0;
+        mockAuth.lastBeginUser = "";
         sessionSelectedSpy.clear();
+        userSelectedSpy.clear();
         realLaunchedSpy.clear();
+        view.users = [];
+        view.editingUsername = false;
+        view._usernameDraft = "";
         view.greetdAuth = mockAuth;
         view.isPrimary = true;
         view.width = 1600;
@@ -257,10 +280,32 @@ Item {
         compare(sessionSelectedSpy.signalArguments[0][0].name, "Shell (TTY)");
     }
 
-    function test_greetd_mock_pin_auto_submits_on_sixth_digit() {
+    function test_greetd_default_tablet_mode_is_password_and_opt_in_pin_autosubmit() {
         Config.loadConfigObject({ profile: "tablet" });
         view.greetdAuth = realGreetdAuth;
-        realGreetdAuth.beginSession("attodao");
+        realGreetdAuth.beginSession("alice");
+        wait(20);
+        waitForItemPolished(view);
+        compare(realGreetdAuth.mode, "password");
+        compare(realGreetdAuth.autoSubmitPin, false);
+
+        // Opt-in PIN pad without auto-submit shows confirm button.
+        Config.loadConfigObject({
+            profile: "tablet",
+            lockScreen: { enablePinPad: true, maxPinLength: 6, autoSubmitPin: false }
+        });
+        realGreetdAuth.beginSession("alice");
+        wait(20);
+        waitForItemPolished(view);
+        compare(realGreetdAuth.mode, "pin");
+        verify(_findByObjectName(view, "pinKey_go") !== null);
+
+        // Opt-in PIN pad WITH auto-submit submits on 6th digit.
+        Config.loadConfigObject({
+            profile: "tablet",
+            lockScreen: { enablePinPad: true, maxPinLength: 6, autoSubmitPin: true }
+        });
+        realGreetdAuth.beginSession("alice");
         realLaunchedSpy.clear();
         wait(20);
         waitForItemPolished(view);
@@ -285,6 +330,62 @@ Item {
         compare(realLaunchedSpy.signalArguments[0][0], "Hyprland (pale-flint)");
         compare(realGreetdAuth.authState.authenticated, true);
         compare(realGreetdAuth.inputText, "");
+    }
+
+    function test_user_picker_switching_and_empty_default_fallback() {
+        Config.loadConfigObject({ profile: "tablet" });
+        compare(view.hostname, "localhost");
+        view.users = [
+            { name: "alice", uid: 1000, displayName: "Alice" },
+            { name: "bob", uid: 1001, displayName: "Bob" }
+        ];
+        wait(20);
+        waitForItemPolished(view);
+
+        const userChips = [];
+        _collectByObjectName(view, "greeterUserChip", userChips);
+        compare(userChips.length, 2);
+        let bobChip = null;
+        for (let i = 0; i < userChips.length; i++) {
+            if (userChips[i].text === "bob") bobChip = userChips[i];
+        }
+        verify(bobChip !== null);
+        mouseClick(bobChip);
+        compare(userSelectedSpy.count, 1);
+        compare(userSelectedSpy.signalArguments[0][0], "bob");
+        compare(mockAuth.beginSessionCount, 1);
+        compare(mockAuth.lastBeginUser, "bob");
+
+        // OTHER opens inline username editor and routes tablet TouchKeyboard into it.
+        const otherBtn = _findByObjectName(view, "greeterUserOtherBtn");
+        verify(otherBtn !== null);
+        mouseClick(otherBtn);
+        wait(20);
+        verify(view.showUsernameEditor);
+
+        // Empty username + no discovered users automatically shows editable input on tablet.
+        view.editingUsername = false;
+        view.users = [];
+        mockAuth.username = "";
+        mockAuth.mode = "pin";
+        wait(20);
+        waitForItemPolished(view);
+        verify(view.showUsernameEditor);
+        const kb = _findByObjectName(view, "touchKeyboard");
+        verify(kb !== null && kb.visible);
+
+        userSelectedSpy.clear();
+        mockAuth.beginSessionCount = 0;
+        kb.keyPressed("c");
+        kb.keyPressed("a");
+        kb.keyPressed("t");
+        kb.backspacePressed();
+        kb.keyPressed("r");
+        kb.submitPressed();
+        compare(userSelectedSpy.count, 1);
+        compare(userSelectedSpy.signalArguments[0][0], "car");
+        compare(mockAuth.beginSessionCount, 1);
+        compare(mockAuth.lastBeginUser, "car");
     }
     }
 }

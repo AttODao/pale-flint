@@ -31,7 +31,7 @@ Scope {
     property bool _unitConfirmedAbsent: false
     property bool suspended: false
 
-    readonly property bool enabled: !Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.enabled !== false
+    readonly property bool enabled: !!(Config.tablet && Config.tablet.droidloom && Config.tablet.droidloom.enabled === true)
     readonly property bool shouldPoll: enabled && Profile.isTabletDevice && !_unitConfirmedAbsent && !suspended
     readonly property string unitName: (Config.tablet && Config.tablet.droidloom && Config.tablet.droidloom.unitName)
         ? String(Config.tablet.droidloom.unitName)

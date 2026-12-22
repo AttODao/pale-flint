@@ -3,12 +3,24 @@
 // Pure authentication input & status state machine shared by LockScreen (PAM)
 // and GreeterView (Greetd). Zero Quickshell dependencies for offscreen unit testing.
 
+function resolveMode(keypadMode, isTablet, enablePinPad) {
+    const km = String(keypadMode || "auto").trim().toLowerCase();
+    if (km === "pin-pad" || km === "pin") {
+        return "pin";
+    }
+    if (km === "password" || km === "input") {
+        return "password";
+    }
+    return (!!isTablet && !!enablePinPad) ? "pin" : "password";
+}
+
 function createState(opts) {
     const o = opts || {};
     return {
         input: "",
         maxPinLength: typeof o.maxPinLength === "number" ? o.maxPinLength : 6,
-        mode: o.mode === "password" ? "password" : "pin",
+        autoSubmitPin: o.autoSubmitPin === true,
+        mode: o.mode === "pin" ? "pin" : "password",
         busy: false,
         errorMessage: "",
         infoMessage: "",
@@ -24,7 +36,8 @@ function _clone(state) {
     return {
         input: state.input || "",
         maxPinLength: typeof state.maxPinLength === "number" ? state.maxPinLength : 6,
-        mode: state.mode || "pin",
+        autoSubmitPin: state.autoSubmitPin === true,
+        mode: state.mode || "password",
         busy: !!state.busy,
         errorMessage: state.errorMessage || "",
         infoMessage: state.infoMessage || "",
@@ -40,7 +53,7 @@ function appendChar(state, ch) {
     const next = _clone(state);
     if (next.busy || !ch) return next;
     const str = String(ch);
-    if (next.mode === "pin" && next.input.length >= next.maxPinLength) {
+    if (next.mode === "pin" && next.maxPinLength > 0 && next.input.length >= next.maxPinLength) {
         return next;
     }
     next.input = next.input + str;
@@ -52,7 +65,7 @@ function appendChar(state, ch) {
 }
 
 function shouldAutoSubmit(state) {
-    if (!state || state.busy || state.mode !== "pin") return false;
+    if (!state || state.busy || state.mode !== "pin" || state.autoSubmitPin !== true) return false;
     const maxLen = typeof state.maxPinLength === "number" ? state.maxPinLength : 6;
     return maxLen > 0 && String(state.input || "").length >= maxLen;
 }

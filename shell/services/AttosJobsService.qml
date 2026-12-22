@@ -12,7 +12,7 @@ import "../core/AttosJobsModel.js" as AttosJobsModel
 QtObject {
     id: root
 
-    readonly property bool enabled: !(Config.integrations && Config.integrations.attosJobs && Config.integrations.attosJobs.enabled === false)
+    readonly property bool enabled: !!(Config.integrations && Config.integrations.attosJobs && Config.integrations.attosJobs.enabled === true)
     readonly property string statusFile: (Config.integrations && Config.integrations.attosJobs && Config.integrations.attosJobs.statusFile)
         ? String(Config.integrations.attosJobs.statusFile)
         : "/run/attos-jobs/status.json"

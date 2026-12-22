@@ -28,7 +28,6 @@ var KNOWN_MODULES = KNOWN_BAR_MODULES;
 var DEFAULT_LEFT = ["launcher", "workspaces", "windowTitle"];
 var DEFAULT_CENTER = ["clock"];
 var DEFAULT_RIGHT = [
-    "attosJobs",
     "mpris",
     "recording",
     "tailscale",
