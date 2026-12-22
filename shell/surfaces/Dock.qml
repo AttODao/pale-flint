@@ -1151,9 +1151,14 @@ Scope {
         }
         margins.bottom: ctrl.bottomMargin
         exclusiveZone: dockWindow.dockShown ? ctrl.exclusiveZone : 0
+        mask: dockWindow.dragRevealing ? emptyDragRevealMask : null
         WlrLayershell.layer: (ctrl.isOverlayPeek || dockWindow.dragRevealing || ctrl.longPressVisible || root._contextMenuVisible || root._reorderActive) ? WlrLayer.Overlay : WlrLayer.Top
         WlrLayershell.namespace: "pale-flint-dock"
         color: "transparent"
+
+        Region {
+            id: emptyDragRevealMask
+        }
 
         // Sized so bottom padding stays >= 12px desktop / >= 14px tablet with zero pip clipping.
         readonly property int itemSize: Profile.isTablet ? 58 : 36

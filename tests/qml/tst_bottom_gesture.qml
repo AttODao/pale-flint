@@ -8,14 +8,14 @@ TestCase {
 
     function test_constants() {
         compare(BottomGesture.HOLD_MIN_UP_PX, 44);
-        compare(BottomGesture.HOLD_STILL_RADIUS_PX, 14);
+        compare(BottomGesture.HOLD_STILL_RADIUS_PX, 22);
         compare(BottomGesture.HOLD_DURATION_MS, 260);
         compare(BottomGesture.HOME_MIN_UP_PX, 92);
         compare(BottomGesture.DOCK_PEEK_MIN_UP_PX, 18);
         compare(BottomGesture.FAST_FLICK_MIN_UP_PX, 32);
         compare(BottomGesture.FAST_FLICK_VELOCITY_PX_MS, 0.55);
         compare(BottomGesture.CORNER_SWIPE_MIN_PX, 28);
-        compare(BottomGesture.VERTICAL_DOMINANCE_RATIO, 1.15);
+        compare(BottomGesture.VERTICAL_DOMINANCE_RATIO, 0.95);
     }
 
     function test_quick_swipe_up_returns_home() {
@@ -44,17 +44,20 @@ TestCase {
         verify(!BottomGesture.isInRecentsHoldZone(0, 43));
         // At threshold straight up
         verify(BottomGesture.isInRecentsHoldZone(0, 44));
-        // Vertical dominance ratio (1.15): |dx| = 40 requires dy >= 46
-        verify(!BottomGesture.isInRecentsHoldZone(40, 45));
-        verify(BottomGesture.isInRecentsHoldZone(40, 46));
-        verify(BottomGesture.isInRecentsHoldZone(-40, 46));
+        // Vertical dominance ratio (0.95): |dx| = 50 requires dy >= 47.5
+        verify(!BottomGesture.isInRecentsHoldZone(50, 47));
+        verify(BottomGesture.isInRecentsHoldZone(50, 48));
+        verify(BottomGesture.isInRecentsHoldZone(-50, 48));
+        // Slight thumb angle (|dx| = 40, dy = 44) is accepted with relaxed 0.95 dominance ratio
+        verify(BottomGesture.isInRecentsHoldZone(40, 44));
+        verify(BottomGesture.isInRecentsHoldZone(-40, 44));
 
-        // Euclidean stillness radius (14px)
+        // Euclidean stillness radius (22px)
         verify(!BottomGesture.movedBeyondHoldRadius(0, 44, 0, 44));
-        verify(!BottomGesture.movedBeyondHoldRadius(0, 44, 14, 44));
-        verify(!BottomGesture.movedBeyondHoldRadius(0, 44, 9, 54)); // sqrt(81 + 100) = 13.45
-        verify(BottomGesture.movedBeyondHoldRadius(0, 44, 15, 44));
-        verify(BottomGesture.movedBeyondHoldRadius(0, 44, 10, 55));  // sqrt(100 + 121) = 14.87
+        verify(!BottomGesture.movedBeyondHoldRadius(0, 44, 22, 44));
+        verify(!BottomGesture.movedBeyondHoldRadius(0, 44, 15, 60)); // sqrt(225 + 256) = 21.93
+        verify(BottomGesture.movedBeyondHoldRadius(0, 44, 23, 44));
+        verify(BottomGesture.movedBeyondHoldRadius(0, 44, 16, 60));  // sqrt(256 + 256) = 22.63
     }
 
     function test_hold_recents_suppresses_home_on_release() {
@@ -66,13 +69,13 @@ TestCase {
     }
 
     function test_continuous_fast_upward_swipe_stays_home() {
-        // Simulate a fast upward swipe: each sample advances > HOLD_STILL_RADIUS_PX (14px),
+        // Simulate a fast upward swipe: each sample advances > HOLD_STILL_RADIUS_PX (22px),
         // restarting the hold timer so hold never triggers before release.
         const samples = [
             { dx: 0, dy: 46 },
-            { dx: 2, dy: 66 },
-            { dx: 4, dy: 88 },
-            { dx: 5, dy: 112 }
+            { dx: 2, dy: 70 },
+            { dx: 4, dy: 96 },
+            { dx: 5, dy: 122 }
         ];
         let anchorX = 0;
         let anchorY = 0;

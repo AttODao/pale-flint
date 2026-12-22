@@ -1234,4 +1234,31 @@ TestCase {
         verify(hyprSrc.indexOf("ToplevelModel.extractEventAddress(") >= 0,
                "HyprlandAdapter must parse socket2 event addresses via ToplevelModel.extractEventAddress");
     }
+
+    function test_recentsHoldResetAndDockDragRevealMaskInvariants() {
+        const navSrc = _readRelativeFile("../../shell/surfaces/NavBar.qml");
+        verify(navSrc.length > 0, "Failed to read shell/surfaces/NavBar.qml");
+        verify(navSrc.indexOf("function _resetGestureState()") >= 0,
+               "NavBar.qml gestureZone must define _resetGestureState()");
+        verify(navSrc.indexOf("gestureZone._holdTriggered = false;") >= 0,
+               "NavBar.qml _resetGestureState() must clear _holdTriggered");
+        verify(navSrc.indexOf("gestureZone._dragActiveSincePress = false;") >= 0,
+               "NavBar.qml _resetGestureState() must clear _dragActiveSincePress");
+        verify(navSrc.indexOf("onIsGestureModeChanged: {\n        gestureZone._resetGestureState();") >= 0,
+               "NavBar.qml must call gestureZone._resetGestureState() on isGestureModeChanged");
+        verify(navSrc.indexOf("onGameModeSuppressTouchChanged: {\n        gestureZone._resetGestureState();") >= 0,
+               "NavBar.qml must call gestureZone._resetGestureState() on gameModeSuppressTouchChanged");
+        verify(navSrc.indexOf("id: gesturePillWindow") >= 0
+               && navSrc.indexOf("onVisibleChanged: {\n            gestureZone._resetGestureState();") >= 0,
+               "NavBar.qml must call gestureZone._resetGestureState() on gesturePillWindow.onVisibleChanged");
+        verify(navSrc.indexOf("const wasActive = bottomDrag.active;\n                        gestureZone._resetGestureState();\n                        if (wasActive) {\n                            gestureZone._dragCanceled = true;\n                        }") >= 0,
+               "NavBar.qml bottomDrag.onCanceled must reset gesture state and only flag _dragCanceled when active");
+
+        const dockSrc = _readRelativeFile("../../shell/surfaces/Dock.qml");
+        verify(dockSrc.length > 0, "Failed to read shell/surfaces/Dock.qml");
+        verify(dockSrc.indexOf("id: emptyDragRevealMask") >= 0,
+               "Dock.qml must define emptyDragRevealMask Region");
+        verify(dockSrc.indexOf("mask: dockWindow.dragRevealing ? emptyDragRevealMask : null") >= 0,
+               "Dock.qml dockWindow must apply emptyDragRevealMask while dragRevealing");
+    }
 }

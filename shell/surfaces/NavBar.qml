@@ -44,21 +44,20 @@ Scope {
         : QuickSwitch.DEFAULT_SWIPE_THRESHOLD_PX
 
     onIsGestureModeChanged: {
-        if (!isGestureMode) {
-            dockRevealProgress = 0;
-        }
+        gestureZone._resetGestureState();
     }
 
     onGameModeSuppressTouchChanged: {
-        if (gameModeSuppressTouch) {
-            dockRevealProgress = 0;
-        }
+        gestureZone._resetGestureState();
     }
 
     // ==================== GESTURE PILL MODE ====================
     PanelWindow {
         id: gesturePillWindow
         visible: root.isGestureMode && !root.gameModeSuppressTouch
+        onVisibleChanged: {
+            gestureZone._resetGestureState();
+        }
         anchors {
             bottom: true
             left: true
@@ -156,6 +155,20 @@ Scope {
                     gestureZone._lastSampleMs = 0;
                     gestureZone._lastSampleDy = 0;
                     gestureZone._velocityPxPerMs = 0;
+                }
+
+                function _resetGestureState() {
+                    recentsHoldTimer.stop();
+                    gestureZone._holdTriggered = false;
+                    gestureZone._dragCanceled = false;
+                    gestureZone._dragActiveSincePress = false;
+                    gestureZone._holdAnchorX = 0;
+                    gestureZone._holdAnchorY = 0;
+                    gestureZone._lastDx = 0;
+                    gestureZone._lastDy = 0;
+                    root.dockRevealProgress = 0;
+                    gestureZone._resetDragMetrics();
+                    gestureZone._resetPillVisual();
                 }
 
                 function _updateDrag(dx, dy) {
@@ -292,11 +305,11 @@ Scope {
                     }
 
                     onCanceled: {
-                        gestureZone._dragCanceled = true;
-                        recentsHoldTimer.stop();
-                        root.dockRevealProgress = 0;
-                        gestureZone._resetDragMetrics();
-                        gestureZone._resetPillVisual();
+                        const wasActive = bottomDrag.active;
+                        gestureZone._resetGestureState();
+                        if (wasActive) {
+                            gestureZone._dragCanceled = true;
+                        }
                     }
                 }
 
