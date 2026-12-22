@@ -57,7 +57,7 @@ var CATEGORIES = [
         icon: "󰏘",
         subtitle: Strings.t("settings.cat.appearance.subtitle", Strings.DEFAULT_LOCALE),
         tabletOnly: false,
-        prefixes: ["theme."]
+        prefixes: ["theme.", "wallpaper."]
     },
     {
         id: "shell",
@@ -93,7 +93,7 @@ var CATEGORIES = [
         icon: "󰒓",
         subtitle: Strings.t("settings.cat.system.subtitle", Strings.DEFAULT_LOCALE),
         tabletOnly: false,
-        prefixes: ["idle.", "profile", "shell.", "wallpaper.", "integrations.", "greeter.", "tablet.power."]
+        prefixes: ["idle.", "profile", "shell.", "integrations.", "greeter.", "tablet.power."]
     }
 ];
 
@@ -418,6 +418,28 @@ var SEARCH_ITEMS = [
     },
 
     // Category 4: Appearance (dark-only; zero density placebo)
+    {
+        id: "wallpaper.path",
+        categoryId: "appearance",
+        labelKey: "settings.item.wallpaper.path.label",
+        descKey: "settings.item.wallpaper.path.desc",
+        configKey: "wallpaper.path",
+        keywords: "wallpaper background image picture photo gallery file picker 壁紙 背景 画像 写真 変更 ギャラリー",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
+        id: "wallpaper.mode",
+        categoryId: "appearance",
+        labelKey: "settings.item.wallpaper.mode.label",
+        descKey: "settings.item.wallpaper.mode.desc",
+        configKey: "wallpaper.mode",
+        keywords: "wallpaper mode builtin external daemon linux-wallpaperengine neowall 壁紙 方式 内蔵 外部 デーモン",
+        tabletOnly: false,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
     {
         id: "theme.preset",
         categoryId: "appearance",
@@ -971,7 +993,7 @@ var SEARCH_ITEMS = [
         labelKey: "settings.item.system.managedByNix.label",
         descKey: "settings.item.system.managedByNix.desc",
         configKey: "",
-        keywords: "managed by nix config state path wallpaper version profile パス 壁紙 バージョン",
+        keywords: "managed by nix config state path version profile パス バージョン",
         tabletOnly: false,
         nixReadOnly: true,
         legacyOnly: false

@@ -609,7 +609,9 @@ Column {
 
         SettingRow {
             label: "壁紙モード"
-            description: root.wallpaperMode + ((Config.wallpaper && Config.wallpaper.path) ? (" · " + String(Config.wallpaper.path)) : "")
+            description: root.wallpaperMode
+                + ((Config.wallpaper && Config.wallpaper.path) ? (" · " + String(Config.wallpaper.path)) : "")
+                + "（外観ページで変更可能）"
             nixReadOnly: true
             highlighted: root.highlightItemId === "system.managedByNix"
         }

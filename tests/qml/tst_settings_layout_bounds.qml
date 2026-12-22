@@ -222,6 +222,48 @@ Item {
         function setShellInputFocused(focused, source) {}
     }
 
+    QtObject {
+        id: mockWallpaper
+        property string mode: "external"
+        property string currentPath: "/home/alice/Pictures/Wallpapers/very-long-mineral-wallpaper-filename-001.png"
+        property string currentSourceUrl: "file:///home/alice/Pictures/Wallpapers/very-long-mineral-wallpaper-filename-001.png"
+        property string nixDefaultPath: "/nix/store/00000000000000000000000000000000-attopad-wallpaper-everforest.png"
+        property bool scanning: false
+        property bool picking: false
+        property string lastError: ""
+        property var galleryItems: [
+            {
+                path: "/nix/store/00000000000000000000000000000000-attopad-wallpaper-everforest.png",
+                sourceUrl: "file:///nix/store/00000000000000000000000000000000-attopad-wallpaper-everforest.png",
+                name: "00000000000000000000000000000000-attopad-wallpaper-everforest.png",
+                shortPath: "/nix/store/00000000000000000000000000000000-attopad-wallpaper-everforest.png",
+                isNixDefault: true,
+                isCurrent: false
+            },
+            {
+                path: "/home/alice/Pictures/Wallpapers/very-long-mineral-wallpaper-filename-001.png",
+                sourceUrl: "file:///home/alice/Pictures/Wallpapers/very-long-mineral-wallpaper-filename-001.png",
+                name: "very-long-mineral-wallpaper-filename-001.png",
+                shortPath: "~/Pictures/Wallpapers/very-long-mineral-wallpaper-filename-001.png",
+                isNixDefault: false,
+                isCurrent: true
+            },
+            {
+                path: "/home/alice/Pictures/Wallpapers/壁紙 テスト #1 100%.png",
+                sourceUrl: "file:///home/alice/Pictures/Wallpapers/%E5%A3%81%E7%B4%99%20%E3%83%86%E3%82%B9%E3%83%88%20%231%20100%25.png",
+                name: "壁紙 テスト #1 100%.png",
+                shortPath: "~/Pictures/Wallpapers/壁紙 テスト #1 100%.png",
+                isNixDefault: false,
+                isCurrent: false
+            }
+        ]
+        function scanGallery() {}
+        function pickFile() {}
+        function setWallpaper(p) { Config.setStateValue("wallpaper.path", p); }
+        function clearWallpaper() { Config.setStateValue("wallpaper.path", ""); }
+        function setMode(m) { Config.setStateValue("wallpaper.mode", m); }
+    }
+
     SettingsView {
         id: settingsView
         x: 0
@@ -232,6 +274,7 @@ Item {
             brightnessService: mockBrightness,
             extraDimOverlay: mockExtraDim,
             nightlightService: mockNightlight,
+            wallpaperService: mockWallpaper,
             displayModeService: mockDisplayMode,
             compositorAdapter: mockCompositor,
             audioService: mockAudio,

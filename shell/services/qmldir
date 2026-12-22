@@ -36,3 +36,4 @@ PeriodicCommandPool 1.0 PeriodicCommandPool.qml
 DaemonProcess 1.0 DaemonProcess.qml
 SysmonService 1.0 SysmonService.qml
 BackgroundAudioService 1.0 BackgroundAudioService.qml
+WallpaperService 1.0 WallpaperService.qml

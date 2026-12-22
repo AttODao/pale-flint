@@ -5,6 +5,7 @@
   makeWrapper,
   quickshell,
   coreutils,
+  findutils,
   gnugrep,
   gnused,
   jq,
@@ -21,6 +22,8 @@
   bluez,
   pipewire,
   hyprsunset ? null,
+  zenity ? null,
+  glib ? null,
   nerd-fonts,
   writeText,
 }:
@@ -97,6 +100,7 @@ let
       path = [
         quickshell
         coreutils
+        findutils
         jq
       ];
     }
@@ -200,6 +204,17 @@ let
       interpreter = "${python3}/bin/python3";
       origShebang = "#!/usr/bin/env python3";
     }
+    {
+      name = "pale-flint-pick-wallpaper";
+      src = "helpers/pick-wallpaper";
+      interpreter = "${python3}/bin/python3";
+      origShebang = "#!/usr/bin/env python3";
+      path = [
+        coreutils
+      ]
+      ++ lib.optional (zenity != null) zenity
+      ++ lib.optional (glib != null) glib;
+    }
   ];
 
   qsWrappers = [
@@ -213,6 +228,7 @@ let
         networkmanager
         bluez
         coreutils
+        findutils
         jq
       ]
       ++ lib.optional (hyprsunset != null) hyprsunset;

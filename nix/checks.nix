@@ -3388,4 +3388,93 @@ in
 
         touch "$out"
       '';
+
+  wave-w3-wallpaper =
+    let
+      pfPkg = self.packages.${system}.default;
+    in
+    pkgs.runCommand "pale-flint-wave-w3-wallpaper"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.python3
+          pkgs.gnugrep
+          pkgs.coreutils
+        ];
+      }
+      ''
+        set -euo pipefail
+
+        # 1. Helper source is executable, valid Python, and pure JS model has no Quickshell/QtQuick imports.
+        test -x "${self}/helpers/pick-wallpaper"
+        python3 - "${self}/helpers/pick-wallpaper" "$TMPDIR/pick-wallpaper.pyc" <<'PY'
+        import py_compile, sys
+        py_compile.compile(sys.argv[1], cfile=sys.argv[2], doraise=True)
+        PY
+        if grep -qE 'import Quickshell|import QtQuick|Array\.isArray\(' "${self}/shell/core/WallpaperModel.js"; then
+          echo "ERROR: WallpaperModel.js must remain pure JS without Quickshell/QtQuick imports or Array.isArray" >&2
+          exit 1
+        fi
+
+        # 2. Packaged wrapper exists, is executable, and wraps zenity + gdbus (glib) and findutils on pale-flint.
+        picker="${pfPkg}/bin/pale-flint-pick-wallpaper"
+        test -x "$picker"
+        grep -qE "PATH=.*zenity.*/bin" "$picker"
+        grep -qE "PATH=.*glib.*/bin" "$picker"
+        pf_wrap="${pfPkg}/bin/pale-flint"
+        grep -qE "PATH=.*findutils.*/bin" "$pf_wrap"
+
+        # 3. Override test: local path with spaces, #, %, and Japanese characters.
+        cat > "$TMPDIR/mock-local.sh" <<'EOF'
+        #!${pkgs.bash}/bin/bash
+        printf '/tmp/wallpapers/壁紙 テスト #1 100%%.png\n'
+        EOF
+        chmod +x "$TMPDIR/mock-local.sh"
+        got_local="$(PALE_FLINT_WALLPAPER_PICKER_CMD="$TMPDIR/mock-local.sh" "$picker")"
+        test "$got_local" = '/tmp/wallpapers/壁紙 テスト #1 100%.png'
+
+        # 4. Override test: file:// URI is decoded to a local path with no file:// prefix.
+        cat > "$TMPDIR/mock-uri.sh" <<'EOF'
+        #!${pkgs.bash}/bin/bash
+        printf 'file:///tmp/wallpapers/%%E5%%A3%%81%%E7%%B4%%99%%20%%231%%20100%%25.png\n'
+        EOF
+        chmod +x "$TMPDIR/mock-uri.sh"
+        got_uri="$(PALE_FLINT_WALLPAPER_PICKER_CMD="$TMPDIR/mock-uri.sh" "$picker")"
+        test "$got_uri" = '/tmp/wallpapers/壁紙 #1 100%.png'
+
+        # 5. Override test: cancel (exit 1) and empty stdout (exit 0) both exit 1 with no stdout.
+        cat > "$TMPDIR/mock-cancel.sh" <<'EOF'
+        #!${pkgs.bash}/bin/bash
+        exit 1
+        EOF
+        chmod +x "$TMPDIR/mock-cancel.sh"
+        set +e
+        cancel_out="$(PALE_FLINT_WALLPAPER_PICKER_CMD="$TMPDIR/mock-cancel.sh" "$picker")"
+        cancel_rc=$?
+        set -e
+        test "$cancel_rc" -eq 1
+        test -z "$cancel_out"
+
+        cat > "$TMPDIR/mock-empty.sh" <<'EOF'
+        #!${pkgs.bash}/bin/bash
+        exit 0
+        EOF
+        chmod +x "$TMPDIR/mock-empty.sh"
+        set +e
+        empty_out="$(PALE_FLINT_WALLPAPER_PICKER_CMD="$TMPDIR/mock-empty.sh" "$picker")"
+        empty_rc=$?
+        set -e
+        test "$empty_rc" -eq 1
+        test -z "$empty_out"
+
+        # 6. Missing backend exits 127 with a diagnostic on stderr.
+        set +e
+        err_out="$(env -i PATH="" "${pkgs.python3}/bin/python3" "${self}/helpers/pick-wallpaper" 2>&1 >/dev/null)"
+        miss_rc=$?
+        set -e
+        test "$miss_rc" -eq 127
+        test -n "$err_out"
+
+        touch "$out"
+      '';
 }

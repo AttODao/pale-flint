@@ -19,6 +19,7 @@ Scope {
     property var brightnessService: null
     property var extraDimOverlay: null
     property var nightlightService: null
+    property var wallpaperService: null
     property var displayModeService: null
     property var networkService: null
     property var bluetoothService: null
@@ -54,6 +55,7 @@ Scope {
         brightnessService: root.brightnessService,
         extraDimOverlay: root.extraDimOverlay,
         nightlightService: root.nightlightService,
+        wallpaperService: root.wallpaperService,
         displayModeService: root.displayModeService,
         networkService: root.networkService,
         bluetoothService: root.bluetoothService,

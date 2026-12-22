@@ -89,6 +89,7 @@ var CATALOG = {
         valueEmptyDefault: "Default (empty)",
         valueCountItems: "{count} items",
         valueObject: "Object",
+        wallpaperDefaultGradient: "Default Gradient (No Image)",
 
         // Dock pinned row (ShellLayoutPage)
         dockPinnedLabel: "Pinned Apps",
@@ -109,7 +110,7 @@ var CATALOG = {
         "settings.cat.network.subtitle": "Wi-Fi, Bluetooth, Tailscale",
         "settings.cat.appearance.title": "Appearance",
         "settings.cat.appearance.short": "Appearance",
-        "settings.cat.appearance.subtitle": "Palette, font scale, motion, badges",
+        "settings.cat.appearance.subtitle": "Palette, typography, wallpaper",
         "settings.cat.shell.title": "Shell, Bar & Dock",
         "settings.cat.shell.short": "Shell",
         "settings.cat.shell.subtitle": "Status bar, dock, quick settings tiles",
@@ -181,6 +182,10 @@ var CATALOG = {
         "settings.item.network.tailscale.desc": "Connection status, peers, and exit node switching",
 
         // Settings search items: Appearance
+        "settings.item.wallpaper.path.label": "Wallpaper",
+        "settings.item.wallpaper.path.desc": "Preview, browse, or pick a local wallpaper image",
+        "settings.item.wallpaper.mode.label": "Wallpaper Rendering Mode",
+        "settings.item.wallpaper.mode.desc": "Choose built-in rendering or external wallpaper daemon coexistence",
         "settings.item.theme.preset.label": "Palette Preset",
         "settings.item.theme.preset.desc": "Switch between dark theme palette presets",
         "settings.item.theme.fontScale.label": "Font Scale",
@@ -286,7 +291,7 @@ var CATALOG = {
         "settings.item.system.caldavSync.label": "CalDAV Calendar Sync",
         "settings.item.system.caldavSync.desc": "Inspect Nix-managed CalDAV status and trigger manual sync",
         "settings.item.system.managedByNix.label": "MANAGED BY NIX Diagnostics",
-        "settings.item.system.managedByNix.desc": "Config/state paths, wallpaper mode, version, and profile",
+        "settings.item.system.managedByNix.desc": "Config/state paths, version, and profile",
 
         // CheatSheet overlay (P2-2)
         helpBadge: "HELP // SHORTCUTS & GESTURES",
@@ -432,6 +437,7 @@ var CATALOG = {
         valueEmptyDefault: "既定 (空)",
         valueCountItems: "{count} 件",
         valueObject: "オブジェクト",
+        wallpaperDefaultGradient: "既定グラデーション (画像なし)",
 
         // Dock pinned row (ShellLayoutPage)
         dockPinnedLabel: "ピン留めアプリ",
@@ -452,7 +458,7 @@ var CATALOG = {
         "settings.cat.network.subtitle": "Wi-Fi・Bluetooth・Tailscale",
         "settings.cat.appearance.title": "外観",
         "settings.cat.appearance.short": "外観",
-        "settings.cat.appearance.subtitle": "パレット・文字サイズ・アニメーション・バッジ",
+        "settings.cat.appearance.subtitle": "パレット・文字サイズ・壁紙",
         "settings.cat.shell.title": "シェル・バー・ドック",
         "settings.cat.shell.short": "シェル",
         "settings.cat.shell.subtitle": "ステータスバー・ドック・クイック設定タイル",
@@ -524,6 +530,10 @@ var CATALOG = {
         "settings.item.network.tailscale.desc": "接続状態・ピア一覧・Exit Node 切替",
 
         // Settings search items: Appearance
+        "settings.item.wallpaper.path.label": "壁紙 (Wallpaper)",
+        "settings.item.wallpaper.path.desc": "プレビュー・ギャラリー選択・ファイル選択で壁紙を変更します",
+        "settings.item.wallpaper.mode.label": "壁紙レンダリング方式",
+        "settings.item.wallpaper.mode.desc": "内蔵描画 (pale-flint) または外部デーモン併用を選択します",
         "settings.item.theme.preset.label": "パレットプリセット",
         "settings.item.theme.preset.desc": "ダーク専用テーマプリセットを切り替えます",
         "settings.item.theme.fontScale.label": "文字サイズ (Font Scale)",
@@ -629,7 +639,7 @@ var CATALOG = {
         "settings.item.system.caldavSync.label": "CalDAV カレンダー同期",
         "settings.item.system.caldavSync.desc": "Nix 管理の CalDAV 状態確認と手動同期",
         "settings.item.system.managedByNix.label": "MANAGED BY NIX 診断情報",
-        "settings.item.system.managedByNix.desc": "設定・状態ファイルパス、壁紙モード、バージョン、プロファイル",
+        "settings.item.system.managedByNix.desc": "設定・状態ファイルパス、バージョン、プロファイル",
 
         // CheatSheet overlay (P2-2)
         helpBadge: "HELP // SHORTCUTS & GESTURES",

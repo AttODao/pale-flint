@@ -474,6 +474,10 @@ ShellRoot {
         id: nightlightSvc
     }
 
+    WallpaperService {
+        id: wallpaperSvc
+    }
+
     AttosJobsService {
         id: attosJobsSvc
         onAutoOpenRequested: {
@@ -1626,6 +1630,7 @@ ShellRoot {
         brightnessService: brightnessSvc
         extraDimOverlay: extraDimSvc
         nightlightService: nightlightSvc
+        wallpaperService: wallpaperSvc
         displayModeService: displayModeSvc
         networkService: networkSvc
         bluetoothService: bluetoothSvc

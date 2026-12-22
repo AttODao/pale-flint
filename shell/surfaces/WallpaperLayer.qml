@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../core"
+import "../core/WallpaperModel.js" as WallpaperModel
 
 // Wallpaper coexistence layer:
 // - When Config.wallpaper.mode === "external" (default; e.g. linux-wallpaperengine
@@ -18,6 +19,7 @@ Scope {
     readonly property string imagePath: (Config.wallpaper && Config.wallpaper.path)
         ? String(Config.wallpaper.path)
         : ""
+    readonly property string imageSourceUrl: WallpaperModel.toImageSourceUrl(root.imagePath, Config.homeDir)
 
     Loader {
         active: root.builtinEnabled
@@ -55,10 +57,8 @@ Scope {
 
                     Image {
                         anchors.fill: parent
-                        visible: root.imagePath.length > 0 && status === Image.Ready
-                        source: root.imagePath.length > 0
-                            ? (root.imagePath.indexOf("file://") === 0 ? root.imagePath : ("file://" + root.imagePath))
-                            : ""
+                        visible: root.imageSourceUrl.length > 0 && status === Image.Ready
+                        source: root.imageSourceUrl
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                     }

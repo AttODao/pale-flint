@@ -49,6 +49,10 @@ TestCase {
         verify(SettingsModel.keyBelongsToCategory("lockScreen.showMedia", "audio"));
 
         verify(SettingsModel.keyBelongsToCategory("theme.fontScale", "appearance"));
+        verify(SettingsModel.keyBelongsToCategory("wallpaper.path", "appearance"));
+        verify(SettingsModel.keyBelongsToCategory("wallpaper.mode", "appearance"));
+        verify(!SettingsModel.keyBelongsToCategory("wallpaper.path", "system"));
+        verify(!SettingsModel.keyBelongsToCategory("wallpaper.mode", "system"));
         verify(SettingsModel.keyBelongsToCategory("bar.position", "shell"));
         verify(SettingsModel.keyBelongsToCategory("dock.enabled", "shell"));
         verify(SettingsModel.keyBelongsToCategory("quickSettings.tiles", "shell"));
@@ -80,13 +84,14 @@ TestCase {
             { key: "tablet.power.chargeLimitPercent", value: 85, nixValue: 80 },
             { key: "tablet.osk.autoShow", value: false, nixValue: true },
             { key: "audio.overdrive", value: true, nixValue: false },
-            { key: "theme.fontScale", value: 1.1, nixValue: 1.0 }
+            { key: "theme.fontScale", value: 1.1, nixValue: 1.0 },
+            { key: "wallpaper.mode", value: "builtin", nixValue: "external" }
         ];
         compare(SettingsModel.countCategoryOverrides(overrides, "display"), 4);
         compare(SettingsModel.countCategoryOverrides(overrides, "system"), 2);
         compare(SettingsModel.countCategoryOverrides(overrides, "tablet"), 1);
         compare(SettingsModel.countCategoryOverrides(overrides, "audio"), 1);
-        compare(SettingsModel.countCategoryOverrides(overrides, "appearance"), 1);
+        compare(SettingsModel.countCategoryOverrides(overrides, "appearance"), 2);
         compare(SettingsModel.countCategoryOverrides(overrides, "network"), 0);
 
         const set = SettingsModel.buildOverrideKeySet(overrides);
@@ -203,6 +208,19 @@ TestCase {
         verify(forceJaHits.some(function(item) { return item.id === "nightlight.force" && item.configKey === "nightlight.force"; }));
         const forceEnHits = SettingsModel.filterItems("always on", false, {}, false, { isMineral: true, locale: "en" });
         verify(forceEnHits.some(function(item) { return item.id === "nightlight.force" && item.configKey === "nightlight.force"; }));
+
+        // Wallpaper search resolves to appearance in both JA and EN
+        const wpJaHits = SettingsModel.filterItems("壁紙", false, {}, true, { isMineral: true, locale: "ja" });
+        verify(wpJaHits.length >= 2);
+        verify(wpJaHits.some(function(item) { return item.id === "wallpaper.path" && item.categoryId === "appearance"; }));
+        verify(wpJaHits.some(function(item) { return item.id === "wallpaper.mode" && item.categoryId === "appearance"; }));
+        verify(wpJaHits.every(function(item) { return item.categoryId === "appearance"; }));
+
+        const wpEnHits = SettingsModel.filterItems("wallpaper", false, {}, false, { isMineral: true, locale: "en" });
+        verify(wpEnHits.length >= 2);
+        verify(wpEnHits.some(function(item) { return item.id === "wallpaper.path" && item.categoryId === "appearance"; }));
+        verify(wpEnHits.some(function(item) { return item.id === "wallpaper.mode" && item.categoryId === "appearance"; }));
+        verify(wpEnHits.every(function(item) { return item.categoryId === "appearance"; }));
 
         // Localization updates titles and descriptions cleanly
         compare(SettingsModel.getCategory("display", "en").title, "Display & Nightlight");

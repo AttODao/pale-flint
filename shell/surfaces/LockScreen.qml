@@ -9,6 +9,7 @@ import "../core"
 import "../core/ListUtil.js" as ListUtil
 import "../core/LockScreenModel.js" as LockScreenModel
 import "../core/Strings.js" as Strings
+import "../core/WallpaperModel.js" as WallpaperModel
 import "../components"
 import "../services"
 
@@ -34,12 +35,12 @@ Scope {
         && Profile.blurEnabled
         && !Profile.isTablet
     readonly property string wallpaperPath: (Config.wallpaper && Config.wallpaper.mode === "builtin" && Config.wallpaper.path)
-        ? String(Config.wallpaper.path).trim()
+        ? WallpaperModel.normalizeLocalPath(Config.wallpaper.path, Config.homeDir)
         : ""
-    readonly property bool useWallpaperBackdrop: wallpaperPath.length > 0
-    readonly property string wallpaperSource: wallpaperPath.length > 0
-        ? (wallpaperPath.indexOf("file://") === 0 ? wallpaperPath : ("file://" + wallpaperPath))
+    readonly property string wallpaperSource: (Config.wallpaper && Config.wallpaper.mode === "builtin" && Config.wallpaper.path)
+        ? WallpaperModel.toImageSourceUrl(Config.wallpaper.path, Config.homeDir)
         : ""
+    readonly property bool useWallpaperBackdrop: root.wallpaperSource.length > 0
     readonly property bool showMedia: !Config.lockScreen || Config.lockScreen.showMedia !== false
     readonly property bool showNotifications: !Config.lockScreen || Config.lockScreen.showNotifications !== false
     readonly property bool hideNotificationContent: !Config.lockScreen || Config.lockScreen.hideNotificationContent !== false

@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Open a native file picker for wallpaper images.
+
+Contract:
+  - Exit 0 and print the selected absolute local path (single line, no file://)
+    to stdout.
+  - Exit 1 with empty stdout when cancelled.
+  - Exit 127 with a diagnostic on stderr when no picker backend is available.
+  - Respect PALE_FLINT_WALLPAPER_PICKER_CMD for deterministic testing.
+"""
+
+from __future__ import annotations
+
+import os
+import random
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import threading
+import urllib.parse
+
+IMAGE_PATTERNS = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.svg", "*.avif", "*.bmp"]
+ZENITY_FILTER = "Images | " + " ".join(IMAGE_PATTERNS)
+KDIALOG_FILTER = " ".join(IMAGE_PATTERNS) + " | Image files"
+PORTAL_DEST = "org.freedesktop.portal.Desktop"
+PORTAL_PATH = "/org/freedesktop/portal/desktop"
+PORTAL_IFACE = "org.freedesktop.portal.FileChooser"
+PORTAL_REQ_IFACE = "org.freedesktop.portal.Request"
+
+
+def normalize_selected_path(raw: str) -> str:
+    text = (raw or "").replace("\r", "")
+    lines = [line for line in text.split("\n") if line != ""]
+    if not lines:
+        return ""
+    value = lines[0].strip()
+    if not value:
+        return ""
+    if value.lower().startswith("file://"):
+        parsed = urllib.parse.urlparse(value)
+        if parsed.scheme.lower() == "file":
+            path = urllib.parse.unquote(parsed.path)
+            if parsed.netloc and parsed.netloc.lower() != "localhost":
+                path = f"//{parsed.netloc}{path}"
+            return path
+    return value
+
+
+def emit_choice_or_cancel(raw: str) -> int:
+    path = normalize_selected_path(raw)
+    if not path:
+        return 1
+    sys.stdout.write(path + "\n")
+    return 0
+
+
+def initial_directory() -> str:
+    home = os.environ.get("HOME", "").strip()
+    if not home:
+        return ""
+    for rel in ("Pictures/Wallpapers", "Pictures", "Downloads"):
+        candidate = os.path.join(home, rel)
+        if os.path.isdir(candidate):
+            return candidate
+    return home if os.path.isdir(home) else ""
+
+
+def run_override_cmd(cmd_str: str) -> int:
+    try:
+        argv = shlex.split(cmd_str)
+    except ValueError as exc:
+        sys.stderr.write(f"pale-flint-pick-wallpaper: invalid PALE_FLINT_WALLPAPER_PICKER_CMD: {exc}\n")
+        return 127
+    if not argv:
+        sys.stderr.write("pale-flint-pick-wallpaper: empty PALE_FLINT_WALLPAPER_PICKER_CMD\n")
+        return 127
+    try:
+        res = subprocess.run(argv, capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        sys.stderr.write(f"pale-flint-pick-wallpaper: override command not found: {argv[0]}\n")
+        return 127
+    except OSError as exc:
+        sys.stderr.write(f"pale-flint-pick-wallpaper: failed to run override command: {exc}\n")
+        return 127
+
+    if res.returncode == 0:
+        return emit_choice_or_cancel(res.stdout)
+    if res.returncode == 1:
+        return 1
+    detail = (res.stderr or "").strip()
+    if detail:
+        sys.stderr.write(f"pale-flint-pick-wallpaper: {detail}\n")
+    return res.returncode
+
+
+def try_zenity(start_dir: str) -> int | None:
+    exe = shutil.which("zenity")
+    if not exe:
+        return None
+    cmd = [
+        exe,
+        "--file-selection",
+        "--title=Select Wallpaper",
+        f"--file-filter={ZENITY_FILTER}",
+    ]
+    if start_dir:
+        cmd.append(f"--filename={start_dir.rstrip('/')}/")
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode == 0:
+        return emit_choice_or_cancel(res.stdout)
+    if res.returncode == 1:
+        return 1
+    # Exit code other than 0/1 indicates backend/display failure; try fallbacks.
+    return None
+
+
+def try_kdialog(start_dir: str) -> int | None:
+    exe = shutil.which("kdialog")
+    if not exe:
+        return None
+    cmd = [exe, "--getopenfilename", start_dir or ".", KDIALOG_FILTER]
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode == 0:
+        return emit_choice_or_cancel(res.stdout)
+    if res.returncode == 1:
+        return 1
+    return None
+
+
+def _gvariant_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("'", "\\'")
+
+
+def _build_portal_options(token: str, start_dir: str) -> str:
+    patterns = ", ".join(f"(uint32 0, '{pat}')" for pat in IMAGE_PATTERNS)
+    parts = [
+        f"'handle_token': <'{token}'>",
+        "'multiple': <false>",
+        f"'filters': <[('Images', [{patterns}])]>",
+    ]
+    if start_dir:
+        parts.append(f"'current_folder': <b'{_gvariant_escape(start_dir)}'>")
+    return "{" + ", ".join(parts) + "}"
+
+
+def try_portal_gdbus(start_dir: str) -> int | None:
+    exe = shutil.which("gdbus")
+    if not exe:
+        return None
+
+    token = f"pale_flint_wp_{os.getpid()}_{random.getrandbits(32):08x}"
+    monitor = subprocess.Popen(
+        [exe, "monitor", "--session", "--dest", PORTAL_DEST],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    matched: dict[str, str | int | None] = {"code": None, "uri": ""}
+    done = threading.Event()
+    expected_suffix = f"/{token}:"
+
+    def reader() -> None:
+        assert monitor.stdout is not None
+        for line in monitor.stdout:
+            if expected_suffix not in line or f"{PORTAL_REQ_IFACE}.Response" not in line:
+                continue
+            code_match = re.search(r"\buint32\s+(\d+)\b", line)
+            if code_match:
+                matched["code"] = int(code_match.group(1))
+            uri_match = re.search(r"['\"](file://[^'\"]+)['\"]", line)
+            if uri_match:
+                matched["uri"] = uri_match.group(1)
+            done.set()
+            return
+
+    thread = threading.Thread(target=reader, daemon=True)
+    thread.start()
+
+    try:
+        opts = _build_portal_options(token, start_dir)
+        call_res = subprocess.run(
+            [
+                exe,
+                "call",
+                "--session",
+                "--dest",
+                PORTAL_DEST,
+                "--object-path",
+                PORTAL_PATH,
+                "--method",
+                f"{PORTAL_IFACE}.OpenFile",
+                "",
+                "Select Wallpaper",
+                opts,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if call_res.returncode != 0:
+            return None
+        if not done.wait(timeout=300):
+            return 1
+        code = matched["code"]
+        if code == 0 and isinstance(matched["uri"], str) and matched["uri"]:
+            return emit_choice_or_cancel(matched["uri"])
+        return 1
+    finally:
+        monitor.terminate()
+        try:
+            monitor.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            monitor.kill()
+            monitor.wait(timeout=2)
+
+
+def main() -> int:
+    override = os.environ.get("PALE_FLINT_WALLPAPER_PICKER_CMD", "").strip()
+    if override:
+        return run_override_cmd(override)
+
+    start_dir = initial_directory()
+    for backend in (try_zenity, try_kdialog, try_portal_gdbus):
+        rc = backend(start_dir)
+        if rc is not None:
+            return rc
+
+    sys.stderr.write(
+        "pale-flint-pick-wallpaper: no supported file picker backend found "
+        "(expected zenity, kdialog, or gdbus with xdg-desktop-portal).\n"
+    )
+    return 127
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
