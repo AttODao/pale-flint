@@ -641,6 +641,7 @@ in
           (.tablet.gameMode.autoAppPatterns | index("arcaea") != null) and
           .tablet.gameMode.requireDoubleSwipe == true and
           .tablet.gameMode.blockFullscreenGestures == true and
+          .tablet.gameMode.suppressTouchGestures == true and
           .tablet.gameMode.doubleSwipeWindowMs == 2500 and
           .tablet.gameMode.suppressToasts == true and
           .tablet.split.defaultRatio == 0.5 and

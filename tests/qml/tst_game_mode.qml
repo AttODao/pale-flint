@@ -41,7 +41,9 @@ TestCase {
             toplevels: [
                 { address: "0x1", appId: "firefox", title: "Browser", fullscreen: false, focused: true },
                 { address: "0x2", appId: "moe.low.arc", title: "Arcaea", fullscreen: true, focused: false },
-                { address: "0x3", appId: "starrail.exe", title: "Honkai: Star Rail", fullscreen: true, focused: false }
+                { address: "0x3", appId: "starrail.exe", title: "Honkai: Star Rail", fullscreen: true, focused: false },
+                { address: "0x4", appId: "com.PigeonGames.Phigros", title: "Phigros", contentType: "game", fullscreen: false, focused: false },
+                { address: "0x5", appId: "com.SEGA.pjsekai", title: "Project SEKAI", lastIpcObject: { "class": "com.SEGA.pjsekai", contentType: 3 }, fullscreen: false, focused: false }
             ]
         });
         svc.resetGuard();
@@ -72,6 +74,21 @@ TestCase {
     }
 
     function test_double_swipe_arming_expiry_and_unlock() {
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: {
+                gameMode: {
+                    enable: true,
+                    autoAppPatterns: ["arcaea"],
+                    requireDoubleSwipe: true,
+                    suppressTouchGestures: false,
+                    doubleSwipeWindowMs: 2500,
+                    suppressToasts: true
+                }
+            }
+        });
+        verify(!svc.suppressTouchGestures);
+
         // Inactive -> edge gestures allowed immediately
         verify(svc.checkEdgeGesture("dock:peek", 1000));
         compare(armedSpy.count, 0);
@@ -138,6 +155,19 @@ TestCase {
     }
 
     function test_double_swipe_single_guard_no_deadlock() {
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: {
+                gameMode: {
+                    enable: true,
+                    autoAppPatterns: ["arcaea"],
+                    requireDoubleSwipe: true,
+                    suppressTouchGestures: false,
+                    doubleSwipeWindowMs: 2500,
+                    suppressToasts: true
+                }
+            }
+        });
         // Focus Arcaea so Game Mode auto-activates on tablet.
         CompositorAdapter.focusToplevel("0x2");
         verify(svc.active);
@@ -194,7 +224,19 @@ TestCase {
         }
         compare(armedSpy.count, 0);
 
-        // Edge gestures retain canonicalized double-swipe escape.
+        // Edge gestures retain canonicalized double-swipe escape when suppressTouchGestures is false.
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: {
+                gameMode: {
+                    enable: true,
+                    autoAppPatterns: ["arcaea"],
+                    blockFullscreenGestures: true,
+                    requireDoubleSwipe: true,
+                    suppressTouchGestures: false
+                }
+            }
+        });
         verify(!svc.checkEdgeGesture("home:show", 20000));
         compare(armedSpy.count, 1);
         verify(svc.checkEdgeGesture("home:show", 20500));
@@ -227,5 +269,81 @@ TestCase {
         verify(!Array.isArray(variantPatterns));
         verify(Policy.matchesGameApp({ appId: "customgame.bin", title: "My Game" }, variantPatterns));
         verify(!Policy.matchesGameApp({ appId: "firefox", title: "Browser" }, variantPatterns));
+    }
+
+    function test_contentType_game_auto_activation() {
+        verify(Policy.isGameContentType({ contentType: "game" }));
+        verify(Policy.isGameContentType({ contentType: "GAME" }));
+        verify(!Policy.isGameContentType({ contentType: "none" }));
+        verify(!Policy.isGameContentType({ contentType: "video" }));
+        verify(!Policy.isGameContentType({ appId: "firefox" }));
+        verify(!Policy.isGameContentType(null));
+
+        // Activates on contentType === "game" regardless of autoAppPatterns or fullscreen.
+        verify(Policy.shouldAutoActivate(
+            { appId: "com.PigeonGames.Phigros", title: "Phigros", contentType: "game", fullscreen: false },
+            { enabled: true, autoAppPatterns: ["unrelated"], autoOnFullscreen: false }
+        ));
+        verify(!Policy.shouldAutoActivate(
+            { appId: "com.PigeonGames.Phigros", title: "Phigros", contentType: "game", fullscreen: false },
+            { enabled: false, autoAppPatterns: ["unrelated"], autoOnFullscreen: false }
+        ));
+
+        // Service auto-activates on string contentType="game" and numeric ipc contentType=3.
+        CompositorAdapter.focusToplevel("0x1");
+        verify(!svc.autoActive);
+        verify(!svc.suppressTouchGestures);
+
+        CompositorAdapter.focusToplevel("0x4");
+        verify(svc.autoActive);
+        verify(svc.active);
+        verify(svc.suppressTouchGestures);
+
+        CompositorAdapter.focusToplevel("0x5");
+        verify(svc.autoActive);
+        verify(svc.active);
+        verify(svc.suppressTouchGestures);
+
+        CompositorAdapter.focusToplevel("0x1");
+        verify(!svc.autoActive);
+        verify(!svc.active);
+        verify(!svc.suppressTouchGestures);
+    }
+
+    function test_suppress_touch_gestures_hard_blocks_edge_gestures() {
+        // Default config has suppressTouchGestures: true.
+        compare(Config.tablet.gameMode.suppressTouchGestures, true);
+        verify(svc.suppressTouchGesturesConfig);
+
+        // Policy hard-blocks without arming when suppressTouchGestures is true.
+        var res1 = Policy.evaluateEdgeGesture(Policy.createState(), "dock:peek", 1000, 2500, {
+            active: true,
+            requireDoubleSwipe: true,
+            suppressTouchGestures: true
+        });
+        verify(!res1.allow);
+        verify(!res1.armed);
+        verify(res1.blocked);
+        compare(res1.state.armedAction, "");
+
+        var res2 = Policy.evaluateEdgeGesture(res1.state, "dock:peek", 1200, 2500, {
+            active: true,
+            requireDoubleSwipe: true,
+            suppressTouchGestures: true
+        });
+        verify(!res2.allow);
+        verify(!res2.armed);
+        verify(res2.blocked);
+
+        // Service hard-blocks repeated edge gestures and never emits doubleSwipeArmed.
+        CompositorAdapter.focusToplevel("0x4");
+        verify(svc.active);
+        verify(svc.suppressTouchGestures);
+        armedSpy.clear();
+        verify(!svc.checkEdgeGesture("dock:peek", 5000));
+        verify(!svc.checkEdgeGesture("dock:peek", 5300));
+        verify(!svc.checkEdgeGesture("home:show", 5600));
+        verify(!svc.checkEdgeGesture("home:show", 5900));
+        compare(armedSpy.count, 0);
     }
 }

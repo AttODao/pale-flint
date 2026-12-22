@@ -18,6 +18,7 @@ PanelWindow {
     property bool anyShadeOpen: false
     property bool tabletPeekActive: false
     property bool gameModeActive: false
+    property bool gameModeSuppressTouch: false
     property bool trueFullscreenActive: false
     property var gameModeService: null
 
@@ -37,6 +38,7 @@ PanelWindow {
         tabletAlwaysVisible: root.tabletAlwaysVisible,
         tabletReserveSpace: root.tabletReserveSpace,
         gameModeActive: root.gameModeActive,
+        gameModeSuppressTouch: root.gameModeSuppressTouch,
         trueFullscreenActive: root.trueFullscreenActive,
         barHeight: Profile.barHeight
     }).triggerVisible

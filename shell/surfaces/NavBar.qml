@@ -34,6 +34,7 @@ Scope {
 
     readonly property bool isButtonsMode: Profile.isTablet && Profile.navBarMode === "buttons"
     readonly property bool isGestureMode: (Profile.isTablet || Profile.keepTabletGestures) && Profile.navBarMode !== "buttons"
+    readonly property bool gameModeSuppressTouch: !!(gameModeService && gameModeService.suppressTouchGestures)
     readonly property var resolvedGestures: GestureBindings.resolveTabletGestures(Config.tablet ? Config.tablet.gestures : null)
     readonly property bool bottomLeftCornerEnabled: GestureBindings.resolveAction(resolvedGestures.bottomLeftCorner).kind !== "none"
     readonly property bool bottomRightCornerEnabled: GestureBindings.resolveAction(resolvedGestures.bottomRightCorner).kind !== "none"
@@ -48,10 +49,16 @@ Scope {
         }
     }
 
+    onGameModeSuppressTouchChanged: {
+        if (gameModeSuppressTouch) {
+            dockRevealProgress = 0;
+        }
+    }
+
     // ==================== GESTURE PILL MODE ====================
     PanelWindow {
         id: gesturePillWindow
-        visible: root.isGestureMode
+        visible: root.isGestureMode && !root.gameModeSuppressTouch
         anchors {
             bottom: true
             left: true

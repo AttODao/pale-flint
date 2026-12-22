@@ -808,6 +808,17 @@ var SEARCH_ITEMS = [
         legacyOnly: false
     },
     {
+        id: "tablet.gameMode.suppressTouchGestures",
+        categoryId: "tablet",
+        labelKey: "settings.item.tablet.gameMode.suppressTouchGestures.label",
+        descKey: "settings.item.tablet.gameMode.suppressTouchGestures.desc",
+        configKey: "tablet.gameMode.suppressTouchGestures",
+        keywords: "game mode suppress touch gestures overlay passthrough edge ゲームモード タッチ ジェスチャー 抑制 無効化 オーバーレイ",
+        tabletOnly: true,
+        nixReadOnly: false,
+        legacyOnly: false
+    },
+    {
         id: "tablet.gameMode.requireDoubleSwipe",
         categoryId: "tablet",
         labelKey: "settings.item.tablet.gameMode.requireDoubleSwipe.label",

@@ -141,6 +141,31 @@ TestCase {
         const slideSrc = _readRelativeFile("../../shell/surfaces/SlideOverBar.qml");
         verify(slideSrc.length > 0, "Failed to read SlideOverBar.qml");
         verify(slideSrc.indexOf("_swipedInward") >= 0, "SlideOverBar must guard onClicked after inward swipe onReleased");
+        verify(slideSrc.indexOf("visible: !root.isVisible && root.stackCount > 0 && !(root.gameModeService && root.gameModeService.suppressTouchGestures)") >= 0,
+               "SlideOverBar pullTabWindow must hide when gameModeService.suppressTouchGestures is true");
+
+        const navSrc = _readRelativeFile("../../shell/surfaces/NavBar.qml");
+        verify(navSrc.indexOf("readonly property bool gameModeSuppressTouch: !!(gameModeService && gameModeService.suppressTouchGestures)") >= 0,
+               "NavBar must expose gameModeSuppressTouch");
+        verify(navSrc.indexOf("visible: root.isGestureMode && !root.gameModeSuppressTouch") >= 0,
+               "NavBar gesturePillWindow must hide when gameModeSuppressTouch is true");
+        verify(navSrc.indexOf("onGameModeSuppressTouchChanged:") >= 0,
+               "NavBar must reset dockRevealProgress when gameModeSuppressTouch becomes true");
+
+        const triggerSrc = _readRelativeFile("../../shell/surfaces/StatusBarPeekTrigger.qml");
+        verify(triggerSrc.indexOf("property bool gameModeSuppressTouch: false") >= 0,
+               "StatusBarPeekTrigger must expose gameModeSuppressTouch");
+        verify(triggerSrc.indexOf("gameModeSuppressTouch: root.gameModeSuppressTouch") >= 0,
+               "StatusBarPeekTrigger must pass gameModeSuppressTouch to BarLayoutModel.computeStatusBarState");
+
+        const stashSrc = _readRelativeFile("../../shell/surfaces/FreeformStashTab.qml");
+        verify(stashSrc.indexOf("property bool gameModeSuppressTouch: false") >= 0,
+               "FreeformStashTab must expose gameModeSuppressTouch");
+        verify(stashSrc.indexOf("visible: stashedCount > 0 && !root.gameModeSuppressTouch") >= 0,
+               "FreeformStashTab must hide when gameModeSuppressTouch is true");
+
+        verify(shellSrc.indexOf("gameModeSuppressTouch: gameModeSvc.suppressTouchGestures") >= 0,
+               "shell.qml must wire gameModeSuppressTouch: gameModeSvc.suppressTouchGestures");
     }
 
     function test_startupLockRestoreCheckWiring() {

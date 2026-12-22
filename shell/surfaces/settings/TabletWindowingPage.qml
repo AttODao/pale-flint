@@ -34,6 +34,7 @@ Column {
     readonly property bool oskAutoShow: !Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false
     readonly property bool oskHideOnPhysicalKbd: !Config.tablet || !Config.tablet.osk || Config.tablet.osk.hideOnPhysicalKeyboard !== false
 
+    readonly property bool gmSuppressTouchGestures: !Config.tablet || !Config.tablet.gameMode || Config.tablet.gameMode.suppressTouchGestures !== false
     readonly property bool gmRequireDoubleSwipe: !Config.tablet || !Config.tablet.gameMode || Config.tablet.gameMode.requireDoubleSwipe !== false
     readonly property bool gmBlockFullscreenGestures: !Config.tablet || !Config.tablet.gameMode || Config.tablet.gameMode.blockFullscreenGestures !== false
     readonly property bool gmSuppressToasts: !Config.tablet || !Config.tablet.gameMode || Config.tablet.gameMode.suppressToasts !== false
@@ -336,6 +337,20 @@ Column {
         visible: root.isTabletContext
         width: parent.width
         title: "GAME MODE GUARDS"
+
+        SettingRow {
+            configKey: "tablet.gameMode.suppressTouchGestures"
+            label: "タッチジェスチャー完全無効化"
+            description: "ゲーム中は画面端のタッチジェスチャー領域を完全に非表示にし、操作を一切奪わないようにします"
+            highlighted: root.highlightItemId === "tablet.gameMode.suppressTouchGestures"
+
+            SettingToggle {
+                checked: root.gmSuppressTouchGestures
+                onToggled: function(nextOn) {
+                    Config.setStateValue("tablet.gameMode.suppressTouchGestures", !!nextOn);
+                }
+            }
+        }
 
         SettingRow {
             configKey: "tablet.gameMode.requireDoubleSwipe"

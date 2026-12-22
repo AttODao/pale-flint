@@ -89,28 +89,46 @@ function matchesGameApp(toplevel, patterns) {
     return false;
 }
 
+function isGameContentType(toplevel) {
+    if (!toplevel) return false;
+    return String(toplevel.contentType || "").trim().toLowerCase() === "game";
+}
+
 function shouldAutoActivate(toplevel, options) {
     var opts = options || {};
     if (opts.enabled === false) return false;
     if (!toplevel) return false;
+    if (isGameContentType(toplevel)) return true;
     if (matchesGameApp(toplevel, opts.autoAppPatterns)) return true;
     if (opts.autoOnFullscreen === true && toplevel.fullscreen === true) return true;
     return false;
 }
 
 // Evaluate an edge-triggered gesture while Game Mode is active.
+// When suppressTouchGestures is true:
+//   - Hard-blocks immediately without arming double-swipe.
 // When requireDoubleSwipe is true:
 //   - First swipe records { armedAction: action, armedAtMs: nowMs } and returns { allow: false, armed: true, state }.
 //   - Second matching swipe within windowMs returns { allow: true, armed: false, state: createState() }.
 function evaluateEdgeGesture(state, action, nowMs, windowMs, options) {
     var opts = options || {};
     var active = (opts.active !== undefined) ? !!opts.active : true;
+    var suppressTouchGestures = opts.suppressTouchGestures === true;
     var requireDoubleSwipe = (opts.requireDoubleSwipe !== undefined) ? !!opts.requireDoubleSwipe : true;
     var winMs = (typeof windowMs === "number" && windowMs > 0)
         ? windowMs
         : DEFAULT_DOUBLE_SWIPE_WINDOW_MS;
     var act = String(action || "");
     var now = Number(nowMs || 0);
+
+    if (active && suppressTouchGestures) {
+        return {
+            allow: false,
+            armed: false,
+            blocked: true,
+            state: createState()
+        };
+    }
 
     if (!active || !requireDoubleSwipe || !act) {
         return {

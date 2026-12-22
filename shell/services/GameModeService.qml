@@ -26,6 +26,7 @@ QtObject {
         ? Config.tablet.gameMode.doubleSwipeWindowMs
         : Policy.DEFAULT_DOUBLE_SWIPE_WINDOW_MS
     readonly property bool suppressToastsConfig: !Config.tablet || !Config.tablet.gameMode || Config.tablet.gameMode.suppressToasts !== false
+    readonly property bool suppressTouchGesturesConfig: !Config.tablet || !Config.tablet.gameMode || Config.tablet.gameMode.suppressTouchGestures !== false
 
     readonly property bool desktopAutoEnable: !!(Config.tablet && Config.tablet.gameMode && Config.tablet.gameMode.desktopAutoEnable === true)
     readonly property bool autoEligible: Profile.isTablet || desktopAutoEnable
@@ -38,6 +39,7 @@ QtObject {
 
     readonly property bool active: enabled && (manualActive || autoActive)
     readonly property bool suppressToasts: active && suppressToastsConfig
+    readonly property bool suppressTouchGestures: active && suppressTouchGesturesConfig
 
     signal doubleSwipeArmed(string action, string hintText)
     signal gameModeChanged(bool active, bool manual)
@@ -93,7 +95,8 @@ QtObject {
         const ts = (typeof nowMs === "number") ? nowMs : Date.now();
         const res = Policy.evaluateEdgeGesture(_guardState, action, ts, doubleSwipeWindowMs, {
             active: active,
-            requireDoubleSwipe: requireDoubleSwipe
+            requireDoubleSwipe: requireDoubleSwipe,
+            suppressTouchGestures: suppressTouchGesturesConfig
         });
         _guardState = res.state;
         if (!res.allow && res.armed) {

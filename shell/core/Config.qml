@@ -163,6 +163,7 @@ QtObject {
                     desktopAutoEnable: false,
                     requireDoubleSwipe: true,
                     blockFullscreenGestures: true,
+                    suppressTouchGestures: true,
                     doubleSwipeWindowMs: 2500,
                     suppressToasts: true
                 },

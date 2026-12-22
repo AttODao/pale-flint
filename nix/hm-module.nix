@@ -256,6 +256,7 @@ let
           desktopAutoEnable
           requireDoubleSwipe
           blockFullscreenGestures
+          suppressTouchGestures
           doubleSwipeWindowMs
           suppressToasts
           ;

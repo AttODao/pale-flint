@@ -14,6 +14,7 @@ PanelWindow {
 
     property var tabletWindowService: null
     property var appRegistry: null
+    property bool gameModeSuppressTouch: false
 
     readonly property var stashedList: tabletWindowService ? tabletWindowService.stashedWindows : []
     readonly property int stashedCount: stashedList ? stashedList.length : 0
@@ -24,7 +25,7 @@ PanelWindow {
     readonly property string entryTitle: topEntry ? String(topEntry.title || entryAppId || "Window") : ""
     readonly property var appInfo: (appRegistry && entryAppId) ? appRegistry.byId(entryAppId) : null
 
-    visible: stashedCount > 0
+    visible: stashedCount > 0 && !root.gameModeSuppressTouch
 
     anchors {
         left: onLeftEdge

@@ -534,4 +534,50 @@ TestCase {
         verify(ToplevelModel.isLiveHyprlandToplevel(zombieNorm, {}));
         verify(ToplevelModel.isLiveHyprlandToplevel(zombieNorm, null));
     }
+
+    function test_contentTypeNormalization() {
+        var strGame = ToplevelModel.normalizeToplevel({
+            address: "0x501",
+            lastIpcObject: { "class": "droidloom-moe.low.arc", contentType: "game" }
+        });
+        compare(strGame.contentType, "game");
+
+        var intGame = ToplevelModel.normalizeToplevel({
+            address: "0x502",
+            lastIpcObject: { "class": "com.PigeonGames.Phigros", contentType: 3 }
+        });
+        compare(intGame.contentType, "game");
+
+        var intNone = ToplevelModel.normalizeToplevel({ address: "0x503", lastIpcObject: { contentType: 0 } });
+        var intPhoto = ToplevelModel.normalizeToplevel({ address: "0x504", lastIpcObject: { contentType: 1 } });
+        var intVideo = ToplevelModel.normalizeToplevel({ address: "0x505", lastIpcObject: { contentType: 2 } });
+        compare(intNone.contentType, "none");
+        compare(intPhoto.contentType, "photo");
+        compare(intVideo.contentType, "video");
+
+        var rawFallback = ToplevelModel.normalizeToplevel({
+            address: "0x506",
+            contentType: "GAME",
+            lastIpcObject: { "class": "com.SEGA.pjsekai" }
+        });
+        compare(rawFallback.contentType, "game");
+
+        var rawIntFallback = ToplevelModel.normalizeToplevel({
+            address: "0x507",
+            contentType: 3
+        });
+        compare(rawIntFallback.contentType, "game");
+
+        var missingDefault = ToplevelModel.normalizeToplevel({
+            address: "0x508",
+            lastIpcObject: { "class": "foot" }
+        });
+        compare(missingDefault.contentType, "none");
+
+        var unknownDefault = ToplevelModel.normalizeToplevel({
+            address: "0x509",
+            lastIpcObject: { contentType: "bogus" }
+        });
+        compare(unknownDefault.contentType, "none");
+    }
 }

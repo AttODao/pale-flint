@@ -674,6 +674,12 @@ in
           description = "Hard-block fullscreen multi-finger gestures (3-finger horizontal and 3-finger down swipes) with no double-swipe bypass while Game Mode is active.";
         };
 
+        suppressTouchGestures = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Hide all touch edge/gesture overlay surfaces and hard-block edge gestures without arming double-swipe while Game Mode is active so games receive 100% of touch input.";
+        };
+
         doubleSwipeWindowMs = lib.mkOption {
           type = lib.types.ints.positive;
           default = 2500;

@@ -1177,6 +1177,7 @@ ShellRoot {
             isHomeVisible: root.isHomeVisible
             anyShadeOpen: root.anyShadeOpen
             gameModeActive: gameModeSvc.active
+            gameModeSuppressTouch: gameModeSvc.suppressTouchGestures
             gameModeService: gameModeSvc
             trueFullscreenActive: root.activeWindowTrueFullscreen
             hasActiveToplevel: !!(CompositorAdapter.activeToplevel && String(CompositorAdapter.activeToplevel.address || "").length > 0)
@@ -1220,6 +1221,7 @@ ShellRoot {
             anyShadeOpen: root.anyShadeOpen
             tabletPeekActive: root.anyStatusBarPeekActive
             gameModeActive: gameModeSvc.active
+            gameModeSuppressTouch: gameModeSvc.suppressTouchGestures
             trueFullscreenActive: root.activeWindowTrueFullscreen
             gameModeService: gameModeSvc
             onPeekRequested: root.dispatchBarAction("peek")
@@ -1327,6 +1329,7 @@ ShellRoot {
         id: freeformStashTab
         tabletWindowService: tabletWindowSvc
         appRegistry: appRegistrySvc
+        gameModeSuppressTouch: gameModeSvc.suppressTouchGestures
     }
 
     SlideOverBar {

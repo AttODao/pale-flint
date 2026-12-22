@@ -36,6 +36,21 @@ function extractEventAddress(eventData) {
     return normalizeAddress(token0);
 }
 
+function normalizeContentType(val) {
+    if (val === undefined || val === null) return "none";
+    if (typeof val === "number") {
+        if (val === 1) return "photo";
+        if (val === 2) return "video";
+        if (val === 3) return "game";
+        return "none";
+    }
+    var s = String(val).trim().toLowerCase();
+    if (s === "photo" || s === "1") return "photo";
+    if (s === "video" || s === "2") return "video";
+    if (s === "game" || s === "3") return "game";
+    return "none";
+}
+
 function normalizeToplevel(raw) {
     if (!raw || typeof raw !== "object") return null;
 
@@ -182,6 +197,12 @@ function normalizeToplevel(raw) {
         pid = Math.round(raw.pid);
     }
 
+    var contentType = normalizeContentType(
+        (ipc && ipc.contentType !== undefined && ipc.contentType !== null)
+            ? ipc.contentType
+            : raw.contentType
+    );
+
     var rawRef = null;
     if (raw.raw !== undefined) {
         rawRef = raw.raw;
@@ -196,6 +217,7 @@ function normalizeToplevel(raw) {
         initialClass: initialClass,
         title: title,
         pid: pid,
+        contentType: contentType,
         floating: floating,
         initialFloating: initialFloating,
         fullscreen: fullscreen,

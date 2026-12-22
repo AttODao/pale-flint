@@ -264,6 +264,7 @@ function computeStatusBarState(opts) {
     var tabletAlwaysVisible = !!o.tabletAlwaysVisible;
     var tabletReserveSpace = o.tabletReserveSpace !== false;
     var gameModeActive = !!o.gameModeActive;
+    var gameModeSuppressTouch = !!o.gameModeSuppressTouch;
     var trueFullscreenActive = !!o.trueFullscreenActive;
     var barHeight = (typeof o.barHeight === "number" && o.barHeight > 0) ? o.barHeight : 40;
 
@@ -281,7 +282,7 @@ function computeStatusBarState(opts) {
     var visible = showBar && !autoHidden;
     var exclusiveZone = isTabletFullscreen ? 0 : (visible ? barHeight : 0);
     var overlayLayer = isTabletFullscreen && (tabletPeekActive || anyShadeOpen);
-    var triggerVisible = showBar && isTabletFullscreen && !isHomeVisible && !tabletPeekActive && !anyShadeOpen;
+    var triggerVisible = showBar && isTabletFullscreen && !isHomeVisible && !tabletPeekActive && !anyShadeOpen && !gameModeSuppressTouch;
 
     return {
         autoHidden: autoHidden,

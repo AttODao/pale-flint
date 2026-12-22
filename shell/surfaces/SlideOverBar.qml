@@ -229,7 +229,7 @@ Scope {
         property real _pressX: 0
         property bool _swipedInward: false
 
-        visible: !root.isVisible && root.stackCount > 0
+        visible: !root.isVisible && root.stackCount > 0 && !(root.gameModeService && root.gameModeService.suppressTouchGestures)
 
         anchors {
             left: root.onLeftEdge

@@ -245,6 +245,34 @@ Item {
             compare(desktop.exclusiveZone, 36);
             compare(desktop.overlayLayer, false);
             compare(desktop.triggerVisible, false);
+
+            // Game Mode with suppressTouchGestures hides the top-edge trigger completely.
+            const gameSuppress = BarLayoutModel.computeStatusBarState({
+                showBar: true,
+                isTabletFullscreen: true,
+                isHomeVisible: false,
+                tabletPeekActive: false,
+                anyShadeOpen: false,
+                gameModeActive: true,
+                gameModeSuppressTouch: true,
+                barHeight: 40
+            });
+            compare(gameSuppress.autoHidden, true);
+            compare(gameSuppress.visible, false);
+            compare(gameSuppress.triggerVisible, false);
+
+            // Game Mode with suppressTouchGestures=false preserves top-edge trigger.
+            const gameNoSuppress = BarLayoutModel.computeStatusBarState({
+                showBar: true,
+                isTabletFullscreen: true,
+                isHomeVisible: false,
+                tabletPeekActive: false,
+                anyShadeOpen: false,
+                gameModeActive: true,
+                gameModeSuppressTouch: false,
+                barHeight: 40
+            });
+            compare(gameNoSuppress.triggerVisible, true);
         }
 
         function test_classify_top_edge_pull_and_slim_tablet_bar() {
