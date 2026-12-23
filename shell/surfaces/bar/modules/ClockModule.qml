@@ -13,6 +13,7 @@ Item {
     readonly property string timeStr: bar ? String(bar.clockTimeText || bar.clockText || "") : ""
     readonly property string dateStr: bar ? String(bar.clockDateText || "") : ""
     readonly property string fallbackStr: bar ? String(bar.dateClockText || timeStr) : ""
+    readonly property bool showDatePart: showSplitParts && dateStr.length > 0 && !(bar && bar.isCompactPortraitBar)
     readonly property bool moduleVisible: !Profile.isTabletFullscreen || !!(bar && bar.showTabletHomeClock)
     readonly property int _hitH: bar ? Math.max(Theme.touchTargetMin, Number(bar.barBaseHeight || bar.implicitHeight || 0)) : Theme.touchTargetMin
 
@@ -55,7 +56,7 @@ Item {
         }
 
         Rectangle {
-            visible: root.showSplitParts && root.dateStr.length > 0
+            visible: root.showDatePart
             anchors.verticalCenter: parent.verticalCenter
             width: Theme.borderWidth
             height: 12
@@ -63,7 +64,7 @@ Item {
         }
 
         Text {
-            visible: root.showSplitParts && root.dateStr.length > 0
+            visible: root.showDatePart
             anchors.verticalCenter: parent.verticalCenter
             text: root.dateStr
             color: Theme.flintTextMuted

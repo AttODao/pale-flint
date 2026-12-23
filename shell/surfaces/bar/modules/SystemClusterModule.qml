@@ -31,9 +31,17 @@ Item {
     readonly property bool isCharging: !!(powerService && powerService.isCharging)
     readonly property bool batteryLow: hasBattery && !isCharging && batteryPct <= 20
     readonly property bool moduleVisible: true
+    readonly property bool isCompactPortrait: root.isTab && !!(bar && bar.isCompactPortraitBar)
+    readonly property bool isCompactLandscape: root.isTab && !isCompactPortrait && !!(bar && bar.isCompactLandscapeBar)
+    readonly property int _iconPx: isCompactPortrait ? Theme.px(14) : Theme.px(root.isTab ? 18 : 12)
+    readonly property int _vpnPx: isCompactPortrait ? Theme.px(14) : Theme.px(root.isTab ? 17 : 12)
+    readonly property int _boltPx: isCompactPortrait ? Theme.px(13) : Theme.px(root.isTab ? 16 : 12)
+    readonly property int _pctPx: isCompactPortrait ? Theme.px(12) : Theme.px(root.isTab ? 14 : 10)
+    readonly property int _plateHPad: isCompactPortrait ? 10 : (isCompactLandscape ? 16 : (root.isTab ? (Profile.isPortrait ? 16 : 22) : 18))
+    readonly property int _clusterSpacing: isCompactPortrait ? 4 : (isCompactLandscape ? 8 : (root.isTab ? (Profile.isPortrait ? 7 : 10) : 7))
     readonly property int _hitH: bar ? Math.max(Theme.touchTargetMin, Number(bar.barBaseHeight || bar.implicitHeight || 0)) : Theme.touchTargetMin
 
-    implicitWidth: Math.max(Theme.touchTargetMin, clusterRow.implicitWidth + (isTab ? (Profile.isPortrait ? 16 : 22) : 18))
+    implicitWidth: Math.max(Theme.touchTargetMin, clusterRow.implicitWidth + _plateHPad)
     implicitHeight: _hitH
     width: implicitWidth
     height: implicitHeight
@@ -66,7 +74,7 @@ Item {
     ChamferSurface {
         objectName: "sysClusterPlate"
         anchors.centerIn: parent
-        width: clusterRow.implicitWidth + (root.isTab ? (Profile.isPortrait ? 16 : 22) : 18)
+        width: clusterRow.implicitWidth + root._plateHPad
         height: Math.max(root.isTab ? 34 : 24, clusterRow.implicitHeight + (root.isTab ? 10 : 8))
         chamferTL: false
         chamferTR: true
@@ -82,7 +90,7 @@ Item {
         Row {
             id: clusterRow
             anchors.centerIn: parent
-            spacing: root.isTab ? (Profile.isPortrait ? 7 : 10) : 7
+            spacing: root._clusterSpacing
 
             // Distinct Tailscale VPN glyph indicator on tablet slots (PF-12).
             Text {
@@ -92,7 +100,7 @@ Item {
                 text: "󰖂"
                 color: Theme.sparkAmber
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(root.isTab ? 17 : 12)
+                font.pixelSize: root._vpnPx
             }
 
             Text {
@@ -102,7 +110,7 @@ Item {
                     ? Theme.flintTextMuted
                     : Theme.chalkText
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(root.isTab ? 18 : 12)
+                font.pixelSize: root._iconPx
                 anchors.verticalCenter: parent.verticalCenter
             }
 
@@ -111,7 +119,7 @@ Item {
                 text: root.btEnabled ? (root.btConnected ? "󰂱" : "󰂯") : "󰂲"
                 color: root.btEnabled ? Theme.chalkText : Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(root.isTab ? 18 : 12)
+                font.pixelSize: root._iconPx
                 anchors.verticalCenter: parent.verticalCenter
             }
 
@@ -120,7 +128,7 @@ Item {
                 text: root.audioIconText
                 color: root.audioMuted ? Theme.dangerOxide : Theme.chalkText
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(root.isTab ? 18 : 12)
+                font.pixelSize: root._iconPx
                 anchors.verticalCenter: parent.verticalCenter
             }
 
@@ -135,16 +143,16 @@ Item {
 
             Row {
                 visible: root.isTab || root.hasBattery
-                spacing: root.isTab ? 6 : 5
+                spacing: root.isCompactPortrait ? 3 : (root.isTab ? 6 : 5)
                 anchors.verticalCenter: parent.verticalCenter
 
                 SegmentedMeter {
                     objectName: "sysClusterBatteryMeter"
                     anchors.verticalCenter: parent.verticalCenter
-                    segments: 5
+                    segments: root.isCompactPortrait ? 3 : 5
                     value: root.batteryPct / 100.0
-                    gap: 2
-                    implicitWidth: root.isTab ? (Profile.isPortrait ? 32 : 40) : 28
+                    gap: root.isCompactPortrait ? 1 : 2
+                    implicitWidth: root.isCompactPortrait ? 16 : (root.isTab ? (Profile.isPortrait ? 32 : 40) : 28)
                     implicitHeight: root.isTab ? 10 : 6
                     width: implicitWidth
                     height: implicitHeight
@@ -161,7 +169,7 @@ Item {
                     text: "󱐋"
                     color: Theme.sparkAmber
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(root.isTab ? 16 : 12)
+                    font.pixelSize: root._boltPx
                 }
 
                 Text {
@@ -170,7 +178,7 @@ Item {
                     text: root.batteryPct + "%"
                     color: root.batteryLow ? Theme.dangerOxide : Theme.chalkText
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(root.isTab ? 14 : 10)
+                    font.pixelSize: root._pctPx
                     font.weight: Font.DemiBold
                     font.features: ({ "tnum": 1 })
                 }

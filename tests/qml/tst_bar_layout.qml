@@ -4,6 +4,7 @@ import "../../shell/core"
 import "../../shell/core/BarLayoutModel.js" as BarLayoutModel
 import "../../shell/core/DateFormat.js" as DateFormat
 import "../../shell/surfaces/bar"
+import "../../shell/surfaces/bar/modules"
 
 Item {
     id: harness
@@ -50,6 +51,73 @@ Item {
         target: ipcRouter
         signalName: "barActionRequested"
     }
+
+    QtObject {
+        id: fitMockNet
+        property bool wifiEnabled: true
+        property bool connected: true
+        property bool wiredConnected: false
+        property string iconText: "󰤨"
+    }
+    QtObject {
+        id: fitMockBt
+        property bool enabled: true
+        property var connectedDevices: []
+    }
+    QtObject {
+        id: fitMockAudio
+        property real volume: 0.6
+        property bool muted: false
+    }
+    QtObject {
+        id: fitMockPower
+        property bool hasBattery: true
+        property int percentage: 100
+        property bool isCharging: false
+    }
+    QtObject {
+        id: fitMockNotif
+        property int unreadCount: 0
+        property bool dnd: false
+    }
+    QtObject {
+        id: fitMockBar
+        property int computedViewportWidth: 1600
+        readonly property bool isCompactPortraitBar: Profile.isTablet
+            && (Profile.isPortrait || (computedViewportWidth > 0 && computedViewportWidth < 680))
+        readonly property bool isCompactLandscapeBar: Profile.isTablet
+            && !isCompactPortraitBar
+            && computedViewportWidth > 0
+            && computedViewportWidth < 960
+        readonly property int barBaseHeight: Profile.isTablet ? 44 : 34
+        property bool isHomeVisible: true
+        property bool showTabletHomeClock: true
+        property bool usesCustomClockFormat: false
+        property string clockTimeText: "19:00"
+        property string clockDateText: "WED 23 DEC"
+        property string dateClockText: "19:00 WED 23 DEC"
+        property bool tailscaleConnected: false
+        property var networkService: fitMockNet
+        property var bluetoothService: fitMockBt
+        property var audioService: fitMockAudio
+        property var powerService: fitMockPower
+        property var notificationService: fitMockNotif
+        function launcherRequested() {}
+        function calendarRequested() {}
+        function notificationsRequested() {}
+        function quickSettingsRequested() {}
+        function controlCenterRequested() {}
+        function sessionMenuRequested() {}
+        function oskToggleRequested() {}
+    }
+
+    LauncherModule { id: fitLauncherMod; bar: fitMockBar }
+    ClockModule { id: fitClockMod; bar: fitMockBar }
+    WindowedBadgeModule { id: fitWinBadgeMod; bar: fitMockBar }
+    OskModule { id: fitOskMod; bar: fitMockBar }
+    SystemClusterModule { id: fitSysClusterMod; bar: fitMockBar }
+    NotificationsModule { id: fitNotifMod; bar: fitMockBar }
+    PowerModule { id: fitPowerMod; bar: fitMockBar }
 
     TestCase {
         name: "BarLayout"
@@ -588,6 +656,70 @@ Item {
             verify(privSrc.indexOf("radiusPill") < 0);
             verify(privSrc.indexOf("#D97706") < 0);
             verify(privSrc.indexOf("#DC2626") < 0);
+        }
+
+        function test_status_bar_slot_fit_desktop_landscape_portrait() {
+            function computeSideZone(viewportWidth) {
+                const targetW = BarLayoutModel.computeIslandWidth(viewportWidth, false, Profile.isTablet);
+                const islandPad = fitMockBar.isCompactPortraitBar ? 16 : (Profile.isTablet ? 28 : 24);
+                const resolvedW = Math.max(targetW, Math.round(fitClockMod.implicitWidth + islandPad));
+                return Math.max(80, Math.floor((viewportWidth - resolvedW) / 2) - (Profile.isTablet ? 18 : 14));
+            }
+
+            // 1. Desktop (1600px)
+            Config.resetToDefaults();
+            Config.loadConfigObject({ profile: "desktop" });
+            Profile.isPortrait = false;
+            fitMockBar.computedViewportWidth = 1600;
+            wait(15);
+            const deskMax = computeSideZone(1600);
+            const deskLeft = fitLauncherMod.implicitWidth;
+            const deskRight = fitNotifMod.implicitWidth + 6 + fitSysClusterMod.implicitWidth + 6 + fitPowerMod.implicitWidth;
+            verify(deskLeft <= deskMax, "Desktop leftSlotRow overflow: " + deskLeft + " > " + deskMax);
+            verify(deskRight <= deskMax, "Desktop rightSlotRow overflow: " + deskRight + " > " + deskMax);
+
+            // 2. Tablet-landscape (830px logical width @ 1660x1220 scale 2)
+            Config.loadConfigObject({ profile: "tablet" });
+            Profile.isPortrait = false;
+            fitMockBar.computedViewportWidth = 830;
+            wait(15);
+            compare(fitMockBar.isCompactPortraitBar, false);
+            compare(fitMockBar.isCompactLandscapeBar, true);
+            compare(fitClockMod.showDatePart, true);
+            const landMax = computeSideZone(830);
+            const landLeft = fitLauncherMod.implicitWidth;
+            const landRight = fitWinBadgeMod.implicitWidth + 8 + fitOskMod.implicitWidth + 8 + fitSysClusterMod.implicitWidth;
+            verify(landLeft <= landMax, "Tablet-landscape leftSlotRow overflow: " + landLeft + " > " + landMax);
+            verify(landRight <= landMax, "Tablet-landscape rightSlotRow overflow: " + landRight + " > " + landMax);
+
+            // 3. Tablet-portrait (570px logical width @ 1140x1760 scale 2)
+            Config.loadConfigObject({ profile: "tablet" });
+            Profile.isPortrait = true;
+            fitMockBar.computedViewportWidth = 570;
+            wait(15);
+            compare(fitMockBar.isCompactPortraitBar, true);
+            compare(fitClockMod.showDatePart, false);
+            const meter = findChild(fitSysClusterMod, "sysClusterBatteryMeter");
+            verify(meter !== null);
+            compare(meter.segments, 3);
+            const portMax = computeSideZone(570);
+            const portLeft = fitLauncherMod.implicitWidth;
+            const portRight = fitWinBadgeMod.implicitWidth + 4 + fitOskMod.implicitWidth + 4 + fitSysClusterMod.implicitWidth;
+            verify(portLeft <= portMax, "Tablet-portrait leftSlotRow overflow: " + portLeft + " > " + portMax);
+            verify(portRight <= portMax, "Tablet-portrait rightSlotRow overflow: " + portRight + " > " + portMax);
+
+            // Verify StatusBar.qml exposes slot container/row objectNames for check-layout.py audit.
+            const barXhr = new XMLHttpRequest();
+            barXhr.open("GET", Qt.resolvedUrl("../../shell/surfaces/StatusBar.qml"), false);
+            barXhr.send();
+            const barSrc = String(barXhr.responseText || "");
+            verify(barSrc.indexOf('objectName: "statusBarLeftSlotContainer"') !== -1);
+            verify(barSrc.indexOf('objectName: "statusBarLeftSlotRow"') !== -1);
+            verify(barSrc.indexOf('objectName: "statusBarRightSlotContainer"') !== -1);
+            verify(barSrc.indexOf('objectName: "statusBarRightSlotRow"') !== -1);
+
+            Config.resetToDefaults();
+            Profile.isPortrait = false;
         }
     }
 }

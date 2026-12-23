@@ -207,6 +207,14 @@ function computeIslandWidth(viewportWidth, hasMedia, isTablet) {
     var w = Number(viewportWidth);
     var base = hasMedia ? (isTablet ? 420 : 400) : (isTablet ? 220 : 200);
     if (!isFinite(w) || w <= 0) return base;
+    if (!hasMedia && w < 700) {
+        var narrowNoMedia = Math.max(84, Math.floor(w * 0.16));
+        return Math.min(base, narrowNoMedia);
+    }
+    if (!hasMedia && w < 1000) {
+        var midNoMedia = Math.max(150, Math.floor(w * 0.20));
+        return Math.min(base, midNoMedia);
+    }
     var maxAllowed = Math.max(160, Math.floor(w * 0.44));
     return Math.max(160, Math.min(base, maxAllowed));
 }

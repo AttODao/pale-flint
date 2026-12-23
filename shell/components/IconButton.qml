@@ -14,6 +14,7 @@ Item {
     property int buttonSize: Profile.minTouchTarget
     property real radius: Theme.chamferSm
     property string accessibleLabel: ""
+    property color iconColorOverride: "transparent"
 
     signal clicked()
     signal pressAndHold()
@@ -55,7 +56,16 @@ Item {
     readonly property bool _isDangerConfirm: variant === "dangerConfirm"
     readonly property bool _isChalkActive: !_isDangerConfirm && (variant === "accent" || active)
     readonly property bool _dangerEngaged: variant === "danger" && (tapHandler.pressed || _hoveredDesktop)
+    readonly property bool _hasIconColorOverride: iconColorOverride.a > 0
     readonly property real _chamfer: Math.min(Math.max(0, radius > 0 ? radius : Theme.chamferSm), Theme.chamferMd)
+
+    readonly property color _iconColor: {
+        if (_isDangerConfirm) return Theme.dangerFg;
+        if (_isChalkActive) return Theme.inkOnChalk;
+        if (variant === "danger") return Theme.dangerOxide;
+        if (_hasIconColorOverride) return iconColorOverride;
+        return Theme.chalkText;
+    }
 
     readonly property color color: _fillColor
     readonly property color _fillColor: {
@@ -77,6 +87,15 @@ Item {
             return Theme.flintPlate;
         }
         if (variant === "ghost") {
+            if (_hasIconColorOverride) {
+                if (tapHandler.pressed) {
+                    return Qt.rgba(iconColorOverride.r, iconColorOverride.g, iconColorOverride.b, 0.22);
+                }
+                if (_hoveredDesktop) {
+                    return Qt.rgba(iconColorOverride.r, iconColorOverride.g, iconColorOverride.b, 0.14);
+                }
+                return "transparent";
+            }
             return tapHandler.pressed ? Theme.surfacePress : (_hoveredDesktop ? Theme.surfaceHigh : "transparent");
         }
         return tapHandler.pressed ? Theme.surfacePress : (_hoveredDesktop ? Theme.surfaceHigh : Theme.flintPlate);
@@ -87,7 +106,7 @@ Item {
         if (_isDangerConfirm) return Theme.dangerOxide;
         if (_isChalkActive) return Theme.chalkSurface;
         if (variant === "danger") return Theme.dangerOxide;
-        if (_hoveredDesktop) return Theme.chalkSurface;
+        if (_hoveredDesktop) return (variant === "ghost" && _hasIconColorOverride) ? iconColorOverride : Theme.chalkSurface;
         return Theme.controlBorder;
     }
 
@@ -119,14 +138,10 @@ Item {
             spacing: 6
 
             Text {
+                objectName: "iconButtonGlyph"
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.iconText
-                color: {
-                    if (root._isDangerConfirm) return Theme.dangerFg;
-                    if (root._isChalkActive) return Theme.inkOnChalk;
-                    if (root.variant === "danger") return Theme.dangerOxide;
-                    return Theme.chalkText;
-                }
+                color: root._iconColor
                 font.family: Theme.fontMono
                 font.pixelSize: Math.round(Math.min(root._baseSize, root.height) * 0.44)
                 horizontalAlignment: Text.AlignHCenter

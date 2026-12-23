@@ -213,6 +213,41 @@ def audit_file(path: str) -> dict[str, Any]:
                         }
                     )
 
+    # 5. StatusBar slot row clipping audit: left/right slot rows must fit inside their
+    # side-zone containers without horizontal clipping.
+    by_surface_name: dict[tuple[str, str], dict[str, Any]] = {}
+    for it in items:
+        if not it.get("visible"):
+            continue
+        oname = str(it.get("objectName") or "")
+        if oname:
+            by_surface_name[(str(it.get("surface") or ""), oname)] = it
+
+    surfaces_seen = sorted({str(it.get("surface") or "") for it in items if it.get("visible")})
+    for sname in surfaces_seen:
+        for container_name, row_name in (
+            ("statusBarLeftSlotContainer", "statusBarLeftSlotRow"),
+            ("statusBarRightSlotContainer", "statusBarRightSlotRow"),
+        ):
+            container = by_surface_name.get((sname, container_name))
+            row = by_surface_name.get((sname, row_name))
+            if not container or not row:
+                continue
+            cw = float(container.get("width") or 0)
+            rw = float(row.get("implicitWidth") or row.get("width") or 0)
+            if rw > cw + 1.0:
+                findings.append(
+                    {
+                        "kind": "bar_slot_clipped",
+                        "surface": sname,
+                        "container": container_name,
+                        "row": row_name,
+                        "containerWidth": cw,
+                        "rowImplicitWidth": rw,
+                        "overflowPx": round(rw - cw, 1),
+                    }
+                )
+
     counts: dict[str, int] = {}
     for f in findings:
         k = f["kind"]

@@ -834,6 +834,7 @@ OverlayPanelWindow {
                             IconButton {
                                 iconText: "󰖲"
                                 variant: "ghost"
+                                iconColorOverride: rowItem.isSelected ? Theme.inkOnChalk : "transparent"
                                 buttonSize: Profile.isTablet ? 48 : 32
                                 accessibleLabel: "フローティングで開く"
                                 onClicked: root._launchWithIntent(rowItem.modelData, "freeform")
@@ -842,6 +843,7 @@ OverlayPanelWindow {
                             IconButton {
                                 iconText: "󰤼"
                                 variant: "ghost"
+                                iconColorOverride: rowItem.isSelected ? Theme.inkOnChalk : "transparent"
                                 buttonSize: Profile.isTablet ? 48 : 32
                                 accessibleLabel: "Split View で開く"
                                 onClicked: root._launchWithIntent(rowItem.modelData, "split")
@@ -857,7 +859,7 @@ OverlayPanelWindow {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: String(rowItem.modelData.scope || "")
-                                color: rowItem.isSelected ? Theme.accentFg : Theme.inkMuted
+                                color: rowItem.isSelected ? Theme.inkOnChalk : Theme.inkMuted
                                 font.family: Theme.fontMono
                                 font.pixelSize: Theme.px(11)
                                 width: 44
@@ -866,6 +868,7 @@ OverlayPanelWindow {
                             IconButton {
                                 iconText: rowItem.modelData.activeState === "active" ? "󰓛" : "󰐊"
                                 variant: "ghost"
+                                iconColorOverride: rowItem.isSelected ? Theme.inkOnChalk : "transparent"
                                 buttonSize: 32
                                 accessibleLabel: rowItem.modelData.activeState === "active" ? "Stop" : "Start"
                                 onClicked: {
@@ -882,6 +885,7 @@ OverlayPanelWindow {
                             IconButton {
                                 iconText: "󰜉"
                                 variant: "ghost"
+                                iconColorOverride: rowItem.isSelected ? Theme.inkOnChalk : "transparent"
                                 buttonSize: 32
                                 accessibleLabel: "Restart"
                                 onClicked: {

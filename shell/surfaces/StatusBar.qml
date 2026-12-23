@@ -191,6 +191,12 @@ PanelWindow {
     readonly property bool embedMediaInIsland: root.showCenterIsland && !root.centerHasMpris
     readonly property int islandDrop: root.showCenterIsland ? BarLayoutModel.computeIslandDrop(Profile.isTablet) : 0
     readonly property int computedViewportWidth: root.width > 0 ? root.width : ((root.screen && root.screen.width) ? root.screen.width : 0)
+    readonly property bool isCompactPortraitBar: Profile.isTablet
+        && (Profile.isPortrait || (root.computedViewportWidth > 0 && root.computedViewportWidth < 680))
+    readonly property bool isCompactLandscapeBar: Profile.isTablet
+        && !root.isCompactPortraitBar
+        && root.computedViewportWidth > 0
+        && root.computedViewportWidth < 960
     readonly property bool showSparklines: BarLayoutModel.shouldShowSparklines(
         root.computedViewportWidth,
         Profile.isPortrait || CompositorAdapter.isPortrait(null)
@@ -201,7 +207,7 @@ PanelWindow {
         Profile.isTablet
     )
     readonly property int resolvedIslandWidth: root.showCenterIsland
-        ? Math.max(root.targetIslandWidth, Math.round(centerIslandRow.implicitWidth + (Profile.isTablet ? 28 : 24)))
+        ? Math.max(root.targetIslandWidth, Math.round(centerIslandRow.implicitWidth + (root.isCompactPortraitBar ? 16 : (Profile.isTablet ? 28 : 24))))
         : 0
     readonly property var overhangMask: BarLayoutModel.computeOverhangMaskRect(
         root.computedViewportWidth,
@@ -467,6 +473,8 @@ PanelWindow {
                 : Math.max(120, Math.floor(barContent.width / 2) - 16)
 
             Item {
+                id: leftSlotContainer
+                objectName: "statusBarLeftSlotContainer"
                 anchors.left: parent.left
                 anchors.leftMargin: Profile.isTablet ? 10 : 8
                 anchors.top: parent.top
@@ -476,6 +484,7 @@ PanelWindow {
 
                 Row {
                     id: leftSlotRow
+                    objectName: "statusBarLeftSlotRow"
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Profile.isTablet ? 8 : 6
@@ -502,6 +511,8 @@ PanelWindow {
             }
 
             Item {
+                id: rightSlotContainer
+                objectName: "statusBarRightSlotContainer"
                 anchors.right: parent.right
                 anchors.rightMargin: Profile.isTablet ? 10 : 8
                 anchors.top: parent.top
@@ -511,9 +522,10 @@ PanelWindow {
 
                 Row {
                     id: rightSlotRow
+                    objectName: "statusBarRightSlotRow"
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: Profile.isTablet ? 8 : 6
+                    spacing: root.isCompactPortraitBar ? 4 : (Profile.isTablet ? 8 : 6)
 
                     Repeater {
                         model: root.rightModules
