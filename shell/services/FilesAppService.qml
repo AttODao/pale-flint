@@ -55,7 +55,7 @@ Scope {
         user: "",
         quotaUsedBytes: 0,
         quotaTotalBytes: 0,
-        syncMode: "ondemand",
+        syncMode: "virtual",
         lastSyncAt: "",
         lastError: ""
     })
@@ -1003,7 +1003,33 @@ Scope {
             return;
         }
         if (proto === "opencloud") {
-            const args = ["login", "--server", String(form.serverUrl || form.url || "")];
+            const serverUrl = String(form.serverUrl || form.url || "").trim();
+            const syncMode = String(form.syncMode || "") === "selective" ? "selective" : "virtual";
+            if (String(form.authMode || "") === "token" && String(form.password || "").length > 0) {
+                const tokArgs = [
+                    "login-token",
+                    "--server", serverUrl,
+                    "--username", String(form.user || "").trim() || "opencloud",
+                    "--sync-mode", syncMode,
+                    "--secret-env", "PALE_FLINT_OPENCLOUD_TOKEN"
+                ];
+                _runOneshot(
+                    "pale-flint-files-opencloud",
+                    root._opencloudFallback,
+                    tokArgs,
+                    { "PALE_FLINT_OPENCLOUD_TOKEN": String(form.password) },
+                    function(code) {
+                        const ok = code === 0;
+                        if (ok) {
+                            refreshOpencloudSpaces();
+                            navigateTo(valid.uri, true);
+                        }
+                        if (typeof cb === "function") cb(ok, "");
+                    }
+                );
+                return;
+            }
+            const args = ["login", "--server", serverUrl, "--sync-mode", syncMode];
             _startStreamingJob("opencloud-login", "OpenCloud Login", "pale-flint-files-opencloud", root._opencloudFallback, args, null, function(ok) {
                 if (ok) {
                     refreshOpencloudSpaces();
@@ -1013,18 +1039,46 @@ Scope {
             });
             return;
         }
+        const userStr = String(form.user || "").trim();
+        let hostKey = String(form.host || "").trim();
+        if (!hostKey) {
+            const m = String(valid.uri || "").match(/^[a-zA-Z0-9+.-]+:\/\/(?:[^@\/]+@)?([^\/:?#]+)/);
+            hostKey = m ? m[1] : String(valid.uri || "");
+        }
+        const accountKey = (userStr.length > 0 ? (userStr + "@") : "") + hostKey;
         const bmPayload = JSON.stringify({
             id: proto + "_" + Date.now(),
-            name: String(form.host || valid.uri),
+            name: String(form.host || hostKey || valid.uri),
             protocol: proto,
             uri: valid.uri,
-            username: String(form.user || "")
+            username: userStr,
+            account: accountKey
         });
-        _runOneshot("pale-flint-files-remote", root._remoteFallback, ["bookmarks-save", "--json", bmPayload], null, function(code) {
-            refreshBookmarks();
-            navigateTo(valid.uri, true);
-            if (typeof cb === "function") cb(code === 0, "");
-        });
+        function saveAndNavigate() {
+            _runOneshot("pale-flint-files-remote", root._remoteFallback, ["bookmarks-save", "--json", bmPayload], null, function(code) {
+                refreshBookmarks();
+                navigateTo(valid.uri, true);
+                if (typeof cb === "function") cb(code === 0, "");
+            });
+        }
+        const secretVal = String(form.password || "");
+        if (secretVal.length > 0 && form.saveToKeyring !== false) {
+            _runOneshot(
+                "pale-flint-files-remote",
+                root._remoteFallback,
+                ["credential-store", "--kind", proto, "--account", accountKey, "--secret-env", "PALE_FLINT_REMOTE_SECRET"],
+                { "PALE_FLINT_REMOTE_SECRET": secretVal },
+                function(credCode) {
+                    if (credCode !== 0) {
+                        if (typeof cb === "function") cb(false, "files.error.generic");
+                        return;
+                    }
+                    saveAndNavigate();
+                }
+            );
+            return;
+        }
+        saveAndNavigate();
     }
 
     function removeBookmark(bookmarkId) {

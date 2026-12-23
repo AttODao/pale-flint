@@ -442,13 +442,14 @@ def discover_server(server_url: str, args: argparse.Namespace) -> dict[str, Any]
     oidc = json.loads(data.decode("utf-8"))
 
     client_id = "OpenCloudDesktop"
+    web_client_id = ""
     try:
         c_status, _ch, c_data = http_request(f"{base}/config.json", args, method="GET", headers={"Accept": "application/json"}, timeout=5.0)
         if c_status == 200:
             cfg_json = json.loads(c_data.decode("utf-8"))
             oc_oidc = cfg_json.get("openIdConnect") if isinstance(cfg_json, dict) else None
             if isinstance(oc_oidc, dict) and oc_oidc.get("client_id"):
-                client_id = str(oc_oidc["client_id"])
+                web_client_id = str(oc_oidc["client_id"])
     except Exception:
         pass
 
@@ -460,6 +461,7 @@ def discover_server(server_url: str, args: argparse.Namespace) -> dict[str, Any]
         "tokenEndpoint": str(oidc.get("token_endpoint") or ""),
         "scopesSupported": oidc.get("scopes_supported") or ["openid", "offline_access", "profile", "email"],
         "clientId": client_id,
+        "webClientId": web_client_id,
     }
 
 
@@ -509,16 +511,55 @@ def fetch_spaces(args: argparse.Namespace, secret_store: SecretStore, acct: dict
     return drives
 
 
-def resolve_drive_webdav_url(args: argparse.Namespace, secret_store: SecretStore, acct: dict[str, Any], drive_id: str) -> str:
-    state = load_files_state(args)
-    for d in state.get("opencloudDrives", []):
-        if isinstance(d, dict) and d.get("id") == drive_id and d.get("webDavUrl"):
-            return str(d["webDavUrl"]).rstrip("/")
-    drives = fetch_spaces(args, secret_store, acct)
+def _match_drive_entry(drives: list[Any], drive_id: str) -> dict[str, Any] | None:
+    target = (drive_id or "").strip()
+    if not target:
+        return None
+    target_lower = target.lower()
+    # 1. Exact ID match
     for d in drives:
-        if d["id"] == drive_id:
-            return str(d["webDavUrl"]).rstrip("/")
-    return f"{acct['serverUrl']}/dav/spaces/{urllib.parse.quote(drive_id, safe='!')}"
+        if isinstance(d, dict) and str(d.get("id") or "") == target:
+            return d
+    # 2. Case-insensitive category match ("personal", "projects", "shared")
+    for d in drives:
+        if isinstance(d, dict) and str(d.get("category") or "").lower() == target_lower:
+            return d
+    # 3. Case-insensitive driveType or name match
+    for d in drives:
+        if not isinstance(d, dict):
+            continue
+        if (
+            str(d.get("driveType") or "").lower() == target_lower
+            or str(d.get("name") or "").lower() == target_lower
+        ):
+            return d
+    return None
+
+
+def resolve_drive(args: argparse.Namespace, secret_store: SecretStore, acct: dict[str, Any], drive_id: str) -> dict[str, Any]:
+    state = load_files_state(args)
+    cached_drives = state.get("opencloudDrives", [])
+    if isinstance(cached_drives, list):
+        hit = _match_drive_entry(cached_drives, drive_id)
+        if hit and hit.get("id"):
+            webdav = str(hit.get("webDavUrl") or f"{acct['serverUrl']}/dav/spaces/{urllib.parse.quote(str(hit['id']), safe='!')}").rstrip("/")
+            return {"id": str(hit["id"]), "webDavUrl": webdav, "drive": hit}
+
+    drives = fetch_spaces(args, secret_store, acct)
+    hit = _match_drive_entry(drives, drive_id)
+    if hit and hit.get("id"):
+        webdav = str(hit.get("webDavUrl") or f"{acct['serverUrl']}/dav/spaces/{urllib.parse.quote(str(hit['id']), safe='!')}").rstrip("/")
+        return {"id": str(hit["id"]), "webDavUrl": webdav, "drive": hit}
+
+    return {
+        "id": drive_id,
+        "webDavUrl": f"{acct['serverUrl']}/dav/spaces/{urllib.parse.quote(drive_id, safe='!')}",
+        "drive": None,
+    }
+
+
+def resolve_drive_webdav_url(args: argparse.Namespace, secret_store: SecretStore, acct: dict[str, Any], drive_id: str) -> str:
+    return resolve_drive(args, secret_store, acct, drive_id)["webDavUrl"]
 
 
 def build_webdav_item_url(base_webdav_url: str, rel_path: str) -> str:
@@ -546,7 +587,7 @@ def cmd_login(args: argparse.Namespace) -> int:
     if not auth_ep or not token_ep:
         return fail("OIDC discovery did not return authorization_endpoint and token_endpoint")
 
-    client_id = args.client_id or disc["clientId"] or "OpenCloudDesktop"
+    client_id = args.client_id or "OpenCloudDesktop"
     code_verifier = base64.urlsafe_b64encode(secrets.token_bytes(48)).decode("ascii").rstrip("=")
     digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
     code_challenge = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
@@ -585,7 +626,7 @@ def cmd_login(args: argparse.Namespace) -> int:
 
     server = http.server.HTTPServer(("127.0.0.1", 0), CallbackHandler)
     port = server.server_address[1]
-    redirect_uri = f"http://127.0.0.1:{port}/"
+    redirect_uri = f"http://127.0.0.1:{port}"
 
     params = urllib.parse.urlencode(
         {
@@ -660,6 +701,7 @@ def cmd_login(args: argparse.Namespace) -> int:
     }
     secret_store.store("opencloud", disc["serverUrl"], json.dumps(token_bundle))
 
+    sync_mode = getattr(args, "sync_mode", None) or "virtual"
     state = load_files_state(args)
     state["opencloud"] = {
         "serverUrl": disc["serverUrl"],
@@ -670,18 +712,23 @@ def cmd_login(args: argparse.Namespace) -> int:
         "authorizationEndpoint": auth_ep,
         "tokenEndpoint": token_ep,
         "accountKey": disc["serverUrl"],
+        "syncMode": sync_mode,
     }
     save_files_state(args, state)
 
-    emit_json({"event": "done", "ok": True, "serverUrl": disc["serverUrl"], "user": user})
+    emit_json({"event": "done", "ok": True, "serverUrl": disc["serverUrl"], "user": user, "syncMode": sync_mode})
     return 0
 
 
 def cmd_login_token(args: argparse.Namespace) -> int:
     base = normalize_server_url(args.server, args)
-    app_token = sys.stdin.read().rstrip("\r\n")
+    if getattr(args, "secret_env", None):
+        app_token = os.environ.get(args.secret_env, "").rstrip("\r\n")
+    else:
+        app_token = sys.stdin.read().rstrip("\r\n")
     if not app_token:
-        return fail("Empty app token on stdin")
+        return fail("Empty app token")
+    sync_mode = getattr(args, "sync_mode", None) or "virtual"
     secret_store = make_secret_store(args)
     bundle = {
         "authType": "basic",
@@ -695,9 +742,10 @@ def cmd_login_token(args: argparse.Namespace) -> int:
         "authType": "basic",
         "user": args.username,
         "accountKey": base,
+        "syncMode": sync_mode,
     }
     save_files_state(args, state)
-    emit_json({"ok": True, "serverUrl": base, "user": args.username, "authType": "basic"})
+    emit_json({"ok": True, "serverUrl": base, "user": args.username, "authType": "basic", "syncMode": sync_mode})
     return 0
 
 
@@ -738,6 +786,7 @@ def cmd_account_status(args: argparse.Namespace) -> int:
             "serverUrl": acct.get("serverUrl", ""),
             "user": acct.get("user", ""),
             "authType": acct.get("authType", ""),
+            "syncMode": acct.get("syncMode", "virtual"),
             "tokenValid": token_valid,
             "expiresAt": expires_at,
             "pinnedCount": len(pinned) if isinstance(pinned, dict) else 0,
@@ -773,11 +822,90 @@ OC_PROPFIND_BODY = b"""<?xml version="1.0" encoding="utf-8" ?>
 """
 
 
+def _list_offline_pinned(args: argparse.Namespace) -> int:
+    state = load_files_state(args)
+    pinned_map = state.get("pinned", {}) if isinstance(state.get("pinned"), dict) else {}
+    sync_state = load_sync_state(args)
+    sync_pinned = sync_state.get("pinnedItems", {}) if isinstance(sync_state.get("pinnedItems"), dict) else {}
+    cache_dir = resolve_cache_dir(args)
+    rel_filter = normalize_rel_path(args.rel_path or "")
+
+    entries: list[dict[str, Any]] = []
+    for pin_key, meta in sorted(pinned_map.items()):
+        if not isinstance(meta, dict):
+            continue
+        p_drive = str(meta.get("driveId") or (pin_key.split(":", 1)[0] if ":" in pin_key else ""))
+        p_rel = normalize_rel_path(str(meta.get("relPath") or (pin_key.split(":", 1)[1] if ":" in pin_key else "")))
+        if rel_filter and not (p_rel == rel_filter or p_rel.startswith(rel_filter + "/")):
+            continue
+        is_dir = bool(meta.get("isDir", False))
+        name = posixpath.basename(p_rel.rstrip("/")) or p_rel
+        if not name:
+            continue
+        is_hidden = name.startswith(".")
+        if is_hidden and not args.show_hidden:
+            continue
+
+        sync_info = sync_pinned.get(pin_key, {}) if isinstance(sync_pinned.get(pin_key), dict) else {}
+        local_cache = str(sync_info.get("localPath") or "")
+        if not local_cache and p_drive and p_rel:
+            candidate = cache_dir / p_drive / p_rel
+            if candidate.exists():
+                local_cache = str(candidate)
+
+        size_bytes = int(sync_info.get("sizeBytes") or 0)
+        mtime_text = str(sync_info.get("mtimeText") or "")
+        if local_cache and Path(local_cache).is_file():
+            try:
+                st = Path(local_cache).stat()
+                if size_bytes <= 0:
+                    size_bytes = int(st.st_size)
+                if not mtime_text:
+                    mtime_text = datetime.datetime.fromtimestamp(st.st_mtime, tz=datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
+            except OSError:
+                pass
+
+        sync_status = str(sync_info.get("sync") or ("synced" if (local_cache and Path(local_cache).exists()) else "pending"))
+        sync_pct = int(sync_info.get("syncPct") or (100 if sync_status == "synced" else 0))
+        etag = str(sync_info.get("etag") or "")
+        kind, ext, arch = classify_entry(name, is_dir)
+        entries.append(
+            {
+                "id": pin_key,
+                "itemId": pin_key,
+                "driveId": p_drive,
+                "name": name,
+                "relPath": p_rel,
+                "kind": kind,
+                "ext": ext,
+                "sizeBytes": size_bytes,
+                "mtimeText": mtime_text,
+                "etag": etag,
+                "sync": sync_status,
+                "syncPct": sync_pct,
+                "pinned": True,
+                "shared": False,
+                "localCachePath": local_cache,
+                "isHidden": is_hidden,
+                "isArchive": bool(arch),
+                "archiveFormat": arch,
+            }
+        )
+
+    emit_json({"ok": True, "driveId": "offline", "relPath": rel_filter, "entries": entries})
+    return 0
+
+
 def cmd_list(args: argparse.Namespace) -> int:
+    if (args.drive_id or "").strip().lower() == "offline":
+        return _list_offline_pinned(args)
+
     acct = get_account(args)
     secret_store = make_secret_store(args)
     auth = get_auth_header(args, secret_store, acct)
-    base_webdav = resolve_drive_webdav_url(args, secret_store, acct, args.drive_id)
+    drive = resolve_drive(args, secret_store, acct, args.drive_id)
+    resolved_drive_id = drive["id"]
+    base_webdav = drive["webDavUrl"]
     rel_dir = normalize_rel_path(args.rel_path or "")
     target_url = build_webdav_item_url(base_webdav, rel_dir)
 
@@ -854,7 +982,7 @@ def cmd_list(args: argparse.Namespace) -> int:
         perms_el = prop.find(f"{{{OC_NS}}}permissions")
         oc_perms = (perms_el.text or "").strip() if perms_el is not None else ""
 
-        pin_key = f"{args.drive_id}:{item_rel}"
+        pin_key = f"{resolved_drive_id}:{item_rel}"
         is_pinned = pin_key in pinned_map
         sync_info = sync_pinned.get(pin_key, {}) if isinstance(sync_pinned.get(pin_key), dict) else {}
         sync_status = str(sync_info.get("sync") or ("pending" if is_pinned else "cloud"))
@@ -866,6 +994,7 @@ def cmd_list(args: argparse.Namespace) -> int:
             {
                 "id": pin_key,
                 "itemId": item_id or pin_key,
+                "driveId": resolved_drive_id,
                 "name": name,
                 "relPath": item_rel,
                 "kind": kind,
@@ -884,7 +1013,7 @@ def cmd_list(args: argparse.Namespace) -> int:
             }
         )
 
-    emit_json({"ok": True, "driveId": args.drive_id, "relPath": rel_dir, "entries": entries})
+    emit_json({"ok": True, "driveId": resolved_drive_id, "relPath": rel_dir, "entries": entries})
     return 0
 
 
@@ -892,13 +1021,15 @@ def cmd_download(args: argparse.Namespace) -> int:
     acct = get_account(args)
     secret_store = make_secret_store(args)
     auth = get_auth_header(args, secret_store, acct)
-    base_webdav = resolve_drive_webdav_url(args, secret_store, acct, args.drive_id)
+    drive = resolve_drive(args, secret_store, acct, args.drive_id)
+    resolved_drive_id = drive["id"]
+    base_webdav = drive["webDavUrl"]
     rel = normalize_rel_path(args.rel_path)
     url = build_webdav_item_url(base_webdav, rel)
     dest = Path(args.dest).expanduser()
     dest.parent.mkdir(parents=True, exist_ok=True)
 
-    emit_json({"event": "start", "driveId": args.drive_id, "relPath": rel, "dest": str(dest)})
+    emit_json({"event": "start", "driveId": resolved_drive_id, "relPath": rel, "dest": str(dest)})
 
     parsed = urllib.parse.urlsplit(url)
     host = parsed.hostname or ""
@@ -933,7 +1064,7 @@ def cmd_download(args: argparse.Namespace) -> int:
                 pct = int((done * 100) / total) if total > 0 else 100
                 emit_json({"event": "progress", "bytesDone": done, "bytesTotal": total or done, "percent": min(100, pct)})
         os.replace(tmp_name, dest)
-        emit_json({"event": "done", "ok": True, "driveId": args.drive_id, "relPath": rel, "dest": str(dest), "bytes": done, "etag": etag})
+        emit_json({"event": "done", "ok": True, "driveId": resolved_drive_id, "relPath": rel, "dest": str(dest), "bytes": done, "etag": etag})
         return 0
     finally:
         conn.close()
@@ -952,13 +1083,15 @@ def cmd_upload(args: argparse.Namespace) -> int:
     acct = get_account(args)
     secret_store = make_secret_store(args)
     auth = get_auth_header(args, secret_store, acct)
-    base_webdav = resolve_drive_webdav_url(args, secret_store, acct, args.drive_id)
+    drive = resolve_drive(args, secret_store, acct, args.drive_id)
+    resolved_drive_id = drive["id"]
+    base_webdav = drive["webDavUrl"]
     rel = normalize_rel_path(args.rel_path)
     url = build_webdav_item_url(base_webdav, rel)
     payload = src.read_bytes()
     size = len(payload)
 
-    emit_json({"event": "start", "driveId": args.drive_id, "relPath": rel, "src": str(src), "bytesTotal": size})
+    emit_json({"event": "start", "driveId": resolved_drive_id, "relPath": rel, "src": str(src), "bytesTotal": size})
 
     hdrs = {
         "Authorization": auth,
@@ -974,7 +1107,7 @@ def cmd_upload(args: argparse.Namespace) -> int:
         return 1
     etag = (resp_hdrs.get("etag") or "").strip().strip('"')
     emit_json({"event": "progress", "bytesDone": size, "bytesTotal": size, "percent": 100})
-    emit_json({"event": "done", "ok": True, "driveId": args.drive_id, "relPath": rel, "src": str(src), "bytes": size, "etag": etag})
+    emit_json({"event": "done", "ok": True, "driveId": resolved_drive_id, "relPath": rel, "src": str(src), "bytes": size, "etag": etag})
     return 0
 
 
@@ -982,13 +1115,15 @@ def cmd_mkdir(args: argparse.Namespace) -> int:
     acct = get_account(args)
     secret_store = make_secret_store(args)
     auth = get_auth_header(args, secret_store, acct)
-    base_webdav = resolve_drive_webdav_url(args, secret_store, acct, args.drive_id)
+    drive = resolve_drive(args, secret_store, acct, args.drive_id)
+    resolved_drive_id = drive["id"]
+    base_webdav = drive["webDavUrl"]
     rel = normalize_rel_path(args.rel_path)
     url = build_webdav_item_url(base_webdav, rel)
     status, _hdrs, _body = http_request(url, args, method="MKCOL", headers={"Authorization": auth})
     if status not in (200, 201, 204):
         return fail(f"OpenCloud MKCOL failed with HTTP {status}")
-    emit_json({"ok": True, "driveId": args.drive_id, "relPath": rel})
+    emit_json({"ok": True, "driveId": resolved_drive_id, "relPath": rel})
     return 0
 
 
@@ -996,7 +1131,9 @@ def cmd_move(args: argparse.Namespace) -> int:
     acct = get_account(args)
     secret_store = make_secret_store(args)
     auth = get_auth_header(args, secret_store, acct)
-    base_webdav = resolve_drive_webdav_url(args, secret_store, acct, args.drive_id)
+    drive = resolve_drive(args, secret_store, acct, args.drive_id)
+    resolved_drive_id = drive["id"]
+    base_webdav = drive["webDavUrl"]
     src_rel = normalize_rel_path(args.src_rel_path)
     dst_rel = normalize_rel_path(args.dst_rel_path)
     src_url = build_webdav_item_url(base_webdav, src_rel)
@@ -1009,7 +1146,7 @@ def cmd_move(args: argparse.Namespace) -> int:
     )
     if status not in (200, 201, 204):
         return fail(f"OpenCloud MOVE failed with HTTP {status}")
-    emit_json({"ok": True, "driveId": args.drive_id, "srcRelPath": src_rel, "dstRelPath": dst_rel})
+    emit_json({"ok": True, "driveId": resolved_drive_id, "srcRelPath": src_rel, "dstRelPath": dst_rel})
     return 0
 
 
@@ -1017,13 +1154,15 @@ def cmd_delete(args: argparse.Namespace) -> int:
     acct = get_account(args)
     secret_store = make_secret_store(args)
     auth = get_auth_header(args, secret_store, acct)
-    base_webdav = resolve_drive_webdav_url(args, secret_store, acct, args.drive_id)
+    drive = resolve_drive(args, secret_store, acct, args.drive_id)
+    resolved_drive_id = drive["id"]
+    base_webdav = drive["webDavUrl"]
     rel = normalize_rel_path(args.rel_path)
     url = build_webdav_item_url(base_webdav, rel)
     status, _hdrs, _body = http_request(url, args, method="DELETE", headers={"Authorization": auth})
     if status not in (200, 202, 204):
         return fail(f"OpenCloud DELETE failed with HTTP {status}")
-    emit_json({"ok": True, "driveId": args.drive_id, "relPath": rel})
+    emit_json({"ok": True, "driveId": resolved_drive_id, "relPath": rel})
     return 0
 
 
@@ -1064,13 +1203,14 @@ def cmd_share_list(args: argparse.Namespace) -> int:
     acct = get_account(args)
     secret_store = make_secret_store(args)
     auth = get_auth_header(args, secret_store, acct)
-    suffix = f"drives/{urllib.parse.quote(args.drive_id, safe='!')}/items/{urllib.parse.quote(args.item_id, safe='!')}/permissions"
+    resolved_drive_id = resolve_drive(args, secret_store, acct, args.drive_id)["id"]
+    suffix = f"drives/{urllib.parse.quote(resolved_drive_id, safe='!')}/items/{urllib.parse.quote(args.item_id, safe='!')}/permissions"
     status, _hdrs, data = libregraph_request_with_fallback(args, acct, auth, suffix, "GET")
     if status != 200:
         return fail(f"LibreGraph permissions list failed with HTTP {status}")
     payload = json.loads(data.decode("utf-8"))
     perms = payload.get("value") if isinstance(payload, dict) else []
-    emit_json({"ok": True, "driveId": args.drive_id, "itemId": args.item_id, "permissions": perms})
+    emit_json({"ok": True, "driveId": resolved_drive_id, "itemId": args.item_id, "permissions": perms})
     return 0
 
 
@@ -1078,6 +1218,7 @@ def cmd_share_create(args: argparse.Namespace) -> int:
     acct = get_account(args)
     secret_store = make_secret_store(args)
     auth = get_auth_header(args, secret_store, acct)
+    resolved_drive_id = resolve_drive(args, secret_store, acct, args.drive_id)["id"]
 
     password = ""
     generated_password = ""
@@ -1094,7 +1235,7 @@ def cmd_share_create(args: argparse.Namespace) -> int:
         exp = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=args.expires_days)
         req_body["expirationDateTime"] = exp.strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    suffix = f"drives/{urllib.parse.quote(args.drive_id, safe='!')}/items/{urllib.parse.quote(args.item_id, safe='!')}/createLink"
+    suffix = f"drives/{urllib.parse.quote(resolved_drive_id, safe='!')}/items/{urllib.parse.quote(args.item_id, safe='!')}/createLink"
     status, _hdrs, data = libregraph_request_with_fallback(args, acct, auth, suffix, "POST", json_body=req_body)
     if status not in (200, 201):
         err_detail = data.decode("utf-8", errors="replace").strip()
@@ -1104,6 +1245,7 @@ def cmd_share_create(args: argparse.Namespace) -> int:
     link = resp_obj.get("link") if isinstance(resp_obj.get("link"), dict) else {}
     out: dict[str, Any] = {
         "ok": True,
+        "driveId": resolved_drive_id,
         "id": str(resp_obj.get("id") or ""),
         "webUrl": str(link.get("webUrl") or resp_obj.get("webUrl") or ""),
         "type": str(link.get("type") or args.type),
@@ -1120,15 +1262,16 @@ def cmd_share_delete(args: argparse.Namespace) -> int:
     acct = get_account(args)
     secret_store = make_secret_store(args)
     auth = get_auth_header(args, secret_store, acct)
+    resolved_drive_id = resolve_drive(args, secret_store, acct, args.drive_id)["id"]
     suffix = (
-        f"drives/{urllib.parse.quote(args.drive_id, safe='!')}"
+        f"drives/{urllib.parse.quote(resolved_drive_id, safe='!')}"
         f"/items/{urllib.parse.quote(args.item_id, safe='!')}"
         f"/permissions/{urllib.parse.quote(args.perm_id, safe='!')}"
     )
     status, _hdrs, _data = libregraph_request_with_fallback(args, acct, auth, suffix, "DELETE")
     if status not in (200, 204):
         return fail(f"LibreGraph permission delete failed with HTTP {status}")
-    emit_json({"ok": True, "driveId": args.drive_id, "itemId": args.item_id, "permId": args.perm_id})
+    emit_json({"ok": True, "driveId": resolved_drive_id, "itemId": args.item_id, "permId": args.perm_id})
     return 0
 
 
@@ -1146,8 +1289,23 @@ def notify_sync_daemon(args: argparse.Namespace) -> bool:
 
 def cmd_pin(args: argparse.Namespace) -> int:
     rel = normalize_rel_path(args.rel_path)
-    key = f"{args.drive_id}:{rel}"
     state = load_files_state(args)
+    resolved_drive_id = args.drive_id
+    cached_drives = state.get("opencloudDrives", [])
+    if isinstance(cached_drives, list):
+        hit = _match_drive_entry(cached_drives, args.drive_id)
+        if hit and hit.get("id"):
+            resolved_drive_id = str(hit["id"])
+        else:
+            acct = state.get("opencloud")
+            if isinstance(acct, dict) and acct.get("serverUrl"):
+                try:
+                    resolved_drive_id = resolve_drive(args, make_secret_store(args), acct, args.drive_id)["id"]
+                except Exception:
+                    pass
+                state = load_files_state(args)
+
+    key = f"{resolved_drive_id}:{rel}"
     pinned = state.get("pinned")
     if not isinstance(pinned, dict):
         pinned = {}
@@ -1163,7 +1321,7 @@ def cmd_pin(args: argparse.Namespace) -> int:
         index_path = resolve_state_dir(args) / "sync-index.json"
         sync_index = read_json_file(index_path, {})
         base_entry = sync_index.get(key) if isinstance(sync_index, dict) else None
-        local_path = cache_dir / args.drive_id / rel
+        local_path = cache_dir / resolved_drive_id / rel
         if isinstance(base_entry, dict) and local_path.is_file():
             st = local_path.stat()
             if st.st_mtime_ns == base_entry.get("localMtimeNs") and st.st_size == base_entry.get("localSize"):
@@ -1173,11 +1331,11 @@ def cmd_pin(args: argparse.Namespace) -> int:
                 except OSError:
                     pass
         notified = notify_sync_daemon(args)
-        emit_json({"ok": True, "key": key, "pinned": False, "notifiedDaemon": notified, "evictedLocal": evicted_local})
+        emit_json({"ok": True, "driveId": resolved_drive_id, "key": key, "pinned": False, "notifiedDaemon": notified, "evictedLocal": evicted_local})
         return 0
 
     pinned[key] = {
-        "driveId": args.drive_id,
+        "driveId": resolved_drive_id,
         "relPath": rel,
         "isDir": bool(args.is_dir),
         "pinnedAt": int(time.time()),
@@ -1185,7 +1343,7 @@ def cmd_pin(args: argparse.Namespace) -> int:
     state["pinned"] = pinned
     save_files_state(args, state)
     notified = notify_sync_daemon(args)
-    emit_json({"ok": True, "key": key, "pinned": True, "notifiedDaemon": notified, "evictedLocal": False})
+    emit_json({"ok": True, "driveId": resolved_drive_id, "key": key, "pinned": True, "notifiedDaemon": notified, "evictedLocal": False})
     return 0
 
 
@@ -1205,12 +1363,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_login = sub.add_parser("login")
     p_login.add_argument("--server", required=True)
     p_login.add_argument("--client-id", default=None)
+    p_login.add_argument("--sync-mode", choices=["virtual", "selective"], default="virtual")
     p_login.add_argument("--timeout", type=int, default=180)
     p_login.add_argument("--no-browser", action="store_true", default=False)
 
     p_lt = sub.add_parser("login-token")
     p_lt.add_argument("--server", required=True)
     p_lt.add_argument("--username", required=True)
+    p_lt.add_argument("--sync-mode", choices=["virtual", "selective"], default="virtual")
+    p_lt.add_argument("--secret-env", default=None)
 
     p_lo = sub.add_parser("logout")
     p_lo.add_argument("--server", default=None)

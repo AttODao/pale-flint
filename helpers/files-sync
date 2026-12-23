@@ -583,6 +583,8 @@ def run_sync_pass(args: argparse.Namespace, secret_store: SecretStore, daemon_ru
     sync_mode, cache_limit_mib = read_config_settings(args)
     paused = bool(files_state.get("syncPaused", False))
     acct = files_state.get("opencloud") if isinstance(files_state.get("opencloud"), dict) else None
+    if acct and acct.get("syncMode") in ("virtual", "selective"):
+        sync_mode = str(acct["syncMode"])
     now = int(time.time())
 
     sync_state_path = state_dir / "files-sync-state.json"

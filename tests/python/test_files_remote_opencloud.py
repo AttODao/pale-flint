@@ -13,6 +13,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -94,6 +95,12 @@ class MockOpenCloudState:
             },
             "project$eng": {
                 "": {"isDir": True, "content": b"", "etag": "dir-eng", "itemId": "item-eng-root"},
+                "spec.txt": {
+                    "isDir": False,
+                    "content": b"engineering spec\n",
+                    "etag": "etag-eng-1",
+                    "itemId": "item-eng-spec",
+                },
             },
             "shares$jail": {
                 "": {"isDir": True, "content": b"", "etag": "dir-sh", "itemId": "item-sh-root"},
@@ -171,7 +178,8 @@ def start_mock_opencloud_server() -> tuple[http.server.ThreadingHTTPServer, Mock
                 self._send(200, json.dumps(doc).encode())
                 return
             if path == "/config.json":
-                self._send(200, json.dumps({"openIdConnect": {"client_id": "OpenCloudDesktop"}}).encode())
+                # Real cloud.attodao.cc returns the browser SPA client "web" here.
+                self._send(200, json.dumps({"openIdConnect": {"client_id": "web"}}).encode())
                 return
 
             if not self._check_auth():
@@ -553,10 +561,13 @@ sys.exit(2)
         events = [json.loads(ln) for ln in res.stdout.splitlines() if ln.strip()]
         return res.returncode, events
 
-    def login_oidc_helper(self) -> dict[str, Any]:
+    def login_oidc_helper(self, sync_mode: str | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
         env = self.base_env()
+        cmd = [sys.executable, str(HELPER_OPENCLOUD), "login", "--server", self.srv_state.base_url, "--no-browser", "--timeout", "15"]
+        if sync_mode:
+            cmd.extend(["--sync-mode", sync_mode])
         proc = subprocess.Popen(
-            [sys.executable, str(HELPER_OPENCLOUD), "login", "--server", self.srv_state.base_url, "--no-browser", "--timeout", "15"],
+            cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -569,7 +580,10 @@ sys.exit(2)
         parsed_auth = urllib.parse.urlsplit(auth_evt["url"])
         qs = urllib.parse.parse_qs(parsed_auth.query)
         self.assertEqual(qs["code_challenge_method"][0], "S256")
+        self.assertEqual(qs["client_id"][0], "OpenCloudDesktop")
         redirect_uri = qs["redirect_uri"][0]
+        self.assertRegex(redirect_uri, r"^http://127\.0\.0\.1:[0-9]+$")
+        self.assertEqual(auth_evt["redirectUri"], redirect_uri)
         state_tok = qs["state"][0]
         challenge = qs["code_challenge"][0]
 
@@ -587,7 +601,7 @@ sys.exit(2)
         digest = hashlib.sha256(self.srv_state.last_pkce_verifier.encode("ascii")).digest()
         computed = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
         self.assertEqual(computed, challenge)
-        return done_evt
+        return done_evt, auth_evt
 
     def test_01_opencloud_discover_oidc_pkce_and_no_plaintext_secrets(self) -> None:
         rc, disc = self.run_json(HELPER_OPENCLOUD, ["discover", "--server", self.srv_state.base_url])
@@ -967,6 +981,115 @@ sys.exit(0)
         rc, smb_dl_evts = self.run_ndjson(HELPER_REMOTE, ["download", "--uri", "smb://alice@nas.local/share/budget.xlsx", "--dest", str(smb_dl)], env_extra=env_extra)
         self.assertEqual(rc, 0)
         self.assertEqual(smb_dl.read_bytes(), b"smb-file-bytes")
+
+    def test_08_wave_f5_oidc_client_id_redirect_uri_and_sync_mode(self) -> None:
+        # /config.json serves client_id="web", yet discover must preserve OpenCloudDesktop.
+        rc, disc = self.run_json(HELPER_OPENCLOUD, ["discover", "--server", self.srv_state.base_url])
+        self.assertEqual(rc, 0)
+        self.assertTrue(disc["ok"])
+        self.assertEqual(disc["clientId"], "OpenCloudDesktop")
+        self.assertEqual(disc.get("webClientId"), "web")
+
+        # login must use trailing-slash-free loopback redirect_uri, OpenCloudDesktop client_id, and persist --sync-mode selective.
+        done_evt, auth_evt = self.login_oidc_helper(sync_mode="selective")
+        self.assertEqual(done_evt["syncMode"], "selective")
+        self.assertRegex(auth_evt["redirectUri"], r"^http://127\.0\.0\.1:[0-9]+$")
+        self.assertIn("client_id=OpenCloudDesktop", auth_evt["url"])
+
+        state_data = json.loads((self.state_dir / "files-state.json").read_text("utf-8"))
+        self.assertEqual(state_data["opencloud"]["syncMode"], "selective")
+        self.assertEqual(state_data["opencloud"]["clientId"], "OpenCloudDesktop")
+
+        rc, sync_out = self.run_json(HELPER_SYNC, ["--once"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(sync_out["account"]["syncMode"], "selective")
+
+    def test_09_wave_f5_drive_alias_resolution_and_offline_list(self) -> None:
+        self.login_oidc_helper()
+
+        # Alias "personal" resolves to "personal$1" even before explicit `spaces` call
+        rc, lst_personal = self.run_json(HELPER_OPENCLOUD, ["list", "--drive-id", "personal"])
+        self.assertEqual(rc, 0)
+        self.assertTrue(lst_personal["ok"])
+        self.assertEqual(lst_personal["driveId"], "personal$1")
+        self.assertTrue(any(e["name"] == "Notes" for e in lst_personal["entries"]))
+
+        # Alias "projects" resolves to "project$eng"
+        rc, lst_projects = self.run_json(HELPER_OPENCLOUD, ["list", "--drive-id", "projects"])
+        self.assertEqual(rc, 0)
+        self.assertTrue(lst_projects["ok"])
+        self.assertEqual(lst_projects["driveId"], "project$eng")
+        self.assertTrue(any(e["name"] == "spec.txt" for e in lst_projects["entries"]))
+
+        # Pin via alias "personal" resolves to canonical drive ID "personal$1"
+        rc, pin_res = self.run_json(HELPER_OPENCLOUD, ["pin", "--drive-id", "personal", "--rel-path", "Notes/plan.md"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(pin_res["driveId"], "personal$1")
+        self.assertEqual(pin_res["key"], "personal$1:Notes/plan.md")
+
+        # Sync once so local cache & files-sync-state.json are populated
+        rc, _sync_st = self.run_json(HELPER_SYNC, ["--once"])
+        self.assertEqual(rc, 0)
+
+        # Point serverUrl to an unreachable port so any network call would fail
+        state_path = self.state_dir / "files-state.json"
+        st_data = json.loads(state_path.read_text("utf-8"))
+        st_data["opencloud"]["serverUrl"] = "http://127.0.0.1:1"
+        state_path.write_text(json.dumps(st_data), "utf-8")
+
+        # `list --drive-id offline` must succeed with ZERO network requests and return pinned entries
+        rc, lst_offline = self.run_json(HELPER_OPENCLOUD, ["list", "--drive-id", "offline"])
+        self.assertEqual(rc, 0)
+        self.assertTrue(lst_offline["ok"])
+        self.assertEqual(lst_offline["driveId"], "offline")
+        self.assertEqual(len(lst_offline["entries"]), 1)
+        self.assertEqual(lst_offline["entries"][0]["name"], "plan.md")
+        self.assertEqual(lst_offline["entries"][0]["driveId"], "personal$1")
+        self.assertTrue(lst_offline["entries"][0]["pinned"])
+
+    def test_10_wave_f5_remote_credential_store_secret_env_and_bookmark_account(self) -> None:
+        dav_root = f"{self.srv_state.base_url}/dav/spaces/personal$1"
+        acct_key = "alice@127.0.0.1"
+
+        rc, cs = self.run_json(
+            HELPER_REMOTE,
+            ["credential-store", "--kind", "webdav", "--account", acct_key, "--secret-env", "PALE_FLINT_REMOTE_SECRET"],
+            env_extra={"PALE_FLINT_REMOTE_SECRET": "env-secret-pw-42"},
+        )
+        self.assertEqual(rc, 0)
+        self.assertTrue(cs["ok"])
+        self.assertEqual(cs["account"], acct_key)
+
+        # Verify secret stored in mock secret-tool DB
+        secret_db = json.loads(self.secret_db.read_text("utf-8"))
+        self.assertTrue(any(v == "env-secret-pw-42" for v in secret_db.values()))
+
+        # Save bookmark with `account` field and verify URI-based list without --bookmark-id resolves it
+        rc, bm = self.run_json(
+            HELPER_REMOTE,
+            [
+                "bookmarks-save",
+                "--json",
+                json.dumps(
+                    {
+                        "id": "dav-env-test",
+                        "name": "Env DAV",
+                        "protocol": "webdav",
+                        "uri": f"{dav_root}/",
+                        "username": "alice",
+                        "account": acct_key,
+                    }
+                ),
+            ],
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(bm["bookmark"]["account"], acct_key)
+        self.assertEqual(bm["bookmark"]["accountKey"], acct_key)
+
+        rc, lst = self.run_json(HELPER_REMOTE, ["list", "--uri", f"{dav_root}/"])
+        self.assertEqual(rc, 0)
+        self.assertTrue(lst["ok"])
+        self.assertTrue(any(e["name"] == "Notes" for e in lst["entries"]))
 
 
 if __name__ == "__main__":

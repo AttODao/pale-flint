@@ -370,7 +370,7 @@ QtObject {
             files: {
                 opencloud: {
                     serverUrl: "",
-                    syncMode: "ondemand",
+                    syncMode: "virtual",
                     cacheLimitMiB: 8192
                 },
                 sync: {

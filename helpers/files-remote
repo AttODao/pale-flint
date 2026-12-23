@@ -319,17 +319,45 @@ def resolve_bookmark_context(args: argparse.Namespace, info: dict[str, Any]) -> 
     ctx = dict(info)
     bookmark_id = getattr(args, "bookmark_id", None) or ""
     state = load_files_state(args)
+    bookmarks = state.get("bookmarks", [])
     bm = None
     if bookmark_id:
-        for item in state.get("bookmarks", []):
+        for item in bookmarks:
             if isinstance(item, dict) and item.get("id") == bookmark_id:
                 bm = item
                 break
+    else:
+        # Match bookmark by URI prefix or protocol+host(+username) when --bookmark-id is not passed
+        norm_uri = str(ctx.get("uri") or "").rstrip("/")
+        best_len = -1
+        for item in bookmarks:
+            if not isinstance(item, dict):
+                continue
+            if str(item.get("protocol") or "").lower() != ctx["protocol"]:
+                continue
+            if str(item.get("host") or "").lower() != str(ctx["host"]).lower():
+                continue
+            bm_user = str(item.get("username") or "")
+            if ctx["username"] and bm_user and bm_user != ctx["username"]:
+                continue
+            bm_uri = str(item.get("uri") or "").rstrip("/")
+            if bm_uri and (norm_uri == bm_uri or norm_uri.startswith(bm_uri + "/")):
+                if len(bm_uri) > best_len:
+                    bm = item
+                    best_len = len(bm_uri)
+            elif bm is None:
+                bm = item
     if bm:
         if not ctx["username"] and bm.get("username"):
             ctx["username"] = str(bm["username"])
         ctx["domain"] = str(getattr(args, "domain", None) or bm.get("domain") or "")
-        ctx["accountKey"] = str(getattr(args, "account", None) or bm.get("accountKey") or bm.get("id") or "")
+        ctx["accountKey"] = str(
+            getattr(args, "account", None)
+            or bm.get("account")
+            or bm.get("accountKey")
+            or bm.get("id")
+            or ""
+        )
     else:
         ctx["domain"] = str(getattr(args, "domain", None) or "")
         ctx["accountKey"] = str(getattr(args, "account", None) or "")
@@ -725,7 +753,7 @@ def sanitize_bookmark(raw: dict[str, Any]) -> dict[str, Any]:
     if protocol not in ("sftp", "smb", "webdav"):
         raise ValueError(f"Unsupported bookmark protocol: {protocol!r}")
     bm_id = str(raw.get("id") or f"{protocol}-{uuid.uuid4().hex[:10]}")
-    account_key = str(raw.get("accountKey") or (f"{username}@{host}" if username else host))
+    account_key = str(raw.get("account") or raw.get("accountKey") or (f"{username}@{host}" if username else host))
     return {
         "id": bm_id,
         "name": str(raw.get("name") or host or bm_id),
@@ -737,6 +765,7 @@ def sanitize_bookmark(raw: dict[str, Any]) -> dict[str, Any]:
         "domain": str(raw.get("domain") or ""),
         "share": str(raw.get("share") or ""),
         "path": path,
+        "account": account_key,
         "accountKey": account_key,
     }
 
@@ -785,7 +814,7 @@ def cmd_bookmarks_remove(args: argparse.Namespace) -> int:
         state["bookmarks"] = kept
         save_files_state(args, state)
         proto = str(target.get("protocol") or "")
-        acct = str(target.get("accountKey") or "")
+        acct = str(target.get("account") or target.get("accountKey") or "")
         if proto and acct:
             make_secret_store(args).clear(proto, acct)
     emit_json({"ok": True, "id": args.id, "removed": target is not None})
@@ -793,11 +822,14 @@ def cmd_bookmarks_remove(args: argparse.Namespace) -> int:
 
 
 def cmd_credential_store(args: argparse.Namespace) -> int:
-    secret = sys.stdin.read()
+    if getattr(args, "secret_env", None):
+        secret = os.environ.get(args.secret_env, "")
+    else:
+        secret = sys.stdin.read()
     if args.kind != "opencloud":
         secret = secret.rstrip("\r\n")
     if not secret:
-        return fail("Empty secret on stdin")
+        return fail("Empty secret")
     make_secret_store(args).store(args.kind, args.account, secret)
     emit_json({"ok": True, "kind": args.kind, "account": args.account})
     return 0
@@ -1182,6 +1214,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_cs = sub.add_parser("credential-store")
     p_cs.add_argument("--kind", choices=["sftp", "smb", "webdav", "opencloud"], required=True)
     p_cs.add_argument("--account", required=True)
+    p_cs.add_argument("--secret-env", default=None)
 
     p_cd = sub.add_parser("credential-delete")
     p_cd.add_argument("--kind", choices=["sftp", "smb", "webdav", "opencloud"], required=True)

@@ -23,7 +23,7 @@ Item {
         : "https://cloud.attodao.cc"
     property string syncMode: (Config.files && Config.files.opencloud && Config.files.opencloud.syncMode)
         ? String(Config.files.opencloud.syncMode)
-        : "ondemand"
+        : "virtual"
     property string host: ""
     property string port: ""
     property string username: ""
@@ -185,8 +185,8 @@ Item {
                         fontSize: Theme.px(root.ui.captionPx)
                         optionHeight: root.ui.controlH
                         options: [
-                            { value: "ondemand", label: "On-Demand" },
-                            { value: "selected", label: "Two-Way Sync" }
+                            { value: "virtual", label: "On-Demand" },
+                            { value: "selective", label: "Two-Way Sync" }
                         ]
                         onSelected: function(v) { root.syncMode = String(v); }
                     }
@@ -527,11 +527,16 @@ Item {
                         const form = {
                             serverUrl: root.serverUrl,
                             url: root.serverUrl,
+                            syncMode: root.syncMode,
                             host: root.host,
                             port: root.port,
                             user: root.username,
                             share: root.shareName,
-                            path: root.remotePath
+                            shareName: root.shareName,
+                            path: root.remotePath,
+                            remotePath: root.remotePath,
+                            password: root.password,
+                            saveToKeyring: root.saveToKeyring
                         };
                         const check = FilesAppModel.validateConnectInput(root.protocol, form);
                         if (!check.ok) {

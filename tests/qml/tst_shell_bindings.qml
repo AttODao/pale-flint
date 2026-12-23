@@ -1568,5 +1568,28 @@ TestCase {
             verify(!/font\.pixelSize:\s*[0-9]+\.[0-9]+/.test(src),
                    qmlFiles[i] + " must not use fractional font.pixelSize");
         }
+
+        // Wave F5 regression invariants: syncMode schema alignment & keyring credential-store wiring
+        const connectModalSrc = _readRelativeFile("../../shell/surfaces/files/FilesConnectModal.qml");
+        verify(connectModalSrc.indexOf("\"virtual\"") >= 0 && connectModalSrc.indexOf("\"selective\"") >= 0,
+               "FilesConnectModal.qml must use \"virtual\" and \"selective\" syncMode values");
+        verify(connectModalSrc.indexOf("\"ondemand\"") < 0 && connectModalSrc.indexOf("\"selected\"") < 0,
+               "FilesConnectModal.qml must never use legacy \"ondemand\"/\"selected\" syncMode values");
+        verify(connectModalSrc.indexOf("syncMode: root.syncMode") >= 0
+               && connectModalSrc.indexOf("password: root.password") >= 0
+               && connectModalSrc.indexOf("saveToKeyring: root.saveToKeyring") >= 0,
+               "FilesConnectModal.qml must forward syncMode, password, and saveToKeyring to connectRemote");
+
+        const filesSvcSrc = _readRelativeFile("../../shell/services/FilesAppService.qml");
+        verify(filesSvcSrc.indexOf("\"credential-store\"") >= 0 && filesSvcSrc.indexOf("\"--secret-env\"") >= 0,
+               "FilesAppService.qml must invoke credential-store with --secret-env for remote passwords");
+        verify(filesSvcSrc.indexOf("\"--sync-mode\"") >= 0,
+               "FilesAppService.qml must pass --sync-mode on OpenCloud login");
+        verify(filesSvcSrc.indexOf("\"ondemand\"") < 0,
+               "FilesAppService.qml must not use legacy \"ondemand\" syncMode");
+
+        const cfgSrc = _readRelativeFile("../../shell/core/Config.qml");
+        verify(cfgSrc.indexOf("syncMode: \"virtual\"") >= 0 && cfgSrc.indexOf("syncMode: \"ondemand\"") < 0,
+               "Config.qml must default files.opencloud.syncMode to \"virtual\"");
     }
 }

@@ -63,7 +63,7 @@ Item {
             user: "alice",
             quotaUsedBytes: 18.4 * 1024 * 1024 * 1024,
             quotaTotalBytes: 100.0 * 1024 * 1024 * 1024,
-            syncMode: "ondemand",
+            syncMode: "virtual",
             lastSyncAt: "2026-12-23T12:00:00Z",
             lastError: ""
         })
