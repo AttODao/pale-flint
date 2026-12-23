@@ -1,0 +1,1249 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Unified SFTP, SMB, and WebDAV/HTTPS network share helper for pale-flint Files.
+
+Stdlib-only Python 3 helper wrapping OpenSSH `sftp`, Samba `smbclient`,
+and `libsecret` `secret-tool`, plus pure-stdlib WebDAV (`http.client` + XML).
+
+Security invariants:
+- ZERO passwords, tokens, or credentials are ever stored in JSON config/state
+  files or passed on CLI argv.
+- SMB authentication uses a 0600 temporary auth file unlinked in a `finally:` block.
+- All remote paths and filenames are strictly validated against NUL/CR/LF and
+  safely quoted before passing to `sftp` or `smbclient`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import datetime
+import http.client
+import json
+import os
+import posixpath
+import re
+import shutil
+import ssl
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+import uuid
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from typing import Any
+
+DAV_NS = "DAV:"
+
+ARCHIVE_SUFFIXES: tuple[tuple[str, str], ...] = (
+    (".tar.zst", "tar.zst"),
+    (".tzst", "tar.zst"),
+    (".tar.gz", "tar.gz"),
+    (".tgz", "tar.gz"),
+    (".tar.xz", "tar.xz"),
+    (".txz", "tar.xz"),
+    (".tar.bz2", "tar.bz2"),
+    (".tbz2", "tar.bz2"),
+    (".tar", "tar"),
+    (".zip", "zip"),
+    (".cbz", "cbz"),
+    (".7z", "7z"),
+    (".rar", "rar"),
+)
+
+IMAGE_EXTS = frozenset({"png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "ico", "avif", "tiff", "tif", "heic"})
+VIDEO_EXTS = frozenset({"mp4", "mkv", "webm", "mov", "avi", "flv", "wmv", "m4v", "ts"})
+AUDIO_EXTS = frozenset({"mp3", "flac", "ogg", "opus", "wav", "m4a", "aac", "wma"})
+CODE_EXTS = frozenset(
+    {
+        "py", "js", "ts", "jsx", "tsx", "qml", "nix", "rs", "go", "c", "h", "cpp", "hpp",
+        "cc", "java", "kt", "swift", "rb", "sh", "bash", "zsh", "fish", "lua", "json",
+        "yaml", "yml", "toml", "xml", "html", "htm", "css", "scss", "sql", "ini", "conf",
+        "cfg", "makefile", "cmake", "dockerfile",
+    }
+)
+DOC_EXTS = frozenset(
+    {
+        "md", "txt", "rst", "pdf", "doc", "docx", "odt", "rtf", "xls", "xlsx", "ods",
+        "csv", "ppt", "pptx", "odp", "epub", "org", "tex", "log",
+    }
+)
+
+FORBIDDEN_SECRET_KEYS = frozenset({"password", "passwd", "secret", "token", "access_token", "refresh_token", "app_token"})
+
+
+def emit_json(obj: Any) -> None:
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def fail(message: str, code: int = 1, **extra: Any) -> int:
+    payload = {"ok": False, "error": message}
+    payload.update(extra)
+    emit_json(payload)
+    return code
+
+
+def validate_no_control(value: str, label: str = "path") -> str:
+    if "\x00" in value or "\r" in value or "\n" in value:
+        raise ValueError(f"Invalid control character in {label}")
+    return value
+
+
+def validate_single_name(name: str) -> str:
+    validate_no_control(name, "name")
+    if not name or name in (".", "..") or "/" in name or "\\" in name:
+        raise ValueError(f"Invalid filename: {name!r}")
+    return name
+
+
+def detect_archive_format(name: str) -> str:
+    lower = name.lower()
+    for suffix, fmt in ARCHIVE_SUFFIXES:
+        if lower.endswith(suffix):
+            return fmt
+    return ""
+
+
+def classify_entry(name: str, is_dir: bool) -> tuple[str, str, str]:
+    if is_dir:
+        return ("folder", "", "")
+    arch = detect_archive_format(name)
+    ext = ""
+    if "." in name and not name.startswith("."):
+        ext = name.rsplit(".", 1)[-1].lower()
+    elif name.startswith(".") and "." in name[1:]:
+        ext = name[1:].rsplit(".", 1)[-1].lower()
+    if arch:
+        return ("archive", ext, arch)
+    if ext in IMAGE_EXTS:
+        return ("image", ext, "")
+    if ext in VIDEO_EXTS:
+        return ("video", ext, "")
+    if ext in AUDIO_EXTS:
+        return ("audio", ext, "")
+    if ext in CODE_EXTS:
+        return ("code", ext, "")
+    if ext in DOC_EXTS:
+        return ("doc", ext, "")
+    return ("file", ext, "")
+
+
+def resolve_state_dir(args: argparse.Namespace) -> Path:
+    raw = (
+        getattr(args, "state_dir", None)
+        or os.environ.get("PALE_FLINT_FILES_STATE_DIR")
+        or os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "pale-flint")
+    )
+    return Path(raw).expanduser()
+
+
+def resolve_config_dir(args: argparse.Namespace) -> Path:
+    raw = (
+        getattr(args, "config_dir", None)
+        or os.environ.get("PALE_FLINT_FILES_CONFIG_DIR")
+        or os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "pale-flint")
+    )
+    return Path(raw).expanduser()
+
+
+def atomic_write_json(path: Path, data: Any, mode: int = 0o600) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=str(path.parent))
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, path)
+        os.chmod(path, mode)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def read_json_file(path: Path, default: Any) -> Any:
+    if not path.is_file():
+        return default
+    try:
+        with path.open("r", encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, json.JSONDecodeError):
+        return default
+
+
+def load_files_state(args: argparse.Namespace) -> dict[str, Any]:
+    state_path = resolve_state_dir(args) / "files-state.json"
+    data = read_json_file(state_path, {})
+    if not isinstance(data, dict):
+        data = {}
+    data.setdefault("bookmarks", [])
+    return data
+
+
+def save_files_state(args: argparse.Namespace, state: dict[str, Any]) -> None:
+    state_path = resolve_state_dir(args) / "files-state.json"
+    atomic_write_json(state_path, state, mode=0o600)
+
+
+# ---------------------------------------------------------------------------
+# Secret Service wrapper (secret-tool / optional hermetic test file)
+# ---------------------------------------------------------------------------
+
+
+class SecretStore:
+    def __init__(self, secret_cmd: str | None = None, store_file: str | None = None) -> None:
+        self.secret_cmd = secret_cmd or os.environ.get("PALE_FLINT_FILES_SECRET_CMD") or "secret-tool"
+        self.store_file = store_file or os.environ.get("PALE_FLINT_FILES_SECRET_STORE_FILE") or ""
+
+    def _file_key(self, kind: str, account: str) -> str:
+        return f"{kind}::{account}"
+
+    def _load_file_map(self) -> dict[str, str]:
+        p = Path(self.store_file)
+        data = read_json_file(p, {})
+        return data if isinstance(data, dict) else {}
+
+    def store(self, kind: str, account: str, secret: str) -> None:
+        validate_no_control(kind, "kind")
+        validate_no_control(account, "account")
+        if self.store_file:
+            data = self._load_file_map()
+            data[self._file_key(kind, account)] = secret
+            atomic_write_json(Path(self.store_file), data, mode=0o600)
+            return
+        cmd = [
+            self.secret_cmd,
+            "store",
+            f"--label=pale-flint-files ({kind}: {account})",
+            "application",
+            "pale-flint-files",
+            "kind",
+            kind,
+            "account",
+            account,
+        ]
+        res = subprocess.run(cmd, input=secret, text=True, capture_output=True, check=False)
+        if res.returncode != 0:
+            raise RuntimeError(f"secret-tool store failed: {res.stderr.strip() or res.returncode}")
+
+    def lookup(self, kind: str, account: str) -> str | None:
+        validate_no_control(kind, "kind")
+        validate_no_control(account, "account")
+        if self.store_file:
+            data = self._load_file_map()
+            return data.get(self._file_key(kind, account))
+        cmd = [
+            self.secret_cmd,
+            "lookup",
+            "application",
+            "pale-flint-files",
+            "kind",
+            kind,
+            "account",
+            account,
+        ]
+        res = subprocess.run(cmd, text=True, capture_output=True, check=False)
+        if res.returncode != 0:
+            return None
+        return res.stdout
+
+    def clear(self, kind: str, account: str) -> None:
+        validate_no_control(kind, "kind")
+        validate_no_control(account, "account")
+        if self.store_file:
+            data = self._load_file_map()
+            if self._file_key(kind, account) in data:
+                del data[self._file_key(kind, account)]
+                atomic_write_json(Path(self.store_file), data, mode=0o600)
+            return
+        cmd = [
+            self.secret_cmd,
+            "clear",
+            "application",
+            "pale-flint-files",
+            "kind",
+            kind,
+            "account",
+            account,
+        ]
+        subprocess.run(cmd, text=True, capture_output=True, check=False)
+
+
+def make_secret_store(args: argparse.Namespace) -> SecretStore:
+    return SecretStore(
+        secret_cmd=getattr(args, "secret_cmd", None),
+        store_file=getattr(args, "secret_store_file", None),
+    )
+
+
+# ---------------------------------------------------------------------------
+# URI parsing & bookmark resolution
+# ---------------------------------------------------------------------------
+
+
+def parse_remote_uri(uri: str) -> dict[str, Any]:
+    validate_no_control(uri, "uri")
+    parsed = urllib.parse.urlsplit(uri)
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("sftp", "smb", "webdav", "webdavs", "http", "https"):
+        raise ValueError(f"Unsupported remote URI scheme: {scheme!r}")
+    if parsed.password:
+        raise ValueError("Inline passwords in URI are forbidden; store credentials via secret-tool")
+    host = parsed.hostname or ""
+    if not host:
+        raise ValueError("Remote URI missing host")
+    port = parsed.port
+    username = urllib.parse.unquote(parsed.username) if parsed.username else ""
+    raw_path = urllib.parse.unquote(parsed.path or "/")
+    protocol = "webdav" if scheme in ("webdav", "webdavs", "http", "https") else scheme
+    return {
+        "scheme": scheme,
+        "protocol": protocol,
+        "host": host,
+        "port": port,
+        "username": username,
+        "path": raw_path or "/",
+        "uri": uri,
+    }
+
+
+def resolve_bookmark_context(args: argparse.Namespace, info: dict[str, Any]) -> dict[str, Any]:
+    ctx = dict(info)
+    bookmark_id = getattr(args, "bookmark_id", None) or ""
+    state = load_files_state(args)
+    bm = None
+    if bookmark_id:
+        for item in state.get("bookmarks", []):
+            if isinstance(item, dict) and item.get("id") == bookmark_id:
+                bm = item
+                break
+    if bm:
+        if not ctx["username"] and bm.get("username"):
+            ctx["username"] = str(bm["username"])
+        ctx["domain"] = str(getattr(args, "domain", None) or bm.get("domain") or "")
+        ctx["accountKey"] = str(getattr(args, "account", None) or bm.get("accountKey") or bm.get("id") or "")
+    else:
+        ctx["domain"] = str(getattr(args, "domain", None) or "")
+        ctx["accountKey"] = str(getattr(args, "account", None) or "")
+    if getattr(args, "username", None):
+        ctx["username"] = str(args.username)
+    if not ctx["accountKey"]:
+        user_part = f"{ctx['username']}@" if ctx["username"] else ""
+        ctx["accountKey"] = f"{user_part}{ctx['host']}"
+    return ctx
+
+
+def is_loopback_host(host: str) -> bool:
+    return host.lower() in ("localhost", "127.0.0.1", "::1")
+
+
+def allow_insecure_http(args: argparse.Namespace) -> bool:
+    return bool(getattr(args, "allow_insecure_http", False) or os.environ.get("PALE_FLINT_FILES_ALLOW_INSECURE_HTTP") == "1")
+
+
+# ---------------------------------------------------------------------------
+# SFTP backend
+# ---------------------------------------------------------------------------
+
+
+def sftp_quote(arg: str) -> str:
+    validate_no_control(arg, "sftp argument")
+    escaped = arg.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def sftp_cmd_path(args: argparse.Namespace) -> str:
+    return getattr(args, "sftp_cmd", None) or os.environ.get("PALE_FLINT_FILES_SFTP_CMD") or "sftp"
+
+
+def run_sftp_batch(args: argparse.Namespace, ctx: dict[str, Any], batch_lines: list[str]) -> subprocess.CompletedProcess[str]:
+    cmd = [
+        sftp_cmd_path(args),
+        "-b",
+        "-",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+        "-o",
+        "ConnectTimeout=8",
+    ]
+    if ctx.get("port"):
+        cmd.extend(["-P", str(ctx["port"])])
+    target = f"{ctx['username']}@{ctx['host']}" if ctx.get("username") else ctx["host"]
+    cmd.append(target)
+    batch_input = "\n".join(batch_lines) + "\n"
+    return subprocess.run(cmd, input=batch_input, text=True, capture_output=True, check=False)
+
+
+SFTP_LS_RE = re.compile(
+    r"^(?P<perms>[dlcbps-][rwxstST-]{9}[+@.]?)\s+"
+    r"(?P<links>\d+)\s+"
+    r"(?P<owner>\S+)\s+"
+    r"(?P<group>\S+)\s+"
+    r"(?P<size>\d+)\s+"
+    r"(?P<mtime>[A-Z][a-z]{2}\s+\d+\s+(?:\d{2}:\d{2}|\d{4}))\s+"
+    r"(?P<name>.+)$"
+)
+
+
+def parse_sftp_ls(stdout: str, base_uri: str, base_path: str, show_hidden: bool) -> list[dict[str, Any]]:
+    entries: list[dict[str, Any]] = []
+    norm_base = base_path.rstrip("/") or "/"
+    parsed_base = urllib.parse.urlsplit(base_uri)
+    for raw_line in stdout.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("sftp>") or line.startswith("total "):
+            continue
+        m = SFTP_LS_RE.match(line)
+        if not m:
+            continue
+        perms = m.group("perms")
+        raw_name = m.group("name").strip()
+        is_symlink = perms.startswith("l")
+        symlink_target = ""
+        if is_symlink and " -> " in raw_name:
+            raw_name, symlink_target = raw_name.split(" -> ", 1)
+        if raw_name in (".", ".."):
+            continue
+        is_hidden = raw_name.startswith(".")
+        if is_hidden and not show_hidden:
+            continue
+        is_dir = perms.startswith("d")
+        size_bytes = int(m.group("size"))
+        mtime_text = m.group("mtime")
+        kind, ext, arch = classify_entry(raw_name, is_dir)
+        entry_path = posixpath.join(norm_base, raw_name)
+        entry_uri = urllib.parse.urlunsplit(
+            (parsed_base.scheme, parsed_base.netloc, urllib.parse.quote(entry_path, safe="/"), "", "")
+        )
+        entries.append(
+            {
+                "id": entry_uri,
+                "name": raw_name,
+                "path": entry_path,
+                "uri": entry_uri,
+                "kind": kind,
+                "ext": ext,
+                "sizeBytes": size_bytes,
+                "mtimeText": mtime_text,
+                "perms": perms,
+                "isHidden": is_hidden,
+                "isSymlink": is_symlink,
+                "symlinkTarget": symlink_target,
+                "isArchive": bool(arch),
+                "archiveFormat": arch,
+            }
+        )
+    return entries
+
+
+# ---------------------------------------------------------------------------
+# SMB backend
+# ---------------------------------------------------------------------------
+
+
+def smbclient_cmd_path(args: argparse.Namespace) -> str:
+    return getattr(args, "smbclient_cmd", None) or os.environ.get("PALE_FLINT_FILES_SMBCLIENT_CMD") or "smbclient"
+
+
+def split_smb_path(path: str) -> tuple[str, str]:
+    cleaned = path.lstrip("/")
+    if not cleaned:
+        raise ValueError("SMB URI must include a share name (smb://host/share[/path])")
+    parts = cleaned.split("/", 1)
+    share = parts[0]
+    rel = parts[1].strip("/") if len(parts) > 1 else ""
+    validate_no_control(share, "smb share")
+    validate_no_control(rel, "smb path")
+    return share, rel
+
+
+def smb_quote(arg: str) -> str:
+    validate_no_control(arg, "smb argument")
+    if '"' in arg:
+        raise ValueError("Double quotes are not supported in SMB path segments")
+    return f'"{arg}"'
+
+
+def run_smbclient(
+    args: argparse.Namespace,
+    ctx: dict[str, Any],
+    share: str,
+    command: str,
+    secret_store: SecretStore,
+) -> subprocess.CompletedProcess[str]:
+    password = secret_store.lookup("smb", ctx["accountKey"]) or ""
+    username = ctx.get("username") or "guest"
+    domain = ctx.get("domain") or ""
+
+    fd, auth_path = tempfile.mkstemp(prefix="pale-flint-smb-", suffix=".auth")
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(f"username = {username}\n")
+            fh.write(f"password = {password}\n")
+            if domain:
+                fh.write(f"domain = {domain}\n")
+            fh.flush()
+        cmd = [
+            smbclient_cmd_path(args),
+            f"//{ctx['host']}/{share}",
+            "-A",
+            auth_path,
+            "-c",
+            command,
+        ]
+        if ctx.get("port"):
+            cmd.extend(["-p", str(ctx["port"])])
+        return subprocess.run(cmd, text=True, capture_output=True, check=False)
+    finally:
+        try:
+            os.unlink(auth_path)
+        except OSError:
+            pass
+
+
+SMB_LS_RE = re.compile(
+    r"^\s+(?P<name>.+?)\s+(?P<attrs>[ADHRSVMN]+)\s+(?P<size>\d+)\s+(?P<mtime>[A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s*$"
+)
+
+
+def parse_smb_ls(stdout: str, base_uri: str, share: str, rel_dir: str, show_hidden: bool) -> list[dict[str, Any]]:
+    entries: list[dict[str, Any]] = []
+    parsed_base = urllib.parse.urlsplit(base_uri)
+    for raw_line in stdout.splitlines():
+        m = SMB_LS_RE.match(raw_line)
+        if not m:
+            continue
+        name = m.group("name").strip()
+        if name in (".", ".."):
+            continue
+        attrs = m.group("attrs")
+        is_hidden = name.startswith(".") or ("H" in attrs)
+        if is_hidden and not show_hidden:
+            continue
+        is_dir = "D" in attrs
+        size_bytes = int(m.group("size"))
+        mtime_text = m.group("mtime")
+        kind, ext, arch = classify_entry(name, is_dir)
+        entry_rel = f"{rel_dir}/{name}" if rel_dir else name
+        entry_path = f"/{share}/{entry_rel}"
+        entry_uri = urllib.parse.urlunsplit(
+            (parsed_base.scheme, parsed_base.netloc, urllib.parse.quote(entry_path, safe="/"), "", "")
+        )
+        entries.append(
+            {
+                "id": entry_uri,
+                "name": name,
+                "path": entry_path,
+                "uri": entry_uri,
+                "kind": kind,
+                "ext": ext,
+                "sizeBytes": size_bytes,
+                "mtimeText": mtime_text,
+                "perms": attrs,
+                "isHidden": is_hidden,
+                "isSymlink": False,
+                "symlinkTarget": "",
+                "isArchive": bool(arch),
+                "archiveFormat": arch,
+            }
+        )
+    return entries
+
+
+# ---------------------------------------------------------------------------
+# WebDAV / HTTPS backend (pure stdlib)
+# ---------------------------------------------------------------------------
+
+
+def webdav_http_scheme(args: argparse.Namespace, info: dict[str, Any]) -> tuple[str, int]:
+    scheme = info["scheme"]
+    host = info["host"]
+    if scheme in ("webdavs", "https"):
+        return ("https", info["port"] or 443)
+    # webdav:// or http://
+    if not (allow_insecure_http(args) and is_loopback_host(host)):
+        if not allow_insecure_http(args):
+            raise ValueError("Cleartext WebDAV/HTTP requires --allow-insecure-http")
+    return ("http", info["port"] or 80)
+
+
+def webdav_request(
+    args: argparse.Namespace,
+    ctx: dict[str, Any],
+    method: str,
+    secret_store: SecretStore,
+    headers: dict[str, str] | None = None,
+    body: bytes | None = None,
+    timeout: float = 15.0,
+) -> tuple[int, dict[str, str], bytes]:
+    http_scheme, port = webdav_http_scheme(args, ctx)
+    req_headers = {"User-Agent": "pale-flint-files/1.0"}
+    if headers:
+        req_headers.update(headers)
+    secret = secret_store.lookup("webdav", ctx["accountKey"])
+    if secret is not None:
+        if ctx.get("username"):
+            token = base64.b64encode(f"{ctx['username']}:{secret}".encode("utf-8")).decode("ascii")
+            req_headers.setdefault("Authorization", f"Basic {token}")
+        else:
+            req_headers.setdefault("Authorization", f"Bearer {secret.strip()}")
+
+    conn: http.client.HTTPConnection
+    if http_scheme == "https":
+        ssl_ctx = ssl.create_default_context()
+        conn = http.client.HTTPSConnection(ctx["host"], port, timeout=timeout, context=ssl_ctx)
+    else:
+        conn = http.client.HTTPConnection(ctx["host"], port, timeout=timeout)
+
+    encoded_path = urllib.parse.quote(ctx["path"] or "/", safe="/:@!$&'()*+,;=-._~")
+    try:
+        conn.request(method, encoded_path, body=body, headers=req_headers)
+        resp = conn.getresponse()
+        data = resp.read()
+        resp_headers = {k.lower(): v for k, v in resp.getheaders()}
+        return resp.status, resp_headers, data
+    finally:
+        conn.close()
+
+
+PROPFIND_BODY = b"""<?xml version="1.0" encoding="utf-8" ?>
+<d:propfind xmlns:d="DAV:">
+  <d:prop>
+    <d:getlastmodified/>
+    <d:getcontentlength/>
+    <d:getcontenttype/>
+    <d:getetag/>
+    <d:resourcetype/>
+  </d:prop>
+</d:propfind>
+"""
+
+
+def parse_webdav_multistatus(xml_bytes: bytes, base_uri: str, base_path: str, show_hidden: bool) -> list[dict[str, Any]]:
+    root = ET.fromstring(xml_bytes)
+    parsed_base = urllib.parse.urlsplit(base_uri)
+    norm_base = base_path.rstrip("/") or "/"
+    entries: list[dict[str, Any]] = []
+
+    for resp in root.findall(f".//{{{DAV_NS}}}response"):
+        href_el = resp.find(f"{{{DAV_NS}}}href")
+        if href_el is None or not href_el.text:
+            continue
+        href = urllib.parse.unquote(urllib.parse.urlsplit(href_el.text.strip()).path)
+        norm_href = href.rstrip("/") or "/"
+        if norm_href == norm_base:
+            continue
+
+        prop = None
+        for ps in resp.findall(f"{{{DAV_NS}}}propstat"):
+            status_el = ps.find(f"{{{DAV_NS}}}status")
+            if status_el is not None and "200" in (status_el.text or ""):
+                prop = ps.find(f"{{{DAV_NS}}}prop")
+                break
+        if prop is None:
+            prop = resp.find(f".//{{{DAV_NS}}}prop")
+        if prop is None:
+            continue
+
+        res_type = prop.find(f"{{{DAV_NS}}}resourcetype")
+        is_dir = res_type is not None and res_type.find(f"{{{DAV_NS}}}collection") is not None
+        name = posixpath.basename(norm_href)
+        if not name:
+            continue
+        is_hidden = name.startswith(".")
+        if is_hidden and not show_hidden:
+            continue
+
+        size_el = prop.find(f"{{{DAV_NS}}}getcontentlength")
+        size_bytes = int(size_el.text.strip()) if (size_el is not None and size_el.text and size_el.text.strip().isdigit()) else 0
+        mtime_el = prop.find(f"{{{DAV_NS}}}getlastmodified")
+        mtime_text = (mtime_el.text or "").strip() if mtime_el is not None else ""
+        etag_el = prop.find(f"{{{DAV_NS}}}getetag")
+        etag = (etag_el.text or "").strip().strip('"') if etag_el is not None else ""
+
+        kind, ext, arch = classify_entry(name, is_dir)
+        entry_uri = urllib.parse.urlunsplit(
+            (parsed_base.scheme, parsed_base.netloc, urllib.parse.quote(norm_href, safe="/"), "", "")
+        )
+        entries.append(
+            {
+                "id": entry_uri,
+                "name": name,
+                "path": norm_href,
+                "uri": entry_uri,
+                "kind": kind,
+                "ext": ext,
+                "sizeBytes": size_bytes,
+                "mtimeText": mtime_text,
+                "etag": etag,
+                "perms": "drwxr-xr-x" if is_dir else "-rw-r--r--",
+                "isHidden": is_hidden,
+                "isSymlink": False,
+                "symlinkTarget": "",
+                "isArchive": bool(arch),
+                "archiveFormat": arch,
+            }
+        )
+    return entries
+
+
+# ---------------------------------------------------------------------------
+# Subcommand handlers
+# ---------------------------------------------------------------------------
+
+
+def sanitize_bookmark(raw: dict[str, Any]) -> dict[str, Any]:
+    for key in list(raw.keys()):
+        if key.lower() in FORBIDDEN_SECRET_KEYS:
+            raise ValueError(f"Refusing to persist secret field {key!r} in bookmark state")
+    protocol = str(raw.get("protocol") or "").lower()
+    uri = str(raw.get("uri") or "")
+    if uri:
+        parsed = parse_remote_uri(uri)
+        if not protocol:
+            protocol = parsed["protocol"]
+        host = str(raw.get("host") or parsed["host"])
+        port = raw.get("port") if raw.get("port") is not None else parsed["port"]
+        username = str(raw.get("username") or parsed["username"])
+        path = str(raw.get("path") or parsed["path"])
+    else:
+        host = str(raw.get("host") or "")
+        port = raw.get("port")
+        username = str(raw.get("username") or "")
+        path = str(raw.get("path") or "/")
+    if protocol not in ("sftp", "smb", "webdav"):
+        raise ValueError(f"Unsupported bookmark protocol: {protocol!r}")
+    bm_id = str(raw.get("id") or f"{protocol}-{uuid.uuid4().hex[:10]}")
+    account_key = str(raw.get("accountKey") or (f"{username}@{host}" if username else host))
+    return {
+        "id": bm_id,
+        "name": str(raw.get("name") or host or bm_id),
+        "protocol": protocol,
+        "uri": uri,
+        "host": host,
+        "port": port,
+        "username": username,
+        "domain": str(raw.get("domain") or ""),
+        "share": str(raw.get("share") or ""),
+        "path": path,
+        "accountKey": account_key,
+    }
+
+
+def cmd_bookmarks_list(args: argparse.Namespace) -> int:
+    cfg_data = read_json_file(resolve_config_dir(args) / "files.json", {})
+    cfg_bms = cfg_data.get("bookmarks", []) if isinstance(cfg_data, dict) else []
+    state = load_files_state(args)
+    state_bms = state.get("bookmarks", [])
+    merged: dict[str, dict[str, Any]] = {}
+    for src in (cfg_bms, state_bms):
+        if isinstance(src, list):
+            for item in src:
+                if isinstance(item, dict) and item.get("id"):
+                    cleaned = {k: v for k, v in item.items() if k.lower() not in FORBIDDEN_SECRET_KEYS}
+                    merged[str(cleaned["id"])] = cleaned
+    emit_json({"ok": True, "bookmarks": list(merged.values())})
+    return 0
+
+
+def cmd_bookmarks_save(args: argparse.Namespace) -> int:
+    raw = json.loads(args.json)
+    if not isinstance(raw, dict):
+        return fail("Bookmark payload must be a JSON object")
+    bm = sanitize_bookmark(raw)
+    state = load_files_state(args)
+    bookmarks = [b for b in state.get("bookmarks", []) if isinstance(b, dict) and b.get("id") != bm["id"]]
+    bookmarks.append(bm)
+    state["bookmarks"] = bookmarks
+    save_files_state(args, state)
+    emit_json({"ok": True, "bookmark": bm})
+    return 0
+
+
+def cmd_bookmarks_remove(args: argparse.Namespace) -> int:
+    state = load_files_state(args)
+    bookmarks = state.get("bookmarks", [])
+    target = None
+    kept = []
+    for bm in bookmarks:
+        if isinstance(bm, dict) and bm.get("id") == args.id:
+            target = bm
+        else:
+            kept.append(bm)
+    if target is not None:
+        state["bookmarks"] = kept
+        save_files_state(args, state)
+        proto = str(target.get("protocol") or "")
+        acct = str(target.get("accountKey") or "")
+        if proto and acct:
+            make_secret_store(args).clear(proto, acct)
+    emit_json({"ok": True, "id": args.id, "removed": target is not None})
+    return 0
+
+
+def cmd_credential_store(args: argparse.Namespace) -> int:
+    secret = sys.stdin.read()
+    if args.kind != "opencloud":
+        secret = secret.rstrip("\r\n")
+    if not secret:
+        return fail("Empty secret on stdin")
+    make_secret_store(args).store(args.kind, args.account, secret)
+    emit_json({"ok": True, "kind": args.kind, "account": args.account})
+    return 0
+
+
+def cmd_credential_delete(args: argparse.Namespace) -> int:
+    make_secret_store(args).clear(args.kind, args.account)
+    emit_json({"ok": True, "kind": args.kind, "account": args.account})
+    return 0
+
+
+def cmd_test(args: argparse.Namespace) -> int:
+    info = parse_remote_uri(args.uri)
+    ctx = resolve_bookmark_context(args, info)
+    secret_store = make_secret_store(args)
+    t0 = time.monotonic()
+
+    if ctx["protocol"] == "sftp":
+        res = run_sftp_batch(args, ctx, ["pwd"])
+        latency_ms = int((time.monotonic() - t0) * 1000)
+        if res.returncode != 0:
+            return fail(
+                res.stderr.strip() or f"sftp failed (exit {res.returncode})",
+                protocol="sftp",
+                host=ctx["host"],
+                latencyMs=latency_ms,
+                authMethod="ssh-agent",
+            )
+        emit_json(
+            {
+                "ok": True,
+                "protocol": "sftp",
+                "host": ctx["host"],
+                "latencyMs": latency_ms,
+                "authMethod": "ssh-agent",
+                "error": "",
+            }
+        )
+        return 0
+
+    if ctx["protocol"] == "smb":
+        share, _rel = split_smb_path(ctx["path"])
+        res = run_smbclient(args, ctx, share, "ls", secret_store)
+        latency_ms = int((time.monotonic() - t0) * 1000)
+        if res.returncode != 0:
+            return fail(
+                res.stderr.strip() or res.stdout.strip() or f"smbclient failed (exit {res.returncode})",
+                protocol="smb",
+                host=ctx["host"],
+                latencyMs=latency_ms,
+                authMethod="secret-tool",
+            )
+        emit_json(
+            {
+                "ok": True,
+                "protocol": "smb",
+                "host": ctx["host"],
+                "latencyMs": latency_ms,
+                "authMethod": "secret-tool",
+                "error": "",
+            }
+        )
+        return 0
+
+    # WebDAV / HTTPS
+    status, _hdrs, _body = webdav_request(args, ctx, "PROPFIND", secret_store, headers={"Depth": "0"}, body=PROPFIND_BODY)
+    latency_ms = int((time.monotonic() - t0) * 1000)
+    if status not in (200, 207):
+        return fail(
+            f"WebDAV PROPFIND failed with HTTP {status}",
+            protocol="webdav",
+            host=ctx["host"],
+            latencyMs=latency_ms,
+            authMethod="secret-tool" if secret_store.lookup("webdav", ctx["accountKey"]) else "none",
+        )
+    emit_json(
+        {
+            "ok": True,
+            "protocol": "webdav",
+            "host": ctx["host"],
+            "latencyMs": latency_ms,
+            "authMethod": "secret-tool" if secret_store.lookup("webdav", ctx["accountKey"]) else "none",
+            "error": "",
+        }
+    )
+    return 0
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    info = parse_remote_uri(args.uri)
+    ctx = resolve_bookmark_context(args, info)
+    secret_store = make_secret_store(args)
+
+    if ctx["protocol"] == "sftp":
+        target_path = ctx["path"] or "/"
+        res = run_sftp_batch(args, ctx, [f"ls -la {sftp_quote(target_path)}"])
+        if res.returncode != 0:
+            return fail(res.stderr.strip() or f"sftp list failed (exit {res.returncode})")
+        entries = parse_sftp_ls(res.stdout, args.uri, target_path, args.show_hidden)
+        emit_json({"ok": True, "uri": args.uri, "protocol": "sftp", "path": target_path, "entries": entries})
+        return 0
+
+    if ctx["protocol"] == "smb":
+        share, rel = split_smb_path(ctx["path"])
+        smb_cmd = f"cd {smb_quote(rel)}; ls" if rel else "ls"
+        res = run_smbclient(args, ctx, share, smb_cmd, secret_store)
+        if res.returncode != 0:
+            return fail(res.stderr.strip() or res.stdout.strip() or f"smbclient list failed (exit {res.returncode})")
+        entries = parse_smb_ls(res.stdout, args.uri, share, rel, args.show_hidden)
+        emit_json({"ok": True, "uri": args.uri, "protocol": "smb", "path": ctx["path"], "entries": entries})
+        return 0
+
+    # WebDAV
+    status, _hdrs, body = webdav_request(
+        args,
+        ctx,
+        "PROPFIND",
+        secret_store,
+        headers={"Depth": "1", "Content-Type": "application/xml; charset=utf-8"},
+        body=PROPFIND_BODY,
+    )
+    if status not in (200, 207):
+        return fail(f"WebDAV PROPFIND failed with HTTP {status}")
+    entries = parse_webdav_multistatus(body, args.uri, ctx["path"], args.show_hidden)
+    emit_json({"ok": True, "uri": args.uri, "protocol": "webdav", "path": ctx["path"], "entries": entries})
+    return 0
+
+
+def cmd_download(args: argparse.Namespace) -> int:
+    info = parse_remote_uri(args.uri)
+    ctx = resolve_bookmark_context(args, info)
+    secret_store = make_secret_store(args)
+    dest = Path(args.dest).expanduser()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+
+    emit_json({"event": "start", "uri": args.uri, "dest": str(dest), "protocol": ctx["protocol"]})
+
+    fd, tmp_name = tempfile.mkstemp(prefix=".dl-", dir=str(dest.parent))
+    os.close(fd)
+    try:
+        if ctx["protocol"] == "sftp":
+            res = run_sftp_batch(args, ctx, [f"get {sftp_quote(ctx['path'])} {sftp_quote(tmp_name)}"])
+            if res.returncode != 0:
+                emit_json({"event": "error", "error": res.stderr.strip() or f"sftp get failed ({res.returncode})"})
+                return 1
+            size = os.path.getsize(tmp_name)
+            os.replace(tmp_name, dest)
+            emit_json({"event": "progress", "bytesDone": size, "bytesTotal": size, "percent": 100})
+            emit_json({"event": "done", "ok": True, "uri": args.uri, "dest": str(dest), "bytes": size})
+            return 0
+
+        if ctx["protocol"] == "smb":
+            share, rel = split_smb_path(ctx["path"])
+            if not rel:
+                emit_json({"event": "error", "error": "Cannot download SMB share root as file"})
+                return 1
+            res = run_smbclient(args, ctx, share, f"get {smb_quote(rel)} {smb_quote(tmp_name)}", secret_store)
+            if res.returncode != 0:
+                emit_json({"event": "error", "error": res.stderr.strip() or res.stdout.strip() or f"smbclient get failed ({res.returncode})"})
+                return 1
+            size = os.path.getsize(tmp_name)
+            os.replace(tmp_name, dest)
+            emit_json({"event": "progress", "bytesDone": size, "bytesTotal": size, "percent": 100})
+            emit_json({"event": "done", "ok": True, "uri": args.uri, "dest": str(dest), "bytes": size})
+            return 0
+
+        # WebDAV streaming GET
+        http_scheme, port = webdav_http_scheme(args, ctx)
+        req_headers = {"User-Agent": "pale-flint-files/1.0"}
+        secret = secret_store.lookup("webdav", ctx["accountKey"])
+        if secret is not None:
+            if ctx.get("username"):
+                token = base64.b64encode(f"{ctx['username']}:{secret}".encode("utf-8")).decode("ascii")
+                req_headers["Authorization"] = f"Basic {token}"
+            else:
+                req_headers["Authorization"] = f"Bearer {secret.strip()}"
+        conn: http.client.HTTPConnection
+        if http_scheme == "https":
+            conn = http.client.HTTPSConnection(ctx["host"], port, timeout=60, context=ssl.create_default_context())
+        else:
+            conn = http.client.HTTPConnection(ctx["host"], port, timeout=60)
+        try:
+            encoded_path = urllib.parse.quote(ctx["path"] or "/", safe="/:@!$&'()*+,;=-._~")
+            conn.request("GET", encoded_path, headers=req_headers)
+            resp = conn.getresponse()
+            if resp.status not in (200, 206):
+                emit_json({"event": "error", "error": f"WebDAV GET failed with HTTP {resp.status}"})
+                return 1
+            total = int(resp.getheader("Content-Length") or "0")
+            etag = (resp.getheader("ETag") or "").strip().strip('"')
+            done = 0
+            with open(tmp_name, "wb") as out_fh:
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    out_fh.write(chunk)
+                    done += len(chunk)
+                    pct = int((done * 100) / total) if total > 0 else 100
+                    emit_json({"event": "progress", "bytesDone": done, "bytesTotal": total or done, "percent": min(100, pct)})
+        finally:
+            conn.close()
+        os.replace(tmp_name, dest)
+        emit_json({"event": "done", "ok": True, "uri": args.uri, "dest": str(dest), "bytes": done, "etag": etag})
+        return 0
+    finally:
+        if os.path.exists(tmp_name):
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+
+
+def cmd_upload(args: argparse.Namespace) -> int:
+    src = Path(args.src).expanduser()
+    if not src.is_file():
+        emit_json({"event": "error", "error": f"Local source file not found: {src}"})
+        return 1
+    info = parse_remote_uri(args.uri)
+    ctx = resolve_bookmark_context(args, info)
+    secret_store = make_secret_store(args)
+    size = src.stat().st_size
+
+    emit_json({"event": "start", "src": str(src), "uri": args.uri, "bytesTotal": size, "protocol": ctx["protocol"]})
+
+    if ctx["protocol"] == "sftp":
+        res = run_sftp_batch(args, ctx, [f"put {sftp_quote(str(src))} {sftp_quote(ctx['path'])}"])
+        if res.returncode != 0:
+            emit_json({"event": "error", "error": res.stderr.strip() or f"sftp put failed ({res.returncode})"})
+            return 1
+        emit_json({"event": "progress", "bytesDone": size, "bytesTotal": size, "percent": 100})
+        emit_json({"event": "done", "ok": True, "src": str(src), "uri": args.uri, "bytes": size})
+        return 0
+
+    if ctx["protocol"] == "smb":
+        share, rel = split_smb_path(ctx["path"])
+        if not rel:
+            rel = src.name
+        res = run_smbclient(args, ctx, share, f"put {smb_quote(str(src))} {smb_quote(rel)}", secret_store)
+        if res.returncode != 0:
+            emit_json({"event": "error", "error": res.stderr.strip() or res.stdout.strip() or f"smbclient put failed ({res.returncode})"})
+            return 1
+        emit_json({"event": "progress", "bytesDone": size, "bytesTotal": size, "percent": 100})
+        emit_json({"event": "done", "ok": True, "src": str(src), "uri": args.uri, "bytes": size})
+        return 0
+
+    # WebDAV PUT
+    payload = src.read_bytes()
+    status, hdrs, _body = webdav_request(
+        args,
+        ctx,
+        "PUT",
+        secret_store,
+        headers={"Content-Type": "application/octet-stream", "Content-Length": str(len(payload))},
+        body=payload,
+        timeout=60.0,
+    )
+    if status not in (200, 201, 204):
+        emit_json({"event": "error", "error": f"WebDAV PUT failed with HTTP {status}"})
+        return 1
+    etag = (hdrs.get("etag") or "").strip().strip('"')
+    emit_json({"event": "progress", "bytesDone": size, "bytesTotal": size, "percent": 100})
+    emit_json({"event": "done", "ok": True, "src": str(src), "uri": args.uri, "bytes": size, "etag": etag})
+    return 0
+
+
+def cmd_mkdir(args: argparse.Namespace) -> int:
+    info = parse_remote_uri(args.uri)
+    ctx = resolve_bookmark_context(args, info)
+    secret_store = make_secret_store(args)
+
+    if ctx["protocol"] == "sftp":
+        res = run_sftp_batch(args, ctx, [f"mkdir {sftp_quote(ctx['path'])}"])
+        if res.returncode != 0:
+            return fail(res.stderr.strip() or f"sftp mkdir failed ({res.returncode})")
+        emit_json({"ok": True, "uri": args.uri})
+        return 0
+
+    if ctx["protocol"] == "smb":
+        share, rel = split_smb_path(ctx["path"])
+        res = run_smbclient(args, ctx, share, f"mkdir {smb_quote(rel)}", secret_store)
+        if res.returncode != 0:
+            return fail(res.stderr.strip() or res.stdout.strip() or f"smbclient mkdir failed ({res.returncode})")
+        emit_json({"ok": True, "uri": args.uri})
+        return 0
+
+    status, _hdrs, _body = webdav_request(args, ctx, "MKCOL", secret_store)
+    if status not in (200, 201, 204):
+        return fail(f"WebDAV MKCOL failed with HTTP {status}")
+    emit_json({"ok": True, "uri": args.uri})
+    return 0
+
+
+def cmd_rename(args: argparse.Namespace) -> int:
+    new_name = validate_single_name(args.name)
+    info = parse_remote_uri(args.uri)
+    ctx = resolve_bookmark_context(args, info)
+    secret_store = make_secret_store(args)
+    parent = posixpath.dirname(ctx["path"].rstrip("/")) or "/"
+    dst_path = posixpath.join(parent, new_name)
+    parsed = urllib.parse.urlsplit(args.uri)
+    dst_uri = urllib.parse.urlunsplit(
+        (parsed.scheme, parsed.netloc, urllib.parse.quote(dst_path, safe="/"), "", "")
+    )
+
+    if ctx["protocol"] == "sftp":
+        res = run_sftp_batch(args, ctx, [f"rename {sftp_quote(ctx['path'])} {sftp_quote(dst_path)}"])
+        if res.returncode != 0:
+            return fail(res.stderr.strip() or f"sftp rename failed ({res.returncode})")
+        emit_json({"ok": True, "srcUri": args.uri, "dstUri": dst_uri})
+        return 0
+
+    if ctx["protocol"] == "smb":
+        share, rel_src = split_smb_path(ctx["path"])
+        _, rel_dst = split_smb_path(dst_path)
+        res = run_smbclient(args, ctx, share, f"rename {smb_quote(rel_src)} {smb_quote(rel_dst)}", secret_store)
+        if res.returncode != 0:
+            return fail(res.stderr.strip() or res.stdout.strip() or f"smbclient rename failed ({res.returncode})")
+        emit_json({"ok": True, "srcUri": args.uri, "dstUri": dst_uri})
+        return 0
+
+    http_scheme, port = webdav_http_scheme(args, ctx)
+    dest_http_url = f"{http_scheme}://{ctx['host']}:{port}{urllib.parse.quote(dst_path, safe='/')}"
+    status, _hdrs, _body = webdav_request(
+        args, ctx, "MOVE", secret_store, headers={"Destination": dest_http_url, "Overwrite": "T"}
+    )
+    if status not in (200, 201, 204):
+        return fail(f"WebDAV MOVE failed with HTTP {status}")
+    emit_json({"ok": True, "srcUri": args.uri, "dstUri": dst_uri})
+    return 0
+
+
+def cmd_delete(args: argparse.Namespace) -> int:
+    info = parse_remote_uri(args.uri)
+    ctx = resolve_bookmark_context(args, info)
+    secret_store = make_secret_store(args)
+
+    if ctx["protocol"] == "sftp":
+        res = run_sftp_batch(args, ctx, [f"rm {sftp_quote(ctx['path'])}"])
+        if res.returncode != 0:
+            res2 = run_sftp_batch(args, ctx, [f"rmdir {sftp_quote(ctx['path'])}"])
+            if res2.returncode != 0:
+                return fail(res.stderr.strip() or res2.stderr.strip() or "sftp delete failed")
+        emit_json({"ok": True, "uri": args.uri})
+        return 0
+
+    if ctx["protocol"] == "smb":
+        share, rel = split_smb_path(ctx["path"])
+        res = run_smbclient(args, ctx, share, f"del {smb_quote(rel)}", secret_store)
+        if res.returncode != 0:
+            res2 = run_smbclient(args, ctx, share, f"rmdir {smb_quote(rel)}", secret_store)
+            if res2.returncode != 0:
+                return fail(res.stderr.strip() or res2.stderr.strip() or "smbclient delete failed")
+        emit_json({"ok": True, "uri": args.uri})
+        return 0
+
+    status, _hdrs, _body = webdav_request(args, ctx, "DELETE", secret_store)
+    if status not in (200, 202, 204):
+        return fail(f"WebDAV DELETE failed with HTTP {status}")
+    emit_json({"ok": True, "uri": args.uri})
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="files-remote", description="pale-flint Files network share helper (SFTP/SMB/WebDAV)")
+    p.add_argument("--state-dir", default=None)
+    p.add_argument("--config-dir", default=None)
+    p.add_argument("--secret-cmd", default=None)
+    p.add_argument("--secret-store-file", default=None)
+    p.add_argument("--sftp-cmd", default=None)
+    p.add_argument("--smbclient-cmd", default=None)
+    p.add_argument("--allow-insecure-http", action="store_true", default=False)
+
+    sub = p.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("bookmarks-list")
+    p_bs = sub.add_parser("bookmarks-save")
+    p_bs.add_argument("--json", required=True)
+    p_br = sub.add_parser("bookmarks-remove")
+    p_br.add_argument("--id", required=True)
+
+    p_cs = sub.add_parser("credential-store")
+    p_cs.add_argument("--kind", choices=["sftp", "smb", "webdav", "opencloud"], required=True)
+    p_cs.add_argument("--account", required=True)
+
+    p_cd = sub.add_parser("credential-delete")
+    p_cd.add_argument("--kind", choices=["sftp", "smb", "webdav", "opencloud"], required=True)
+    p_cd.add_argument("--account", required=True)
+
+    def add_conn_args(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument("--uri", required=True)
+        sp.add_argument("--bookmark-id", default=None)
+        sp.add_argument("--username", default=None)
+        sp.add_argument("--domain", default=None)
+        sp.add_argument("--account", default=None)
+
+    p_test = sub.add_parser("test")
+    add_conn_args(p_test)
+
+    p_list = sub.add_parser("list")
+    add_conn_args(p_list)
+    p_list.add_argument("--show-hidden", action="store_true", default=False)
+
+    p_dl = sub.add_parser("download")
+    add_conn_args(p_dl)
+    p_dl.add_argument("--dest", required=True)
+
+    p_ul = sub.add_parser("upload")
+    add_conn_args(p_ul)
+    p_ul.add_argument("--src", required=True)
+
+    p_mk = sub.add_parser("mkdir")
+    add_conn_args(p_mk)
+
+    p_rn = sub.add_parser("rename")
+    add_conn_args(p_rn)
+    p_rn.add_argument("--name", required=True)
+
+    p_rm = sub.add_parser("delete")
+    add_conn_args(p_rm)
+
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    dispatch = {
+        "bookmarks-list": cmd_bookmarks_list,
+        "bookmarks-save": cmd_bookmarks_save,
+        "bookmarks-remove": cmd_bookmarks_remove,
+        "credential-store": cmd_credential_store,
+        "credential-delete": cmd_credential_delete,
+        "test": cmd_test,
+        "list": cmd_list,
+        "download": cmd_download,
+        "upload": cmd_upload,
+        "mkdir": cmd_mkdir,
+        "rename": cmd_rename,
+        "delete": cmd_delete,
+    }
+    try:
+        return dispatch[args.command](args)
+    except Exception as exc:
+        return fail(str(exc))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

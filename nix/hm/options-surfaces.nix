@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 {
+  config,
   lib,
   ...
 }:
@@ -1354,6 +1355,46 @@ in
           type = lib.types.ints.positive;
           default = 800;
           description = "Debounce delay in milliseconds before auto-saving Quick Note edits.";
+        };
+      };
+    };
+
+    files = {
+      opencloud = {
+        serverUrl = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = "Default OpenCloud server URL pre-filled in the Connect OpenCloud dialog (e.g. \"https://cloud.attodao.cc\").";
+        };
+
+        syncMode = lib.mkOption {
+          type = lib.types.enum [
+            "virtual"
+            "selective"
+          ];
+          default = "virtual";
+          description = "OpenCloud sync mode: \"virtual\" (on-demand browsing + offline pins) or \"selective\" (continuous two-way folder sync).";
+        };
+
+        cacheLimitMiB = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 8192;
+          description = "Maximum on-demand preview cache size in MiB for unpinned OpenCloud items.";
+        };
+      };
+
+      sync = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = config.programs.pale-flint.systemd.enable;
+          defaultText = lib.literalExpression "config.programs.pale-flint.systemd.enable";
+          description = "Whether to enable the always-on pale-flint-files-sync systemd user service.";
+        };
+
+        intervalSec = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 30;
+          description = "Background OpenCloud sync polling interval in seconds.";
         };
       };
     };

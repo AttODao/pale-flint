@@ -1,0 +1,829 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Always-on background OpenCloud two-way sync daemon for pale-flint Files.
+
+Stdlib-only Python 3 daemon designed to run under `systemd --user`
+(`pale-flint-files-sync.service`) or one-shot via `--once`.
+
+Key properties:
+- Near-zero CPU/RAM idle mode when no OpenCloud account is configured.
+- ETag-aware two-way reconciliation for pinned files/folders and selected
+  continuous-sync spaces/folders.
+- Safe conflict copy preservation (`<stem> (conflict YYYYMMDD-HHMMSS)<ext>`)
+  when both local and remote changed concurrently — NEVER silently overwrites
+  local edits.
+- Atomic `0600` status updates to `$XDG_STATE_HOME/pale-flint/files-sync-state.json`
+  for live FileView watching by `FilesAppService.qml`.
+- ZERO secrets in state/config files; reads tokens exclusively via `secret-tool`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import datetime
+import http.client
+import json
+import os
+import posixpath
+import re
+import shutil
+import signal
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from typing import Any
+
+DAV_NS = "DAV:"
+CONFLICT_NAME_RE = re.compile(r" \(conflict \d{8}-\d{6}\)")
+
+
+def resolve_state_dir(args: argparse.Namespace) -> Path:
+    raw = (
+        getattr(args, "state_dir", None)
+        or os.environ.get("PALE_FLINT_FILES_STATE_DIR")
+        or os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "pale-flint")
+    )
+    return Path(raw).expanduser()
+
+
+def resolve_config_dir(args: argparse.Namespace) -> Path:
+    raw = (
+        getattr(args, "config_dir", None)
+        or os.environ.get("PALE_FLINT_FILES_CONFIG_DIR")
+        or os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "pale-flint")
+    )
+    return Path(raw).expanduser()
+
+
+def resolve_cache_dir(args: argparse.Namespace) -> Path:
+    raw = (
+        getattr(args, "cache_dir", None)
+        or os.environ.get("PALE_FLINT_FILES_CACHE_DIR")
+        or os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "pale-flint-files", "opencloud")
+    )
+    return Path(raw).expanduser()
+
+
+def allow_insecure_http(args: argparse.Namespace) -> bool:
+    return bool(getattr(args, "allow_insecure_http", False) or os.environ.get("PALE_FLINT_FILES_ALLOW_INSECURE_HTTP") == "1")
+
+
+def read_json_file(path: Path, default: Any) -> Any:
+    if not path.is_file():
+        return default
+    try:
+        with path.open("r", encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, json.JSONDecodeError):
+        return default
+
+
+def atomic_write_json(path: Path, data: Any, mode: int = 0o600) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=str(path.parent))
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, path)
+        os.chmod(path, mode)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def normalize_rel_path(rel: str) -> str:
+    cleaned = rel.strip().lstrip("/")
+    if not cleaned:
+        return ""
+    parts = [p for p in cleaned.split("/") if p and p != "."]
+    if any(p == ".." for p in parts):
+        raise ValueError("Path traversal '..' forbidden in sync relPath")
+    return "/".join(parts)
+
+
+class SecretStore:
+    def __init__(self, secret_cmd: str | None = None, store_file: str | None = None) -> None:
+        self.secret_cmd = secret_cmd or os.environ.get("PALE_FLINT_FILES_SECRET_CMD") or "secret-tool"
+        self.store_file = store_file or os.environ.get("PALE_FLINT_FILES_SECRET_STORE_FILE") or ""
+
+    def _file_key(self, kind: str, account: str) -> str:
+        return f"{kind}::{account}"
+
+    def _load_file_map(self) -> dict[str, str]:
+        data = read_json_file(Path(self.store_file), {})
+        return data if isinstance(data, dict) else {}
+
+    def store(self, kind: str, account: str, secret: str) -> None:
+        if self.store_file:
+            data = self._load_file_map()
+            data[self._file_key(kind, account)] = secret
+            atomic_write_json(Path(self.store_file), data, mode=0o600)
+            return
+        cmd = [
+            self.secret_cmd,
+            "store",
+            f"--label=pale-flint-files ({kind}: {account})",
+            "application",
+            "pale-flint-files",
+            "kind",
+            kind,
+            "account",
+            account,
+        ]
+        res = subprocess.run(cmd, input=secret, text=True, capture_output=True, check=False)
+        if res.returncode != 0:
+            raise RuntimeError(f"secret-tool store failed: {res.stderr.strip() or res.returncode}")
+
+    def lookup(self, kind: str, account: str) -> str | None:
+        if self.store_file:
+            return self._load_file_map().get(self._file_key(kind, account))
+        cmd = [
+            self.secret_cmd,
+            "lookup",
+            "application",
+            "pale-flint-files",
+            "kind",
+            kind,
+            "account",
+            account,
+        ]
+        res = subprocess.run(cmd, text=True, capture_output=True, check=False)
+        if res.returncode != 0:
+            return None
+        return res.stdout
+
+
+def http_request(
+    url: str,
+    args: argparse.Namespace,
+    method: str = "GET",
+    headers: dict[str, str] | None = None,
+    body: bytes | None = None,
+    timeout: float = 25.0,
+) -> tuple[int, dict[str, str], bytes]:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme == "http" and not allow_insecure_http(args):
+        raise ValueError(f"Refusing insecure http:// request to {url}")
+    req_headers = {"User-Agent": "pale-flint-files-sync/1.0"}
+    if headers:
+        req_headers.update(headers)
+    host = parsed.hostname or ""
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    path_q = parsed.path or "/"
+    if parsed.query:
+        path_q = f"{path_q}?{parsed.query}"
+
+    conn: http.client.HTTPConnection
+    if parsed.scheme == "https":
+        conn = http.client.HTTPSConnection(host, port, timeout=timeout, context=ssl.create_default_context())
+    else:
+        conn = http.client.HTTPConnection(host, port, timeout=timeout)
+    try:
+        conn.request(method, path_q, body=body, headers=req_headers)
+        resp = conn.getresponse()
+        data = resp.read()
+        resp_hdrs = {k.lower(): v for k, v in resp.getheaders()}
+        return resp.status, resp_hdrs, data
+    finally:
+        conn.close()
+
+
+def get_auth_header(args: argparse.Namespace, secret_store: SecretStore, acct: dict[str, Any]) -> str:
+    account_key = acct.get("accountKey") or acct["serverUrl"]
+    raw = secret_store.lookup("opencloud", account_key)
+    if not raw:
+        raise RuntimeError("OpenCloud token missing in secret store")
+    bundle = json.loads(raw)
+    auth_type = bundle.get("authType") or acct.get("authType") or "oidc"
+    if auth_type == "basic":
+        user = bundle.get("username") or acct.get("user") or ""
+        tok = bundle.get("app_token") or ""
+        encoded = base64.b64encode(f"{user}:{tok}".encode("utf-8")).decode("ascii")
+        return f"Basic {encoded}"
+
+    access_token = str(bundle.get("access_token") or "")
+    refresh_token = str(bundle.get("refresh_token") or "")
+    expires_at = float(bundle.get("expires_at") or 0)
+    now = time.time()
+    if (not access_token or (expires_at > 0 and expires_at - now < 60)) and refresh_token:
+        token_ep = acct.get("tokenEndpoint")
+        client_id = acct.get("clientId") or "OpenCloudDesktop"
+        if token_ep:
+            form = urllib.parse.urlencode(
+                {
+                    "grant_type": "refresh_token",
+                    "refresh_token": refresh_token,
+                    "client_id": client_id,
+                }
+            ).encode("utf-8")
+            status, _hdrs, data = http_request(
+                token_ep,
+                args,
+                method="POST",
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                body=form,
+            )
+            if status == 200:
+                refreshed = json.loads(data.decode("utf-8"))
+                access_token = str(refreshed.get("access_token") or access_token)
+                new_refresh = str(refreshed.get("refresh_token") or refresh_token)
+                expires_in = int(refreshed.get("expires_in") or 3600)
+                bundle.update(
+                    {
+                        "authType": "oidc",
+                        "access_token": access_token,
+                        "refresh_token": new_refresh,
+                        "expires_at": int(time.time()) + expires_in,
+                    }
+                )
+                secret_store.store("opencloud", account_key, json.dumps(bundle))
+            else:
+                raise RuntimeError(f"Token refresh failed (HTTP {status})")
+    if not access_token:
+        raise RuntimeError("Empty OpenCloud access token")
+    return f"Bearer {access_token}"
+
+
+PROPFIND_BODY = b"""<?xml version="1.0" encoding="utf-8" ?>
+<d:propfind xmlns:d="DAV:">
+  <d:prop>
+    <d:getcontentlength/>
+    <d:getetag/>
+    <d:resourcetype/>
+  </d:prop>
+</d:propfind>
+"""
+
+
+def build_item_url(webdav_base: str, rel_path: str) -> str:
+    norm = normalize_rel_path(rel_path)
+    if not norm:
+        return webdav_base.rstrip("/") + "/"
+    return webdav_base.rstrip("/") + "/" + urllib.parse.quote(norm, safe="/")
+
+
+def propfind_meta(
+    args: argparse.Namespace,
+    auth: str,
+    webdav_base: str,
+    rel_path: str,
+    depth: str = "0",
+) -> tuple[int, list[dict[str, Any]]]:
+    url = build_item_url(webdav_base, rel_path)
+    status, _hdrs, body = http_request(
+        url,
+        args,
+        method="PROPFIND",
+        headers={"Authorization": auth, "Depth": depth, "Content-Type": "application/xml; charset=utf-8"},
+        body=PROPFIND_BODY,
+    )
+    if status not in (200, 207):
+        return status, []
+    base_prefix = urllib.parse.unquote(urllib.parse.urlsplit(webdav_base).path).rstrip("/")
+    root = ET.fromstring(body)
+    items: list[dict[str, Any]] = []
+    for resp in root.findall(f".//{{{DAV_NS}}}response"):
+        href_el = resp.find(f"{{{DAV_NS}}}href")
+        if href_el is None or not href_el.text:
+            continue
+        href_path = urllib.parse.unquote(urllib.parse.urlsplit(href_el.text.strip()).path).rstrip("/")
+        prop = resp.find(f".//{{{DAV_NS}}}prop")
+        if prop is None:
+            continue
+        res_type = prop.find(f"{{{DAV_NS}}}resourcetype")
+        is_dir = res_type is not None and res_type.find(f"{{{DAV_NS}}}collection") is not None
+        etag_el = prop.find(f"{{{DAV_NS}}}getetag")
+        etag = (etag_el.text or "").strip().strip('"') if etag_el is not None else ""
+        size_el = prop.find(f"{{{DAV_NS}}}getcontentlength")
+        size = int(size_el.text.strip()) if (size_el is not None and size_el.text and size_el.text.strip().isdigit()) else 0
+        if href_path.startswith(base_prefix + "/"):
+            item_rel = href_path[len(base_prefix) + 1 :]
+        elif href_path == base_prefix:
+            item_rel = ""
+        else:
+            item_rel = normalize_rel_path(rel_path)
+        items.append({"relPath": item_rel, "isDir": is_dir, "etag": etag, "sizeBytes": size})
+    return status, items
+
+
+def download_atomic(args: argparse.Namespace, auth: str, webdav_base: str, rel_path: str, local_path: Path) -> tuple[str, int]:
+    url = build_item_url(webdav_base, rel_path)
+    status, hdrs, data = http_request(url, args, method="GET", headers={"Authorization": auth}, timeout=60.0)
+    if status not in (200, 206):
+        raise RuntimeError(f"GET {rel_path} failed with HTTP {status}")
+    local_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".sync-dl-", dir=str(local_path.parent))
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, local_path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+    etag = (hdrs.get("etag") or "").strip().strip('"')
+    return etag, len(data)
+
+
+def upload_file(
+    args: argparse.Namespace,
+    auth: str,
+    webdav_base: str,
+    rel_path: str,
+    local_path: Path,
+    if_match: str = "",
+) -> tuple[int, str, int]:
+    url = build_item_url(webdav_base, rel_path)
+    payload = local_path.read_bytes()
+    hdrs = {
+        "Authorization": auth,
+        "Content-Type": "application/octet-stream",
+        "Content-Length": str(len(payload)),
+    }
+    if if_match:
+        hdrs["If-Match"] = f'"{if_match.strip(chr(34))}"'
+    status, resp_hdrs, _body = http_request(url, args, method="PUT", headers=hdrs, body=payload, timeout=60.0)
+    etag = (resp_hdrs.get("etag") or "").strip().strip('"')
+    return status, etag, len(payload)
+
+
+def make_conflict_path(local_path: Path) -> Path:
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    stem = local_path.stem
+    suffix = local_path.suffix
+    candidate = local_path.with_name(f"{stem} (conflict {stamp}){suffix}")
+    idx = 1
+    while candidate.exists():
+        candidate = local_path.with_name(f"{stem} (conflict {stamp}-{idx}){suffix}")
+        idx += 1
+    return candidate
+
+
+def reconcile_file(
+    args: argparse.Namespace,
+    auth: str,
+    drive_id: str,
+    webdav_base: str,
+    rel_path: str,
+    remote_info: dict[str, Any] | None,
+    cache_dir: Path,
+    sync_index: dict[str, Any],
+    recent_jobs: list[dict[str, Any]],
+) -> dict[str, Any]:
+    key = f"{drive_id}:{rel_path}"
+    local_path = cache_dir / drive_id / rel_path
+    base = sync_index.get(key) if isinstance(sync_index.get(key), dict) else None
+    now = int(time.time())
+
+    local_exists = local_path.is_file()
+    local_stat = local_path.stat() if local_exists else None
+    remote_exists = remote_info is not None
+    remote_etag = str(remote_info.get("etag") or "") if remote_info else ""
+
+    if base is None:
+        if remote_exists and not local_exists:
+            etag, size = download_atomic(args, auth, webdav_base, rel_path, local_path)
+            st = local_path.stat()
+            final_etag = etag or remote_etag
+            sync_index[key] = {"etag": final_etag, "localMtimeNs": st.st_mtime_ns, "localSize": st.st_size, "syncedAt": now}
+            recent_jobs.append({"id": f"dl-{now}", "kind": "download", "title": rel_path, "status": "done", "bytesDone": size})
+            return {"sync": "synced", "etag": final_etag, "localPath": str(local_path), "sizeBytes": st.st_size, "updatedAt": now}
+
+        if local_exists and not remote_exists:
+            status, new_etag, size = upload_file(args, auth, webdav_base, rel_path, local_path)
+            if status not in (200, 201, 204):
+                raise RuntimeError(f"Upload new file {rel_path} failed with HTTP {status}")
+            st = local_path.stat()
+            sync_index[key] = {"etag": new_etag, "localMtimeNs": st.st_mtime_ns, "localSize": st.st_size, "syncedAt": now}
+            recent_jobs.append({"id": f"ul-{now}", "kind": "upload", "title": rel_path, "status": "done", "bytesDone": size})
+            return {"sync": "synced", "etag": new_etag, "localPath": str(local_path), "sizeBytes": st.st_size, "updatedAt": now}
+
+        if local_exists and remote_exists:
+            # Both exist without baseline -> preserve local as conflict copy and download remote safely
+            conflict_path = make_conflict_path(local_path)
+            shutil.copy2(local_path, conflict_path)
+            etag, _size = download_atomic(args, auth, webdav_base, rel_path, local_path)
+            st = local_path.stat()
+            final_etag = etag or remote_etag
+            sync_index[key] = {"etag": final_etag, "localMtimeNs": st.st_mtime_ns, "localSize": st.st_size, "syncedAt": now}
+            recent_jobs.append({"id": f"cf-{now}", "kind": "conflict", "title": rel_path, "status": "conflict", "detail": str(conflict_path)})
+            return {
+                "sync": "conflict",
+                "etag": final_etag,
+                "localPath": str(local_path),
+                "conflictCopy": str(conflict_path),
+                "sizeBytes": st.st_size,
+                "updatedAt": now,
+            }
+
+        return {"sync": "cloud", "etag": "", "localPath": str(local_path), "sizeBytes": 0, "updatedAt": now}
+
+    # Baseline exists
+    local_changed = bool(
+        local_exists
+        and local_stat is not None
+        and (local_stat.st_mtime_ns != base.get("localMtimeNs") or local_stat.st_size != base.get("localSize"))
+    )
+    remote_changed = bool(remote_exists and remote_etag != str(base.get("etag") or ""))
+
+    if remote_changed and local_changed:
+        conflict_path = make_conflict_path(local_path)
+        shutil.copy2(local_path, conflict_path)
+        etag, _size = download_atomic(args, auth, webdav_base, rel_path, local_path)
+        st = local_path.stat()
+        final_etag = etag or remote_etag
+        sync_index[key] = {"etag": final_etag, "localMtimeNs": st.st_mtime_ns, "localSize": st.st_size, "syncedAt": now}
+        recent_jobs.append({"id": f"cf-{now}", "kind": "conflict", "title": rel_path, "status": "conflict", "detail": str(conflict_path)})
+        return {
+            "sync": "conflict",
+            "etag": final_etag,
+            "localPath": str(local_path),
+            "conflictCopy": str(conflict_path),
+            "sizeBytes": st.st_size,
+            "updatedAt": now,
+        }
+
+    if remote_changed and not local_changed:
+        etag, size = download_atomic(args, auth, webdav_base, rel_path, local_path)
+        st = local_path.stat()
+        final_etag = etag or remote_etag
+        sync_index[key] = {"etag": final_etag, "localMtimeNs": st.st_mtime_ns, "localSize": st.st_size, "syncedAt": now}
+        recent_jobs.append({"id": f"dl-{now}", "kind": "download", "title": rel_path, "status": "done", "bytesDone": size})
+        return {"sync": "synced", "etag": final_etag, "localPath": str(local_path), "sizeBytes": st.st_size, "updatedAt": now}
+
+    if local_changed and not remote_changed:
+        old_etag = str(base.get("etag") or "")
+        status, new_etag, size = upload_file(args, auth, webdav_base, rel_path, local_path, if_match=old_etag)
+        if status == 412:
+            # Server reports ETag mismatch (concurrent edit!) -> preserve conflict copy and download remote
+            conflict_path = make_conflict_path(local_path)
+            shutil.copy2(local_path, conflict_path)
+            etag, _sz = download_atomic(args, auth, webdav_base, rel_path, local_path)
+            st = local_path.stat()
+            final_etag = etag or remote_etag
+            sync_index[key] = {"etag": final_etag, "localMtimeNs": st.st_mtime_ns, "localSize": st.st_size, "syncedAt": now}
+            recent_jobs.append({"id": f"cf-{now}", "kind": "conflict", "title": rel_path, "status": "conflict", "detail": str(conflict_path)})
+            return {
+                "sync": "conflict",
+                "etag": final_etag,
+                "localPath": str(local_path),
+                "conflictCopy": str(conflict_path),
+                "sizeBytes": st.st_size,
+                "updatedAt": now,
+            }
+        if status not in (200, 201, 204):
+            raise RuntimeError(f"Upload {rel_path} failed with HTTP {status}")
+        st = local_path.stat()
+        sync_index[key] = {"etag": new_etag, "localMtimeNs": st.st_mtime_ns, "localSize": st.st_size, "syncedAt": now}
+        recent_jobs.append({"id": f"ul-{now}", "kind": "upload", "title": rel_path, "status": "done", "bytesDone": size})
+        return {"sync": "synced", "etag": new_etag, "localPath": str(local_path), "sizeBytes": st.st_size, "updatedAt": now}
+
+    if not local_exists and remote_exists:
+        etag, size = download_atomic(args, auth, webdav_base, rel_path, local_path)
+        st = local_path.stat()
+        final_etag = etag or remote_etag
+        sync_index[key] = {"etag": final_etag, "localMtimeNs": st.st_mtime_ns, "localSize": st.st_size, "syncedAt": now}
+        recent_jobs.append({"id": f"dl-{now}", "kind": "download", "title": rel_path, "status": "done", "bytesDone": size})
+        return {"sync": "synced", "etag": final_etag, "localPath": str(local_path), "sizeBytes": st.st_size, "updatedAt": now}
+
+    return {
+        "sync": "synced",
+        "etag": str(base.get("etag") or ""),
+        "localPath": str(local_path),
+        "sizeBytes": local_stat.st_size if local_stat else 0,
+        "updatedAt": int(base.get("syncedAt") or now),
+    }
+
+
+def list_remote_tree(args: argparse.Namespace, auth: str, webdav_base: str, folder_rel: str) -> dict[str, dict[str, Any]]:
+    files: dict[str, dict[str, Any]] = {}
+    queue = [normalize_rel_path(folder_rel)]
+    seen: set[str] = set()
+    while queue:
+        cur = queue.pop(0)
+        if cur in seen:
+            continue
+        seen.add(cur)
+        status, items = propfind_meta(args, auth, webdav_base, cur, depth="1")
+        if status not in (200, 207):
+            continue
+        for it in items:
+            irel = normalize_rel_path(it["relPath"])
+            if irel == cur:
+                continue
+            if it["isDir"]:
+                queue.append(irel)
+            else:
+                files[irel] = it
+    return files
+
+
+def enforce_preview_cache_limit(cache_dir: Path, limit_mib: int) -> None:
+    preview_root = cache_dir / ".preview-cache"
+    if not preview_root.is_dir() or limit_mib <= 0:
+        return
+    limit_bytes = limit_mib * 1024 * 1024
+    entries: list[tuple[float, int, Path]] = []
+    total = 0
+    for root, _dirs, filenames in os.walk(preview_root):
+        for fn in filenames:
+            p = Path(root) / fn
+            try:
+                st = p.stat()
+                entries.append((st.st_mtime, st.st_size, p))
+                total += st.st_size
+            except OSError:
+                continue
+    if total <= limit_bytes:
+        return
+    entries.sort(key=lambda x: x[0])
+    for _mtime, sz, p in entries:
+        if total <= limit_bytes:
+            break
+        try:
+            p.unlink()
+            total -= sz
+        except OSError:
+            continue
+
+
+def read_config_settings(args: argparse.Namespace) -> tuple[str, int]:
+    cfg = read_json_file(resolve_config_dir(args) / "config.json", {})
+    files_cfg = cfg.get("files", {}) if isinstance(cfg, dict) else {}
+    oc_cfg = files_cfg.get("opencloud", {}) if isinstance(files_cfg, dict) else {}
+    sync_mode = str(oc_cfg.get("syncMode") or "virtual")
+    cache_limit_mib = int(args.cache_limit_mib or oc_cfg.get("cacheLimitMiB") or 8192)
+    return sync_mode, cache_limit_mib
+
+
+def run_sync_pass(args: argparse.Namespace, secret_store: SecretStore, daemon_running: bool) -> dict[str, Any]:
+    state_dir = resolve_state_dir(args)
+    cache_dir = resolve_cache_dir(args)
+    files_state = read_json_file(state_dir / "files-state.json", {})
+    if not isinstance(files_state, dict):
+        files_state = {}
+    sync_mode, cache_limit_mib = read_config_settings(args)
+    paused = bool(files_state.get("syncPaused", False))
+    acct = files_state.get("opencloud") if isinstance(files_state.get("opencloud"), dict) else None
+    now = int(time.time())
+
+    sync_state_path = state_dir / "files-sync-state.json"
+
+    if not acct or not acct.get("serverUrl"):
+        out = {
+            "daemonRunning": daemon_running,
+            "pid": os.getpid(),
+            "updatedAt": now,
+            "paused": paused,
+            "account": {
+                "configured": False,
+                "online": False,
+                "serverUrl": "",
+                "user": "",
+                "quotaUsedBytes": 0,
+                "quotaTotalBytes": 0,
+                "syncMode": sync_mode,
+                "lastSyncAt": 0,
+                "lastError": "",
+            },
+            "pinnedItems": {},
+            "activeJobs": [],
+            "recentJobs": [],
+        }
+        atomic_write_json(sync_state_path, out, mode=0o600)
+        return out
+
+    if paused:
+        prev = read_json_file(sync_state_path, {})
+        prev_acct = prev.get("account", {}) if isinstance(prev, dict) else {}
+        out = {
+            "daemonRunning": daemon_running,
+            "pid": os.getpid(),
+            "updatedAt": now,
+            "paused": True,
+            "account": {
+                "configured": True,
+                "online": bool(prev_acct.get("online", False)),
+                "serverUrl": str(acct.get("serverUrl", "")),
+                "user": str(acct.get("user", "")),
+                "quotaUsedBytes": int(prev_acct.get("quotaUsedBytes", 0)),
+                "quotaTotalBytes": int(prev_acct.get("quotaTotalBytes", 0)),
+                "syncMode": sync_mode,
+                "lastSyncAt": int(prev_acct.get("lastSyncAt", 0)),
+                "lastError": "",
+            },
+            "pinnedItems": prev.get("pinnedItems", {}) if isinstance(prev, dict) else {},
+            "activeJobs": [],
+            "recentJobs": prev.get("recentJobs", []) if isinstance(prev, dict) else [],
+        }
+        atomic_write_json(sync_state_path, out, mode=0o600)
+        return out
+
+    index_path = state_dir / "sync-index.json"
+    sync_index = read_json_file(index_path, {})
+    if not isinstance(sync_index, dict):
+        sync_index = {}
+
+    pinned_items_out: dict[str, Any] = {}
+    recent_jobs: list[dict[str, Any]] = []
+    quota_used = 0
+    quota_total = 0
+    online = False
+    last_error = ""
+
+    try:
+        auth = get_auth_header(args, secret_store, acct)
+        drives_url = f"{acct['serverUrl']}/graph/v1.0/me/drives"
+        status, _hdrs, data = http_request(drives_url, args, method="GET", headers={"Authorization": auth, "Accept": "application/json"})
+        if status != 200:
+            raise RuntimeError(f"/graph/v1.0/me/drives returned HTTP {status}")
+        online = True
+        payload = json.loads(data.decode("utf-8"))
+        drive_map: dict[str, str] = {}
+        for d in payload.get("value", []):
+            if not isinstance(d, dict):
+                continue
+            did = str(d.get("id") or "")
+            root = d.get("root") if isinstance(d.get("root"), dict) else {}
+            wurl = str(root.get("webDavUrl") or d.get("webDavUrl") or f"{acct['serverUrl']}/dav/spaces/{urllib.parse.quote(did, safe='!')}").rstrip("/")
+            drive_map[did] = wurl
+            quota = d.get("quota") if isinstance(d.get("quota"), dict) else {}
+            if d.get("driveType") == "personal" or quota_total == 0:
+                quota_used = int(quota.get("used") or 0)
+                quota_total = int(quota.get("total") or 0)
+
+        pinned_cfg = files_state.get("pinned", {}) if isinstance(files_state.get("pinned"), dict) else {}
+        synced_folders = files_state.get("syncedFolders", []) if isinstance(files_state.get("syncedFolders"), list) else []
+
+        # 1. Reconcile pinned items (files or folders)
+        for key, item in pinned_cfg.items():
+            if not isinstance(item, dict):
+                continue
+            drive_id = str(item.get("driveId") or "")
+            rel_path = normalize_rel_path(str(item.get("relPath") or ""))
+            is_dir = bool(item.get("isDir", False))
+            if not drive_id:
+                continue
+            webdav_base = drive_map.get(drive_id) or f"{acct['serverUrl']}/dav/spaces/{urllib.parse.quote(drive_id, safe='!')}"
+            if is_dir:
+                remote_files = list_remote_tree(args, auth, webdav_base, rel_path)
+                local_root = cache_dir / drive_id / rel_path
+                local_rels: set[str] = set()
+                if local_root.is_dir():
+                    for r, _ds, fns in os.walk(local_root):
+                        for fn in fns:
+                            if fn.startswith(".sync-") or fn.startswith(".tmp-") or CONFLICT_NAME_RE.search(fn):
+                                continue
+                            fp = Path(r) / fn
+                            rel_from_drive = fp.relative_to(cache_dir / drive_id).as_posix()
+                            local_rels.add(rel_from_drive)
+                all_rels = sorted(set(remote_files.keys()) | local_rels)
+                folder_status = "synced"
+                for frel in all_rels:
+                    res = reconcile_file(args, auth, drive_id, webdav_base, frel, remote_files.get(frel), cache_dir, sync_index, recent_jobs)
+                    pinned_items_out[f"{drive_id}:{frel}"] = res
+                    if res["sync"] == "conflict":
+                        folder_status = "conflict"
+                pinned_items_out[key] = {
+                    "sync": folder_status,
+                    "etag": "",
+                    "localPath": str(local_root),
+                    "sizeBytes": 0,
+                    "updatedAt": now,
+                }
+            else:
+                st_code, metas = propfind_meta(args, auth, webdav_base, rel_path, depth="0")
+                remote_info = metas[0] if (st_code in (200, 207) and metas) else None
+                res = reconcile_file(args, auth, drive_id, webdav_base, rel_path, remote_info, cache_dir, sync_index, recent_jobs)
+                pinned_items_out[key] = res
+
+        # 2. Reconcile selected continuous-sync folders
+        for sf in synced_folders:
+            if not isinstance(sf, dict):
+                continue
+            drive_id = str(sf.get("driveId") or "")
+            rel_path = normalize_rel_path(str(sf.get("relPath") or ""))
+            if not drive_id:
+                continue
+            webdav_base = drive_map.get(drive_id) or f"{acct['serverUrl']}/dav/spaces/{urllib.parse.quote(drive_id, safe='!')}"
+            remote_files = list_remote_tree(args, auth, webdav_base, rel_path)
+            local_root = (cache_dir / drive_id / rel_path) if rel_path else (cache_dir / drive_id)
+            local_rels = set()
+            if local_root.is_dir():
+                for r, _ds, fns in os.walk(local_root):
+                    for fn in fns:
+                        if fn.startswith(".sync-") or fn.startswith(".tmp-") or CONFLICT_NAME_RE.search(fn):
+                            continue
+                        fp = Path(r) / fn
+                        rel_from_drive = fp.relative_to(cache_dir / drive_id).as_posix()
+                        local_rels.add(rel_from_drive)
+            for frel in sorted(set(remote_files.keys()) | local_rels):
+                res = reconcile_file(args, auth, drive_id, webdav_base, frel, remote_files.get(frel), cache_dir, sync_index, recent_jobs)
+                pinned_items_out[f"{drive_id}:{frel}"] = res
+
+        atomic_write_json(index_path, sync_index, mode=0o600)
+        enforce_preview_cache_limit(cache_dir, cache_limit_mib)
+    except Exception as exc:
+        last_error = str(exc)
+
+    out = {
+        "daemonRunning": daemon_running,
+        "pid": os.getpid(),
+        "updatedAt": int(time.time()),
+        "paused": False,
+        "account": {
+            "configured": True,
+            "online": online,
+            "serverUrl": str(acct.get("serverUrl", "")),
+            "user": str(acct.get("user", "")),
+            "quotaUsedBytes": quota_used,
+            "quotaTotalBytes": quota_total,
+            "syncMode": sync_mode,
+            "lastSyncAt": int(time.time()) if online else 0,
+            "lastError": last_error,
+        },
+        "pinnedItems": pinned_items_out,
+        "activeJobs": [],
+        "recentJobs": recent_jobs[-25:],
+    }
+    atomic_write_json(sync_state_path, out, mode=0o600)
+    return out
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="files-sync", description="pale-flint Files always-on OpenCloud sync daemon")
+    p.add_argument("--once", action="store_true", default=False, help="Run a single sync pass and exit 0")
+    p.add_argument("--interval-sec", type=int, default=30, help="Sync interval in seconds (default 30)")
+    p.add_argument("--cache-dir", default=None)
+    p.add_argument("--state-dir", default=None)
+    p.add_argument("--config-dir", default=None)
+    p.add_argument("--secret-cmd", default=None)
+    p.add_argument("--secret-store-file", default=None)
+    p.add_argument("--cache-limit-mib", type=int, default=0)
+    p.add_argument("--allow-insecure-http", action="store_true", default=False)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    secret_store = SecretStore(secret_cmd=args.secret_cmd, store_file=args.secret_store_file)
+
+    if args.once:
+        result = run_sync_pass(args, secret_store, daemon_running=False)
+        sys.stdout.write(json.dumps(result, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+        return 0
+
+    stop_event = threading.Event()
+    wake_event = threading.Event()
+
+    def handle_stop(_signum: int, _frame: Any) -> None:
+        stop_event.set()
+        wake_event.set()
+
+    def handle_wake(_signum: int, _frame: Any) -> None:
+        wake_event.set()
+
+    signal.signal(signal.SIGTERM, handle_stop)
+    signal.signal(signal.SIGINT, handle_stop)
+    signal.signal(signal.SIGUSR1, handle_wake)
+
+    last_state: dict[str, Any] = {}
+    try:
+        while not stop_event.is_set():
+            wake_event.clear()
+            last_state = run_sync_pass(args, secret_store, daemon_running=True)
+            configured = bool(last_state.get("account", {}).get("configured", False))
+            wait_sec = max(5, args.interval_sec) if configured else 60
+            wake_event.wait(timeout=wait_sec)
+    finally:
+        if last_state:
+            last_state["daemonRunning"] = False
+            last_state["updatedAt"] = int(time.time())
+            try:
+                atomic_write_json(resolve_state_dir(args) / "files-sync-state.json", last_state, mode=0o600)
+            except OSError:
+                pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

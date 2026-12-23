@@ -451,6 +451,22 @@ let
           if cfg.integrations.quickNote.filePath == null then "" else cfg.integrations.quickNote.filePath;
       };
     };
+
+    files = {
+      opencloud = {
+        serverUrl = if cfg.files.opencloud.serverUrl == null then "" else cfg.files.opencloud.serverUrl;
+        inherit (cfg.files.opencloud)
+          syncMode
+          cacheLimitMiB
+          ;
+      };
+      sync = {
+        inherit (cfg.files.sync)
+          enable
+          intervalSec
+          ;
+      };
+    };
   };
 
   finalConfig = lib.recursiveUpdate baseConfig cfg.extraSettings;
@@ -509,6 +525,28 @@ in
             ExecStart = "${cfg.package}/bin/pale-flint";
             Restart = "on-failure";
             RestartSec = 2;
+          };
+          Install = {
+            WantedBy = [ "graphical-session.target" ];
+          };
+        };
+
+        systemd.user.services.pale-flint-files-sync = lib.mkIf cfg.files.sync.enable {
+          Unit = {
+            Description = "pale-flint Files always-on OpenCloud sync daemon";
+            PartOf = [ "graphical-session.target" ];
+            After = [
+              "graphical-session.target"
+              "network-online.target"
+            ];
+            StartLimitIntervalSec = 60;
+            StartLimitBurst = 5;
+          };
+          Service = {
+            ExecStartPre = "${ensureStateDir}";
+            ExecStart = "${cfg.package}/bin/pale-flint-files-sync --interval-sec ${toString cfg.files.sync.intervalSec}";
+            Restart = "on-failure";
+            RestartSec = 5;
           };
           Install = {
             WantedBy = [ "graphical-session.target" ];

@@ -557,6 +557,24 @@ let
     lib.concatLists (
       map (p: p.passthru.providedSessions or [ ]) nixosCfg.services.displayManager.sessionPackages
     );
+
+  filesSyncHm = evalHm system {
+    programs.pale-flint = {
+      enable = true;
+      profile = "tablet";
+      files = {
+        opencloud = {
+          serverUrl = "https://cloud.attodao.cc";
+          syncMode = "selective";
+          cacheLimitMiB = 4096;
+        };
+        sync = {
+          enable = true;
+          intervalSec = 45;
+        };
+      };
+    };
+  };
 in
 {
   module-eval-tablet =
@@ -3717,6 +3735,62 @@ in
         export PYTHONDONTWRITEBYTECODE=1
         export PALE_FLINT_REQUIRE_7ZZ=1
         python3 "${self}/tests/python/test_files_fs_archive.py" -v
+
+        touch "$out"
+      '';
+
+  wave-f2-files-remote-sync =
+    assert filesSyncHm.config.systemd.user.services ? pale-flint-files-sync;
+    assert lib.elem "network-online.target"
+      filesSyncHm.config.systemd.user.services.pale-flint-files-sync.Unit.After;
+    assert
+      filesSyncHm.config.systemd.user.services.pale-flint-files-sync.Unit.StartLimitIntervalSec == 60;
+    assert filesSyncHm.config.systemd.user.services.pale-flint-files-sync.Unit.StartLimitBurst == 5;
+    assert filesSyncHm.config.systemd.user.services.pale-flint-files-sync.Service ? ExecStartPre;
+    assert lib.hasInfix "--interval-sec 45"
+      filesSyncHm.config.systemd.user.services.pale-flint-files-sync.Service.ExecStart;
+    pkgs.runCommand "pale-flint-wave-f2-files-remote-sync"
+      {
+        nativeBuildInputs = [
+          pkgs.python3
+          pkgs.jq
+          pkgs.coreutils
+        ];
+      }
+      ''
+        set -euo pipefail
+
+        # 1. Wave F2 helpers are executable and pass py_compile.
+        for h in files-remote files-opencloud files-sync; do
+          test -x "${self}/helpers/$h"
+        done
+        python3 - "${self}/helpers/files-remote" "$TMPDIR/files-remote.pyc" \
+          "${self}/helpers/files-opencloud" "$TMPDIR/files-opencloud.pyc" \
+          "${self}/helpers/files-sync" "$TMPDIR/files-sync.pyc" <<'PY'
+        import py_compile, sys
+        for i in range(1, len(sys.argv), 2):
+            py_compile.compile(sys.argv[i], cfile=sys.argv[i + 1], doraise=True)
+        PY
+
+        # 2. Packaged derivation ships all 5 pale-flint-files-* wrapped helpers.
+        pkg="${self.packages.${system}.default}"
+        for bin in pale-flint-files-fs pale-flint-files-archive pale-flint-files-remote pale-flint-files-opencloud pale-flint-files-sync; do
+          test -x "$pkg/bin/$bin"
+        done
+
+        # 3. HM config.json serializes programs.pale-flint.files.* cleanly.
+        cfg="${filesSyncHm.config.xdg.configFile."pale-flint/config.json".source}"
+        jq -e '
+          .files.opencloud.serverUrl == "https://cloud.attodao.cc" and
+          .files.opencloud.syncMode == "selective" and
+          .files.opencloud.cacheLimitMiB == 4096 and
+          .files.sync.enable == true and
+          .files.sync.intervalSec == 45
+        ' "$cfg" > /dev/null
+
+        # 4. Run full mock OIDC/LibreGraph/WebDAV + SFTP/SMB shim + sync/conflict test suite.
+        export PYTHONDONTWRITEBYTECODE=1
+        python3 "${self}/tests/python/test_files_remote_opencloud.py" -v
 
         touch "$out"
       '';

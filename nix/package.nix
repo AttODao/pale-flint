@@ -27,6 +27,18 @@
   procps ? null,
   systemd ? null,
   polkit ? null,
+  _7zz,
+  libarchive,
+  zstd,
+  gnutar,
+  gzip,
+  xz,
+  bzip2,
+  openssh,
+  samba,
+  libsecret,
+  udisks2,
+  xdg-utils,
   nerd-fonts,
   writeText,
 }:
@@ -241,6 +253,67 @@ let
       ]
       ++ lib.optional (systemd != null) systemd
       ++ lib.optional (polkit != null) polkit;
+    }
+    {
+      name = "pale-flint-files-fs";
+      src = "helpers/files-fs";
+      interpreter = "${python3}/bin/python3";
+      origShebang = "#!/usr/bin/env python3";
+      path = [
+        coreutils
+        findutils
+        udisks2
+        xdg-utils
+      ];
+    }
+    {
+      name = "pale-flint-files-archive";
+      src = "helpers/files-archive";
+      interpreter = "${python3}/bin/python3";
+      origShebang = "#!/usr/bin/env python3";
+      path = [
+        _7zz
+        libarchive
+        zstd
+        gnutar
+        gzip
+        xz
+        bzip2
+        coreutils
+      ];
+    }
+    {
+      name = "pale-flint-files-remote";
+      src = "helpers/files-remote";
+      interpreter = "${python3}/bin/python3";
+      origShebang = "#!/usr/bin/env python3";
+      path = [
+        openssh
+        samba
+        libsecret
+        coreutils
+      ];
+    }
+    {
+      name = "pale-flint-files-opencloud";
+      src = "helpers/files-opencloud";
+      interpreter = "${python3}/bin/python3";
+      origShebang = "#!/usr/bin/env python3";
+      path = [
+        libsecret
+        xdg-utils
+        coreutils
+      ];
+    }
+    {
+      name = "pale-flint-files-sync";
+      src = "helpers/files-sync";
+      interpreter = "${python3}/bin/python3";
+      origShebang = "#!/usr/bin/env python3";
+      path = [
+        libsecret
+        coreutils
+      ];
     }
   ];
 
