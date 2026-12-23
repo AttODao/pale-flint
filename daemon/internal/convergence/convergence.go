@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"git.attodao.cc/AttODao/pale-flint/daemon/internal/server"
 	"golang.org/x/sys/unix"
@@ -242,7 +243,7 @@ func (w *Watcher) Run(ctx context.Context) {
 	w.mu.Unlock()
 	w.srv.Publish("convergence", initial, true)
 
-	fd, err := unix.Socket(unix.AF_NETLINK, unix.SOCK_RAW|unix.SOCK_CLOEXEC, unix.NETLINK_KOBJECT_UEVENT)
+	fd, err := unix.Socket(unix.AF_NETLINK, unix.SOCK_RAW|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK, unix.NETLINK_KOBJECT_UEVENT)
 	if err != nil {
 		return
 	}
@@ -254,20 +255,23 @@ func (w *Watcher) Run(ctx context.Context) {
 		return
 	}
 
+	// Register non-blocking netlink fd with Go's runtime epoll netpoller so
+	// SetReadDeadline + Close wakes Read immediately on SIGTERM/context cancel.
+	f := os.NewFile(uintptr(fd), "netlink-uevent")
+	defer f.Close()
+
 	go func() {
 		<-ctx.Done()
-		_ = unix.Close(fd)
+		_ = f.SetReadDeadline(time.Now())
+		_ = f.Close()
 	}()
 
 	buf := make([]byte, 8192)
 	for {
-		n, _, err := unix.Recvfrom(fd, buf, 0)
+		n, err := f.Read(buf)
 		if err != nil {
 			if ctx.Err() != nil {
 				return
-			}
-			if err == unix.EINTR {
-				continue
 			}
 			return
 		}

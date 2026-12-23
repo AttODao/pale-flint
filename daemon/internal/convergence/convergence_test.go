@@ -2,9 +2,13 @@
 package convergence
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"git.attodao.cc/AttODao/pale-flint/daemon/internal/server"
 )
 
 func writeInputDev(t *testing.T, root, id, name, keyMask, relMask string) {
@@ -67,5 +71,23 @@ func TestIsInputHotplugUevent(t *testing.T) {
 	usbOther := []byte("add@/devices/pci0000/usb1\x00ACTION=add\x00SUBSYSTEM=usb\x00")
 	if IsInputHotplugUevent(usbOther) {
 		t.Fatalf("expected usb uevent not to match")
+	}
+}
+
+func TestWatcherShutdownOnCancel(t *testing.T) {
+	srv := server.New(filepath.Join(t.TempDir(), "test.sock"))
+	w := New(srv, t.TempDir())
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		w.Run(ctx)
+	}()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(1 * time.Second):
+		t.Fatalf("convergence watcher did not exit promptly after context cancel")
 	}
 }
