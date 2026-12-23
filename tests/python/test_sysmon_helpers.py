@@ -555,6 +555,260 @@ class SysmonCleanupTests(unittest.TestCase):
         self.assertEqual(emitted[-1].get("event"), "summary")
         self.assertTrue(emitted[-1].get("cancelled"))
 
+    def _load_cleanup_mod(self):
+        import importlib.machinery
+        import importlib.util
+
+        loader = importlib.machinery.SourceFileLoader("sysmon_cleanup_mod_ext", str(CLEANUP_BIN))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        assert spec is not None
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        return mod
+
+    def _probe_sandbox_args(self) -> list[str]:
+        proc_dir = self.root / "proc"
+        sys_dir = self.root / "sys"
+        proc_dir.mkdir(parents=True, exist_ok=True)
+        sys_dir.mkdir(parents=True, exist_ok=True)
+        return [
+            "--proc-root",
+            str(proc_dir),
+            "--sys-root",
+            str(sys_dir),
+            "--home",
+            str(self.home),
+            "--root-prefix",
+            str(self.root),
+        ]
+
+    def test_nix_gc_single_and_multi_gen_older_than_cutoff_matches_nix_semantics(self) -> None:
+        prof_dir = self.root / "nix/var/nix/profiles"
+        prof_dir.mkdir(parents=True)
+        run_dir = self.root / "run"
+        run_dir.mkdir(parents=True)
+
+        # Case A: Single generation older than cutoff (e.g. attopad system-11-link + recent 12, 70)
+        for gen, age in ((11, 45), (12, 3), (70, 1)):
+            link = prof_dir / f"system-{gen}-link"
+            os.symlink(f"/nix/store/hash-gen-{gen}", link)
+            ts = time.time() - age * 86400
+            os.utime(link, (ts, ts), follow_symlinks=False)
+        os.symlink("system-70-link", prof_dir / "system")
+        os.symlink("/nix/store/hash-gen-70", run_dir / "current-system")
+        os.symlink("/nix/store/hash-gen-70", run_dir / "booted-system")
+
+        for policy in ("7d", "14d"):
+            rc, scan = run_probe(["cleanup-scan", "--nix-policy", policy, *self._probe_sandbox_args()])
+            self.assertEqual(rc, 0)
+            nix_item = next(i for i in scan["items"] if i["id"] == "nixGc")
+            self.assertEqual(nix_item["itemCount"], 0, f"policy={policy} should keep single older gen")
+            self.assertEqual(nix_item["estimatedBytes"], 0)
+
+        rc_exec, evs_exec = run_cleanup(
+            ["--items", "nixGc", "--nix-policy", "7d", "--execute", *self._sandbox_args()]
+        )
+        self.assertEqual(rc_exec, 0)
+        done_ev = next(e for e in evs_exec if e.get("event") == "item_done" and e.get("id") == "nixGc")
+        self.assertEqual(done_ev["deletedCount"], 0)
+        self.assertTrue((prof_dir / "system-11-link").is_symlink())
+
+        # Case B: Multiple generations older than cutoff (30d, 20d, 10d + recent 1d)
+        for p in list(prof_dir.iterdir()):
+            p.unlink()
+        for p in list(run_dir.iterdir()):
+            p.unlink()
+        for gen, age in ((1, 30), (2, 20), (3, 10), (4, 1)):
+            link = prof_dir / f"system-{gen}-link"
+            os.symlink(f"/nix/store/hash-gen-{gen}", link)
+            ts = time.time() - age * 86400
+            os.utime(link, (ts, ts), follow_symlinks=False)
+        os.symlink("system-4-link", prof_dir / "system")
+        os.symlink("/nix/store/hash-gen-4", run_dir / "current-system")
+        os.symlink("/nix/store/hash-gen-4", run_dir / "booted-system")
+
+        # 14d policy: gens 1 (30d) and 2 (20d) are older -> 1 deletable (gen 1), gen 2 preserved
+        rc14, scan14 = run_probe(["cleanup-scan", "--nix-policy", "14d", *self._probe_sandbox_args()])
+        self.assertEqual(rc14, 0)
+        nix14 = next(i for i in scan14["items"] if i["id"] == "nixGc")
+        self.assertEqual(nix14["itemCount"], 1)
+
+        # 7d policy: gens 1, 2, 3 are older -> 2 deletable (gens 1 & 2), gen 3 boundary preserved
+        rc7, scan7 = run_probe(["cleanup-scan", "--nix-policy", "7d", *self._probe_sandbox_args()])
+        self.assertEqual(rc7, 0)
+        nix7 = next(i for i in scan7["items"] if i["id"] == "nixGc")
+        self.assertEqual(nix7["itemCount"], 2)
+        self.assertEqual(nix7["estimatedBytes"], 2 * 256 * 1024 * 1024)
+
+        # Execute sandbox 7d cleanup, then rescan -> must report 0 deletable (0 B)
+        rc_clean, evs_clean = run_cleanup(
+            ["--items", "nixGc", "--nix-policy", "7d", "--execute", *self._sandbox_args()]
+        )
+        self.assertEqual(rc_clean, 0)
+        done7 = next(e for e in evs_clean if e.get("event") == "item_done" and e.get("id") == "nixGc")
+        self.assertEqual(done7["deletedCount"], 2)
+        self.assertFalse((prof_dir / "system-1-link").is_symlink())
+        self.assertFalse((prof_dir / "system-2-link").is_symlink())
+        self.assertTrue((prof_dir / "system-3-link").is_symlink())
+        self.assertTrue((prof_dir / "system-4-link").is_symlink())
+
+        rc_after, scan_after = run_probe(["cleanup-scan", "--nix-policy", "7d", *self._probe_sandbox_args()])
+        self.assertEqual(rc_after, 0)
+        nix_after = next(i for i in scan_after["items"] if i["id"] == "nixGc")
+        self.assertEqual(nix_after["itemCount"], 0)
+        self.assertEqual(nix_after["estimatedBytes"], 0)
+
+    def test_nix_gc_realpath_booted_system_protection(self) -> None:
+        prof_dir = self.root / "nix/var/nix/profiles"
+        prof_dir.mkdir(parents=True)
+        run_dir = self.root / "run"
+        run_dir.mkdir(parents=True)
+
+        # Real NixOS layout: /run/booted-system -> /nix/store/<hash>-nixos-system-booted
+        # matching system-5-link -> /nix/store/<hash>-nixos-system-booted (no system-N-link in readlink)
+        for gen, age in ((4, 40), (5, 30), (6, 20), (8, 3), (9, 2), (10, 1)):
+            link = prof_dir / f"system-{gen}-link"
+            os.symlink(f"/nix/store/abc{gen}-nixos-system", link)
+            ts = time.time() - age * 86400
+            os.utime(link, (ts, ts), follow_symlinks=False)
+        os.symlink("system-10-link", prof_dir / "system")
+        os.symlink("/nix/store/abc10-nixos-system", run_dir / "current-system")
+        os.symlink("/nix/store/abc5-nixos-system", run_dir / "booted-system")
+
+        # Under keep3: gens 8, 9, 10 kept by recency + gen 5 protected via realpath -> only 4 and 6 deletable
+        rc_k3, scan_k3 = run_probe(["cleanup-scan", "--nix-policy", "keep3", *self._probe_sandbox_args()])
+        self.assertEqual(rc_k3, 0)
+        nix_k3 = next(i for i in scan_k3["items"] if i["id"] == "nixGc")
+        self.assertEqual(nix_k3["itemCount"], 2)
+
+        # Under 7d: older_than_cutoff=[4, 5, 6], [:-1]=[4, 5], excluding booted gen 5 -> only gen 4 deletable
+        rc_7d, scan_7d = run_probe(["cleanup-scan", "--nix-policy", "7d", *self._probe_sandbox_args()])
+        self.assertEqual(rc_7d, 0)
+        nix_7d = next(i for i in scan_7d["items"] if i["id"] == "nixGc")
+        self.assertEqual(nix_7d["itemCount"], 1)
+
+        # Sandbox keep3 cleanup must preserve booted gen 5
+        rc_exec, _ = run_cleanup(["--items", "nixGc", "--nix-policy", "keep3", "--execute", *self._sandbox_args()])
+        self.assertEqual(rc_exec, 0)
+        self.assertFalse((prof_dir / "system-4-link").is_symlink())
+        self.assertTrue((prof_dir / "system-5-link").is_symlink())
+        self.assertFalse((prof_dir / "system-6-link").is_symlink())
+        self.assertTrue((prof_dir / "system-8-link").is_symlink())
+        self.assertTrue((prof_dir / "system-9-link").is_symlink())
+        self.assertTrue((prof_dir / "system-10-link").is_symlink())
+
+    def test_target_user_uid_and_coredump_polkit_and_cmd_env_and_freed_bytes(self) -> None:
+        from unittest import mock
+
+        mod = self._load_cleanup_mod()
+        ctx = mod.CleanupContext(home_dir=str(self.home), root_prefix=str(self.root))
+
+        # 1. _target_user_uid under mocked root (pkexec)
+        with mock.patch.object(mod.os, "getuid", return_value=0):
+            with mock.patch.dict(mod.os.environ, {"PKEXEC_UID": "1000"}, clear=False):
+                self.assertEqual(mod._target_user_uid(ctx), 1000)
+
+            real_stat = os.stat
+
+            def stat_uid(uid_val: int):
+                def _inner(p, *a, **kw):
+                    st = real_stat(p, *a, **kw)
+                    return os.stat_result((st.st_mode, st.st_ino, st.st_dev, st.st_nlink, uid_val, *st[5:]))
+
+                return _inner
+
+            with (
+                mock.patch.dict(mod.os.environ, {"PKEXEC_UID": ""}, clear=False),
+                mock.patch.object(mod.os, "stat", side_effect=stat_uid(1001)),
+            ):
+                self.assertEqual(mod._target_user_uid(ctx), 1001)
+
+            with (
+                mock.patch.dict(mod.os.environ, {"PKEXEC_UID": "not-a-uid"}, clear=False),
+                mock.patch.object(mod.os, "stat", side_effect=stat_uid(0)),
+            ):
+                self.assertEqual(mod._target_user_uid(ctx), 0)
+
+        with mock.patch.object(mod.os, "getuid", return_value=1042):
+            self.assertEqual(mod._target_user_uid(ctx), 1042)
+
+        # 2. _coredump_needs_polkit: empty dir -> False, non-empty -> True
+        cd_dir = self.root / "var/lib/systemd/coredump"
+        cd_dir.mkdir(parents=True)
+        self.assertFalse(mod._coredump_needs_polkit(ctx))
+        write_bytes(cd_dir / "core.1", b"x")
+        self.assertTrue(mod._coredump_needs_polkit(ctx))
+
+        # 3. _system_cmd_env ensures NixOS system dirs and C locale
+        env = mod._system_cmd_env({"PATH": "/usr/bin", "LANG": "ja_JP.UTF-8", "LC_ALL": "ja_JP.UTF-8"})
+        self.assertEqual(env["LC_ALL"], "C")
+        self.assertEqual(env["LANG"], "C")
+        parts = env["PATH"].split(os.pathsep)
+        self.assertIn("/run/current-system/sw/bin", parts)
+        self.assertIn("/nix/var/nix/profiles/default/bin", parts)
+
+        # 4. _parse_freed_bytes across nix-collect-garbage, journalctl, nix-store --optimise
+        self.assertEqual(
+            mod._parse_freed_bytes("123 store paths deleted, 456.78 MiB freed\n"),
+            int(round(456.78 * 1024**2)),
+        )
+        self.assertEqual(
+            mod._parse_freed_bytes("12 store paths deleted, 1.50 GiB freed\n"),
+            int(round(1.50 * 1024**3)),
+        )
+        self.assertEqual(
+            mod._parse_freed_bytes("5 store paths deleted, 512.00 KiB freed\n"),
+            512 * 1024,
+        )
+        self.assertEqual(
+            mod._parse_freed_bytes("1 store paths deleted, 1024 B freed\n"),
+            1024,
+        )
+        self.assertEqual(
+            mod._parse_freed_bytes(
+                "Deleted archived journal /var/log/journal/abc/sys@1.journal (8.0M).\n"
+                "Vacuuming done, freed 42.3M of archived journals from /var/log/journal/abc.\n"
+            ),
+            int(round(42.3 * 1024**2)),
+        )
+        self.assertEqual(
+            mod._parse_freed_bytes("Vacuuming done, freed 1.5G of archived journals.\n"),
+            int(round(1.5 * 1024**3)),
+        )
+        self.assertEqual(
+            mod._parse_freed_bytes("Vacuuming done, freed 256.0K of archived journals.\n"),
+            256 * 1024,
+        )
+        self.assertEqual(
+            mod._parse_freed_bytes("Vacuuming done, freed 0B of archived journals.\n"),
+            0,
+        )
+        self.assertEqual(
+            mod._parse_freed_bytes("12.34 MiB freed by hard-linking 567 files\n"),
+            int(round(12.34 * 1024**2)),
+        )
+
+        # 5. Real-host _exec_nix_gc / _exec_journal / _exec_nix_optimise report parsed freedBytes
+        host_ctx = mod.CleanupContext(home_dir=str(self.home), root_prefix="")
+        fake_gc_proc = mock.Mock(returncode=0, stdout="7 store paths deleted, 10.00 MiB freed\n", stderr="")
+        with (
+            mock.patch.object(mod, "_find_system_cmd", return_value="/run/current-system/sw/bin/nix-collect-garbage"),
+            mock.patch.object(mod.subprocess, "run", return_value=fake_gc_proc) as run_mock,
+        ):
+            freed, count, _ = mod._exec_nix_gc(host_ctx, "7d")
+            self.assertEqual(freed, 10 * 1024**2)
+            self.assertEqual(count, 7)
+            self.assertEqual(run_mock.call_args.kwargs["env"]["LC_ALL"], "C")
+
+        fake_opt_proc = mock.Mock(returncode=0, stdout="2.50 MiB freed by hard-linking 15 files\n", stderr="")
+        with (
+            mock.patch.object(mod, "_find_system_cmd", return_value="/run/current-system/sw/bin/nix-store"),
+            mock.patch.object(mod.subprocess, "run", return_value=fake_opt_proc),
+        ):
+            freed, count, _ = mod._exec_nix_optimise(host_ctx)
+            self.assertEqual(freed, int(round(2.5 * 1024**2)))
+            self.assertEqual(count, 15)
+
 
 if __name__ == "__main__":
     unittest.main()

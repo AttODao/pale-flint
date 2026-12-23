@@ -1076,6 +1076,7 @@ def _scan_nix_generations(ctx: ProbeContext, policy: str, now: float) -> tuple[b
         return False, 0, 0
 
     active_gens: set[int] = set()
+    active_targets: set[str] = set()
     for active_link in (
         ctx.rooted("/nix/var/nix/profiles/system"),
         ctx.rooted("/run/current-system"),
@@ -1086,6 +1087,9 @@ def _scan_nix_generations(ctx: ProbeContext, policy: str, now: float) -> tuple[b
             m = _GEN_RE.search(target)
             if m:
                 active_gens.add(int(m.group(1)))
+            real_target = os.path.realpath(active_link)
+            if real_target:
+                active_targets.add(real_target)
         except OSError:
             pass
 
@@ -1095,6 +1099,12 @@ def _scan_nix_generations(ctx: ProbeContext, policy: str, now: float) -> tuple[b
         if not m:
             continue
         gen_num = int(m.group(1))
+        if active_targets:
+            try:
+                if os.path.realpath(link) in active_targets:
+                    active_gens.add(gen_num)
+            except OSError:
+                pass
         try:
             mtime = os.lstat(link).st_mtime
         except OSError:
@@ -1109,7 +1119,9 @@ def _scan_nix_generations(ctx: ProbeContext, policy: str, now: float) -> tuple[b
     else:
         days = 14 if policy == "14d" else 7
         cutoff = now - days * 86400
-        old_gens = [g for g in gens if g[0] not in active_gens and g[1] < cutoff]
+        # Match Nix deleteGenerationsOlderThan: keep the newest generation older than cutoff
+        older_than_cutoff = [g for g in gens if g[1] < cutoff]
+        old_gens = [g for g in older_than_cutoff[:-1] if g[0] not in active_gens]
 
     # Conservative estimate per old generation if real store diff isn't computed
     est_bytes = len(old_gens) * 256 * 1024 * 1024

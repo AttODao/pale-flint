@@ -287,6 +287,111 @@ def _find_system_cmd(
     return None
 
 
+SYSTEM_PATH_DIRS = (
+    "/run/current-system/sw/bin",
+    "/nix/var/nix/profiles/default/bin",
+)
+
+_UNIT_MULTIPLIERS: dict[str, int] = {
+    "b": 1,
+    "byte": 1,
+    "bytes": 1,
+    "k": 1024,
+    "kb": 1024,
+    "kib": 1024,
+    "m": 1024**2,
+    "mb": 1024**2,
+    "mib": 1024**2,
+    "g": 1024**3,
+    "gb": 1024**3,
+    "gib": 1024**3,
+    "t": 1024**4,
+    "tb": 1024**4,
+    "tib": 1024**4,
+}
+
+_FREED_PATTERNS = (
+    re.compile(r"(\d+(?:\.\d+)?)\s*(TiB|GiB|MiB|KiB|TB|GB|MB|KB|bytes?|T|G|M|K|B)\s+freed\b", re.IGNORECASE),
+    re.compile(r"\bfreed\s+(\d+(?:\.\d+)?)\s*(TiB|GiB|MiB|KiB|TB|GB|MB|KB|bytes?|T|G|M|K|B)\b", re.IGNORECASE),
+)
+
+
+def _system_cmd_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
+    """Build subprocess env with NixOS system PATH entries and C locale for deterministic parsing."""
+    env = dict(os.environ if base_env is None else base_env)
+    path_parts = [p for p in env.get("PATH", "").split(os.pathsep) if p]
+    for d in SYSTEM_PATH_DIRS:
+        if d not in path_parts:
+            path_parts.append(d)
+    env["PATH"] = os.pathsep.join(path_parts)
+    env["LC_ALL"] = "C"
+    env["LANG"] = "C"
+    return env
+
+
+def _parse_freed_bytes(text: str) -> int:
+    """Parse total freed bytes from nix-collect-garbage, journalctl, or nix-store --optimise output."""
+    if not text:
+        return 0
+    total = 0
+    for line in text.splitlines():
+        for pat in _FREED_PATTERNS:
+            m = pat.search(line)
+            if m:
+                try:
+                    value = float(m.group(1))
+                    unit = m.group(2).lower()
+                    mult = _UNIT_MULTIPLIERS.get(unit, 1)
+                    total += max(0, int(round(value * mult)))
+                except (ValueError, KeyError):
+                    pass
+                break
+    return total
+
+
+def _target_user_uid(ctx: CleanupContext) -> int:
+    """Resolve the invoking user's UID even when running as root under pkexec."""
+    uid = os.getuid()
+    if uid != 0:
+        return uid
+    pkexec_uid = os.environ.get("PKEXEC_UID", "").strip()
+    if pkexec_uid:
+        try:
+            parsed = int(pkexec_uid)
+            if parsed >= 0:
+                return parsed
+        except ValueError:
+            pass
+    if ctx.home_dir:
+        try:
+            home_uid = os.stat(ctx.home_dir).st_uid
+            if home_uid != 0:
+                return home_uid
+        except OSError:
+            pass
+    return 0
+
+
+def _coredump_needs_polkit(ctx: CleanupContext) -> bool:
+    """Return True iff /var/lib/systemd/coredump has entries or cannot be accessed unprivileged."""
+    cd_dir = ctx.rooted("/var/lib/systemd/coredump")
+    if os.path.islink(cd_dir) or not os.path.exists(cd_dir):
+        return False
+    if not os.path.isdir(cd_dir):
+        return False
+    try:
+        with os.scandir(cd_dir) as it:
+            return any(True for _ in it)
+    except OSError:
+        return True
+
+
+def _item_needs_polkit(ctx: CleanupContext, item_id: str) -> bool:
+    if item_id == "coredump":
+        return _coredump_needs_polkit(ctx)
+    return item_id in PRIVILEGED_ITEMS
+
+
 def _is_pkexec_auth_cancelled(rc: int, stderr_text: str) -> bool:
     if rc == 126:
         return True
@@ -306,7 +411,7 @@ def _nix_gc_commands(policy: str) -> list[list[str]]:
 
 
 def _describe_dry_run(ctx: CleanupContext, item_id: str, nix_policy: str, download_files: list[str] | None) -> dict[str, Any]:
-    needs_polkit = item_id in PRIVILEGED_ITEMS
+    needs_polkit = _item_needs_polkit(ctx, item_id)
     commands: list[str] = []
     targets: list[str] = []
     est_bytes = 0
@@ -449,7 +554,7 @@ def _exec_coredump(ctx: CleanupContext) -> tuple[int, int, str]:
     tmp_dir = ctx.rooted("/tmp")
     if os.path.isdir(tmp_dir) and not os.path.islink(tmp_dir):
         tmp_real = os.path.realpath(tmp_dir)
-        my_uid = os.getuid()
+        my_uid = _target_user_uid(ctx)
         cutoff = time.time() - TMP_OLD_DAYS * 86400
         try:
             for entry in os.scandir(tmp_dir):
@@ -485,6 +590,7 @@ def _exec_nix_gc(ctx: CleanupContext, nix_policy: str) -> tuple[int, int, str]:
         if not os.path.isdir(profiles_dir):
             return 0, 0, "Sandbox Nix profiles absent"
         protected: set[int] = set()
+        active_targets: set[str] = set()
         for active_link in (
             ctx.rooted("/nix/var/nix/profiles/system"),
             ctx.rooted("/run/current-system"),
@@ -495,6 +601,9 @@ def _exec_nix_gc(ctx: CleanupContext, nix_policy: str) -> tuple[int, int, str]:
                 m = _GEN_RE.search(target)
                 if m:
                     protected.add(int(m.group(1)))
+                real_target = os.path.realpath(active_link)
+                if real_target:
+                    active_targets.add(real_target)
             except OSError:
                 pass
 
@@ -503,11 +612,18 @@ def _exec_nix_gc(ctx: CleanupContext, nix_policy: str) -> tuple[int, int, str]:
             m = _GEN_RE.search(os.path.basename(link))
             if not m:
                 continue
+            gen_num = int(m.group(1))
+            if active_targets:
+                try:
+                    if os.path.realpath(link) in active_targets:
+                        protected.add(gen_num)
+                except OSError:
+                    pass
             try:
                 mtime = os.lstat(link).st_mtime
             except OSError:
                 mtime = time.time()
-            gens.append((int(m.group(1)), mtime, link))
+            gens.append((gen_num, mtime, link))
 
         gens.sort(key=lambda g: g[0])
         to_remove: list[tuple[int, float, str]] = []
@@ -517,7 +633,9 @@ def _exec_nix_gc(ctx: CleanupContext, nix_policy: str) -> tuple[int, int, str]:
         else:
             days = 14 if nix_policy == "14d" else 7
             cutoff = time.time() - days * 86400
-            to_remove = [g for g in gens if g[0] not in protected and g[1] < cutoff]
+            # Match Nix deleteGenerationsOlderThan: keep the newest generation older than cutoff
+            older_than_cutoff = [g for g in gens if g[1] < cutoff]
+            to_remove = [g for g in older_than_cutoff[:-1] if g[0] not in protected]
 
         removed = 0
         for _, _, link in to_remove:
@@ -529,14 +647,22 @@ def _exec_nix_gc(ctx: CleanupContext, nix_policy: str) -> tuple[int, int, str]:
         return 0, removed, f"Sandbox Nix GC ({nix_policy}) removed {removed} old generations"
 
     # Real host mode: strictly allowlisted argv, never shell=True
+    env = _system_cmd_env()
+    freed_total = 0
+    deleted_total = 0
     for cmd in _nix_gc_commands(nix_policy):
         resolved = _find_system_cmd(cmd[0])
         if resolved is None:
             raise RuntimeError(f"Required command not found: {cmd[0]}")
-        proc = subprocess.run([resolved, *cmd[1:]], capture_output=True, text=True, check=False)
+        proc = subprocess.run([resolved, *cmd[1:]], capture_output=True, text=True, env=env, check=False)
         if proc.returncode != 0:
             raise RuntimeError((proc.stderr or proc.stdout or f"{cmd[0]} failed").strip())
-    return 0, 1, f"Completed Nix GC ({nix_policy})"
+        combined = f"{proc.stdout}\n{proc.stderr}"
+        freed_total += _parse_freed_bytes(combined)
+        m_del = re.search(r"(\d+)\s+store paths deleted", combined)
+        if m_del:
+            deleted_total += int(m_del.group(1))
+    return freed_total, deleted_total, f"Completed Nix GC ({nix_policy})"
 
 
 def _exec_journal(ctx: CleanupContext) -> tuple[int, int, str]:
@@ -573,10 +699,30 @@ def _exec_journal(ctx: CleanupContext) -> tuple[int, int, str]:
     journalctl_bin = _find_system_cmd("journalctl")
     if journalctl_bin is None:
         raise RuntimeError("journalctl not found")
-    proc = subprocess.run([journalctl_bin, "--vacuum-size=100M"], capture_output=True, text=True, check=False)
+    j_dir = ctx.rooted("/var/log/journal")
+    before_bytes = (
+        _dir_size_safe(os.path.realpath(j_dir), j_dir)
+        if os.path.isdir(j_dir) and not os.path.islink(j_dir)
+        else 0
+    )
+    proc = subprocess.run(
+        [journalctl_bin, "--vacuum-size=100M"],
+        capture_output=True,
+        text=True,
+        env=_system_cmd_env(),
+        check=False,
+    )
     if proc.returncode != 0:
         raise RuntimeError((proc.stderr or proc.stdout or "journalctl failed").strip())
-    return 0, 1, "Vacuumed systemd journal to 100M"
+    combined = f"{proc.stdout}\n{proc.stderr}"
+    freed = _parse_freed_bytes(combined)
+    if freed == 0 and before_bytes > 0 and os.path.isdir(j_dir) and not os.path.islink(j_dir):
+        after_bytes = _dir_size_safe(os.path.realpath(j_dir), j_dir)
+        freed = max(0, before_bytes - after_bytes)
+    deleted = len(re.findall(r"^Deleted archived journal\b", combined, re.MULTILINE))
+    if deleted == 0 and freed > 0:
+        deleted = 1
+    return freed, deleted, "Vacuumed systemd journal to 100M"
 
 
 def _exec_nix_optimise(ctx: CleanupContext) -> tuple[int, int, str]:
@@ -585,10 +731,20 @@ def _exec_nix_optimise(ctx: CleanupContext) -> tuple[int, int, str]:
     nix_store_bin = _find_system_cmd("nix-store")
     if nix_store_bin is None:
         raise RuntimeError("nix-store not found")
-    proc = subprocess.run([nix_store_bin, "--optimise"], capture_output=True, text=True, check=False)
+    proc = subprocess.run(
+        [nix_store_bin, "--optimise"],
+        capture_output=True,
+        text=True,
+        env=_system_cmd_env(),
+        check=False,
+    )
     if proc.returncode != 0:
         raise RuntimeError((proc.stderr or proc.stdout or "nix-store --optimise failed").strip())
-    return 0, 1, "Completed nix-store --optimise"
+    combined = f"{proc.stdout}\n{proc.stderr}"
+    freed = _parse_freed_bytes(combined)
+    m_hl = re.search(r"hard-linking\s+(\d+)\s+files?", combined)
+    deleted = int(m_hl.group(1)) if m_hl else (1 if freed > 0 else 0)
+    return freed, deleted, "Completed nix-store --optimise"
 
 
 def _exec_droid_cache(ctx: CleanupContext) -> tuple[int, int, str]:
@@ -782,8 +938,8 @@ def main(argv: list[str] | None = None) -> int:
     total_freed = 0
 
     need_pkexec = (not ctx.sandbox_mode) and (not args.privileged_batch) and (os.geteuid() != 0)
-    local_items = [i for i in items if not (need_pkexec and i in PRIVILEGED_ITEMS)]
-    priv_items = [i for i in items if (need_pkexec and i in PRIVILEGED_ITEMS)]
+    local_items = [i for i in items if not (need_pkexec and _item_needs_polkit(ctx, i))]
+    priv_items = [i for i in items if (need_pkexec and _item_needs_polkit(ctx, i))]
 
     for item_id in local_items:
         emit({"event": "item_start", "id": item_id})
