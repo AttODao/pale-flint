@@ -14,6 +14,15 @@ Scope {
     id: root
 
     property bool active: true
+    property var daemonClient: null
+    readonly property bool _hasHelperOverride:
+        String(Quickshell.env("PALE_FLINT_FILES_FS_BIN") || "").trim().length > 0
+        || String(Quickshell.env("PALE_FLINT_FILES_ARCHIVE_BIN") || "").trim().length > 0
+        || String(Quickshell.env("PALE_FLINT_FILES_REMOTE_BIN") || "").trim().length > 0
+        || String(Quickshell.env("PALE_FLINT_FILES_OPENCLOUD_BIN") || "").trim().length > 0
+        || String(Quickshell.env("PALE_FLINT_FILES_SYNC_BIN") || "").trim().length > 0
+    readonly property bool _useDaemon: !!root.daemonClient && !!root.daemonClient.connected && !root._hasHelperOverride
+    property var _daemonJobCallbacks: ({})
 
     // Navigation & Tabs
     property var tabs: []
@@ -159,9 +168,7 @@ Scope {
         Component.onCompleted: root._reloadSyncState()
     }
 
-    function _reloadSyncState() {
-        if (!root._syncStatePath) return;
-        const data = FileIO.readJson(root._syncStatePath);
+    function _applySyncState(data) {
         if (!data || typeof data !== "object") return;
         root.syncStatus = data;
         root.syncDaemonRunning = !!data.daemonRunning;
@@ -174,6 +181,51 @@ Scope {
         }
         if (ListUtil.isListLike(data.recentJobs)) {
             root._daemonRecentJobs = ListUtil.toArray(data.recentJobs);
+        }
+    }
+
+    function _reloadSyncState() {
+        if (!root._syncStatePath) return;
+        const data = FileIO.readJson(root._syncStatePath);
+        _applySyncState(data);
+    }
+
+    Connections {
+        target: root.daemonClient
+        enabled: !!root.daemonClient
+
+        function onEventReceived(topic, data) {
+            if (topic === "files.sync_state") {
+                root._applySyncState(data);
+                return;
+            }
+            if (topic === "files.job" && data && typeof data === "object") {
+                const jobId = String(data.jobId || "");
+                if (!jobId) return;
+                const evName = String(data.event || "");
+                if (evName === "progress" || evName === "start") {
+                    root._updateJobFromEvent(jobId, data);
+                } else if (evName === "done" || evName === "error") {
+                    const ok = evName === "done" && data.ok !== false;
+                    root._finishJob(jobId, ok);
+                    const cb = root._daemonJobCallbacks[jobId];
+                    if (typeof cb === "function") {
+                        const next = Object.assign({}, root._daemonJobCallbacks);
+                        delete next[jobId];
+                        root._daemonJobCallbacks = next;
+                        cb(ok, data);
+                    }
+                }
+            }
+        }
+
+        function onConnectedChangedTo(isConnected) {
+            if (isConnected && root.active) {
+                root.refreshPlaces();
+                root.refreshBookmarks();
+                root.refreshSshHosts();
+                root.refreshOpencloudSpaces();
+            }
         }
     }
 
@@ -470,17 +522,105 @@ Scope {
 
     // ==================== DIRECTORY & ARCHIVE LISTING ====================
 
+    function _applyListResult(isSec, parsed, failed) {
+        if (isSec) root.secondaryLoading = false;
+        else root.loading = false;
+        if (parsed && parsed.ok) {
+            const ents = ListUtil.toArray(parsed.entries);
+            if (isSec) {
+                root.secondaryEntries = ents;
+                root.secondaryFreeBytes = Number(parsed.freeBytes) || 0;
+                root.secondaryTotalBytes = Number(parsed.totalBytes) || 0;
+            } else {
+                root.entries = ents;
+                root.freeBytes = Number(parsed.freeBytes) || 0;
+                root.totalBytes = Number(parsed.totalBytes) || 0;
+                root.errorText = "";
+            }
+        } else if (!isSec) {
+            root.errorText = (parsed && parsed.error)
+                ? String(parsed.error)
+                : (failed ? Strings.t("files.error.generic", Config.locale) : root.errorText);
+        }
+    }
+
+    function _applyArchiveListResult(parsed, failed) {
+        root.loading = false;
+        if (parsed && parsed.ok) {
+            root.inArchive = true;
+            root.archiveInfo = {
+                archive: String(parsed.archive || root._pendingArchivePath),
+                name: String(parsed.archive || root._pendingArchivePath).split("/").pop() || "archive",
+                format: String(parsed.format || ""),
+                packedBytes: Number(parsed.packedBytes) || 0,
+                unpackedBytes: Number(parsed.unpackedBytes) || 0,
+                ratioPercent: Number(parsed.ratioPercent) || 0,
+                entryCount: Number(parsed.entryCount) || 0,
+                encrypted: !!parsed.encrypted,
+                multiRoot: !!parsed.multiRoot
+            };
+            root.archiveInnerPath = String(parsed.inner || root._pendingArchiveInner || "");
+            root.entries = ListUtil.toArray(parsed.entries);
+            root.errorText = "";
+
+            const list = ListUtil.toArray(root.tabs);
+            if (list.length > 0 && root.activeTabIndex >= 0 && root.activeTabIndex < list.length) {
+                const cur = list[root.activeTabIndex];
+                list[root.activeTabIndex] = {
+                    id: cur.id,
+                    title: root.archiveInfo.name,
+                    uri: cur.uri,
+                    archivePath: root.archiveInfo.archive,
+                    archiveInner: root.archiveInnerPath,
+                    history: cur.history,
+                    historyIdx: cur.historyIdx
+                };
+                root.tabs = list;
+            }
+        } else {
+            root.errorText = (parsed && parsed.error)
+                ? String(parsed.error)
+                : (failed ? Strings.t("files.error.generic", Config.locale) : root.errorText);
+        }
+    }
+
     function _loadDirectory(uri, pane) {
         const target = String(uri || "/");
         const scheme = FilesAppModel.detectScheme(target);
+        const isSec = (pane === "secondary");
         root._pendingListPane = pane || "primary";
         root._pendingListUri = target;
 
-        if (pane === "secondary") {
+        if (isSec) {
             root.secondaryLoading = true;
         } else {
             root.loading = true;
             root.errorText = "";
+        }
+
+        if (root._useDaemon) {
+            if (scheme === "local" || scheme === "trash") {
+                root.daemonClient.call("files.list", { path: target, showHidden: !!root.showHidden }, function(ok, data, err) {
+                    root._applyListResult(isSec, ok ? data : { ok: false, error: err }, !ok);
+                });
+            } else if (scheme === "opencloud") {
+                const rest = target.replace(/^opencloud:\/\/[^/]*\/?/, "");
+                const parts = rest.split("/");
+                const driveId = parts.length > 0 ? parts[0] : "";
+                const relPath = parts.length > 1 ? parts.slice(1).join("/") : "";
+                root.daemonClient.call("files.opencloud.list", {
+                    driveId: driveId || "personal",
+                    relPath: relPath,
+                    showHidden: !!root.showHidden
+                }, function(ok, data, err) {
+                    root._applyListResult(isSec, ok ? data : { ok: false, error: err }, !ok);
+                });
+            } else {
+                root.daemonClient.call("files.remote.list", { uri: target, showHidden: !!root.showHidden }, function(ok, data, err) {
+                    root._applyListResult(isSec, ok ? data : { ok: false, error: err }, !ok);
+                });
+            }
+            return;
         }
 
         if (listProc.running) {
@@ -520,6 +660,16 @@ Scope {
         root._pendingArchiveInner = String(innerPath || "");
         root.loading = true;
         root.errorText = "";
+
+        if (root._useDaemon) {
+            root.daemonClient.call("files.archive.list", {
+                archive: arc,
+                inner: root._pendingArchiveInner
+            }, function(ok, data, err) {
+                root._applyArchiveListResult(ok ? data : { ok: false, error: err }, !ok);
+            });
+            return;
+        }
 
         if (archiveListProc.running) {
             archiveListProc.running = false;
@@ -642,6 +792,18 @@ Scope {
     // ==================== PLACES, BOOKMARKS, SSH, OPENCLOUD SPACES ====================
 
     function refreshPlaces() {
+        if (root._useDaemon) {
+            root.daemonClient.call("files.places", {}, function(ok, parsed) {
+                if (ok && parsed && parsed.ok) {
+                    root.places = ListUtil.toArray(parsed.places);
+                    root.mounts = ListUtil.toArray(parsed.mounts);
+                    if (parsed.trash && typeof parsed.trash === "object") {
+                        root.trashSummary = parsed.trash;
+                    }
+                }
+            });
+            return;
+        }
         if (placesProc.running) return;
         placesStdout.buf = "";
         placesProc.command = _helperCommand("pale-flint-files-fs", root._fsFallback, ["places"]);
@@ -673,6 +835,14 @@ Scope {
     }
 
     function refreshBookmarks() {
+        if (root._useDaemon) {
+            root.daemonClient.call("files.remote.bookmarks_list", {}, function(ok, parsed) {
+                if (ok && parsed && parsed.ok) {
+                    root.bookmarks = ListUtil.toArray(parsed.bookmarks);
+                }
+            });
+            return;
+        }
         if (bookmarksProc.running) return;
         bookmarksStdout.buf = "";
         bookmarksProc.command = _helperCommand("pale-flint-files-remote", root._remoteFallback, ["bookmarks-list"]);
@@ -700,6 +870,14 @@ Scope {
     }
 
     function refreshSshHosts() {
+        if (root._useDaemon) {
+            root.daemonClient.call("files.ssh_hosts", {}, function(ok, parsed) {
+                if (ok && parsed && parsed.ok) {
+                    root.sshHosts = ListUtil.toArray(parsed.hosts);
+                }
+            });
+            return;
+        }
         if (sshHostsProc.running) return;
         sshHostsStdout.buf = "";
         sshHostsProc.command = _helperCommand("pale-flint-files-fs", root._fsFallback, ["ssh-hosts"]);
@@ -727,6 +905,14 @@ Scope {
     }
 
     function refreshOpencloudSpaces() {
+        if (root._useDaemon) {
+            root.daemonClient.call("files.opencloud.spaces", {}, function(ok, parsed) {
+                if (ok && parsed && parsed.ok) {
+                    root.opencloudSpaces = ListUtil.toArray(parsed.drives || parsed.spaces);
+                }
+            });
+            return;
+        }
         if (ocSpacesProc.running) return;
         ocSpacesStdout.buf = "";
         ocSpacesProc.command = _helperCommand("pale-flint-files-opencloud", root._opencloudFallback, ["spaces"]);
@@ -756,6 +942,14 @@ Scope {
     // ==================== PREVIEW & SHA-256 ====================
 
     function _loadLocalPreview(path) {
+        if (root._useDaemon) {
+            root.daemonClient.call("files.preview", { path: String(path) }, function(ok, parsed) {
+                if (ok && parsed && parsed.ok) {
+                    root.previewData = parsed;
+                }
+            });
+            return;
+        }
         if (previewProc.running) previewProc.running = false;
         previewStdout.buf = "";
         previewProc.command = _helperCommand("pale-flint-files-fs", root._fsFallback, ["preview", "--path", String(path)]);
@@ -763,6 +957,17 @@ Scope {
     }
 
     function _loadArchivePreview(archivePath, innerPath) {
+        if (root._useDaemon) {
+            root.daemonClient.call("files.archive.preview_entry", {
+                archive: String(archivePath),
+                entry: String(innerPath)
+            }, function(ok, parsed) {
+                if (ok && parsed && parsed.ok) {
+                    root.previewData = parsed;
+                }
+            });
+            return;
+        }
         if (previewProc.running) previewProc.running = false;
         previewStdout.buf = "";
         previewProc.command = _helperCommand("pale-flint-files-archive", root._archiveFallback, [
@@ -792,7 +997,19 @@ Scope {
     }
 
     function computeSha256(path) {
-        if (!path || shaProc.running) return;
+        if (!path) return;
+        if (root._useDaemon) {
+            root.sha256Loading = true;
+            root.sha256Value = "";
+            root.daemonClient.call("files.sha256", { path: String(path) }, function(ok, parsed) {
+                root.sha256Loading = false;
+                if (ok && parsed && parsed.ok && parsed.sha256) {
+                    root.sha256Value = String(parsed.sha256);
+                }
+            });
+            return;
+        }
+        if (shaProc.running) return;
         root.sha256Loading = true;
         root.sha256Value = "";
         shaStdout.buf = "";
@@ -856,17 +1073,30 @@ Scope {
 
     function openItemExternal(path) {
         if (!path) return;
+        if (root._useDaemon) {
+            root.daemonClient.call("files.open_xdg", { path: String(path) }, null);
+            return;
+        }
         _runOneshot("pale-flint-files-fs", root._fsFallback, ["open-xdg", "--path", String(path)], null, null);
     }
 
     function openInTerminal(dirPath) {
         const target = String(dirPath || root.currentUri || root._homeDir);
+        if (root._useDaemon) {
+            root.daemonClient.call("files.open_terminal", { path: target }, null);
+            return;
+        }
         _runOneshot("pale-flint-files-fs", root._fsFallback, ["open-terminal", "--path", target], null, null);
     }
 
     function copyTextToClipboard(text) {
         const s = String(text || "");
         if (!s) return;
+        if (root._useDaemon) {
+            root.daemonClient.call("clipboard.copy", { text: s }, null);
+            showToast(Strings.t("files.toast.pathCopied", Config.locale));
+            return;
+        }
         const proc = oneshotProcComp.createObject(root, {
             command: ["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", s]
         });
@@ -879,6 +1109,15 @@ Scope {
         if (!n) return;
         const base = String(root.currentUri || "").replace(/\/+$/, "");
         const target = base + "/" + n;
+        if (root._useDaemon) {
+            root.daemonClient.call("files.mkdir", { path: target, parents: true }, function(ok, parsed) {
+                if (ok && parsed && parsed.ok) {
+                    showToast(Strings.t("files.toast.created", Config.locale, { name: n }));
+                    refreshCurrent();
+                }
+            });
+            return;
+        }
         _runOneshot("pale-flint-files-fs", root._fsFallback, ["mkdir", "--path", target, "--parents"], null, function(code) {
             if (code === 0) {
                 showToast(Strings.t("files.toast.created", Config.locale, { name: n }));
@@ -889,6 +1128,15 @@ Scope {
 
     function renameItem(srcPath, newName) {
         if (!srcPath || !newName) return;
+        if (root._useDaemon) {
+            root.daemonClient.call("files.rename", { src: String(srcPath), name: String(newName) }, function(ok, parsed) {
+                if (ok && parsed && parsed.ok) {
+                    showToast(Strings.t("files.toast.renamed", Config.locale, { name: String(newName) }));
+                    refreshCurrent();
+                }
+            });
+            return;
+        }
         _runOneshot("pale-flint-files-fs", root._fsFallback, ["rename", "--src", String(srcPath), "--name", String(newName)], null, function(code) {
             if (code === 0) {
                 showToast(Strings.t("files.toast.renamed", Config.locale, { name: String(newName) }));
@@ -900,6 +1148,16 @@ Scope {
     function trashPaths(paths) {
         const arr = ListUtil.toArray(paths);
         if (arr.length === 0) return;
+        if (root._useDaemon) {
+            root.daemonClient.call("files.trash", { paths: arr.map(function(p) { return String(p); }) }, function(ok, parsed) {
+                if (ok && parsed && parsed.ok) {
+                    showToast(Strings.t("files.toast.trashed", Config.locale, { count: arr.length }));
+                    clearSelection();
+                    refreshCurrent();
+                }
+            });
+            return;
+        }
         const args = ["trash"];
         for (let i = 0; i < arr.length; i++) {
             args.push("--path", String(arr[i]));
@@ -916,6 +1174,16 @@ Scope {
     function restoreTrashNames(names) {
         const arr = ListUtil.toArray(names);
         if (arr.length === 0) return;
+        if (root._useDaemon) {
+            root.daemonClient.call("files.restore", { names: arr.map(function(n) { return String(n); }) }, function(ok, parsed) {
+                if (ok && parsed && parsed.ok) {
+                    showToast(Strings.t("files.toast.restored", Config.locale, { count: arr.length }));
+                    clearSelection();
+                    refreshCurrent();
+                }
+            });
+            return;
+        }
         const args = ["restore"];
         for (let i = 0; i < arr.length; i++) {
             args.push("--name", String(arr[i]));
@@ -930,6 +1198,15 @@ Scope {
     }
 
     function emptyTrash() {
+        if (root._useDaemon) {
+            root.daemonClient.call("files.empty_trash", {}, function(ok, parsed) {
+                if (ok && parsed && parsed.ok) {
+                    clearSelection();
+                    refreshCurrent();
+                }
+            });
+            return;
+        }
         _runOneshot("pale-flint-files-fs", root._fsFallback, ["empty-trash"], null, function(code) {
             if (code === 0) {
                 clearSelection();
@@ -940,6 +1217,15 @@ Scope {
 
     function ejectMount(deviceOrMount) {
         if (!deviceOrMount) return;
+        if (root._useDaemon) {
+            root.daemonClient.call("files.eject", { device: String(deviceOrMount) }, function(ok, parsed) {
+                if (ok && parsed && parsed.ok) {
+                    showToast(Strings.t("files.storage.ejected", Config.locale, { device: String(deviceOrMount) }));
+                    refreshPlaces();
+                }
+            });
+            return;
+        }
         _runOneshot("pale-flint-files-fs", root._fsFallback, ["eject", "--device", String(deviceOrMount)], null, function(code) {
             if (code === 0) {
                 showToast(Strings.t("files.storage.ejected", Config.locale, { device: String(deviceOrMount) }));
@@ -949,6 +1235,19 @@ Scope {
     }
 
     function toggleOpencloudPin(driveId, relPath, currentlyPinned, isDir) {
+        if (root._useDaemon) {
+            root.daemonClient.call("files.opencloud.pin", {
+                driveId: String(driveId || "personal"),
+                relPath: String(relPath || ""),
+                unpin: !!currentlyPinned,
+                isDir: !!isDir
+            }, function(ok, parsed) {
+                if (ok && parsed && parsed.ok) {
+                    refreshCurrent();
+                }
+            });
+            return;
+        }
         const args = ["pin", "--drive-id", String(driveId || "personal"), "--rel-path", String(relPath || "")];
         if (currentlyPinned) args.push("--unpin");
         if (isDir) args.push("--is-dir");
@@ -961,6 +1260,14 @@ Scope {
     }
 
     function triggerOpencloudSync() {
+        if (root._useDaemon) {
+            root.daemonClient.call("files.opencloud.sync_now", {}, function(ok, parsed) {
+                if (ok && parsed && parsed.syncState) {
+                    root._applySyncState(parsed.syncState);
+                }
+            });
+            return;
+        }
         if (root.syncDaemonRunning && root.syncDaemonPid > 0) {
             const proc = oneshotProcComp.createObject(root, {
                 command: ["kill", "-USR1", String(root.syncDaemonPid)]
@@ -974,6 +1281,25 @@ Scope {
     }
 
     function createShareLink(driveId, itemId, shareType, password, expiresDays, cb) {
+        if (root._useDaemon) {
+            root.daemonClient.call("files.opencloud.share_create", {
+                driveId: String(driveId || "personal"),
+                itemId: String(itemId || ""),
+                type: String(shareType || "view"),
+                password: password ? String(password) : "",
+                generatePassword: !(password && String(password).length > 0),
+                expiresDays: (expiresDays && Number(expiresDays) > 0) ? Math.round(Number(expiresDays)) : 0
+            }, function(ok, parsed) {
+                const success = ok && parsed && parsed.ok;
+                if (success) {
+                    const urlStr = (parsed.link && parsed.link.webUrl) ? parsed.link.webUrl : (parsed.webUrl || "");
+                    if (urlStr) copyTextToClipboard(urlStr);
+                    showToast(Strings.t("files.share.copied", Config.locale));
+                }
+                if (typeof cb === "function") cb(!!success, parsed);
+            });
+            return;
+        }
         const args = ["share-create", "--drive-id", String(driveId || "personal"), "--item-id", String(itemId || ""), "--type", String(shareType || "view")];
         const env = {};
         if (password && String(password).length > 0) {
@@ -1005,6 +1331,36 @@ Scope {
         if (proto === "opencloud") {
             const serverUrl = String(form.serverUrl || form.url || "").trim();
             const syncMode = String(form.syncMode || "") === "selective" ? "selective" : "virtual";
+            if (root._useDaemon) {
+                if (String(form.authMode || "") === "token" && String(form.password || "").length > 0) {
+                    root.daemonClient.call("files.opencloud.login_token", {
+                        server: serverUrl,
+                        username: String(form.user || "").trim() || "opencloud",
+                        syncMode: syncMode,
+                        secret: String(form.password)
+                    }, function(ok, parsed) {
+                        const success = ok && parsed && parsed.ok;
+                        if (success) {
+                            refreshOpencloudSpaces();
+                            navigateTo(valid.uri, true);
+                        }
+                        if (typeof cb === "function") cb(!!success, "");
+                    });
+                    return;
+                }
+                root.daemonClient.call("files.opencloud.login", {
+                    server: serverUrl,
+                    syncMode: syncMode
+                }, function(ok, parsed) {
+                    const success = ok && parsed && parsed.ok;
+                    if (success) {
+                        refreshOpencloudSpaces();
+                        navigateTo(valid.uri, true);
+                    }
+                    if (typeof cb === "function") cb(!!success, "");
+                });
+                return;
+            }
             if (String(form.authMode || "") === "token" && String(form.password || "").length > 0) {
                 const tokArgs = [
                     "login-token",
@@ -1046,15 +1402,25 @@ Scope {
             hostKey = m ? m[1] : String(valid.uri || "");
         }
         const accountKey = (userStr.length > 0 ? (userStr + "@") : "") + hostKey;
-        const bmPayload = JSON.stringify({
+        const bmObj = {
             id: proto + "_" + Date.now(),
             name: String(form.host || hostKey || valid.uri),
             protocol: proto,
             uri: valid.uri,
             username: userStr,
             account: accountKey
-        });
+        };
+        const bmPayload = JSON.stringify(bmObj);
         function saveAndNavigate() {
+            if (root._useDaemon) {
+                root.daemonClient.call("files.remote.bookmarks_save", bmObj, function(ok, parsed) {
+                    const success = ok && parsed && parsed.ok;
+                    refreshBookmarks();
+                    navigateTo(valid.uri, true);
+                    if (typeof cb === "function") cb(!!success, "");
+                });
+                return;
+            }
             _runOneshot("pale-flint-files-remote", root._remoteFallback, ["bookmarks-save", "--json", bmPayload], null, function(code) {
                 refreshBookmarks();
                 navigateTo(valid.uri, true);
@@ -1063,6 +1429,20 @@ Scope {
         }
         const secretVal = String(form.password || "");
         if (secretVal.length > 0 && form.saveToKeyring !== false) {
+            if (root._useDaemon) {
+                root.daemonClient.call("files.remote.credential_store", {
+                    kind: proto,
+                    account: accountKey,
+                    secret: secretVal
+                }, function(ok, parsed) {
+                    if (!ok || !parsed || !parsed.ok) {
+                        if (typeof cb === "function") cb(false, "files.error.generic");
+                        return;
+                    }
+                    saveAndNavigate();
+                });
+                return;
+            }
             _runOneshot(
                 "pale-flint-files-remote",
                 root._remoteFallback,
@@ -1083,6 +1463,12 @@ Scope {
 
     function removeBookmark(bookmarkId) {
         if (!bookmarkId) return;
+        if (root._useDaemon) {
+            root.daemonClient.call("files.remote.bookmarks_remove", { id: String(bookmarkId) }, function() {
+                refreshBookmarks();
+            });
+            return;
+        }
         _runOneshot("pale-flint-files-remote", root._remoteFallback, ["bookmarks-remove", "--id", String(bookmarkId)], null, function() {
             refreshBookmarks();
         });
@@ -1181,7 +1567,47 @@ Scope {
         }
     }
 
+    function _startDaemonStreamingJob(kind, title, method, params, onComplete) {
+        const jobId = "job_" + (root._nextJobId++);
+        const job = {
+            id: jobId,
+            kind: kind,
+            title: title,
+            percent: 0,
+            status: "running",
+            detail: "",
+            rateBytesPerSec: 0
+        };
+        const active = ListUtil.toArray(root._localActiveJobs);
+        active.push(job);
+        root._localActiveJobs = active;
+
+        if (typeof onComplete === "function") {
+            const nextCbs = Object.assign({}, root._daemonJobCallbacks);
+            nextCbs[jobId] = onComplete;
+            root._daemonJobCallbacks = nextCbs;
+        }
+        const reqParams = Object.assign({ jobId: jobId }, params || {});
+        root.daemonClient.call(method, reqParams, function(ok, parsed) {
+            if (!ok || (parsed && parsed.ok === false)) {
+                root._finishJob(jobId, false);
+                const cb = root._daemonJobCallbacks[jobId];
+                if (typeof cb === "function") {
+                    const nextCbs = Object.assign({}, root._daemonJobCallbacks);
+                    delete nextCbs[jobId];
+                    root._daemonJobCallbacks = nextCbs;
+                    cb(false, parsed);
+                }
+            }
+        });
+        return jobId;
+    }
+
     function cancelJob(jobId) {
+        if (root._useDaemon && !root._runningJobProcs[jobId]) {
+            root.daemonClient.call("files.job.cancel", { jobId: String(jobId) }, null);
+            return;
+        }
         const proc = root._runningJobProcs[jobId];
         if (proc) {
             try { proc.signal(15); } catch (e) {}
@@ -1197,20 +1623,49 @@ Scope {
         const arr = ListUtil.toArray(sources);
         if (arr.length === 0 || !destDir) return;
         const cmd = op === "move" ? "move" : "copy";
+        const title = (cmd === "move" ? "Move" : "Copy") + " (" + arr.length + ")";
+        if (root._useDaemon) {
+            _startDaemonStreamingJob(cmd, title, "files." + cmd, {
+                sources: arr.map(function(s) { return String(s); }),
+                dst: String(destDir),
+                conflict: String(conflictPolicy || "rename")
+            }, function(ok) {
+                if (ok) refreshCurrent();
+            });
+            return;
+        }
         const args = [cmd, "--dst", String(destDir), "--conflict", String(conflictPolicy || "rename")];
         for (let i = 0; i < arr.length; i++) {
             args.push("--src", String(arr[i]));
         }
-        _startStreamingJob(cmd, (cmd === "move" ? "Move" : "Copy") + " (" + arr.length + ")", "pale-flint-files-fs", root._fsFallback, args, null, function(ok) {
+        _startStreamingJob(cmd, title, "pale-flint-files-fs", root._fsFallback, args, null, function(ok) {
             if (ok) refreshCurrent();
         });
     }
 
     function startExtractArchive(opts) {
         if (!opts || !opts.archive || !opts.dest) return;
+        const sel = ListUtil.toArray(opts.entries);
+        const arcName = String(opts.archive).split("/").pop() || "archive";
+        if (root._useDaemon) {
+            _startDaemonStreamingJob("extract", "Extract " + arcName, "files.archive.extract", {
+                archive: String(opts.archive),
+                dest: String(opts.dest),
+                conflict: String(opts.conflict || "ask"),
+                smartFolder: !!opts.smartFolder,
+                entries: sel.map(function(e) { return String(e); }),
+                password: opts.password ? String(opts.password) : ""
+            }, function(ok) {
+                if (ok) {
+                    showToast(Strings.t("files.toast.extracted", Config.locale, { dir: String(opts.dest) }));
+                    refreshCurrent();
+                    if (opts.openAfter) navigateTo(String(opts.dest), true);
+                }
+            });
+            return;
+        }
         const args = ["extract", "--archive", String(opts.archive), "--dest", String(opts.dest), "--conflict", String(opts.conflict || "ask")];
         if (opts.smartFolder) args.push("--smart-folder");
-        const sel = ListUtil.toArray(opts.entries);
         if (sel.length > 0) {
             args.push("--entries-json", JSON.stringify(sel));
         }
@@ -1219,7 +1674,6 @@ Scope {
             args.push("--password-env", "PALE_FLINT_ARCHIVE_PASSWORD");
             env["PALE_FLINT_ARCHIVE_PASSWORD"] = String(opts.password);
         }
-        const arcName = String(opts.archive).split("/").pop() || "archive";
         _startStreamingJob("extract", "Extract " + arcName, "pale-flint-files-archive", root._archiveFallback, args, env, function(ok) {
             if (ok) {
                 showToast(Strings.t("files.toast.extracted", Config.locale, { dir: String(opts.dest) }));
@@ -1232,6 +1686,23 @@ Scope {
     function startCreateArchive(opts) {
         const srcs = ListUtil.toArray(opts && opts.sources);
         if (!opts || !opts.output || srcs.length === 0) return;
+        const outName = String(opts.output).split("/").pop() || "archive";
+        if (root._useDaemon) {
+            _startDaemonStreamingJob("compress", "Compress " + outName, "files.archive.create", {
+                output: String(opts.output),
+                format: String(opts.format || "zip"),
+                level: String(opts.level || "normal"),
+                excludeJunk: !!opts.excludeJunk,
+                password: opts.password ? String(opts.password) : "",
+                sources: srcs.map(function(s) { return String(s); })
+            }, function(ok) {
+                if (ok) {
+                    showToast(Strings.t("files.toast.compressed", Config.locale, { name: outName }));
+                    refreshCurrent();
+                }
+            });
+            return;
+        }
         const args = [
             "create",
             "--output", String(opts.output),
@@ -1247,7 +1718,6 @@ Scope {
         for (let i = 0; i < srcs.length; i++) {
             args.push("--src", String(srcs[i]));
         }
-        const outName = String(opts.output).split("/").pop() || "archive";
         _startStreamingJob("compress", "Compress " + outName, "pale-flint-files-archive", root._archiveFallback, args, env, function(ok) {
             if (ok) {
                 showToast(Strings.t("files.toast.compressed", Config.locale, { name: outName }));

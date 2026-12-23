@@ -45,9 +45,15 @@ ShellRoot {
         onFileChanged: Config.reload()
     }
 
+    DaemonClient {
+        id: daemonClient
+        subscribedTopics: ["files.job", "files.sync_state"]
+    }
+
     FilesAppService {
         id: filesSvc
         active: true
+        daemonClient: daemonClient
     }
 
     IpcHandler {

@@ -309,16 +309,7 @@ let
         coreutils
       ];
     }
-    {
-      name = "pale-flint-files-sync";
-      src = "helpers/files-sync";
-      interpreter = "${python3}/bin/python3";
-      origShebang = "#!/usr/bin/env python3";
-      path = [
-        libsecret
-        coreutils
-      ];
-    }
+    # pale-flint-files-sync is installed below as a thin wrapper around pale-flintd files-sync.
   ];
 
   qsWrappers = [
@@ -425,9 +416,20 @@ stdenv.mkDerivation {
       --prefix PATH : "${
         lib.makeBinPath [
           wl-clipboard
+          _7zz
+          libarchive
+          xz
+          udisks2
+          libsecret
+          xdg-utils
           coreutils
         ]
       }"
+    cat > "$out/bin/pale-flint-files-sync" <<EOF
+    #!${bash}/bin/bash
+    exec "$out/bin/pale-flintd" files-sync "\$@"
+    EOF
+    chmod 0755 "$out/bin/pale-flint-files-sync"
     install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.Settings.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Settings.svg"
     install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.SystemMonitor.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.SystemMonitor.svg"
     install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.Files.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Files.svg"

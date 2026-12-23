@@ -12,8 +12,11 @@ import (
 
 	"git.attodao.cc/AttODao/pale-flint/daemon/internal/clipboard"
 	"git.attodao.cc/AttODao/pale-flint/daemon/internal/convergence"
+	"git.attodao.cc/AttODao/pale-flint/daemon/internal/files"
 	"git.attodao.cc/AttODao/pale-flint/daemon/internal/logind"
+	"git.attodao.cc/AttODao/pale-flint/daemon/internal/opencloud"
 	"git.attodao.cc/AttODao/pale-flint/daemon/internal/osk"
+	"git.attodao.cc/AttODao/pale-flint/daemon/internal/remote"
 	"git.attodao.cc/AttODao/pale-flint/daemon/internal/sensor"
 	"git.attodao.cc/AttODao/pale-flint/daemon/internal/server"
 	"git.attodao.cc/AttODao/pale-flint/daemon/internal/sysmon"
@@ -45,11 +48,16 @@ func resolveStateDir() string {
 }
 
 func main() {
-	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
-	log.SetPrefix("pale-flintd: ")
-
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	// Backward-compatible CLI subcommand: `pale-flintd files-sync [--once] ...`
+	if len(os.Args) > 1 && os.Args[1] == "files-sync" {
+		os.Exit(opencloud.RunSyncCLI(ctx, os.Args[2:]))
+	}
+
+	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
+	log.SetPrefix("pale-flintd: ")
 
 	sockPath := resolveSocketPath()
 	stateDir := resolveStateDir()
@@ -64,6 +72,18 @@ func main() {
 	sdW := systemd.New(srv)
 	sysmonSvc := sysmon.New(srv, "/proc", "/sys")
 	clipSvc := clipboard.New(srv, stateDir)
+
+	// Wave P3: Pure-Go Files, Archive, Remote Shares (SFTP/SMB2/WebDAV), and OpenCloud Sync
+	_ = files.New(srv, files.Config{})
+	secretStore := remote.NewSecretStore("", "")
+	_ = remote.New(srv, remote.Config{
+		StateDir:    stateDir,
+		SecretStore: secretStore,
+	})
+	ocSvc := opencloud.New(srv, opencloud.Config{
+		StateDir:    stateDir,
+		SecretStore: secretStore,
+	})
 
 	var wg sync.WaitGroup
 	start := func(fn func(context.Context)) {
@@ -82,6 +102,7 @@ func main() {
 	start(sdW.Run)
 	start(sysmonSvc.Run)
 	start(clipSvc.Run)
+	start(ocSvc.Run)
 
 	if err := srv.Serve(ctx); err != nil {
 		log.Fatalf("server error: %v", err)

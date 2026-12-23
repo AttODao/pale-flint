@@ -3740,15 +3740,13 @@ in
       '';
 
   wave-f2-files-remote-sync =
-    assert filesSyncHm.config.systemd.user.services ? pale-flint-files-sync;
+    assert filesSyncHm.config.systemd.user.services ? pale-flintd;
+    assert !(filesSyncHm.config.systemd.user.services ? pale-flint-files-sync);
     assert lib.elem "network-online.target"
-      filesSyncHm.config.systemd.user.services.pale-flint-files-sync.Unit.After;
-    assert
-      filesSyncHm.config.systemd.user.services.pale-flint-files-sync.Unit.StartLimitIntervalSec == 60;
-    assert filesSyncHm.config.systemd.user.services.pale-flint-files-sync.Unit.StartLimitBurst == 5;
-    assert filesSyncHm.config.systemd.user.services.pale-flint-files-sync.Service ? ExecStartPre;
-    assert lib.hasInfix "--interval-sec 45"
-      filesSyncHm.config.systemd.user.services.pale-flint-files-sync.Service.ExecStart;
+      filesSyncHm.config.systemd.user.services.pale-flintd.Unit.After;
+    assert filesSyncHm.config.systemd.user.services.pale-flintd.Service ? ExecStartPre;
+    assert lib.elem "GOMEMLIMIT=32MiB"
+      filesSyncHm.config.systemd.user.services.pale-flintd.Service.Environment;
     pkgs.runCommand "pale-flint-wave-f2-files-remote-sync"
       {
         nativeBuildInputs = [
@@ -3772,11 +3770,14 @@ in
             py_compile.compile(sys.argv[i], cfile=sys.argv[i + 1], doraise=True)
         PY
 
-        # 2. Packaged derivation ships all 5 pale-flint-files-* wrapped helpers.
+        # 2. Packaged derivation ships all 5 pale-flint-files-* wrapped helpers, and
+        #    pale-flint-files-sync --once executes the pure-Go pale-flintd files-sync CLI cleanly.
         pkg="${self.packages.${system}.default}"
         for bin in pale-flint-files-fs pale-flint-files-archive pale-flint-files-remote pale-flint-files-opencloud pale-flint-files-sync; do
           test -x "$pkg/bin/$bin"
         done
+        "$pkg/bin/pale-flint-files-sync" --once --state-dir "$TMPDIR/go-sync-state" --config-dir "$TMPDIR/go-sync-cfg" --cache-dir "$TMPDIR/go-sync-cache" | jq -e '.account.configured == false' > /dev/null
+        test -f "$TMPDIR/go-sync-state/files-sync-state.json"
 
         # 3. HM config.json serializes programs.pale-flint.files.* cleanly.
         cfg="${filesSyncHm.config.xdg.configFile."pale-flint/config.json".source}"

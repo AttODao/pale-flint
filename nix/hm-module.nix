@@ -513,12 +513,15 @@ in
           "pale-flint/hyprland.conf".text = hyprlandFragments.conf;
         };
 
-        systemd.user.services.pale-flintd = lib.mkIf cfg.systemd.enable {
+        systemd.user.services.pale-flintd = lib.mkIf (cfg.systemd.enable || cfg.files.sync.enable) {
           Unit = {
-            Description = "pale-flint unified Go companion daemon";
+            Description = "pale-flint unified Go companion daemon (shell + files + OpenCloud sync)";
             PartOf = [ "graphical-session.target" ];
             Before = [ "pale-flint.service" ];
-            After = [ "graphical-session.target" ];
+            After = [
+              "graphical-session.target"
+            ]
+            ++ lib.optional cfg.files.sync.enable "network-online.target";
             StartLimitIntervalSec = 30;
             StartLimitBurst = 5;
           };
@@ -554,28 +557,6 @@ in
             ExecStart = "${cfg.package}/bin/pale-flint";
             Restart = "on-failure";
             RestartSec = 2;
-          };
-          Install = {
-            WantedBy = [ "graphical-session.target" ];
-          };
-        };
-
-        systemd.user.services.pale-flint-files-sync = lib.mkIf cfg.files.sync.enable {
-          Unit = {
-            Description = "pale-flint Files always-on OpenCloud sync daemon";
-            PartOf = [ "graphical-session.target" ];
-            After = [
-              "graphical-session.target"
-              "network-online.target"
-            ];
-            StartLimitIntervalSec = 60;
-            StartLimitBurst = 5;
-          };
-          Service = {
-            ExecStartPre = "${ensureStateDir}";
-            ExecStart = "${cfg.package}/bin/pale-flint-files-sync --interval-sec ${toString cfg.files.sync.intervalSec}";
-            Restart = "on-failure";
-            RestartSec = 5;
           };
           Install = {
             WantedBy = [ "graphical-session.target" ];
