@@ -125,6 +125,66 @@ function _stripTrailingSlashes(path) {
     return s;
 }
 
+function normalizeLocationUri(uri) {
+    var s = String(uri || "").trim();
+    if (!s) return "";
+    var scheme = detectScheme(s);
+    if (scheme !== "local") {
+        return s;
+    }
+    var lower = s.toLowerCase();
+    if (lower.indexOf("file://") === 0) {
+        var rest = s.slice(7);
+        var restLower = rest.toLowerCase();
+        if (restLower === "localhost") {
+            rest = "/";
+        } else if (restLower.indexOf("localhost/") === 0) {
+            rest = rest.slice(9);
+        }
+        try {
+            rest = decodeURIComponent(rest);
+        } catch (e) {
+            // Keep raw rest on malformed percent-encoding.
+        }
+        if (!rest) rest = "/";
+        return _stripTrailingSlashes(rest);
+    }
+    return _stripTrailingSlashes(s);
+}
+
+function tabTitle(uri, homeDir, archivePath) {
+    var arc = String(archivePath || "").trim();
+    if (arc.length > 0) {
+        var arcClean = _stripTrailingSlashes(arc);
+        var arcParts = arcClean.split("/");
+        var arcBase = arcParts.length > 0 ? arcParts[arcParts.length - 1] : "";
+        return arcBase || "Archive";
+    }
+    var u = String(uri || "").trim();
+    var scheme = detectScheme(u);
+    if (scheme === "trash") return "Trash";
+    if (scheme === "opencloud") return "OpenCloud";
+    if (scheme === "sftp" || scheme === "smb" || scheme === "webdav") {
+        var parsed = _splitRemoteUri(u);
+        var rp = _stripTrailingSlashes(parsed.path);
+        if (rp && rp !== "/") {
+            var rParts = rp.split("/");
+            var rBase = rParts.length > 0 ? rParts[rParts.length - 1] : "";
+            if (rBase) return rBase;
+        }
+        return _shortHostAlias(parsed.authority) || scheme;
+    }
+    var clean = normalizeLocationUri(u);
+    if (!clean || clean === "/") return "/";
+    var homeClean = normalizeLocationUri(homeDir);
+    if (homeClean && homeClean !== "/" && clean === homeClean) {
+        return "Home";
+    }
+    var parts = clean.split("/");
+    var last = parts.length > 0 ? parts[parts.length - 1] : "";
+    return last || clean;
+}
+
 function _shortHostAlias(host) {
     var h = String(host || "").trim();
     if (!h) return "";
@@ -187,9 +247,7 @@ function buildBreadcrumbs(uri, archiveInfo, innerPath, mode) {
     if (scheme === "trash") {
         crumbs.push({ label: "Trash", uri: "trash:///", innerPath: "", isArchive: false, collapsed: false });
     } else if (scheme === "local") {
-        var clean = _stripTrailingSlashes(String(uri || "/"));
-        if (clean.indexOf("file://") === 0) clean = _stripTrailingSlashes(clean.slice(7));
-        if (!clean) clean = "/";
+        var clean = normalizeLocationUri(uri) || "/";
         crumbs.push({ label: "/", uri: "/", innerPath: "", isArchive: false, collapsed: false });
         if (clean !== "/") {
             var parts = clean.split("/");
@@ -262,8 +320,7 @@ function parentLocation(uri, archiveInfo, innerPath) {
         return { uri: "trash:///", inArchive: false, innerPath: "" };
     }
     if (scheme === "local") {
-        var clean = _stripTrailingSlashes(String(uri || "/"));
-        if (clean.indexOf("file://") === 0) clean = _stripTrailingSlashes(clean.slice(7));
+        var clean = normalizeLocationUri(uri) || "/";
         if (!clean || clean === "/") {
             return { uri: "/", inArchive: false, innerPath: "" };
         }
@@ -280,6 +337,10 @@ function parentLocation(uri, archiveInfo, innerPath) {
     var rLast = rp.lastIndexOf("/");
     var rUp = rLast <= 0 ? "/" : rp.slice(0, rLast);
     return { uri: parsed.scheme + "://" + parsed.authority + rUp, inArchive: false, innerPath: "" };
+}
+
+function parentUri(uri) {
+    return parentLocation(uri, null, "").uri;
 }
 
 function filterAndSortEntries(entries, opts) {

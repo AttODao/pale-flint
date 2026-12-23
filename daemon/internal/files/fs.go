@@ -166,8 +166,25 @@ func (s *Service) resolveUdisksCmd() string {
 }
 
 func expandHome(p, home string) string {
+	p = strings.TrimSpace(p)
 	if p == "" {
 		return ""
+	}
+	if strings.HasPrefix(strings.ToLower(p), "file://") {
+		rest := p[7:]
+		restLower := strings.ToLower(rest)
+		if restLower == "localhost" {
+			rest = "/"
+		} else if strings.HasPrefix(restLower, "localhost/") {
+			rest = rest[len("localhost"):]
+		}
+		if dec, err := url.PathUnescape(rest); err == nil {
+			rest = dec
+		}
+		if rest == "" {
+			rest = "/"
+		}
+		p = rest
 	}
 	if p == "~" {
 		if home != "" {
@@ -255,6 +272,7 @@ type Entry struct {
 	Name          string  `json:"name"`
 	Path          string  `json:"path"`
 	Kind          string  `json:"kind"`
+	IsDir         bool    `json:"isDir"`
 	Ext           string  `json:"ext"`
 	Mime          string  `json:"mime"`
 	SizeBytes     int64   `json:"sizeBytes"`
@@ -326,6 +344,7 @@ func buildEntry(path, name string, countChildren bool) (*Entry, os.FileInfo) {
 		Name:          name,
 		Path:          path,
 		Kind:          kind,
+		IsDir:         isDir,
 		Ext:           ext,
 		Mime:          GuessMime(name, isDir),
 		SizeBytes:     sizeBytes,

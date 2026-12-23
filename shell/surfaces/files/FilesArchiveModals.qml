@@ -41,8 +41,8 @@ Item {
     readonly property string _computedOutputName: FilesAppModel.archiveOutputFilename(root.archiveStem, root.archiveFormat)
     readonly property string _computedExtractOutDir: {
         const base = root.extractDest || (root.service ? String(root.service.currentUri || "/") : "/");
-        const arcName = (root.targetArchive && (root.targetArchive.name || root.targetArchive.archive))
-            ? String(root.targetArchive.name || root.targetArchive.archive)
+        const arcName = (root.targetArchive && (root.targetArchive.name || root.targetArchive.archive || root.targetArchive.path))
+            ? String(root.targetArchive.name || root.targetArchive.archive || root.targetArchive.path)
             : "archive.tar.zst";
         const multi = root.targetArchive ? (root.targetArchive.multiRoot !== false) : true;
         return FilesAppModel.computeSmartExtractDir(base, arcName, multi, root.smartFolder);
@@ -182,7 +182,7 @@ Item {
                                 InlayBadge {
                                     id: fmtBadge
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: String((root.targetArchive && root.targetArchive.format) || "ARCHIVE").toUpperCase()
+                                    text: String((root.targetArchive && (root.targetArchive.format || root.targetArchive.archiveFormat)) || "ARCHIVE").toUpperCase()
                                     fontPixelSize: Theme.px(root.ui.captionPx)
                                     inactiveFillColor: Theme.sparkDim
                                     inactiveTextColor: Theme.sparkAmber
@@ -192,7 +192,7 @@ Item {
                                 Text {
                                     width: Math.max(0, parent.width - fmtBadge.implicitWidth - 6)
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: String((root.targetArchive && (root.targetArchive.name || root.targetArchive.archive)) || "archive")
+                                    text: String((root.targetArchive && (root.targetArchive.name || root.targetArchive.archive || root.targetArchive.path)) || "archive")
                                     color: Theme.chalkText
                                     font.family: Theme.fontSans
                                     font.pixelSize: Theme.px(root.ui.bodyPx)
@@ -595,7 +595,7 @@ Item {
                         }
                         if (root.mode === "extract") {
                             root.service.startExtractArchive({
-                                archive: root.targetArchive ? String(root.targetArchive.archive || "") : "",
+                                archive: root.targetArchive ? String(root.targetArchive.archive || root.targetArchive.path || "") : "",
                                 dest: root.extractDest,
                                 smartFolder: root.smartFolder,
                                 conflict: root.conflictPolicy,

@@ -36,7 +36,7 @@ ApplicationWindow {
 
         const initPath = String(AppHost.initialArg || "").trim();
         if (initPath.length > 0) {
-            filesSvc.navigateTo(initPath, true);
+            filesSvc.initializeWithPath(initPath);
         } else {
             filesSvc.initializeDefault();
         }
@@ -65,6 +65,7 @@ ApplicationWindow {
 
     NativeFilesService {
         id: filesSvc
+        objectName: "nativeFilesService"
         active: true
         daemonBridge: daemonBridge
         stateIo: stateWatcher
@@ -105,6 +106,7 @@ ApplicationWindow {
 
     FilesAppView {
         id: filesView
+        objectName: "filesAppView"
         anchors.fill: parent
         service: filesSvc
         onCloseRequested: AppHost.quit()

@@ -3916,4 +3916,49 @@ in
         python3 "${self}/tests/test_pale_flint_ctl.py" "${pfPkg}/bin/pale-flint-ctl"
         touch "$out"
       '';
+
+  native-apps-tests = pkgs.stdenv.mkDerivation {
+    pname = "pale-flint-native-apps-tests";
+    version = "0.0.1";
+    src = pkgs.lib.cleanSource "${self}/apps";
+    nativeBuildInputs = [
+      pkgs.cmake
+      pkgs.qt6.wrapQtAppsHook
+      pkgs.qt6.qtshadertools
+    ];
+    buildInputs = [
+      pkgs.qt6.qtbase
+      pkgs.qt6.qtdeclarative
+      pkgs.qt6.qtwayland
+    ];
+    dontWrapQtApps = true;
+    cmakeFlags = [
+      "-DBUILD_TESTING=ON"
+    ];
+    doCheck = true;
+    checkPhase = ''
+      runHook preCheck
+      export HOME="$TMPDIR/home"
+      export XDG_CONFIG_HOME="$TMPDIR/config"
+      export XDG_STATE_HOME="$TMPDIR/state"
+      export QT_QPA_PLATFORM=offscreen
+      export QML2_IMPORT_PATH="${pkgs.qt6.qtdeclarative}/lib/qt-6/qml"
+      export QML_IMPORT_PATH="${pkgs.qt6.qtdeclarative}/lib/qt-6/qml"
+      export QML_XHR_ALLOW_FILE_READ=1
+      export QML_XHR_ALLOW_FILE_WRITE=1
+      export PALE_FLINT_CHAMFER_FALLBACK=1
+      mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$TMPDIR/shell"
+      cp -r "${self}/shell/." "$TMPDIR/shell/"
+      chmod -R u+w "$TMPDIR/shell"
+      qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 \
+        -o "$TMPDIR/shell/components/shaders/chamfer.frag.qsb" \
+        "$TMPDIR/shell/components/shaders/chamfer.frag"
+      export PALE_FLINT_SHELL_DIR="$TMPDIR/shell"
+      ctest --output-on-failure
+      runHook postCheck
+    '';
+    installPhase = ''
+      touch "$out"
+    '';
+  };
 }

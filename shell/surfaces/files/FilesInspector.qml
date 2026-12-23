@@ -28,6 +28,7 @@ Rectangle {
     readonly property var _item: root.service ? root.service.focusedItem : null
     readonly property var _preview: root.service ? root.service.previewData : null
     readonly property string _scheme: root.service ? FilesAppModel.detectScheme(root.service.currentUri) : "local"
+    readonly property bool _isDir: !!(_item && (_item.isDir || String(_item.kind || "").toLowerCase() === "folder"))
     readonly property bool _isArchive: !!(_item && (_item.isArchive || FilesAppModel.isArchiveName(_item.name)))
     readonly property bool _isOpencloud: root._scheme === "opencloud"
     readonly property string _sha256: root.service ? String(root.service.sha256Value || "") : ""
@@ -436,7 +437,7 @@ Rectangle {
                 }
 
                 InlayBadge {
-                    visible: root._scheme === "local" && !(root._item && root._item.isDir)
+                    visible: root._scheme === "local" && !root._isDir
                     width: parent.width
                     height: root.ui.controlH
                     maxWidth: parent.width
@@ -462,7 +463,7 @@ Rectangle {
                     clickable: true
                     onClicked: {
                         if (root.service) {
-                            const dir = (root._item && root._item.isDir && root._item.path)
+                            const dir = (root._isDir && root._item && root._item.path)
                                 ? String(root._item.path)
                                 : String(root.service.currentUri || "");
                             root.service.openInTerminal(dir);

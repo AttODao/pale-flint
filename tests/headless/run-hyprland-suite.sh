@@ -607,6 +607,57 @@ if [[ -z "$S4_ERR" ]]; then
   for app_spec in "settings:Settings" "files:Files" "sysmon:System Monitor"; do
     app_cmd="${app_spec%%:*}"
     app_pat="${app_spec#*:}"
+    if [[ "$app_cmd" == "files" ]]; then
+      FILES_TEST_ROOT="$HOME/S4FilesTest"
+      FILES_TEST_SUB="$FILES_TEST_ROOT/SubFolder"
+      mkdir -p "$FILES_TEST_SUB"
+      printf 'alpha\n' >"$FILES_TEST_ROOT/alpha.txt"
+      printf 'inside\n' >"$FILES_TEST_SUB/inside.txt"
+      FILES_LOG="$OUT_DIR/scenarios/s4-files.log"
+      QT_FORCE_STDERR_LOGGING=1 pale-flint-files "$FILES_TEST_ROOT" >"$FILES_LOG" 2>&1 &
+      FILES_PID=$!
+      APP_ADDR="$(wait_client_by_title "PaleFlint|${app_pat}|pale-flint-${app_cmd}" 60 || true)"
+      if [[ -z "$APP_ADDR" ]]; then
+        kill "$FILES_PID" 2>/dev/null || true
+        S4_ERR="standalone Qt6 app 'files' did not map a Hyprland client"
+        break
+      fi
+      sleep 0.7
+      grim "$OUT_DIR/scenarios/s4-app-files.png"
+      if ! check_png_nonblank "$OUT_DIR/scenarios/s4-app-files.png"; then
+        kill "$FILES_PID" 2>/dev/null || true
+        S4_ERR="standalone Qt6 app 'files' rendered blank frame"
+        break
+      fi
+      # Live folder navigation via single-instance IPC (pale-flint-ctl files open <subfolder>)
+      ctl files open "$FILES_TEST_SUB"
+      sleep 0.6
+      grim "$OUT_DIR/scenarios/s4-app-files-sub.png"
+      if ! check_png_nonblank "$OUT_DIR/scenarios/s4-app-files-sub.png"; then
+        kill "$FILES_PID" 2>/dev/null || true
+        S4_ERR="standalone Qt6 app 'files' rendered blank frame after folder open"
+        break
+      fi
+      # Verify navigating to SubFolder actually updated the rendered window
+      if cmp -s "$OUT_DIR/scenarios/s4-app-files.png" "$OUT_DIR/scenarios/s4-app-files-sub.png"; then
+        kill "$FILES_PID" 2>/dev/null || true
+        S4_ERR="standalone Qt6 app 'files' frame unchanged after opening SubFolder"
+        break
+      fi
+      ctl files close || true
+      if ! wait_client_gone "$APP_ADDR"; then
+        hyprctl dispatch closewindow "address:${APP_ADDR}" >/dev/null 2>&1 || true
+        wait_client_gone "$APP_ADDR" || true
+      fi
+      wait "$FILES_PID" 2>/dev/null || true
+      # Strict check: ZERO QML TypeError / ReferenceError / SyntaxError / ERROR: in pale-flint-files stderr
+      if grep -En 'TypeError:|ReferenceError:|SyntaxError:|ERROR:' "$FILES_LOG" >/dev/null 2>&1; then
+        S4_ERR="pale-flint-files emitted QML/JS errors: $(grep -En 'TypeError:|ReferenceError:|SyntaxError:|ERROR:' "$FILES_LOG" | head -n 3 | tr '\n' '; ')"
+        break
+      fi
+      sleep 0.3
+      continue
+    fi
     ctl "$app_cmd" open
     APP_ADDR="$(wait_client_by_title "PaleFlint|${app_pat}|pale-flint-${app_cmd}" 60 || true)"
     if [[ -z "$APP_ADDR" ]]; then

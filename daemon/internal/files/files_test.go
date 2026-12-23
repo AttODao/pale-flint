@@ -469,3 +469,72 @@ func TestArchiveNativeFormatsAndSecurity(t *testing.T) {
 		}
 	}
 }
+
+func TestListIsDirAndFileURIExpansion(t *testing.T) {
+	home := t.TempDir()
+	spacedDir := filepath.Join(home, "My Docs")
+	subFolder := filepath.Join(spacedDir, "SubFolder")
+	if err := os.MkdirAll(subFolder, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	noteFile := filepath.Join(spacedDir, "notes.txt")
+	if err := os.WriteFile(noteFile, []byte("hello"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	_, _, sock, stop := startTestServer(t, Config{
+		HomeDir: home,
+	})
+	defer stop()
+
+	conn, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer conn.Close()
+	sc := bufio.NewScanner(conn)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+
+	// List via percent-encoded file:/// URI
+	encodedPath := strings.ReplaceAll(spacedDir, " ", "%20")
+	res := rpcCall(t, conn, sc, 1, "files.list", map[string]any{"path": "file://" + encodedPath})
+	if res["ok"] != true {
+		t.Fatalf("expected ok=true for file:/// URI, got: %v", res)
+	}
+	if res["path"] != spacedDir {
+		t.Fatalf("expected decoded path %q, got %v", spacedDir, res["path"])
+	}
+	entries, ok := res["entries"].([]any)
+	if !ok || len(entries) != 2 {
+		t.Fatalf("expected 2 entries, got: %v", res["entries"])
+	}
+	seenDir := false
+	seenFile := false
+	for _, raw := range entries {
+		e, _ := raw.(map[string]any)
+		isDirVal, hasIsDir := e["isDir"].(bool)
+		if !hasIsDir {
+			t.Fatalf("entry missing boolean isDir field: %v", e)
+		}
+		if e["name"] == "SubFolder" {
+			if !isDirVal {
+				t.Fatalf("expected SubFolder isDir=true, got false")
+			}
+			seenDir = true
+		} else if e["name"] == "notes.txt" {
+			if isDirVal {
+				t.Fatalf("expected notes.txt isDir=false, got true")
+			}
+			seenFile = true
+		}
+	}
+	if !seenDir || !seenFile {
+		t.Fatalf("did not see both SubFolder and notes.txt: %v", entries)
+	}
+
+	// Also verify file://localhost/... URI form
+	resLocalhost := rpcCall(t, conn, sc, 2, "files.list", map[string]any{"path": "file://localhost" + encodedPath})
+	if resLocalhost["ok"] != true || resLocalhost["path"] != spacedDir {
+		t.Fatalf("expected ok=true and path %q for file://localhost URI, got: %v", spacedDir, resLocalhost)
+	}
+}

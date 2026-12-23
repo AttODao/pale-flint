@@ -90,6 +90,10 @@ Item {
         return String(entry.id !== undefined ? entry.id : (entry.path || entry.innerPath || entry.name || ""));
     }
 
+    function _isDirEntry(entry) {
+        return !!(entry && (entry.isDir || String(entry.kind || "").toLowerCase() === "folder"));
+    }
+
     function _isSelected(entry) {
         const id = _entryId(entry);
         return id.length > 0 && root._selectedIds.indexOf(id) >= 0;
@@ -98,7 +102,7 @@ Item {
     function _entryIcon(entry) {
         if (!entry) return "\uf15b";
         const kind = String(entry.kind || "").toLowerCase();
-        if (entry.isDir || kind === "folder") return "\uf07b";
+        if (root._isDirEntry(entry)) return "\uf07b";
         if (entry.isArchive || kind === "archive" || FilesAppModel.isArchiveName(entry.name)) return "\uf1c6";
         if (kind === "image") return "\uf03e";
         if (kind === "video") return "\uf03d";
@@ -111,7 +115,7 @@ Item {
     function _entryIconColor(entry) {
         if (!entry) return Theme.flintTextMuted;
         const kind = String(entry.kind || "").toLowerCase();
-        if (entry.isDir || kind === "folder") return Theme.chalkSurface;
+        if (root._isDirEntry(entry)) return Theme.chalkSurface;
         if (entry.isArchive || kind === "archive" || FilesAppModel.isArchiveName(entry.name)) return Theme.sparkAmber;
         if (root._isOpencloud) return root._steelBlue;
         return Theme.flintTextMuted;
@@ -573,18 +577,21 @@ Item {
         anchors.bottom: statusFooter.top
         clip: true
 
-        // Empty state
+        // Empty / Error state
         Text {
+            readonly property bool hasError: !root.isSecondary && !!(root.service && root.service.errorText && root.service.errorText.length > 0)
             visible: root._visibleEntries.length === 0
             anchors.centerIn: parent
             width: Math.max(0, parent.width - 24)
             horizontalAlignment: Text.AlignHCenter
-            text: root._isTrash
-                ? Strings.t("files.empty.trash", Config.locale)
-                : ((root.service && root.service.filterQuery && root.service.filterQuery.length > 0)
-                    ? Strings.t("files.empty.search", Config.locale)
-                    : Strings.t("files.empty.folder", Config.locale))
-            color: Theme.flintTextMuted
+            text: hasError
+                ? String(root.service.errorText)
+                : (root._isTrash
+                    ? Strings.t("files.empty.trash", Config.locale)
+                    : ((root.service && root.service.filterQuery && root.service.filterQuery.length > 0)
+                        ? Strings.t("files.empty.search", Config.locale)
+                        : Strings.t("files.empty.folder", Config.locale)))
+            color: hasError ? Theme.dangerOxide : Theme.flintTextMuted
             font.family: Theme.fontSans
             font.pixelSize: Theme.px(root.ui.bodyPx)
             wrapMode: Text.Wrap
@@ -593,6 +600,7 @@ Item {
         // LIST VIEW
         ListView {
             id: fileList
+            objectName: "filesListView"
             visible: root._viewMode === "list" && root._visibleEntries.length > 0
             anchors.fill: parent
             anchors.bottomMargin: root._showSelectionBar ? (selectionBar.height + 12) : 0
@@ -679,7 +687,7 @@ Item {
                         color: Theme.chalkText
                         font.family: Theme.fontSans
                         font.pixelSize: Theme.px(root.ui.bodyPx)
-                        font.weight: (fileRow.modelData && fileRow.modelData.isDir) ? Font.DemiBold : Font.Normal
+                        font.weight: root._isDirEntry(fileRow.modelData) ? Font.DemiBold : Font.Normal
                         elide: Text.ElideRight
                     }
 
@@ -709,7 +717,7 @@ Item {
                         width: root._sizeColW
                         anchors.verticalCenter: parent.verticalCenter
                         horizontalAlignment: Text.AlignRight
-                        text: (fileRow.modelData && fileRow.modelData.isDir)
+                        text: root._isDirEntry(fileRow.modelData)
                             ? "-"
                             : FilesAppModel.formatCompactBytes(Number(fileRow.modelData && fileRow.modelData.sizeBytes) || 0)
                         color: Theme.flintTextMuted
@@ -735,14 +743,33 @@ Item {
                 }
 
                 TapHandler {
-                    onTapped: {
+                    onTapped: function(eventPoint) {
                         if (root._selectMode && root.service) {
                             root.service.toggleItemSelected(fileRow.eid);
+                            return;
+                        }
+                        if (tapCount >= 2) {
+                            return;
+                        }
+                        const isTouch = !!(eventPoint && eventPoint.device && eventPoint.device.type === PointerDevice.TouchScreen);
+                        if (isTouch && root._isDirEntry(fileRow.modelData)) {
+                            root.itemActivated(fileRow.modelData);
                         } else {
                             root.itemFocused(fileRow.modelData);
                         }
                     }
-                    onDoubleTapped: root.itemActivated(fileRow.modelData)
+                    onDoubleTapped: function(eventPoint) {
+                        if (root._selectMode) return;
+                        const isTouch = !!(eventPoint && eventPoint.device && eventPoint.device.type === PointerDevice.TouchScreen);
+                        if (isTouch && root._isDirEntry(fileRow.modelData)) return;
+                        root.itemActivated(fileRow.modelData);
+                    }
+                    onLongPressed: {
+                        if (root.service) {
+                            root.service.selectMode = true;
+                            root.service.toggleItemSelected(fileRow.eid);
+                        }
+                    }
                 }
             }
         }
@@ -832,14 +859,33 @@ Item {
                     }
 
                     TapHandler {
-                        onTapped: {
+                        onTapped: function(eventPoint) {
                             if (root._selectMode && root.service) {
                                 root.service.toggleItemSelected(gridCell.eid);
+                                return;
+                            }
+                            if (tapCount >= 2) {
+                                return;
+                            }
+                            const isTouch = !!(eventPoint && eventPoint.device && eventPoint.device.type === PointerDevice.TouchScreen);
+                            if (isTouch && root._isDirEntry(gridCell.modelData)) {
+                                root.itemActivated(gridCell.modelData);
                             } else {
                                 root.itemFocused(gridCell.modelData);
                             }
                         }
-                        onDoubleTapped: root.itemActivated(gridCell.modelData)
+                        onDoubleTapped: function(eventPoint) {
+                            if (root._selectMode) return;
+                            const isTouch = !!(eventPoint && eventPoint.device && eventPoint.device.type === PointerDevice.TouchScreen);
+                            if (isTouch && root._isDirEntry(gridCell.modelData)) return;
+                            root.itemActivated(gridCell.modelData);
+                        }
+                        onLongPressed: {
+                            if (root.service) {
+                                root.service.selectMode = true;
+                                root.service.toggleItemSelected(gridCell.eid);
+                            }
+                        }
                     }
                 }
             }

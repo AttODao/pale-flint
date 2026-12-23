@@ -92,7 +92,11 @@ if(BUILD_TESTING AND Qt6Test_FOUND)
     target_link_libraries(tst_pale_flint_native
         PRIVATE
             PaleFlintNative
+            PaleFlintNativeplugin
             Qt6::Core
+            Qt6::Gui
+            Qt6::Quick
+            Qt6::QuickControls2
             Qt6::Test
             Qt6::Network
     )

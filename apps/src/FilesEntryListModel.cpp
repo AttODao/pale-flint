@@ -28,14 +28,35 @@ QVariant FilesEntryListModel::data(const QModelIndex &index, int role) const {
         return row.data.value(QStringLiteral("name"));
     case PathRole:
         return row.data.value(QStringLiteral("path"));
-    case IsDirRole:
-        return row.data.value(QStringLiteral("isDir"));
-    case SizeRole:
+    case IsDirRole: {
+        const QVariant v = row.data.value(QStringLiteral("isDir"));
+        if (v.isValid() && !v.isNull()) {
+            return v.toBool();
+        }
+        return row.data.value(QStringLiteral("kind"))
+                   .toString()
+                   .compare(QStringLiteral("folder"), Qt::CaseInsensitive) == 0;
+    }
+    case SizeRole: {
+        const QVariant v = row.data.value(QStringLiteral("sizeBytes"));
+        if (v.isValid() && !v.isNull()) {
+            return v;
+        }
         return row.data.value(QStringLiteral("size"));
+    }
     case KindRole:
         return row.data.value(QStringLiteral("kind"));
-    case MtimeRole:
+    case MtimeRole: {
+        const QVariant epoch = row.data.value(QStringLiteral("mtimeEpoch"));
+        if (epoch.isValid() && !epoch.isNull()) {
+            return epoch;
+        }
+        const QVariant text = row.data.value(QStringLiteral("mtimeText"));
+        if (text.isValid() && !text.isNull()) {
+            return text;
+        }
         return row.data.value(QStringLiteral("mtime"));
+    }
     default:
         return {};
     }

@@ -128,6 +128,23 @@ Rectangle {
         } else if (alt && event.key === Qt.Key_Up) {
             if (root.service) root.service.navigateUp();
             event.accepted = true;
+        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            if (!root.editingPath
+                && root.activeModal === ""
+                && !root.showJobsPopover
+                && !root.showSortPopover
+                && root.service
+                && root.service.focusedItem) {
+                root._activateItem(root.service.focusedItem);
+                event.accepted = true;
+            }
+        } else if (event.key === Qt.Key_Backspace) {
+            if (!root.editingPath
+                && !(root.service && root.service.showFilter)
+                && root.activeModal === "") {
+                if (root.service) root.service.navigateUp();
+                event.accepted = true;
+            }
         } else if (event.key === Qt.Key_Escape) {
             if (root.activeModal.length > 0) {
                 root.activeModal = "";
@@ -855,26 +872,28 @@ Rectangle {
 
     function _activateItem(item) {
         if (!item || !root.service) return;
+        const isDir = !!(item.isDir || String(item.kind || "").toLowerCase() === "folder");
         if (root._inArchive) {
-            if (item.isDir && root._archiveInfo && root._archiveInfo.archive) {
-                root.service.enterArchive(root._archiveInfo.archive, String(item.innerPath || item.name || ""));
+            const arcPath = root._archiveInfo ? String(root._archiveInfo.archive || root._archiveInfo.path || "") : "";
+            if (isDir && arcPath.length > 0) {
+                root.service.enterArchive(arcPath, String(item.innerPath || item.name || ""));
             } else {
                 root.service.focusItem(item);
             }
             return;
         }
-        if (item.isDir || String(item.kind || "") === "folder") {
-            const target = String(item.path || item.uri || "");
+        if (isDir) {
+            const target = String(item.uri || item.path || "");
             if (target.length > 0) {
                 root.service.navigateTo(target, true);
             }
             return;
         }
         if (item.isArchive || FilesAppModel.isArchiveName(item.name)) {
-            if (item.path) {
+            if (FilesAppModel.detectScheme(root._currentUri) === "local" && item.path) {
                 root.service.enterArchive(String(item.path), "");
+                return;
             }
-            return;
         }
         if (item.path) {
             root.service.openItemExternal(String(item.path));

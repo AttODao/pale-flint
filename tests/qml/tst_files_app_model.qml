@@ -130,6 +130,34 @@ TestCase {
 
         const p3 = FilesAppModel.parentLocation("/home/alice/docs", null, "");
         compare(p3.uri, "/home/alice");
+        compare(FilesAppModel.parentUri("/home/alice/docs"), "/home/alice");
+        compare(FilesAppModel.parentUri("/"), "/");
+        compare(FilesAppModel.parentUri("trash:///"), "trash:///");
+        compare(FilesAppModel.parentUri("sftp://attodao@attobox/srv/media"), "sftp://attodao@attobox/srv");
+    }
+
+    function test_normalizeLocationUriAndTabTitle() {
+        compare(FilesAppModel.normalizeLocationUri("  /home/alice/docs/  "), "/home/alice/docs");
+        compare(FilesAppModel.normalizeLocationUri("/"), "/");
+        compare(FilesAppModel.normalizeLocationUri("file:///tmp/My%20Folder/"), "/tmp/My Folder");
+        compare(FilesAppModel.normalizeLocationUri("file://localhost/tmp/Sub%20Dir"), "/tmp/Sub Dir");
+        compare(FilesAppModel.normalizeLocationUri("file://localhost/"), "/");
+        compare(FilesAppModel.normalizeLocationUri("file:///tmp/bad%ZZname"), "/tmp/bad%ZZname");
+        compare(FilesAppModel.normalizeLocationUri("trash:///"), "trash:///");
+        compare(FilesAppModel.normalizeLocationUri("opencloud://cloud.attodao.cc/personal/Docs"), "opencloud://cloud.attodao.cc/personal/Docs");
+        compare(FilesAppModel.normalizeLocationUri("sftp://attodao@attobox/srv"), "sftp://attodao@attobox/srv");
+
+        compare(FilesAppModel.tabTitle("/home/alice", "/home/alice", ""), "Home");
+        compare(FilesAppModel.tabTitle("/home/alice/", "/home/alice", ""), "Home");
+        compare(FilesAppModel.tabTitle("file:///home/alice", "/home/alice", ""), "Home");
+        compare(FilesAppModel.tabTitle("/", "/home/alice", ""), "/");
+        compare(FilesAppModel.tabTitle("/home/alice/Downloads", "/home/alice", ""), "Downloads");
+        compare(FilesAppModel.tabTitle("file:///tmp/My%20Docs/", "/home/alice", ""), "My Docs");
+        compare(FilesAppModel.tabTitle("trash:///", "/home/alice", ""), "Trash");
+        compare(FilesAppModel.tabTitle("opencloud://cloud.attodao.cc/personal", "/home/alice", ""), "OpenCloud");
+        compare(FilesAppModel.tabTitle("sftp://attodao@attobox.attodao.cc/srv/media", "/home/alice", ""), "media");
+        compare(FilesAppModel.tabTitle("sftp://attodao@attobox.attodao.cc/", "/home/alice", ""), "attobox");
+        compare(FilesAppModel.tabTitle("/home/alice/docs", "/home/alice", "/home/alice/docs/pack.zip"), "pack.zip");
     }
 
     function test_filterSortAndSelectionSummary() {

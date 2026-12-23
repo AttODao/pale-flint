@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -6,15 +7,94 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QtQml/qqmlextensionplugin.h>
 #include <QtTest/QtTest>
 
+#include "AppHost.h"
 #include "ConfigFileWatcher.h"
 #include "DaemonBridge.h"
 #include "FilesEntryListModel.h"
 #include "SingleInstanceServer.h"
 #include "SysmonProcessListModel.h"
+
+Q_IMPORT_QML_PLUGIN(PaleFlint_NativePlugin)
+
+namespace {
+
+QStringList *g_capturedQmlWarnings = nullptr;
+QtMessageHandler g_prevHandler = nullptr;
+
+void strictQmlMessageHandler(QtMsgType type, const QMessageLogContext &ctx, const QString &msg) {
+    if (g_capturedQmlWarnings != nullptr &&
+        (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg)) {
+        const bool isQmlOrJsIssue =
+            msg.contains(QStringLiteral("TypeError")) ||
+            msg.contains(QStringLiteral("ReferenceError")) ||
+            msg.contains(QStringLiteral("SyntaxError")) ||
+            msg.contains(QStringLiteral("qrc:/")) ||
+            msg.contains(QStringLiteral(".qml:")) ||
+            msg.contains(QStringLiteral(".js:")) ||
+            msg.contains(QStringLiteral("Unable to assign"));
+        if (isQmlOrJsIssue) {
+            g_capturedQmlWarnings->append(msg);
+        }
+    }
+    if (g_prevHandler != nullptr) {
+        g_prevHandler(type, ctx, msg);
+    }
+}
+
+struct RecordedRpc {
+    QString method;
+    QJsonObject params;
+};
+
+QString resolveTestShellDir() {
+    const QString envDir = qEnvironmentVariable("PALE_FLINT_SHELL_DIR").trimmed();
+    if (!envDir.isEmpty() && QDir(envDir).exists()) {
+        return QDir(envDir).absolutePath();
+    }
+    const QString localDev = QDir(QDir::currentPath() + QStringLiteral("/shell")).absolutePath();
+    if (QDir(localDev).exists()) {
+        return localDev;
+    }
+    const QString parentDev = QDir(QDir::currentPath() + QStringLiteral("/../shell")).absolutePath();
+    if (QDir(parentDev).exists()) {
+        return parentDev;
+    }
+    return {};
+}
+
+QQuickItem *findFirstDelegateItem(QQuickItem *listView) {
+    if (!listView) {
+        return nullptr;
+    }
+    QQuickItem *contentItem = listView->property("contentItem").value<QQuickItem *>();
+    if (!contentItem) {
+        return nullptr;
+    }
+    QQuickItem *best = nullptr;
+    for (QQuickItem *child : contentItem->childItems()) {
+        if (!child || !child->isVisible() || child->height() <= 0 || child->width() <= 0) {
+            continue;
+        }
+        if (child->property("modelData").isValid()) {
+            if (!best || child->y() < best->y()) {
+                best = child;
+            }
+        }
+    }
+    return best;
+}
+
+} // namespace
 
 class TestPaleFlintNative : public QObject {
     Q_OBJECT
@@ -128,19 +208,31 @@ private slots:
         QVariantList initial;
         initial.append(QVariantMap{{QStringLiteral("id"), QStringLiteral("/a")},
                                    {QStringLiteral("name"), QStringLiteral("a.txt")},
-                                   {QStringLiteral("size"), 10}});
+                                   {QStringLiteral("sizeBytes"), 10},
+                                   {QStringLiteral("mtimeEpoch"), 1700000001.0},
+                                   {QStringLiteral("kind"), QStringLiteral("doc")}});
         initial.append(QVariantMap{{QStringLiteral("id"), QStringLiteral("/b")},
                                    {QStringLiteral("name"), QStringLiteral("b.txt")},
-                                   {QStringLiteral("size"), 20}});
+                                   {QStringLiteral("size"), 20},
+                                   {QStringLiteral("mtimeText"), QStringLiteral("2026-01-01")},
+                                   {QStringLiteral("kind"), QStringLiteral("file")}});
         initial.append(QVariantMap{{QStringLiteral("id"), QStringLiteral("/c")},
-                                   {QStringLiteral("name"), QStringLiteral("c.txt")},
-                                   {QStringLiteral("size"), 30}});
+                                   {QStringLiteral("name"), QStringLiteral("folderC")},
+                                   {QStringLiteral("kind"), QStringLiteral("folder")}});
 
         model.setEntries(initial);
         QCOMPARE(model.rowCount(), 3);
         QCOMPARE(insertSpy.count(), 1);
         QCOMPARE(removeSpy.count(), 0);
         QCOMPARE(changeSpy.count(), 0);
+
+        // Verify role fallback mappings (isDir/kind, sizeBytes/size, mtimeEpoch/mtimeText)
+        QCOMPARE(model.data(model.index(0, 0), FilesEntryListModel::IsDirRole).toBool(), false);
+        QCOMPARE(model.data(model.index(0, 0), FilesEntryListModel::SizeRole).toInt(), 10);
+        QCOMPARE(model.data(model.index(0, 0), FilesEntryListModel::MtimeRole).toDouble(), 1700000001.0);
+        QCOMPARE(model.data(model.index(1, 0), FilesEntryListModel::SizeRole).toInt(), 20);
+        QCOMPARE(model.data(model.index(1, 0), FilesEntryListModel::MtimeRole).toString(), QStringLiteral("2026-01-01"));
+        QCOMPARE(model.data(model.index(2, 0), FilesEntryListModel::IsDirRole).toBool(), true);
 
         // Update only /b size -> ONLY dataChanged(row 1), zero inserts/removes/moves.
         insertSpy.clear();
@@ -271,6 +363,433 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(cmdSpy.count(), 1, 2000);
         QCOMPARE(cmdSpy.at(0).at(0).toString(), QStringLiteral("open"));
         QCOMPARE(cmdSpy.at(0).at(1).toString(), QStringLiteral("/home/alice"));
+    }
+
+    void testNativeFilesQmlEndToEnd() {
+        const QString shellDir = resolveTestShellDir();
+        QVERIFY2(!shellDir.isEmpty(), "PALE_FLINT_SHELL_DIR must point to shell/ directory");
+
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString homeDir = tmp.filePath(QStringLiteral("home"));
+        const QString subFolderDir = homeDir + QStringLiteral("/SubFolder");
+        const QString myDocsDir = homeDir + QStringLiteral("/My Docs");
+        const QString brokenDir = homeDir + QStringLiteral("/BrokenDir");
+        const QString zipPath = homeDir + QStringLiteral("/pack.zip");
+        const QString helloPath = homeDir + QStringLiteral("/hello.txt");
+        const QString sockPath = tmp.filePath(QStringLiteral("pale-flintd.sock"));
+        const QString cfgDir = tmp.filePath(QStringLiteral("cfg"));
+        const QString stateDir = tmp.filePath(QStringLiteral("state"));
+        QDir().mkpath(homeDir);
+        QDir().mkpath(cfgDir);
+        QDir().mkpath(stateDir);
+
+        qputenv("HOME", homeDir.toUtf8());
+        qputenv("XDG_CONFIG_HOME", cfgDir.toUtf8());
+        qputenv("XDG_STATE_HOME", stateDir.toUtf8());
+        qputenv("PALE_FLINTD_SOCK", sockPath.toUtf8());
+        qputenv("PALE_FLINT_CHAMFER_FALLBACK", "1");
+        QQuickStyle::setStyle(QStringLiteral("Basic"));
+
+        QLocalServer server;
+        QVERIFY(server.listen(sockPath));
+
+        QList<RecordedRpc> rpcs;
+        auto hasRpc = [&](const QString &method) {
+            for (const auto &r : rpcs) {
+                if (r.method == method) return true;
+            }
+            return false;
+        };
+        auto lastRpc = [&](const QString &method) -> QJsonObject {
+            for (int i = rpcs.size() - 1; i >= 0; --i) {
+                if (rpcs[i].method == method) return rpcs[i].params;
+            }
+            return {};
+        };
+
+        connect(&server, &QLocalServer::newConnection, &server, [&]() {
+            QLocalSocket *client = server.nextPendingConnection();
+            QVERIFY(client != nullptr);
+            connect(client, &QLocalSocket::readyRead, client, [&, client]() {
+                while (client->canReadLine()) {
+                    const QByteArray line = client->readLine().trimmed();
+                    const QJsonObject req = QJsonDocument::fromJson(line).object();
+                    const int id = req.value(QStringLiteral("id")).toInt();
+                    const QString method = req.value(QStringLiteral("method")).toString();
+                    const QJsonObject params = req.value(QStringLiteral("params")).toObject();
+                    rpcs.append(RecordedRpc{method, params});
+
+                    QJsonObject resp;
+                    resp.insert(QStringLiteral("id"), id);
+                    resp.insert(QStringLiteral("ok"), true);
+                    QJsonObject data;
+                    data.insert(QStringLiteral("ok"), true);
+
+                    if (method == QStringLiteral("subscribe")) {
+                        data.insert(QStringLiteral("subscribed"), params.value(QStringLiteral("topics")));
+                    } else if (method == QStringLiteral("files.places")) {
+                        data.insert(QStringLiteral("home"), homeDir);
+                        data.insert(QStringLiteral("places"), QJsonArray{
+                            QJsonObject{{QStringLiteral("id"), QStringLiteral("home")},
+                                        {QStringLiteral("name"), QStringLiteral("Home")},
+                                        {QStringLiteral("path"), homeDir},
+                                        {QStringLiteral("exists"), true}}
+                        });
+                        data.insert(QStringLiteral("mounts"), QJsonArray{});
+                        data.insert(QStringLiteral("trash"), QJsonObject{
+                            {QStringLiteral("uri"), QStringLiteral("trash:///")},
+                            {QStringLiteral("count"), 0},
+                            {QStringLiteral("bytes"), 0}
+                        });
+                    } else if (method == QStringLiteral("files.remote.bookmarks_list")) {
+                        data.insert(QStringLiteral("bookmarks"), QJsonArray{});
+                    } else if (method == QStringLiteral("files.ssh_hosts")) {
+                        data.insert(QStringLiteral("hosts"), QJsonArray{});
+                    } else if (method == QStringLiteral("files.opencloud.status")) {
+                        data.insert(QStringLiteral("syncState"), QJsonObject{
+                            {QStringLiteral("daemonRunning"), true},
+                            {QStringLiteral("pid"), 4242}
+                        });
+                        data.insert(QStringLiteral("account"), QJsonObject{
+                            {QStringLiteral("configured"), true},
+                            {QStringLiteral("online"), true},
+                            {QStringLiteral("serverUrl"), QStringLiteral("https://cloud.attodao.cc")}
+                        });
+                    } else if (method == QStringLiteral("files.opencloud.spaces")) {
+                        data.insert(QStringLiteral("drives"), QJsonArray{
+                            QJsonObject{{QStringLiteral("id"), QStringLiteral("drv-personal")},
+                                        {QStringLiteral("category"), QStringLiteral("personal")},
+                                        {QStringLiteral("name"), QStringLiteral("Personal")}}
+                        });
+                    } else if (method == QStringLiteral("files.list")) {
+                        const QString path = params.value(QStringLiteral("path")).toString();
+                        data.insert(QStringLiteral("path"), path);
+                        if (path == homeDir) {
+                            data.insert(QStringLiteral("entries"), QJsonArray{
+                                QJsonObject{{QStringLiteral("id"), subFolderDir},
+                                            {QStringLiteral("name"), QStringLiteral("SubFolder")},
+                                            {QStringLiteral("path"), subFolderDir},
+                                            {QStringLiteral("kind"), QStringLiteral("folder")},
+                                            {QStringLiteral("isDir"), true}},
+                                QJsonObject{{QStringLiteral("id"), helloPath},
+                                            {QStringLiteral("name"), QStringLiteral("hello.txt")},
+                                            {QStringLiteral("path"), helloPath},
+                                            {QStringLiteral("kind"), QStringLiteral("doc")},
+                                            {QStringLiteral("isDir"), false},
+                                            {QStringLiteral("sizeBytes"), 128}},
+                                QJsonObject{{QStringLiteral("id"), zipPath},
+                                            {QStringLiteral("name"), QStringLiteral("pack.zip")},
+                                            {QStringLiteral("path"), zipPath},
+                                            {QStringLiteral("kind"), QStringLiteral("archive")},
+                                            {QStringLiteral("isDir"), false},
+                                            {QStringLiteral("isArchive"), true},
+                                            {QStringLiteral("archiveFormat"), QStringLiteral("zip")},
+                                            {QStringLiteral("sizeBytes"), 2048}}
+                            });
+                        } else if (path == subFolderDir) {
+                            data.insert(QStringLiteral("entries"), QJsonArray{
+                                QJsonObject{{QStringLiteral("id"), subFolderDir + QStringLiteral("/inside.txt")},
+                                            {QStringLiteral("name"), QStringLiteral("inside.txt")},
+                                            {QStringLiteral("path"), subFolderDir + QStringLiteral("/inside.txt")},
+                                            {QStringLiteral("kind"), QStringLiteral("doc")},
+                                            {QStringLiteral("isDir"), false},
+                                            {QStringLiteral("sizeBytes"), 64}}
+                            });
+                        } else if (path == myDocsDir) {
+                            data.insert(QStringLiteral("entries"), QJsonArray{
+                                QJsonObject{{QStringLiteral("id"), myDocsDir + QStringLiteral("/report.md")},
+                                            {QStringLiteral("name"), QStringLiteral("report.md")},
+                                            {QStringLiteral("path"), myDocsDir + QStringLiteral("/report.md")},
+                                            {QStringLiteral("kind"), QStringLiteral("doc")},
+                                            {QStringLiteral("isDir"), false},
+                                            {QStringLiteral("sizeBytes"), 42}}
+                            });
+                        } else if (path == brokenDir) {
+                            data.insert(QStringLiteral("ok"), false);
+                            data.insert(QStringLiteral("error"), QStringLiteral("Permission denied"));
+                            data.insert(QStringLiteral("entries"), QJsonArray{});
+                        } else {
+                            data.insert(QStringLiteral("entries"), QJsonArray{});
+                        }
+                    } else if (method == QStringLiteral("files.archive.list")) {
+                        const QString arc = params.value(QStringLiteral("archive")).toString();
+                        const QString inner = params.value(QStringLiteral("inner")).toString();
+                        data.insert(QStringLiteral("archive"), arc);
+                        data.insert(QStringLiteral("inner"), inner);
+                        data.insert(QStringLiteral("format"), QStringLiteral("zip"));
+                        data.insert(QStringLiteral("entryCount"), 2);
+                        data.insert(QStringLiteral("ratioPercent"), 55);
+                        if (inner.isEmpty()) {
+                            data.insert(QStringLiteral("entries"), QJsonArray{
+                                QJsonObject{{QStringLiteral("id"), QStringLiteral("nested")},
+                                            {QStringLiteral("name"), QStringLiteral("nested")},
+                                            {QStringLiteral("innerPath"), QStringLiteral("nested")},
+                                            {QStringLiteral("kind"), QStringLiteral("folder")},
+                                            {QStringLiteral("isDir"), true}}
+                            });
+                        } else {
+                            data.insert(QStringLiteral("entries"), QJsonArray{
+                                QJsonObject{{QStringLiteral("id"), QStringLiteral("nested/readme.txt")},
+                                            {QStringLiteral("name"), QStringLiteral("readme.txt")},
+                                            {QStringLiteral("innerPath"), QStringLiteral("nested/readme.txt")},
+                                            {QStringLiteral("kind"), QStringLiteral("doc")},
+                                            {QStringLiteral("isDir"), false},
+                                            {QStringLiteral("sizeBytes"), 17}}
+                            });
+                        }
+                    } else if (method == QStringLiteral("files.archive.preview_entry")) {
+                        data.insert(QStringLiteral("previewKind"), QStringLiteral("text"));
+                        data.insert(QStringLiteral("text"), QStringLiteral("archive preview body"));
+                    } else if (method == QStringLiteral("files.preview")) {
+                        data.insert(QStringLiteral("previewKind"), QStringLiteral("text"));
+                        data.insert(QStringLiteral("text"), QStringLiteral("local preview body"));
+                    } else if (method == QStringLiteral("files.opencloud.list")) {
+                        data.insert(QStringLiteral("entries"), QJsonArray{
+                            QJsonObject{{QStringLiteral("id"), QStringLiteral("oc-sub")},
+                                        {QStringLiteral("name"), QStringLiteral("Docs")},
+                                        {QStringLiteral("uri"), QStringLiteral("opencloud://cloud.attodao.cc/drv-personal/Docs")},
+                                        {QStringLiteral("kind"), QStringLiteral("folder")},
+                                        {QStringLiteral("isDir"), true}}
+                        });
+                    } else if (method == QStringLiteral("files.remote.list")) {
+                        data.insert(QStringLiteral("entries"), QJsonArray{
+                            QJsonObject{{QStringLiteral("id"), QStringLiteral("sftp-sub")},
+                                        {QStringLiteral("name"), QStringLiteral("media")},
+                                        {QStringLiteral("uri"), QStringLiteral("sftp://attodao@attobox/srv/media")},
+                                        {QStringLiteral("kind"), QStringLiteral("folder")},
+                                        {QStringLiteral("isDir"), true}}
+                        });
+                    } else if (method == QStringLiteral("files.opencloud.share_create")) {
+                        data.insert(QStringLiteral("webUrl"), QStringLiteral("https://cloud.attodao.cc/s/abc123"));
+                    }
+
+                    resp.insert(QStringLiteral("data"), data);
+                    client->write(QJsonDocument(resp).toJson(QJsonDocument::Compact) + "\n");
+                    client->flush();
+                }
+            });
+        });
+
+        QStringList qmlWarnings;
+        g_capturedQmlWarnings = &qmlWarnings;
+        g_prevHandler = qInstallMessageHandler(strictQmlMessageHandler);
+        auto restoreHandler = qScopeGuard([]() {
+            qInstallMessageHandler(g_prevHandler);
+            g_capturedQmlWarnings = nullptr;
+        });
+
+        AppHost host(QStringLiteral("files"), QString(), shellDir);
+        QQmlApplicationEngine engine;
+        engine.addImportPath(shellDir);
+        engine.rootContext()->setContextProperty(QStringLiteral("AppHost"), &host);
+        engine.loadFromModule(QStringLiteral("PaleFlint.Native"), QStringLiteral("FilesMain"));
+        QVERIFY2(!engine.rootObjects().isEmpty(), "Failed to load FilesMain.qml");
+
+        QQuickWindow *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(win != nullptr);
+        win->resize(1120, 740);
+        win->show();
+        QVERIFY(QTest::qWaitForWindowExposed(win, 2000));
+
+        QObject *svc = win->findChild<QObject *>(QStringLiteral("nativeFilesService"));
+        QQuickItem *view = win->findChild<QQuickItem *>(QStringLiteral("filesAppView"));
+        QQuickItem *inspector = win->findChild<QQuickItem *>(QStringLiteral("filesRightInspector"));
+        QQuickItem *fileList = win->findChild<QQuickItem *>(QStringLiteral("filesListView"));
+        QVERIFY(svc != nullptr);
+        QVERIFY(view != nullptr);
+        QVERIFY(inspector != nullptr);
+        QVERIFY(fileList != nullptr);
+
+        // 1. Startup loads default home directory with zero TypeError/warnings and populates tabs + entryListModel.
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("currentUri").toString(), homeDir, 3000);
+        auto *entryModel = svc->property("entryListModel").value<FilesEntryListModel *>();
+        QVERIFY(entryModel != nullptr);
+        QTRY_COMPARE_WITH_TIMEOUT(entryModel->rowCount(), 3, 3000);
+        QCOMPARE(svc->property("errorText").toString(), QString());
+        const QVariantList tabs = svc->property("tabs").toList();
+        QCOMPARE(tabs.size(), 1);
+        QCOMPARE(tabs.at(0).toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Home"));
+
+        // 2a. Mouse double-click on first folder row (SubFolder) opens it.
+        QQuickItem *firstRow = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((firstRow = findFirstDelegateItem(fileList)) != nullptr, 2000);
+        const QPoint rowCenter = firstRow->mapToScene(QPointF(firstRow->width() * 0.5, firstRow->height() * 0.5)).toPoint();
+        QTest::mouseDClick(win, Qt::LeftButton, Qt::NoModifier, rowCenter);
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("currentUri").toString(), subFolderDir, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(entryModel->rowCount(), 1, 3000);
+
+        // 2b. Navigate back and verify TouchScreen single-tap opens folder immediately.
+        QVERIFY(QMetaObject::invokeMethod(svc, "navigateBack"));
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("currentUri").toString(), homeDir, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(entryModel->rowCount(), 3, 3000);
+        QTRY_VERIFY_WITH_TIMEOUT((firstRow = findFirstDelegateItem(fileList)) != nullptr, 2000);
+        const QPoint touchPt = firstRow->mapToScene(QPointF(firstRow->width() * 0.5, firstRow->height() * 0.5)).toPoint();
+        QPointingDevice *touchDev = QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen);
+        QTest::touchEvent(win, touchDev).press(0, touchPt);
+        QTest::touchEvent(win, touchDev).release(0, touchPt);
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("currentUri").toString(), subFolderDir, 3000);
+
+        // 3. Navigate up, then open folder via Inspector "openItemRequested".
+        QVERIFY(QMetaObject::invokeMethod(svc, "navigateUp"));
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("currentUri").toString(), homeDir, 3000);
+        const QVariantMap folderItem{{QStringLiteral("id"), subFolderDir},
+                                     {QStringLiteral("name"), QStringLiteral("SubFolder")},
+                                     {QStringLiteral("path"), subFolderDir},
+                                     {QStringLiteral("kind"), QStringLiteral("folder")},
+                                     {QStringLiteral("isDir"), true}};
+        QVERIFY(QMetaObject::invokeMethod(inspector, "openItemRequested", Q_ARG(QVariant, QVariant(folderItem))));
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("currentUri").toString(), subFolderDir, 3000);
+
+        // 4. Back / Forward / Tabs / file:// openRequested.
+        QVERIFY(QMetaObject::invokeMethod(svc, "navigateBack"));
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("currentUri").toString(), homeDir, 3000);
+        QVERIFY(QMetaObject::invokeMethod(svc, "navigateForward"));
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("currentUri").toString(), subFolderDir, 3000);
+
+        QVERIFY(QMetaObject::invokeMethod(svc, "openNewTab", Q_ARG(QVariant, QVariant(homeDir))));
+        QCOMPARE(svc->property("tabs").toList().size(), 2);
+        QVERIFY(QMetaObject::invokeMethod(svc, "switchTab", Q_ARG(QVariant, QVariant(0))));
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("currentUri").toString(), subFolderDir, 3000);
+        QVERIFY(QMetaObject::invokeMethod(svc, "closeTab", Q_ARG(QVariant, QVariant(1))));
+        QCOMPARE(svc->property("tabs").toList().size(), 1);
+
+        QString encodedDocs = myDocsDir;
+        encodedDocs.replace(QStringLiteral(" "), QStringLiteral("%20"));
+        host.dispatchCommand(QStringLiteral("open"), QStringLiteral("file://") + encodedDocs);
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("currentUri").toString(), myDocsDir, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(entryModel->rowCount(), 1, 3000);
+
+        // 5. Archive virtual browse (root -> nested via inner param -> preview_entry -> navigateUp -> exitArchive).
+        QVERIFY(QMetaObject::invokeMethod(svc, "enterArchive",
+                                          Q_ARG(QVariant, QVariant(zipPath)),
+                                          Q_ARG(QVariant, QVariant(QString()))));
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("inArchive").toBool(), true, 3000);
+        QCOMPARE(svc->property("archiveInfo").toMap().value(QStringLiteral("archive")).toString(), zipPath);
+        const QVariantMap nestedDir{{QStringLiteral("name"), QStringLiteral("nested")},
+                                    {QStringLiteral("innerPath"), QStringLiteral("nested")},
+                                    {QStringLiteral("kind"), QStringLiteral("folder")},
+                                    {QStringLiteral("isDir"), true}};
+        QVERIFY(QMetaObject::invokeMethod(view, "_activateItem", Q_ARG(QVariant, QVariant(nestedDir))));
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("archiveInnerPath").toString(), QStringLiteral("nested"), 3000);
+        QCOMPARE(lastRpc(QStringLiteral("files.archive.list")).value(QStringLiteral("inner")).toString(),
+                 QStringLiteral("nested"));
+
+        const QVariantMap innerFile{{QStringLiteral("name"), QStringLiteral("readme.txt")},
+                                    {QStringLiteral("innerPath"), QStringLiteral("nested/readme.txt")},
+                                    {QStringLiteral("kind"), QStringLiteral("doc")},
+                                    {QStringLiteral("isDir"), false}};
+        QVERIFY(QMetaObject::invokeMethod(svc, "focusItem", Q_ARG(QVariant, QVariant(innerFile))));
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("previewData").toMap().value(QStringLiteral("text")).toString(),
+                                  QStringLiteral("archive preview body"), 3000);
+        QVERIFY(hasRpc(QStringLiteral("files.archive.preview_entry")));
+
+        QVERIFY(QMetaObject::invokeMethod(svc, "navigateUp"));
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("archiveInnerPath").toString(), QString(), 3000);
+        QVERIFY(QMetaObject::invokeMethod(svc, "exitArchive"));
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("inArchive").toBool(), false, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("currentUri").toString(), homeDir, 3000);
+
+        // 6. OpenCloud & SFTP folder activation uses item.uri and correct RPC params.
+        const QVariantMap ocFolder{{QStringLiteral("name"), QStringLiteral("Docs")},
+                                   {QStringLiteral("path"), QStringLiteral("Docs")},
+                                   {QStringLiteral("uri"), QStringLiteral("opencloud://cloud.attodao.cc/drv-personal/Docs")},
+                                   {QStringLiteral("kind"), QStringLiteral("folder")},
+                                   {QStringLiteral("isDir"), true}};
+        QVERIFY(QMetaObject::invokeMethod(view, "_activateItem", Q_ARG(QVariant, QVariant(ocFolder))));
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("currentUri").toString(),
+                                  QStringLiteral("opencloud://cloud.attodao.cc/drv-personal/Docs"), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(hasRpc(QStringLiteral("files.opencloud.list")), 2000);
+        const QJsonObject ocParams = lastRpc(QStringLiteral("files.opencloud.list"));
+        QCOMPARE(ocParams.value(QStringLiteral("driveId")).toString(), QStringLiteral("drv-personal"));
+        QCOMPARE(ocParams.value(QStringLiteral("relPath")).toString(), QStringLiteral("Docs"));
+        QVERIFY(ocParams.contains(QStringLiteral("showHidden")));
+
+        const QVariantMap sftpFolder{{QStringLiteral("name"), QStringLiteral("media")},
+                                     {QStringLiteral("path"), QStringLiteral("/srv/media")},
+                                     {QStringLiteral("uri"), QStringLiteral("sftp://attodao@attobox/srv/media")},
+                                     {QStringLiteral("kind"), QStringLiteral("folder")},
+                                     {QStringLiteral("isDir"), true}};
+        QVERIFY(QMetaObject::invokeMethod(view, "_activateItem", Q_ARG(QVariant, QVariant(sftpFolder))));
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("currentUri").toString(),
+                                  QStringLiteral("sftp://attodao@attobox/srv/media"), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(hasRpc(QStringLiteral("files.remote.list")), 2000);
+        const QJsonObject sftpParams = lastRpc(QStringLiteral("files.remote.list"));
+        QCOMPARE(sftpParams.value(QStringLiteral("uri")).toString(), QStringLiteral("sftp://attodao@attobox/srv/media"));
+        QVERIFY(sftpParams.contains(QStringLiteral("showHidden")));
+
+        // 7. Local file focusItem triggers files.preview (scheme === "local", not "file").
+        const QVariantMap localFile{{QStringLiteral("name"), QStringLiteral("hello.txt")},
+                                    {QStringLiteral("path"), helloPath},
+                                    {QStringLiteral("kind"), QStringLiteral("doc")},
+                                    {QStringLiteral("isDir"), false}};
+        QVERIFY(QMetaObject::invokeMethod(svc, "focusItem", Q_ARG(QVariant, QVariant(localFile))));
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("previewData").toMap().value(QStringLiteral("text")).toString(),
+                                  QStringLiteral("local preview body"), 3000);
+        QVERIFY(hasRpc(QStringLiteral("files.preview")));
+
+        // 8. Payload ok=false propagates errorText and clears stale entries.
+        QVERIFY(QMetaObject::invokeMethod(svc, "navigateTo",
+                                          Q_ARG(QVariant, QVariant(brokenDir)),
+                                          Q_ARG(QVariant, QVariant(true))));
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("errorText").toString(), QStringLiteral("Permission denied"), 3000);
+        QCOMPARE(svc->property("entries").toList().size(), 0);
+        QCOMPARE(entryModel->rowCount(), 0);
+
+        // 9. clearSelection, ejectMount, connectRemote, toggleOpencloudPin, createShareLink contracts.
+        QVERIFY(QMetaObject::invokeMethod(svc, "toggleItemSelected", Q_ARG(QVariant, QVariant(QStringLiteral("/a")))));
+        QCOMPARE(svc->property("selectMode").toBool(), true);
+        QVERIFY(QMetaObject::invokeMethod(svc, "clearSelection"));
+        QCOMPARE(svc->property("selectMode").toBool(), false);
+        QCOMPARE(svc->property("selectedIds").toList().size(), 0);
+
+        QVERIFY(QMetaObject::invokeMethod(svc, "ejectMount", Q_ARG(QVariant, QVariant(QStringLiteral("/dev/sdb1")))));
+        QTRY_VERIFY_WITH_TIMEOUT(hasRpc(QStringLiteral("files.eject")), 2000);
+        QCOMPARE(lastRpc(QStringLiteral("files.eject")).value(QStringLiteral("device")).toString(),
+                 QStringLiteral("/dev/sdb1"));
+
+        const QVariantMap sftpForm{{QStringLiteral("host"), QStringLiteral("attobox")},
+                                   {QStringLiteral("user"), QStringLiteral("attodao")},
+                                   {QStringLiteral("path"), QStringLiteral("/srv")},
+                                   {QStringLiteral("password"), QStringLiteral("s3cr3t")},
+                                   {QStringLiteral("saveToKeyring"), true}};
+        QVERIFY(QMetaObject::invokeMethod(svc, "connectRemote",
+                                          Q_ARG(QVariant, QVariant(QStringLiteral("sftp"))),
+                                          Q_ARG(QVariant, QVariant(sftpForm)),
+                                          Q_ARG(QVariant, QVariant())));
+        QTRY_VERIFY_WITH_TIMEOUT(hasRpc(QStringLiteral("files.remote.credential_store")), 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(hasRpc(QStringLiteral("files.remote.bookmarks_save")), 2000);
+
+        QVERIFY(QMetaObject::invokeMethod(svc, "toggleOpencloudPin",
+                                          Q_ARG(QVariant, QVariant(QStringLiteral("drv-personal"))),
+                                          Q_ARG(QVariant, QVariant(QStringLiteral("Docs/a.txt"))),
+                                          Q_ARG(QVariant, QVariant(false)),
+                                          Q_ARG(QVariant, QVariant(false))));
+        QTRY_VERIFY_WITH_TIMEOUT(hasRpc(QStringLiteral("files.opencloud.pin")), 2000);
+        const QJsonObject pinParams = lastRpc(QStringLiteral("files.opencloud.pin"));
+        QCOMPARE(pinParams.value(QStringLiteral("driveId")).toString(), QStringLiteral("drv-personal"));
+        QCOMPARE(pinParams.value(QStringLiteral("relPath")).toString(), QStringLiteral("Docs/a.txt"));
+        QCOMPARE(pinParams.value(QStringLiteral("unpin")).toBool(), false);
+        QCOMPARE(pinParams.value(QStringLiteral("isDir")).toBool(), false);
+
+        QVERIFY(QMetaObject::invokeMethod(svc, "createShareLink",
+                                          Q_ARG(QVariant, QVariant(QStringLiteral("drv-personal"))),
+                                          Q_ARG(QVariant, QVariant(QStringLiteral("item-99"))),
+                                          Q_ARG(QVariant, QVariant(QStringLiteral("view"))),
+                                          Q_ARG(QVariant, QVariant(QString())),
+                                          Q_ARG(QVariant, QVariant(7)),
+                                          Q_ARG(QVariant, QVariant())));
+        QTRY_VERIFY_WITH_TIMEOUT(hasRpc(QStringLiteral("files.opencloud.share_create")), 2000);
+        const QJsonObject shareParams = lastRpc(QStringLiteral("files.opencloud.share_create"));
+        QCOMPARE(shareParams.value(QStringLiteral("driveId")).toString(), QStringLiteral("drv-personal"));
+        QCOMPARE(shareParams.value(QStringLiteral("itemId")).toString(), QStringLiteral("item-99"));
+        QCOMPARE(shareParams.value(QStringLiteral("type")).toString(), QStringLiteral("view"));
+        QCOMPARE(shareParams.value(QStringLiteral("generatePassword")).toBool(), true);
+        QCOMPARE(shareParams.value(QStringLiteral("expiresDays")).toInt(), 7);
+
+        // Strict zero QML warning / TypeError assertion!
+        QVERIFY2(qmlWarnings.isEmpty(),
+                 qPrintable(QStringLiteral("Unexpected QML/JS warnings:\n") + qmlWarnings.join(QStringLiteral("\n"))));
     }
 };
 
