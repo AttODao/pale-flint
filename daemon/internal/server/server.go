@@ -267,6 +267,18 @@ func (s *Server) PublishExcluding(topic string, data any, cache bool, excludeCli
 	}
 }
 
+// HasSubscribers reports whether at least one connected client is subscribed to topic.
+func (s *Server) HasSubscribers(topic string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, c := range s.clients {
+		if c.subscribed(topic) {
+			return true
+		}
+	}
+	return false
+}
+
 // PublishToClient sends a direct event to a single client ID.
 func (s *Server) PublishToClient(clientID uint64, topic string, data any) {
 	line, err := marshalEvent(topic, data)

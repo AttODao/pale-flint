@@ -10,7 +10,9 @@ import (
 	"sync"
 	"syscall"
 
+	"git.attodao.cc/AttODao/pale-flint/daemon/internal/calendar"
 	"git.attodao.cc/AttODao/pale-flint/daemon/internal/clipboard"
+	"git.attodao.cc/AttODao/pale-flint/daemon/internal/clock"
 	"git.attodao.cc/AttODao/pale-flint/daemon/internal/convergence"
 	"git.attodao.cc/AttODao/pale-flint/daemon/internal/files"
 	"git.attodao.cc/AttODao/pale-flint/daemon/internal/logind"
@@ -88,6 +90,16 @@ func main() {
 		StateMu:     filesStateMu,
 	})
 
+	// Wave C1: Offline-first Calendar (RFC 5545 / CalDAV / JP Holidays) & Clock daemon
+	calSvc := calendar.New(srv, calendar.Config{
+		StateDir:    stateDir,
+		SecretStore: secretStore,
+	})
+	clockSvc := clock.New(srv, clock.Config{
+		StateDir: stateDir,
+		Calendar: calSvc,
+	})
+
 	var wg sync.WaitGroup
 	start := func(fn func(context.Context)) {
 		wg.Add(1)
@@ -106,6 +118,8 @@ func main() {
 	start(sysmonSvc.Run)
 	start(clipSvc.Run)
 	start(ocSvc.Run)
+	start(calSvc.Run)
+	start(clockSvc.Run)
 
 	if err := srv.Serve(ctx); err != nil {
 		log.Fatalf("server error: %v", err)
