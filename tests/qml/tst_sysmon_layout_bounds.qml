@@ -302,6 +302,17 @@ Item {
                                 verify(_findByObjectName(topBar, "sysmonProcessSearchInput") === null,
                                     ctxLabel + ": topBar must NEVER contain search input");
 
+                                // Back button width must be bounded without binding loops in drilldown mode
+                                const backBtn = _findByObjectName(topBar, "sysmonBackBtn");
+                                verify(backBtn !== null, ctxLabel + ": sysmonBackBtn must exist");
+                                if (sysmonView.paneMode === "drilldown") {
+                                    verify(backBtn.visible, ctxLabel + ": sysmonBackBtn must be visible in drilldown detail");
+                                    verify(backBtn.width >= (isTab ? 76 : 64) && backBtn.width <= 110,
+                                        ctxLabel + ": sysmonBackBtn.width out of bounds: " + backBtn.width);
+                                } else {
+                                    compare(backBtn.width, 0, ctxLabel + ": sysmonBackBtn.width must be 0 outside drilldown");
+                                }
+
                                 _auditNode(violations, ctxLabel, sysmonView, sysmonView, null, 2.0);
                             }
                         }

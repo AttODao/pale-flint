@@ -193,7 +193,7 @@ RecessedWell {
             visible: root.rightLegend.length > 0
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, Math.max(0, Math.floor(parent.width * 0.45)))
+            width: Math.max(0, Math.floor(parent.width * 0.45))
             horizontalAlignment: Text.AlignRight
             text: root.rightLegend
             color: Theme.chalkText

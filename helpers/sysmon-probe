@@ -628,6 +628,41 @@ def probe_disk_io(ctx: ProbeContext) -> dict[str, int]:
     }
 
 
+# hwmon drivers whose sysfs temp reads issue synchronous disk/SMART admin I/O
+# that wakes drives from APST deep sleep and can block in D-state for >1s.
+SLOW_HWMON_DRIVERS = frozenset({"nvme", "drivetemp"})
+
+
+def _probe_hwmon_dir(hw_dir: str) -> list[dict[str, Any]]:
+    # Never wake runtime-suspended PCIe/dGPU devices just to poll temps.
+    pm_status = read_text(os.path.join(hw_dir, "device", "power", "runtime_status"), "").strip().lower()
+    if pm_status == "suspended":
+        return []
+    hw_id = os.path.basename(hw_dir)
+    hw_name = read_text(os.path.join(hw_dir, "name"), "").strip() or hw_id
+    if hw_name.lower() in SLOW_HWMON_DRIVERS:
+        return []
+    out: list[dict[str, Any]] = []
+    for tpath in sorted(glob.glob(os.path.join(hw_dir, "temp*_input"))):
+        temp_c = _parse_temp_value(read_int(tpath))
+        if temp_c is None:
+            continue
+        prefix = tpath[:-6]  # strip "_input"
+        tlabel = read_text(prefix + "_label", "").strip()
+        label = f"{hw_name}: {tlabel}" if tlabel else hw_name
+        crit_c = _parse_temp_value(read_int(prefix + "_crit"))
+        out.append(
+            {
+                "id": f"{hw_id}_{os.path.basename(prefix)}",
+                "label": label,
+                "tempCelsius": temp_c,
+                "criticalCelsius": crit_c,
+                "throttling": bool(crit_c is not None and temp_c >= crit_c - 5.0),
+            }
+        )
+    return out
+
+
 def probe_thermals(ctx: ProbeContext) -> list[dict[str, Any]]:
     zones: list[dict[str, Any]] = []
     seen: set[tuple[str, float]] = set()
@@ -660,29 +695,12 @@ def probe_thermals(ctx: ProbeContext) -> list[dict[str, Any]]:
         )
 
     for hw_dir in sorted(glob.glob(ctx.sys("class/hwmon/hwmon*"))):
-        hw_id = os.path.basename(hw_dir)
-        hw_name = read_text(os.path.join(hw_dir, "name"), "").strip() or hw_id
-        for tpath in sorted(glob.glob(os.path.join(hw_dir, "temp*_input"))):
-            temp_c = _parse_temp_value(read_int(tpath))
-            if temp_c is None:
-                continue
-            prefix = tpath[:-6]  # strip "_input"
-            tlabel = read_text(prefix + "_label", "").strip()
-            label = f"{hw_name}: {tlabel}" if tlabel else hw_name
-            crit_c = _parse_temp_value(read_int(prefix + "_crit"))
-            key = (label.lower(), round(temp_c, 1))
+        for entry in _probe_hwmon_dir(hw_dir):
+            key = (entry["label"].lower(), round(entry["tempCelsius"], 1))
             if key in seen:
                 continue
             seen.add(key)
-            zones.append(
-                {
-                    "id": f"{hw_id}_{os.path.basename(prefix)}",
-                    "label": label,
-                    "tempCelsius": temp_c,
-                    "criticalCelsius": crit_c,
-                    "throttling": bool(crit_c is not None and temp_c >= crit_c - 5.0),
-                }
-            )
+            zones.append(entry)
 
     return zones
 

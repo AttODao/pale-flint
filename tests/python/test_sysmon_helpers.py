@@ -212,6 +212,30 @@ class SysmonProbeTests(unittest.TestCase):
         self.assertFalse(data["gpu"]["available"])
         self.assertIsNone(data["host"]["nixGeneration"])
 
+    def test_snapshot_skips_runtime_suspended_and_slow_disk_hwmon(self) -> None:
+        write_text(self.proc / "stat", "cpu 10 0 10 80 0 0 0 0 0 0\n")
+        write_text(self.proc / "meminfo", "MemTotal: 8192 kB\nMemAvailable: 4096 kB\n")
+        # hwmon0 is runtime-suspended and must be skipped without waking hardware
+        write_text(self.sys / "class/hwmon/hwmon0/name", "amdgpu_sleeping\n")
+        write_text(self.sys / "class/hwmon/hwmon0/device/power/runtime_status", "suspended\n")
+        write_text(self.sys / "class/hwmon/hwmon0/temp1_input", "47000\n")
+        # hwmon1 is nvme SMART hwmon (can block >1s in APST wake) and must be skipped
+        write_text(self.sys / "class/hwmon/hwmon1/name", "nvme\n")
+        write_text(self.sys / "class/hwmon/hwmon1/device/power/runtime_status", "unsupported\n")
+        write_text(self.sys / "class/hwmon/hwmon1/temp1_input", "46000\n")
+        # hwmon2 is active CPU coretemp and must be reported
+        write_text(self.sys / "class/hwmon/hwmon2/name", "coretemp\n")
+        write_text(self.sys / "class/hwmon/hwmon2/device/power/runtime_status", "active\n")
+        write_text(self.sys / "class/hwmon/hwmon2/temp1_input", "52000\n")
+        write_text(self.sys / "class/hwmon/hwmon2/temp1_label", "Package id 0\n")
+
+        rc, data = run_probe(["snapshot", *self._base_args()])
+        self.assertEqual(rc, 0)
+        labels = [z["label"] for z in data["thermals"]]
+        self.assertNotIn("amdgpu_sleeping", labels)
+        self.assertNotIn("nvme", labels)
+        self.assertIn("coretemp: Package id 0", labels)
+
     def test_processes_classification_and_vanished_pid(self) -> None:
         my_uid = os.getuid()
         # PID 1 (system, cannot signal)

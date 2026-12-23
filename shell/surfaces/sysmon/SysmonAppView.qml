@@ -123,12 +123,18 @@ Rectangle {
             width: Math.max(40, parent.width - topRightRow.width - 24)
             spacing: 8
 
+            TextMetrics {
+                id: backLabelMetrics
+                font: backLabel.font
+                text: backLabel.text
+            }
+
             Item {
                 id: backBtnWrap
                 objectName: "sysmonBackBtn"
                 visible: root._isDrilldown && root.drilldownShowingDetail
                 anchors.verticalCenter: parent.verticalCenter
-                width: visible ? Math.min(110, Math.max(Profile.isTablet ? 76 : 64, backLabel.implicitWidth + 18)) : 0
+                width: visible ? Math.min(110, Math.max(Profile.isTablet ? 76 : 64, Math.ceil(backLabelMetrics.advanceWidth) + 18)) : 0
                 height: Profile.isTablet ? 48 : 28
                 activeFocusOnTab: visible
                 Accessible.role: Accessible.Button
