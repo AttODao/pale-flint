@@ -13,28 +13,28 @@ Scope {
     id: root
 
     readonly property var monitors: {
-        void root._revision;
+        void root._monitorRev;
         return Hyprland.monitors ? Hyprland.monitors.values : [];
     }
     readonly property var workspaces: {
-        void root._revision;
+        void root._workspaceRev;
         return Hyprland.workspaces ? Hyprland.workspaces.values : [];
     }
     readonly property var _rawToplevels: Hyprland.toplevels ? Hyprland.toplevels.values : []
     readonly property var toplevels: {
-        void root._revision;
+        void root._toplevelRev;
         return ToplevelModel.filterLiveHyprlandToplevels(_rawToplevels, root._closedAddresses);
     }
     readonly property var focusedMonitor: {
-        void root._revision;
+        void root._monitorRev;
         return Hyprland.focusedMonitor;
     }
     readonly property var activeWorkspace: {
-        void root._revision;
+        void root._workspaceRev;
         return Hyprland.focusedWorkspace;
     }
     readonly property var activeToplevel: {
-        void root._revision;
+        void root._toplevelRev;
         if (!root._hasFocusedWindow) return null;
         const norm = ToplevelModel.normalizeToplevel(Hyprland.activeToplevel);
         if (!ToplevelModel.isLiveHyprlandToplevel(norm, root._closedAddresses)) return null;
@@ -57,7 +57,12 @@ Scope {
     signal futabaVisibilityChanged(bool visible)
     signal futabaSplitChanged(bool split)
 
-    property int _revision: 0
+    property int _toplevelRev: 0
+    property int _workspaceRev: 0
+    property int _monitorRev: 0
+    readonly property int _revision: _toplevelRev + _workspaceRev + _monitorRev
+    property bool _pendingWorkspaceBump: false
+    property bool _pendingMonitorBump: false
     property bool _hyprlandReady: false
     property bool _pendingRefresh: false
     property bool _hasFocusedWindow: true
@@ -90,7 +95,15 @@ Scope {
         repeat: false
         onTriggered: {
             root._pruneClosedAddresses(Date.now());
-            root._revision++;
+            root._toplevelRev++;
+            if (root._pendingWorkspaceBump) {
+                root._pendingWorkspaceBump = false;
+                root._workspaceRev++;
+            }
+            if (root._pendingMonitorBump) {
+                root._pendingMonitorBump = false;
+                root._monitorRev++;
+            }
             root._diffToplevels();
         }
     }
@@ -124,22 +137,22 @@ Scope {
             if (Hyprland.focusedWorkspace || Hyprland.focusedMonitor) {
                 root._markHyprlandReady();
             }
-            root._revision++;
+            root._workspaceRev++;
         }
         function onFocusedMonitorChanged() {
             if (Hyprland.focusedWorkspace || Hyprland.focusedMonitor) {
                 root._markHyprlandReady();
             }
-            root._revision++;
+            root._monitorRev++;
         }
         function onRawEvent(event) {
             const evName = (event && event.name) ? String(event.name) : "";
             if (evName === "activewindowv2") {
                 root._hasFocusedWindow = String(event.data !== undefined && event.data !== null ? event.data : "").trim().length > 0;
-                root._revision++;
+                root._toplevelRev++;
             } else if (evName === "activewindow") {
                 root._hasFocusedWindow = (String(event.data || "").trim() !== "," && String(event.data || "").trim().length > 0);
-                root._revision++;
+                root._toplevelRev++;
             }
             if (evName === "changefloatingmode") {
                 const evData = (event && event.data !== undefined && event.data !== null) ? String(event.data) : "";
@@ -165,7 +178,7 @@ Scope {
                     delete root._floatingMirror[addr];
                     delete root._pinnedMirror[addr];
                 }
-                root._revision++;
+                root._toplevelRev++;
                 root._diffToplevels();
                 _refreshRequestTimer.interval = 80;
                 _refreshRequestTimer.restart();
@@ -188,7 +201,7 @@ Scope {
                 }
                 root._hasFocusedWindow = true;
                 root._refreshToplevels();
-                root._revision++;
+                root._toplevelRev++;
             } else if (evName === "movewindow"
                     || evName === "movewindowv2"
                     || evName === "windowtitle"
@@ -198,9 +211,23 @@ Scope {
                     || evName === "activewindow"
                     || evName === "activewindowv2"
                     || evName === "workspace"
-                    || evName === "workspacev2") {
-                if (evName === "workspace" || evName === "workspacev2") {
-                    root._revision++;
+                    || evName === "workspacev2"
+                    || evName === "createworkspace"
+                    || evName === "createworkspacev2"
+                    || evName === "destroyworkspace"
+                    || evName === "destroyworkspacev2"
+                    || evName === "moveworkspace"
+                    || evName === "moveworkspacev2") {
+                if (evName === "workspace"
+                        || evName === "workspacev2"
+                        || evName === "createworkspace"
+                        || evName === "createworkspacev2"
+                        || evName === "destroyworkspace"
+                        || evName === "destroyworkspacev2"
+                        || evName === "moveworkspace"
+                        || evName === "moveworkspacev2") {
+                    root._workspaceRev++;
+                    root._pendingWorkspaceBump = true;
                 }
                 _refreshRequestTimer.interval = 35;
                 _refreshRequestTimer.restart();
@@ -226,7 +253,11 @@ Scope {
             if (evName === "focusedmon"
                     || evName === "focusedmonv2"
                     || evName === "monitoradded"
-                    || evName === "monitoraddedv2") {
+                    || evName === "monitoraddedv2"
+                    || evName === "monitorremoved"
+                    || evName === "monitorremovedv2") {
+                root._monitorRev++;
+                root._pendingMonitorBump = true;
                 root.stateUpdated();
             }
         }
@@ -278,7 +309,9 @@ Scope {
         if (root._hyprlandReady) return;
         root._hyprlandReady = true;
         _startupReadyTimer.stop();
-        root._revision++;
+        root._toplevelRev++;
+        root._workspaceRev++;
+        root._monitorRev++;
         if (root._pendingRefresh) {
             root._pendingRefresh = false;
             root._refreshToplevels();
@@ -317,6 +350,8 @@ Scope {
     }
 
     function refreshState() {
+        root._pendingWorkspaceBump = true;
+        root._pendingMonitorBump = true;
         _refreshToplevels();
     }
 

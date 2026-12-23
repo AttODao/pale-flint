@@ -2,7 +2,6 @@
 import QtQuick
 import Quickshell.Io
 import "../core"
-import "../core/FileIO.js" as FileIO
 import "../core/ListUtil.js" as ListUtil
 import "../core/AttosJobsModel.js" as AttosJobsModel
 
@@ -29,6 +28,7 @@ QtObject {
         ? String(Config.integrations.attosJobs.cliCommand)
         : "attos-jobs"
 
+    property bool dpmsOff: false
     property bool available: false
     property bool usingInhibitors: false
     property bool _inhibitorUnavailable: false
@@ -46,23 +46,22 @@ QtObject {
     signal autoOpenRequested()
     signal actionCompleted(string action, int exitCode)
 
+    onDpmsOffChanged: {
+        if (!dpmsOff && (enabled || inhibitorFallbackEnabled)) {
+            pollNow();
+        }
+    }
+
     Component.onCompleted: {
         _graceState = AttosJobsModel.createGraceState(Date.now(), loginGraceSec);
-        if (enabled || inhibitorFallbackEnabled) pollNow();
+        if (!dpmsOff && (enabled || inhibitorFallbackEnabled)) pollNow();
     }
 
     function pollNow() {
         if (enabled) {
             usingInhibitors = false;
             if (!statusFile) return;
-            const raw = FileIO.readText(statusFile);
-            if (raw !== null && raw.length > 0) {
-                applyRawStatus(raw, Date.now());
-            } else {
-                available = false;
-                items = [];
-                preparingForShutdown = false;
-            }
+            statusFileView.reload();
             return;
         }
         if (inhibitorFallbackEnabled && !_inhibitorUnavailable) {
@@ -159,10 +158,37 @@ QtObject {
 
     property string _lastAction: ""
 
+    property FileView _statusFileView: FileView {
+        id: statusFileView
+        path: root.enabled ? root.statusFile : ""
+        watchChanges: root.enabled && !root.dpmsOff
+        printErrors: false
+        onLoaded: {
+            const raw = String(statusFileView.text() || "");
+            if (raw.length > 0) {
+                root.applyRawStatus(raw, Date.now());
+            } else {
+                root.available = false;
+                root.items = [];
+                root.preparingForShutdown = false;
+            }
+        }
+        onLoadFailed: {
+            root.available = false;
+            root.items = [];
+            root.preparingForShutdown = false;
+        }
+        onFileChanged: {
+            if (root.enabled && !root.dpmsOff) {
+                statusFileView.reload();
+            }
+        }
+    }
+
     property Timer _pollTimer: Timer {
-        interval: root.enabled ? root.pollIntervalMs : root.inhibitorPollIntervalMs
+        interval: root.inhibitorPollIntervalMs
         repeat: true
-        running: root.enabled || (root.inhibitorFallbackEnabled && !root._inhibitorUnavailable)
+        running: !root.dpmsOff && !root.enabled && root.inhibitorFallbackEnabled && !root._inhibitorUnavailable
         onTriggered: root.pollNow()
     }
 

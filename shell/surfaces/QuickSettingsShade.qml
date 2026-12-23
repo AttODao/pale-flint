@@ -238,45 +238,13 @@ OverlayPanelWindow {
                     }
                 }
 
-                IpadosControlCenterGrid {
-                    id: ipadosCcGrid
-                    objectName: "ipadosControlCenterGrid"
-                    visible: root.resolvedLayout === "ipados"
+                Loader {
+                    id: ipadosGridLoader
+                    objectName: "ipadosGridLoader"
+                    active: root.resolvedLayout === "ipados"
+                    visible: active
                     width: parent.width
-                    tiles: root.resolvedTiles
-                    audioService: root.audioService
-                    brightnessService: root.brightnessService
-                    networkService: root.networkService
-                    bluetoothService: root.bluetoothService
-                    notificationService: root.notificationService
-                    mprisService: root.mprisService
-                    customTileService: root.customTileService
-                    idleService: root.idleService
-                    powerService: root.powerService
-                    sensorService: root.sensorService
-                    convergenceService: root.convergenceService
-                    droidloomService: root.droidloomService
-                    gameModeService: root.gameModeService
-                    oskAutoService: root.oskAutoService
-                    displayModeService: root.displayModeService
-                    chargeLimitService: root.chargeLimitService
-                    extraDimOverlay: root.extraDimOverlay
-                    tailscaleConnected: root.tailscaleConnected
-                    recordingActive: root.recordingActive
-                    mixerExpanded: root.mixerExpanded
-                    onCloseRequested: root.close()
-                    onTailscaleToggleRequested: if (root.tailscaleService) root.tailscaleService.toggleUp()
-                    onTailscaleRequested: root._openSubView("tailscale")
-                    onDroidloomRequested: root.droidloomRequested()
-                    onClipboardRequested: root.clipboardRequested()
-                    onQuickNoteRequested: root.quickNoteRequested()
-                    onRecorderToggleRequested: root.recorderToggleRequested()
-                    onMixerToggleRequested: root.mixerExpanded = !root.mixerExpanded
-                    onExpandDrawerRequested: function(drawer) { root._openSubView(drawer); }
-                    onOpenSettingsPageRequested: function(pageId) {
-                        root.close();
-                        root.openSettingsPageRequested(pageId);
-                    }
+                    sourceComponent: ipadosGridComponent
                 }
 
                 QuickSlidersAndMixer {
@@ -293,40 +261,13 @@ OverlayPanelWindow {
                     onAudioSubViewRequested: root._openSubView("audio")
                 }
 
-                QuickSettingsTileGrid {
-                    id: qsTileGrid
-                    visible: root.resolvedLayout === "material"
+                Loader {
+                    id: materialGridLoader
+                    objectName: "materialGridLoader"
+                    active: root.resolvedLayout === "material"
+                    visible: active
                     width: parent.width
-                    tiles: root.resolvedTiles
-                    networkService: root.networkService
-                    bluetoothService: root.bluetoothService
-                    notificationService: root.notificationService
-                    idleService: root.idleService
-                    powerService: root.powerService
-                    customTileService: root.customTileService
-                    sensorService: root.sensorService
-                    convergenceService: root.convergenceService
-                    droidloomService: root.droidloomService
-                    gameModeService: root.gameModeService
-                    oskAutoService: root.oskAutoService
-                    displayModeService: root.displayModeService
-                    chargeLimitService: root.chargeLimitService
-                    extraDimOverlay: root.extraDimOverlay
-                    tailscaleConnected: root.tailscaleConnected
-                    recordingActive: root.recordingActive
-                    showWifiBluetoothExpand: true
-                    onCloseRequested: root.close()
-                    onTailscaleToggleRequested: if (root.tailscaleService) root.tailscaleService.toggleUp()
-                    onTailscaleRequested: root._openSubView("tailscale")
-                    onDroidloomRequested: root.droidloomRequested()
-                    onClipboardRequested: root.clipboardRequested()
-                    onQuickNoteRequested: root.quickNoteRequested()
-                    onRecorderToggleRequested: root.recorderToggleRequested()
-                    onExpandDrawerRequested: function(drawer) { root._openSubView(drawer); }
-                    onOpenSettingsPageRequested: function(pageId) {
-                        root.close();
-                        root.openSettingsPageRequested(pageId);
-                    }
+                    sourceComponent: materialGridComponent
                 }
 
                 PeripheralBatteryStrip {
@@ -385,6 +326,86 @@ OverlayPanelWindow {
                     duration: Theme.panelTransitionMs
                     easing.type: Easing.OutCubic
                 }
+            }
+        }
+    }
+
+    Component {
+        id: ipadosGridComponent
+
+        IpadosControlCenterGrid {
+            objectName: "ipadosControlCenterGrid"
+            tiles: root.resolvedTiles
+            audioService: root.audioService
+            brightnessService: root.brightnessService
+            networkService: root.networkService
+            bluetoothService: root.bluetoothService
+            notificationService: root.notificationService
+            mprisService: root.mprisService
+            customTileService: root.customTileService
+            idleService: root.idleService
+            powerService: root.powerService
+            sensorService: root.sensorService
+            convergenceService: root.convergenceService
+            droidloomService: root.droidloomService
+            gameModeService: root.gameModeService
+            oskAutoService: root.oskAutoService
+            displayModeService: root.displayModeService
+            chargeLimitService: root.chargeLimitService
+            extraDimOverlay: root.extraDimOverlay
+            tailscaleConnected: root.tailscaleConnected
+            recordingActive: root.recordingActive
+            mixerExpanded: root.mixerExpanded
+            onCloseRequested: root.close()
+            onTailscaleToggleRequested: if (root.tailscaleService) root.tailscaleService.toggleUp()
+            onTailscaleRequested: root._openSubView("tailscale")
+            onDroidloomRequested: root.droidloomRequested()
+            onClipboardRequested: root.clipboardRequested()
+            onQuickNoteRequested: root.quickNoteRequested()
+            onRecorderToggleRequested: root.recorderToggleRequested()
+            onMixerToggleRequested: root.mixerExpanded = !root.mixerExpanded
+            onExpandDrawerRequested: function(drawer) { root._openSubView(drawer); }
+            onOpenSettingsPageRequested: function(pageId) {
+                root.close();
+                root.openSettingsPageRequested(pageId);
+            }
+        }
+    }
+
+    Component {
+        id: materialGridComponent
+
+        QuickSettingsTileGrid {
+            objectName: "quickSettingsTileGrid"
+            tiles: root.resolvedTiles
+            networkService: root.networkService
+            bluetoothService: root.bluetoothService
+            notificationService: root.notificationService
+            idleService: root.idleService
+            powerService: root.powerService
+            customTileService: root.customTileService
+            sensorService: root.sensorService
+            convergenceService: root.convergenceService
+            droidloomService: root.droidloomService
+            gameModeService: root.gameModeService
+            oskAutoService: root.oskAutoService
+            displayModeService: root.displayModeService
+            chargeLimitService: root.chargeLimitService
+            extraDimOverlay: root.extraDimOverlay
+            tailscaleConnected: root.tailscaleConnected
+            recordingActive: root.recordingActive
+            showWifiBluetoothExpand: true
+            onCloseRequested: root.close()
+            onTailscaleToggleRequested: if (root.tailscaleService) root.tailscaleService.toggleUp()
+            onTailscaleRequested: root._openSubView("tailscale")
+            onDroidloomRequested: root.droidloomRequested()
+            onClipboardRequested: root.clipboardRequested()
+            onQuickNoteRequested: root.quickNoteRequested()
+            onRecorderToggleRequested: root.recorderToggleRequested()
+            onExpandDrawerRequested: function(drawer) { root._openSubView(drawer); }
+            onOpenSettingsPageRequested: function(pageId) {
+                root.close();
+                root.openSettingsPageRequested(pageId);
             }
         }
     }

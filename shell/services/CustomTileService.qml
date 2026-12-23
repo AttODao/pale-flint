@@ -6,6 +6,8 @@ import "../core"
 QtObject {
     id: root
 
+    property bool dpmsOff: false
+
     readonly property var customTiles: (Config.quickSettings && Config.quickSettings.customTiles && typeof Config.quickSettings.customTiles === "object")
         ? Config.quickSettings.customTiles
         : ({})
@@ -42,6 +44,7 @@ QtObject {
     property PeriodicCommandPool _pool: PeriodicCommandPool {
         id: pool
         specs: root.customTiles
+        dpmsOff: root.dpmsOff
         pollCommandKey: "execStatus"
         actionCommandKey: "execToggle"
         defaultIntervalSec: 15

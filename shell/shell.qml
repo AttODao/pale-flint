@@ -320,6 +320,7 @@ ShellRoot {
 
     SysmonService {
         id: sysmonSvc
+        dpmsOff: root.dpmsOff
         active: (!Profile.isTablet && SysmonModel.isSysmonEnabledInBar(Config.bar))
             || (controlCenter.active && controlCenter.activeTab === "system")
     }
@@ -375,10 +376,12 @@ ShellRoot {
 
     CustomBarModuleService {
         id: customBarModuleSvc
+        dpmsOff: root.dpmsOff
     }
 
     CustomTileService {
         id: customTileSvc
+        dpmsOff: root.dpmsOff
     }
 
     ClipboardService {
@@ -485,6 +488,7 @@ ShellRoot {
 
     AttosJobsService {
         id: attosJobsSvc
+        dpmsOff: root.dpmsOff
         onAutoOpenRequested: {
             root.openOverlay("attos-jobs", "", true);
         }
@@ -1280,22 +1284,27 @@ ShellRoot {
         isHomeVisible: root.isHomeVisible
     }
 
-    HomeScreen {
-        id: homeScreen
-        appRegistry: appRegistrySvc
-        mprisService: mprisSvc
-        powerService: powerSvc
-        notificationService: notificationSvc
-        dockController: homeDockCtrl
-        droidloomService: droidloomSvc
-        calendarEvents: calDavSvc.events
-        tailscaleConnected: tailscaleSvc.connected
-        attosJobsRunning: attosJobsSvc.count
-        isHomeVisible: root.isHomeVisible
-        onCalendarRequested: ipcRouter.panelOpen("control-center", "calendar")
-        onNotificationsRequested: ipcRouter.panelToggle("notifications")
-        onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
-        onSpotlightRequested: ipcRouter.launcherOpen("apps")
+    LazyLoader {
+        id: homeScreenLoader
+        active: Profile.homeScreenEnabled
+
+        HomeScreen {
+            id: homeScreen
+            appRegistry: appRegistrySvc
+            mprisService: mprisSvc
+            powerService: powerSvc
+            notificationService: notificationSvc
+            dockController: homeDockCtrl
+            droidloomService: droidloomSvc
+            calendarEvents: calDavSvc.events
+            tailscaleConnected: tailscaleSvc.connected
+            attosJobsRunning: attosJobsSvc.count
+            isHomeVisible: root.isHomeVisible
+            onCalendarRequested: ipcRouter.panelOpen("control-center", "calendar")
+            onNotificationsRequested: ipcRouter.panelToggle("notifications")
+            onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
+            onSpotlightRequested: ipcRouter.launcherOpen("apps")
+        }
     }
 
     MultitaskMenu {
@@ -1321,11 +1330,23 @@ ShellRoot {
         onPreviewHideRequested: snapPreviewOverlay.hide()
     }
 
-    SplitPartnerPicker {
+    Scope {
         id: splitPartnerPicker
-        tabletWindowService: tabletWindowSvc
-        appRegistry: appRegistrySvc
-        isHomeVisible: root.isHomeVisible
+        readonly property bool pickerVisible: Profile.isTablet
+            && !root.isHomeVisible
+            && tabletWindowSvc.isAwaitingSplitPartner
+            && tabletWindowSvc.isSplitActiveOnCurrentWorkspace
+
+        LazyLoader {
+            id: splitPartnerPickerLoader
+            active: splitPartnerPicker.pickerVisible
+
+            SplitPartnerPicker {
+                tabletWindowService: tabletWindowSvc
+                appRegistry: appRegistrySvc
+                isHomeVisible: root.isHomeVisible
+            }
+        }
     }
 
     FreeformDragHandle {
@@ -1507,10 +1528,28 @@ ShellRoot {
         }
     }
 
-    PolkitDialog {
+    Scope {
         id: polkitDialog
-        polkitService: polkitSvc
-        oskAutoService: oskAutoSvc
+        property bool _loaded: false
+        readonly property bool active: !!(polkitDialogLoader.item && polkitDialogLoader.item.active)
+        readonly property bool isOpen: active
+
+        Connections {
+            target: polkitSvc
+            function onIsActiveChanged() {
+                if (polkitSvc.isActive) polkitDialog._loaded = true;
+            }
+        }
+
+        LazyLoader {
+            id: polkitDialogLoader
+            active: polkitDialog._loaded || polkitSvc.isActive
+
+            PolkitDialog {
+                polkitService: polkitSvc
+                oskAutoService: oskAutoSvc
+            }
+        }
     }
 
     SessionMenu {
@@ -1529,126 +1568,291 @@ ShellRoot {
         oskAutoService: oskAutoSvc
     }
 
-    ControlCenter {
+    Scope {
         id: controlCenter
-        audioService: audioSvc
-        brightnessService: brightnessSvc
-        powerService: powerSvc
-        networkService: networkSvc
-        bluetoothService: bluetoothSvc
-        notificationService: notificationSvc
-        sysmonService: sysmonSvc
-        attosJobsService: attosJobsSvc
-        idleService: idleSvc
-        mprisService: mprisSvc
-        tailscaleService: tailscaleSvc
-        sensorService: sensorSvc
-        convergenceService: convergenceSvc
-        droidloomService: droidloomSvc
-        gameModeService: gameModeSvc
-        displayModeService: displayModeSvc
-        chargeLimitService: chargeLimitSvc
-        extraDimOverlay: extraDimSvc
-        customTileService: customTileSvc
-        oskAutoService: oskAutoSvc
-        caldavService: calDavSvc
-        calendarEvents: calDavSvc.events
-        tailscaleConnected: tailscaleSvc.connected
-        recordingActive: recorderSvc.recording
-        dpmsOff: root.dpmsOff
-        onSessionLockRequested: ipcRouter.sessionLock()
-        onSessionMenuRequested: ipcRouter.panelOpen("session", "")
-        onSettingsRequested: {
-            controlCenter.close();
-            settingsWindow.open("");
+        property bool _loaded: false
+        readonly property bool active: !!(controlCenterLoader.item && controlCenterLoader.item.active)
+        readonly property bool isOpen: active
+        readonly property string activeTab: controlCenterLoader.item ? controlCenterLoader.item.activeTab : "main"
+
+        function open(tab) {
+            _loaded = true;
+            if (controlCenterLoader.item) controlCenterLoader.item.open(tab);
         }
-        onOpenSettingsPageRequested: function(pageId) {
-            controlCenter.close();
-            settingsWindow.open(pageId || "");
+        function close() {
+            if (controlCenterLoader.item) controlCenterLoader.item.close();
         }
-        onSysmonRequested: {
-            controlCenter.close();
-            CompositorAdapter.execApp("pale-flint-ctl sysmon open");
+        function toggle(tab) {
+            if (active) close();
+            else open(tab);
         }
-        onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
-        onClipboardRequested: ipcRouter.panelOpen("clipboard", "")
-        onRecorderToggleRequested: ipcRouter.recorderActionRequested("toggle")
-        onTailscaleRequested: ipcRouter.panelToggle("tailscale")
-        onDroidloomRequested: ipcRouter.panelToggle("droidloom")
-        onQuickNoteRequested: ipcRouter.panelToggle("quick-note")
+
+        LazyLoader {
+            id: controlCenterLoader
+            active: controlCenter._loaded
+
+            ControlCenter {
+                audioService: audioSvc
+                brightnessService: brightnessSvc
+                powerService: powerSvc
+                networkService: networkSvc
+                bluetoothService: bluetoothSvc
+                notificationService: notificationSvc
+                sysmonService: sysmonSvc
+                attosJobsService: attosJobsSvc
+                idleService: idleSvc
+                mprisService: mprisSvc
+                tailscaleService: tailscaleSvc
+                sensorService: sensorSvc
+                convergenceService: convergenceSvc
+                droidloomService: droidloomSvc
+                gameModeService: gameModeSvc
+                displayModeService: displayModeSvc
+                chargeLimitService: chargeLimitSvc
+                extraDimOverlay: extraDimSvc
+                customTileService: customTileSvc
+                oskAutoService: oskAutoSvc
+                caldavService: calDavSvc
+                calendarEvents: calDavSvc.events
+                tailscaleConnected: tailscaleSvc.connected
+                recordingActive: recorderSvc.recording
+                dpmsOff: root.dpmsOff
+                onSessionLockRequested: ipcRouter.sessionLock()
+                onSessionMenuRequested: ipcRouter.panelOpen("session", "")
+                onSettingsRequested: {
+                    controlCenter.close();
+                    settingsWindow.open("");
+                }
+                onOpenSettingsPageRequested: function(pageId) {
+                    controlCenter.close();
+                    settingsWindow.open(pageId || "");
+                }
+                onSysmonRequested: {
+                    controlCenter.close();
+                    CompositorAdapter.execApp("pale-flint-ctl sysmon open");
+                }
+                onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
+                onClipboardRequested: ipcRouter.panelOpen("clipboard", "")
+                onRecorderToggleRequested: ipcRouter.recorderActionRequested("toggle")
+                onTailscaleRequested: ipcRouter.panelToggle("tailscale")
+                onDroidloomRequested: ipcRouter.panelToggle("droidloom")
+                onQuickNoteRequested: ipcRouter.panelToggle("quick-note")
+            }
+        }
     }
 
-    ClipboardPanel {
+    Scope {
         id: clipboardPanel
-        clipboardService: clipboardSvc
-        oskAutoService: oskAutoSvc
+        property bool _loaded: false
+        readonly property bool active: !!(clipboardPanelLoader.item && clipboardPanelLoader.item.active)
+        readonly property bool isOpen: active
+
+        function open() {
+            _loaded = true;
+            if (clipboardPanelLoader.item) clipboardPanelLoader.item.open();
+        }
+        function close() {
+            if (clipboardPanelLoader.item) clipboardPanelLoader.item.close();
+        }
+        function toggle() {
+            if (active) close();
+            else open();
+        }
+
+        LazyLoader {
+            id: clipboardPanelLoader
+            active: clipboardPanel._loaded
+
+            ClipboardPanel {
+                clipboardService: clipboardSvc
+                oskAutoService: oskAutoSvc
+            }
+        }
     }
 
-    QuickNotePanel {
+    Scope {
         id: quickNotePanel
-        quickNoteService: quickNoteSvc
-        oskAutoService: oskAutoSvc
+        property bool _loaded: false
+        readonly property bool active: !!(quickNotePanelLoader.item && quickNotePanelLoader.item.active)
+        readonly property bool isOpen: active
+
+        function open() {
+            _loaded = true;
+            if (quickNotePanelLoader.item) quickNotePanelLoader.item.open();
+        }
+        function close() {
+            if (quickNotePanelLoader.item) quickNotePanelLoader.item.close();
+        }
+        function toggle() {
+            if (active) close();
+            else open();
+        }
+
+        LazyLoader {
+            id: quickNotePanelLoader
+            active: quickNotePanel._loaded
+
+            QuickNotePanel {
+                quickNoteService: quickNoteSvc
+                oskAutoService: oskAutoSvc
+            }
+        }
     }
 
-    NotificationShade {
+    Scope {
         id: notificationShade
-        notificationService: notificationSvc
-        mprisService: mprisSvc
-        droidloomService: droidloomSvc
-        onSwitchToQuickSettings: root.openOverlay("quick-settings", "", true)
+        property bool _loaded: false
+        readonly property bool active: !!(notificationShadeLoader.item && notificationShadeLoader.item.active)
+        readonly property bool isOpen: active
+
+        function open() {
+            _loaded = true;
+            if (notificationShadeLoader.item) notificationShadeLoader.item.open();
+        }
+        function close() {
+            if (notificationShadeLoader.item) notificationShadeLoader.item.close();
+        }
+        function toggle() {
+            if (active) close();
+            else open();
+        }
+
+        LazyLoader {
+            id: notificationShadeLoader
+            active: notificationShade._loaded
+
+            NotificationShade {
+                notificationService: notificationSvc
+                mprisService: mprisSvc
+                droidloomService: droidloomSvc
+                onSwitchToQuickSettings: root.openOverlay("quick-settings", "", true)
+            }
+        }
     }
 
-    QuickSettingsShade {
+    Scope {
         id: quickSettingsShade
-        audioService: audioSvc
-        brightnessService: brightnessSvc
-        networkService: networkSvc
-        bluetoothService: bluetoothSvc
-        powerService: powerSvc
-        notificationService: notificationSvc
-        mprisService: mprisSvc
-        idleService: idleSvc
-        tailscaleService: tailscaleSvc
-        customTileService: customTileSvc
-        sensorService: sensorSvc
-        convergenceService: convergenceSvc
-        droidloomService: droidloomSvc
-        gameModeService: gameModeSvc
-        oskAutoService: oskAutoSvc
-        displayModeService: displayModeSvc
-        chargeLimitService: chargeLimitSvc
-        extraDimOverlay: extraDimSvc
-        tailscaleConnected: tailscaleSvc.connected
-        recordingActive: recorderSvc.recording
-        onSwitchToNotifications: root.openOverlay("notifications", "", true)
-        onTailscaleRequested: ipcRouter.panelToggle("tailscale")
-        onDroidloomRequested: ipcRouter.panelToggle("droidloom")
-        onClipboardRequested: ipcRouter.panelOpen("clipboard", "")
-        onQuickNoteRequested: ipcRouter.panelToggle("quick-note")
-        onRecorderToggleRequested: ipcRouter.recorderActionRequested("toggle")
-        onSettingsRequested: {
-            quickSettingsShade.close();
-            settingsWindow.open("");
+        property bool _loaded: false
+        readonly property bool active: !!(quickSettingsShadeLoader.item && quickSettingsShadeLoader.item.active)
+        readonly property bool isOpen: active
+
+        function open() {
+            _loaded = true;
+            if (quickSettingsShadeLoader.item) quickSettingsShadeLoader.item.open();
         }
-        onOpenSettingsPageRequested: function(pageId) {
-            quickSettingsShade.close();
-            settingsWindow.open(pageId || "");
+        function close() {
+            if (quickSettingsShadeLoader.item) quickSettingsShadeLoader.item.close();
         }
-        onSessionLockRequested: ipcRouter.sessionLock()
-        onSessionMenuRequested: ipcRouter.panelOpen("session", "")
+        function toggle() {
+            if (active) close();
+            else open();
+        }
+
+        LazyLoader {
+            id: quickSettingsShadeLoader
+            active: quickSettingsShade._loaded
+
+            QuickSettingsShade {
+                audioService: audioSvc
+                brightnessService: brightnessSvc
+                networkService: networkSvc
+                bluetoothService: bluetoothSvc
+                powerService: powerSvc
+                notificationService: notificationSvc
+                mprisService: mprisSvc
+                idleService: idleSvc
+                tailscaleService: tailscaleSvc
+                customTileService: customTileSvc
+                sensorService: sensorSvc
+                convergenceService: convergenceSvc
+                droidloomService: droidloomSvc
+                gameModeService: gameModeSvc
+                oskAutoService: oskAutoSvc
+                displayModeService: displayModeSvc
+                chargeLimitService: chargeLimitSvc
+                extraDimOverlay: extraDimSvc
+                tailscaleConnected: tailscaleSvc.connected
+                recordingActive: recorderSvc.recording
+                onSwitchToNotifications: root.openOverlay("notifications", "", true)
+                onTailscaleRequested: ipcRouter.panelToggle("tailscale")
+                onDroidloomRequested: ipcRouter.panelToggle("droidloom")
+                onClipboardRequested: ipcRouter.panelOpen("clipboard", "")
+                onQuickNoteRequested: ipcRouter.panelToggle("quick-note")
+                onRecorderToggleRequested: ipcRouter.recorderActionRequested("toggle")
+                onSettingsRequested: {
+                    quickSettingsShade.close();
+                    settingsWindow.open("");
+                }
+                onOpenSettingsPageRequested: function(pageId) {
+                    quickSettingsShade.close();
+                    settingsWindow.open(pageId || "");
+                }
+                onSessionLockRequested: ipcRouter.sessionLock()
+                onSessionMenuRequested: ipcRouter.panelOpen("session", "")
+            }
+        }
     }
 
-    RecentsOverview {
+    Scope {
         id: recentsOverview
-        appRegistry: appRegistrySvc
-        tabletWindowService: tabletWindowSvc
-        slideOverService: slideOverSvc
-        onHomeReturnRequested: root.performHomeShow()
+        property bool _loaded: false
+        readonly property bool active: !!(recentsOverviewLoader.item && recentsOverviewLoader.item.active)
+        readonly property bool isOpen: active
+
+        function open() {
+            _loaded = true;
+            if (recentsOverviewLoader.item) recentsOverviewLoader.item.open();
+        }
+        function close() {
+            if (recentsOverviewLoader.item) recentsOverviewLoader.item.close();
+        }
+        function toggle() {
+            if (active) close();
+            else open();
+        }
+
+        LazyLoader {
+            id: recentsOverviewLoader
+            active: recentsOverview._loaded
+
+            RecentsOverview {
+                appRegistry: appRegistrySvc
+                tabletWindowService: tabletWindowSvc
+                slideOverService: slideOverSvc
+                onHomeReturnRequested: root.performHomeShow()
+            }
+        }
     }
 
-    WindowSwitcher {
+    Scope {
         id: windowSwitcher
-        appRegistry: appRegistrySvc
+        property bool _loaded: false
+        readonly property bool active: !!(windowSwitcherLoader.item && windowSwitcherLoader.item.active)
+        readonly property bool isOpen: active
+
+        function handleAction(action) {
+            _loaded = true;
+            if (windowSwitcherLoader.item) windowSwitcherLoader.item.handleAction(action);
+        }
+        function open() {
+            handleAction("hold");
+        }
+        function close() {
+            if (windowSwitcherLoader.item) windowSwitcherLoader.item.close();
+        }
+        function toggle() {
+            if (active) close();
+            else open();
+        }
+
+        LazyLoader {
+            id: windowSwitcherLoader
+            active: windowSwitcher._loaded
+
+            WindowSwitcher {
+                appRegistry: appRegistrySvc
+            }
+        }
     }
 
     SettingsWindow {
@@ -1682,18 +1886,87 @@ ShellRoot {
     }
 
     // ==================== WAVE 5 SURFACES ====================
-    AttosJobsPanel {
+    Scope {
         id: attosJobsPanel
-        attosJobsService: attosJobsSvc
+        property bool _loaded: false
+        readonly property bool active: !!(attosJobsPanelLoader.item && attosJobsPanelLoader.item.active)
+        readonly property bool isOpen: active
+
+        function open() {
+            _loaded = true;
+            if (attosJobsPanelLoader.item) attosJobsPanelLoader.item.open();
+        }
+        function close() {
+            if (attosJobsPanelLoader.item) attosJobsPanelLoader.item.close();
+        }
+        function toggle() {
+            if (active) close();
+            else open();
+        }
+
+        LazyLoader {
+            id: attosJobsPanelLoader
+            active: attosJobsPanel._loaded
+
+            AttosJobsPanel {
+                attosJobsService: attosJobsSvc
+            }
+        }
     }
 
-    TailscalePopup {
+    Scope {
         id: tailscalePopup
-        tailscaleService: tailscaleSvc
+        property bool _loaded: false
+        readonly property bool active: !!(tailscalePopupLoader.item && tailscalePopupLoader.item.active)
+        readonly property bool isOpen: active
+
+        function open() {
+            _loaded = true;
+            if (tailscalePopupLoader.item) tailscalePopupLoader.item.open();
+        }
+        function close() {
+            if (tailscalePopupLoader.item) tailscalePopupLoader.item.close();
+        }
+        function toggle() {
+            if (active) close();
+            else open();
+        }
+
+        LazyLoader {
+            id: tailscalePopupLoader
+            active: tailscalePopup._loaded
+
+            TailscalePopup {
+                tailscaleService: tailscaleSvc
+            }
+        }
     }
 
-    CheatSheetOverlay {
+    Scope {
         id: cheatSheetOverlay
+        property bool _loaded: false
+        readonly property bool active: !!(cheatSheetOverlayLoader.item && cheatSheetOverlayLoader.item.active)
+        readonly property bool isOpen: active
+
+        function open() {
+            _loaded = true;
+            if (cheatSheetOverlayLoader.item) cheatSheetOverlayLoader.item.open();
+        }
+        function close() {
+            if (cheatSheetOverlayLoader.item) cheatSheetOverlayLoader.item.close();
+        }
+        function toggle() {
+            if (active) close();
+            else open();
+        }
+
+        LazyLoader {
+            id: cheatSheetOverlayLoader
+            active: cheatSheetOverlay._loaded
+
+            CheatSheetOverlay {
+            }
+        }
     }
 
     SessionTouchKeyboard {
@@ -1701,11 +1974,151 @@ ShellRoot {
         oskAutoService: oskAutoSvc
     }
 
-    LockScreen {
+    Scope {
         id: lockScreen
-        dpmsOff: root.dpmsOff
-        mprisService: mprisSvc
-        notificationService: notificationSvc
+
+        property bool _isolatedLocked: false
+        property bool _isolatedSpawning: false
+        readonly property bool _useIsolated: (!Config.lockScreen || Config.lockScreen.isolatedProcess !== false)
+            && CompositorAdapter.backend !== "mock"
+            && Quickshell.env("QT_QPA_PLATFORM") !== "offscreen"
+            && Quickshell.env("PALE_FLINT_COMPOSITOR") !== "mock"
+        readonly property bool locked: _isolatedLocked || inProcessLockScreen.locked
+
+        signal lockEngaged()
+        signal lockReleased()
+        signal userInteracted()
+
+        function _snapshotPath() {
+            const homeDir = Quickshell.env("HOME") || "";
+            const xdgState = Quickshell.env("XDG_STATE_HOME") || (homeDir ? (homeDir + "/.local/state") : "");
+            return xdgState ? (xdgState + "/pale-flint/lock-snapshot.json") : "";
+        }
+
+        function _writeLockSnapshot() {
+            const path = _snapshotPath();
+            if (!path) return;
+            const hist = (notificationSvc && notificationSvc.history) ? notificationSvc.history : [];
+            const payload = JSON.stringify({ history: hist, updatedAt: Date.now() });
+            lockSnapshotWriteProc.command = [
+                "sh", "-c",
+                "dir=$(dirname -- \"$1\") && mkdir -p -- \"$dir\" && tmp=$(mktemp \"$dir/.lock-snapshot.XXXXXX\") && { printf '%s' \"$2\" > \"$tmp\" && chmod 600 \"$tmp\" && mv -f -- \"$tmp\" \"$1\" || { rm -f -- \"$tmp\"; exit 1; }; }",
+                "sh", path, payload
+            ];
+            lockSnapshotWriteProc.running = true;
+        }
+
+        function _fallbackInProcess() {
+            _isolatedSpawning = false;
+            _isolatedLocked = false;
+            lockSpawnGuardTimer.stop();
+            inProcessLockScreen.lock();
+        }
+
+        function lock() {
+            if (locked) return;
+            if (!_useIsolated) {
+                inProcessLockScreen.lock();
+                return;
+            }
+            _writeLockSnapshot();
+            _isolatedSpawning = true;
+            _isolatedLocked = true;
+            lockEngaged();
+            lockSpawnGuardTimer.restart();
+            isolatedLockProc.command = [
+                "sh", "-c",
+                "if [ -n \"${PALE_FLINT_LOCK_BIN:-}\" ]; then exec \"$PALE_FLINT_LOCK_BIN\"; " +
+                "elif command -v pale-flint-lock >/dev/null 2>&1; then exec pale-flint-lock; " +
+                "else exit 127; fi"
+            ];
+            isolatedLockProc.running = true;
+        }
+
+        function unlock() {
+            if (_isolatedLocked) {
+                isolatedLockProc.running = false;
+            } else {
+                inProcessLockScreen.unlock();
+            }
+        }
+
+        function togglePowerMenu() {
+            if (_isolatedLocked) {
+                isolatedLockIpcProc.command = [
+                    "sh", "-c",
+                    "id=$(qs list -a -j 2>/dev/null | jq -r '[.[] | select((.alive // true) != false and (.dead // false) != true) | select(((.config_path // .configPath // .path // \"\") | endswith(\"/lock.qml\"))) | .id] | last // empty'); " +
+                    "[ -n \"$id\" ] && qs ipc -i \"$id\" call -- lock togglePowerMenu"
+                ];
+                isolatedLockIpcProc.running = true;
+            } else {
+                inProcessLockScreen.togglePowerMenu();
+            }
+        }
+
+        function prepareForNotificationPeek() {
+            if (_isolatedLocked) {
+                isolatedLockIpcProc.command = [
+                    "sh", "-c",
+                    "id=$(qs list -a -j 2>/dev/null | jq -r '[.[] | select((.alive // true) != false and (.dead // false) != true) | select(((.config_path // .configPath // .path // \"\") | endswith(\"/lock.qml\"))) | .id] | last // empty'); " +
+                    "[ -n \"$id\" ] && qs ipc -i \"$id\" call -- lock peek 6"
+                ];
+                isolatedLockIpcProc.running = true;
+            } else {
+                inProcessLockScreen.prepareForNotificationPeek();
+            }
+        }
+
+        Timer {
+            id: lockSpawnGuardTimer
+            interval: 1500
+            repeat: false
+            onTriggered: {
+                if (lockScreen._isolatedSpawning) {
+                    if (isolatedLockProc.running) {
+                        lockScreen._isolatedSpawning = false;
+                    } else {
+                        lockScreen._fallbackInProcess();
+                    }
+                }
+            }
+        }
+
+        Process {
+            id: lockSnapshotWriteProc
+        }
+
+        Process {
+            id: isolatedLockIpcProc
+        }
+
+        Process {
+            id: isolatedLockProc
+            onExited: function(code, status) {
+                const wasSpawning = lockScreen._isolatedSpawning;
+                lockSpawnGuardTimer.stop();
+                lockScreen._isolatedSpawning = false;
+                if (wasSpawning && code !== 0) {
+                    lockScreen._fallbackInProcess();
+                    return;
+                }
+                if (lockScreen._isolatedLocked) {
+                    lockScreen._isolatedLocked = false;
+                    lockScreen.lockReleased();
+                }
+            }
+        }
+
+        LockScreen {
+            id: inProcessLockScreen
+            dpmsOff: root.dpmsOff
+            mprisService: mprisSvc
+            notificationService: notificationSvc
+            onLockEngaged: lockScreen.lockEngaged()
+            onLockReleased: lockScreen.lockReleased()
+            onUserInteracted: lockScreen.userInteracted()
+        }
+
         onLockReleased: {
             root.dpmsOff = false;
             idleSvc.cancelDarkResumeSafety();

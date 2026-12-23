@@ -388,6 +388,7 @@ let
         showMedia
         showNotifications
         hideNotificationContent
+        isolatedProcess
         ;
       avatarPath = if cfg.lockScreen.avatarPath == null then "" else cfg.lockScreen.avatarPath;
     };

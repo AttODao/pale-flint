@@ -17,12 +17,22 @@ SYSMON_ICON_FILE := shell/assets/icons/$(SYSMON_DESKTOP_ID).svg
 FILES_DESKTOP_ID := cc.attodao.PaleFlint.Files
 FILES_ICON_FILE := shell/assets/icons/$(FILES_DESKTOP_ID).svg
 
-.PHONY: all install uninstall
+.PHONY: all shaders install uninstall
 
-all:
-	@echo "pale-flint requires no compilation; run 'make install [PREFIX=/usr/local] [DESTDIR=...]'."
+QSB ?= qsb
 
-install:
+all: shaders
+
+shaders: shell/components/shaders/chamfer.frag.qsb
+
+shell/components/shaders/chamfer.frag.qsb: shell/components/shaders/chamfer.frag
+	@if command -v $(QSB) >/dev/null 2>&1; then \
+		$(QSB) --glsl "100 es,120,150" --hlsl 50 --msl 12 -o "$@" "$<"; \
+	else \
+		echo "Warning: $(QSB) not found; ChamferSurface will use QtQuick.Shapes fallback." >&2; \
+	fi
+
+install: shaders
 	install -d "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(PKGDATADIR)" "$(DESTDIR)$(APPSDIR)" "$(DESTDIR)$(ICONDIR)" "$(DESTDIR)$(DOCDIR)"
 	rm -rf "$(DESTDIR)$(PKGDATADIR)/shell"
 	cp -r shell "$(DESTDIR)$(PKGDATADIR)/shell"
@@ -40,6 +50,8 @@ install:
 	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-sysmon"
 	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexec quickshell -p "%s/shell/files.qml" "$$@"\n' "$(PKGDATADIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-files"
 	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-files"
+	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexec quickshell -p "%s/shell/lock.qml" "$$@"\n' "$(PKGDATADIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-lock"
+	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-lock"
 	install -m 0644 "$(ICON_FILE)" "$(DESTDIR)$(ICONDIR)/$(DESKTOP_ID).svg"
 	install -m 0644 "$(SYSMON_ICON_FILE)" "$(DESTDIR)$(ICONDIR)/$(SYSMON_DESKTOP_ID).svg"
 	install -m 0644 "$(FILES_ICON_FILE)" "$(DESTDIR)$(ICONDIR)/$(FILES_DESKTOP_ID).svg"
@@ -96,6 +108,7 @@ uninstall:
 		"$(DESTDIR)$(BINDIR)/pale-flint-greeter-ui" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-sysmon" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-files" \
+		"$(DESTDIR)$(BINDIR)/pale-flint-lock" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-ctl"
 	@for helper in $(HELPERS); do \
 		base="$$(basename "$$helper")"; \

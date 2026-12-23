@@ -309,7 +309,8 @@ QtObject {
                 blurredDesktop: false,
                 showMedia: true,
                 showNotifications: true,
-                hideNotificationContent: true
+                hideNotificationContent: true,
+                isolatedProcess: true
             },
             greeter: {
                 output: "",

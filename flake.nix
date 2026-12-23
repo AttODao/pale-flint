@@ -94,6 +94,7 @@
                 nativeBuildInputs = [
                   pkgs.qt6.qtdeclarative
                   pkgs.qt6.qtbase
+                  pkgs.qt6.qtshadertools
                   pkgs.quickshell
                 ];
               }
@@ -106,18 +107,23 @@
                 export QML_XHR_ALLOW_FILE_READ=1
                 export QML_XHR_ALLOW_FILE_WRITE=1
                 export PALE_FLINT_COMPOSITOR=mock
-                export PALE_FLINT_FIXTURE="${self}/tests/fixtures/default-fixture.json"
+                export PALE_FLINT_FIXTURE="$TMPDIR/work/tests/fixtures/default-fixture.json"
                 export PALE_FLINT_FUTABA_COLORS="$TMPDIR/futaba/colors.conf"
-                mkdir -p "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$TMPDIR/futaba"
+                mkdir -p "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$TMPDIR/futaba" "$TMPDIR/work"
+                cp -r "${self}/." "$TMPDIR/work/"
+                chmod -R u+w "$TMPDIR/work/shell"
+                qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 \
+                  -o "$TMPDIR/work/shell/components/shaders/chamfer.frag.qsb" \
+                  "$TMPDIR/work/shell/components/shaders/chamfer.frag"
                 IMPORT_ARGS=(
-                  "-import" "${self}/shell"
+                  "-import" "$TMPDIR/work/shell"
                   "-import" "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml"
                 )
                 if [ -d "${pkgs.quickshell}/lib/qt-6/qml" ]; then
                   IMPORT_ARGS+=("-import" "${pkgs.quickshell}/lib/qt-6/qml")
                 fi
-                IMPORT_ARGS+=("-import" "${self}/tests/qml/stubs")
-                qmltestrunner -input "${self}/tests/qml" "''${IMPORT_ARGS[@]}"
+                IMPORT_ARGS+=("-import" "$TMPDIR/work/tests/qml/stubs")
+                qmltestrunner -input "$TMPDIR/work/tests/qml" "''${IMPORT_ARGS[@]}"
                 touch "$out"
               '';
         }

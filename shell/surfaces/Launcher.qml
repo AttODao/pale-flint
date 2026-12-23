@@ -4,7 +4,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../core"
 import "../core/ListUtil.js" as ListUtil
-import "../core/FileIO.js" as FileIO
 import "../compositor"
 import "../components"
 import "../core/AppSearch.js" as AppSearch
@@ -32,6 +31,8 @@ OverlayPanelWindow {
     property int selectedIndex: 0
     property var emojis: []
     property bool emojiLoadFailed: false
+    property bool _emojisLoaded: false
+    property bool _emojisLoading: false
     property string svcActionError: ""
 
     Connections {
@@ -171,20 +172,36 @@ OverlayPanelWindow {
         svcActionError = "";
         if (effectiveMode === "svc" && systemdService) {
             systemdService.refresh();
+        } else if (effectiveMode === "emoji") {
+            _ensureEmojisLoaded();
         }
     }
 
-    Component.onCompleted: _loadEmojis()
-
-    function _loadEmojis() {
-        const parsed = FileIO.readJson(Qt.resolvedUrl("../data/emojis.json"));
-        if (ListUtil.isListLike(parsed)) {
-            emojis = ListUtil.toArray(parsed);
-            emojiLoadFailed = false;
-            return;
-        }
-        emojis = [];
-        emojiLoadFailed = true;
+    function _ensureEmojisLoaded() {
+        if (_emojisLoaded || _emojisLoading) return;
+        _emojisLoading = true;
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", Qt.resolvedUrl("../data/emojis.json"), true);
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            root._emojisLoading = false;
+            if ((xhr.status === 0 || xhr.status === 200) && xhr.responseText) {
+                try {
+                    const parsed = JSON.parse(String(xhr.responseText));
+                    if (ListUtil.isListLike(parsed)) {
+                        root.emojis = ListUtil.toArray(parsed);
+                        root.emojiLoadFailed = false;
+                        root._emojisLoaded = true;
+                        return;
+                    }
+                } catch (e) {
+                    // fall through to error state
+                }
+            }
+            root.emojis = [];
+            root.emojiLoadFailed = true;
+        };
+        xhr.send();
     }
 
     function open(mode) {
@@ -197,6 +214,8 @@ OverlayPanelWindow {
         active = true;
         if (nextMode === "svc" && systemdService) {
             systemdService.refresh();
+        } else if (nextMode === "emoji") {
+            _ensureEmojisLoaded();
         }
         focusTimer.restart();
     }

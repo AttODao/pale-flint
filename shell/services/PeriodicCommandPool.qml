@@ -9,6 +9,7 @@ QtObject {
     id: root
 
     property var specs: ({})
+    property bool dpmsOff: false
     property string pollCommandKey: "exec"
     property string actionCommandKey: "onClick"
     property int defaultIntervalSec: 10
@@ -131,7 +132,7 @@ QtObject {
     property Timer _tickTimer: Timer {
         interval: 1000
         repeat: true
-        running: root.itemNames.length > 0
+        running: root.itemNames.length > 0 && !root.dpmsOff
         onTriggered: root._tick()
     }
 

@@ -1139,6 +1139,12 @@ in
         default = true;
         description = "Mask notification summary and body text on the lock screen for privacy, showing only app names and count.";
       };
+
+      isolatedProcess = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Run LockScreen in an isolated pale-flint-lock Quickshell process so a shell restart cannot drop an active ext-session-lock-v1 lock.";
+      };
     };
 
     nightlight = {

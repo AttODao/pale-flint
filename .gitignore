@@ -7,3 +7,4 @@ result-*
 *.png
 !docs/assets/*.png
 *.log
+*.qsb

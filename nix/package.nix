@@ -40,6 +40,7 @@
   udisks2,
   xdg-utils,
   nerd-fonts,
+  qt6,
   writeText,
 }:
 
@@ -363,6 +364,15 @@ let
         xdg-utils
       ];
     }
+    {
+      name = "pale-flint-lock";
+      entry = "lock.qml";
+      path = [
+        quickshell
+        coreutils
+      ]
+      ++ lib.optional (systemd != null) systemd;
+    }
   ];
 in
 assert lib.assertMsg qsVersionOk
@@ -385,15 +395,23 @@ stdenvNoCC.mkDerivation {
       || rel == "README.md";
   };
 
-  nativeBuildInputs = [ makeWrapper ];
+  nativeBuildInputs = [
+    makeWrapper
+    qt6.qtshadertools
+  ];
 
   dontBuild = true;
+  dontWrapQtApps = true;
 
   installPhase = ''
     runHook preInstall
 
     mkdir -p "$out/share/pale-flint" "$out/share/applications" "$out/share/icons/hicolor/scalable/apps" "$out/bin"
     cp -r shell "$out/share/pale-flint/shell"
+    chmod -R u+w "$out/share/pale-flint/shell"
+    qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 \
+      -o "$out/share/pale-flint/shell/components/shaders/chamfer.frag.qsb" \
+      "$out/share/pale-flint/shell/components/shaders/chamfer.frag"
     install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.Settings.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Settings.svg"
     install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.SystemMonitor.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.SystemMonitor.svg"
     install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.Files.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Files.svg"

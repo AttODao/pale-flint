@@ -7,6 +7,8 @@ import "../core/BarLayoutModel.js" as BarLayoutModel
 QtObject {
     id: root
 
+    property bool dpmsOff: false
+
     readonly property var customModules: (Config.bar && Config.bar.customModules && typeof Config.bar.customModules === "object")
         ? Config.bar.customModules
         : ({})
@@ -41,6 +43,7 @@ QtObject {
     property PeriodicCommandPool _pool: PeriodicCommandPool {
         id: pool
         specs: root.customModules
+        dpmsOff: root.dpmsOff
         pollCommandKey: "exec"
         actionCommandKey: "onClick"
         defaultIntervalSec: 10

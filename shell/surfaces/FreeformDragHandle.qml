@@ -70,6 +70,29 @@ PanelWindow {
     property real _dragWinW: 0
     property real _dragWinH: 0
     property string _stashArmedEdge: ""
+    property bool _hasPendingMove: false
+    property real _pendingMoveX: 0
+    property real _pendingMoveY: 0
+
+    function _flushPendingMove() {
+        if (!root._hasPendingMove) return;
+        root._hasPendingMove = false;
+        if (root.winAddress && root._dragWinW > 0 && root._dragWinH > 0) {
+            CompositorAdapter.moveResizeFloating(
+                root.winAddress,
+                root._pendingMoveX,
+                root._pendingMoveY,
+                root._dragWinW,
+                root._dragWinH
+            );
+        }
+    }
+
+    FrameAnimation {
+        id: dragVsyncThrottle
+        running: root._dragging && root._hasPendingMove
+        onTriggered: root._flushPendingMove()
+    }
 
     readonly property var displayGeom: (_dragging && _frozenGeom) ? _frozenGeom : liveGeom
 
@@ -105,6 +128,7 @@ PanelWindow {
             _dragCanceled = false;
             _frozenGeom = null;
             _stashArmedEdge = "";
+            _hasPendingMove = false;
         }
     }
 
@@ -175,6 +199,11 @@ PanelWindow {
                     const canceled = root._dragCanceled;
                     const armed = root._stashArmedEdge;
                     const addr = root.winAddress;
+                    if (!canceled) {
+                        root._flushPendingMove();
+                    } else {
+                        root._hasPendingMove = false;
+                    }
                     root._dragging = false;
                     root._dragCanceled = false;
                     root._frozenGeom = null;
@@ -195,12 +224,15 @@ PanelWindow {
                 if (root._dragWinW > 0 && root._dragWinH > 0) {
                     const nextX = Math.round(root._dragStartWinX + dx);
                     const nextY = Math.max(root.topReservePx, Math.round(root._dragStartWinY + dy));
-                    CompositorAdapter.moveResizeFloating(root.winAddress, nextX, nextY, root._dragWinW, root._dragWinH);
+                    root._pendingMoveX = nextX;
+                    root._pendingMoveY = nextY;
+                    root._hasPendingMove = true;
                 }
             }
 
             onCanceled: {
                 root._dragCanceled = true;
+                root._hasPendingMove = false;
                 root._dragging = false;
                 root._frozenGeom = null;
                 root._stashArmedEdge = "";

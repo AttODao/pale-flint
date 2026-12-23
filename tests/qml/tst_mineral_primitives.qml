@@ -238,23 +238,33 @@ Item {
         }
 
         function test_chamferSurfaceAndWell() {
-            verify(chamferSurf._fillPath.indexOf("M ") === 0);
-            verify(chamferSurf._borderPath.indexOf("M ") === 0);
-            verify(chamferSurf._insetPath.indexOf("M ") === 0);
-            verify(chamferSurf._notchPath.indexOf("M ") === 0);
+            const shaderNode = _findByObjectName(chamferSurf, "chamferSurfaceShape");
+            verify(shaderNode !== null && shaderNode.visible);
+            verify(chamferSurf.usingShader);
+            compare(chamferSurf._effectiveChamfer, 6);
+            compare(chamferSurf._effectiveNotch, 6);
+            compare(shaderNode.uSize.x, 140);
+            compare(shaderNode.uSize.y, 48);
+            compare(shaderNode.uCorners.y, 1.0);
+            compare(shaderNode.uCorners.x, 0.0);
+            compare(shaderNode.uFlags.x, 1.0);
             const topSpark = _findByObjectName(chamferSurf, "chamferTopSpark");
             verify(topSpark !== null && topSpark.visible);
             compare(topSpark.height, Theme.sparkLineWidth);
 
-            // Open bottom & top gap paths omit closed loop
+            // Open bottom & top gap update shader uniforms cleanly
             chamferSurf.openBottom = true;
-            verify(chamferSurf._borderPath.length > 0);
+            compare(shaderNode.uFlags.z, 1.0);
             chamferSurf.openBottom = false;
+            compare(shaderNode.uFlags.z, 0.0);
             chamferSurf.topGapStart = 10;
             chamferSurf.topGapEnd = 60;
-            verify(chamferSurf._borderPath.indexOf("M 60") > 0);
+            compare(shaderNode.uTopGap.x, 10);
+            compare(shaderNode.uTopGap.y, 60);
+            compare(shaderNode.uTopGap.z, 1.0);
             chamferSurf.topGapStart = -1;
             chamferSurf.topGapEnd = -1;
+            compare(shaderNode.uTopGap.z, 0.0);
 
             compare(well.fillColor.toString(), "#141619");
             compare(well.topBorderColor.toString(), "#0c0e10");

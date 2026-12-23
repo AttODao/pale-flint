@@ -17,6 +17,7 @@ discover_instance_id() {
         | select(($p | endswith("/greeter.qml")) | not)
         | select(($p | endswith("/sysmon.qml")) | not)
         | select(($p | endswith("/files.qml")) | not)
+        | select(($p | endswith("/lock.qml")) | not)
         | select((.id // "") != "")
         | . + { _p: $p }
       ] as $all

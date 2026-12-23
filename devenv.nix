@@ -5,6 +5,7 @@
   packages = [
     pkgs.quickshell
     pkgs.qt6.qtdeclarative
+    pkgs.qt6.qtshadertools
     pkgs.nixfmt
     pkgs.jq
   ];
@@ -24,8 +25,16 @@
       qmllint -I shell -I "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml" -I "${pkgs.quickshell}/lib/qt-6/qml" "${"$"}{qml_files[@]}"
     '';
 
+    shaders.exec = ''
+      set -euo pipefail
+      qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 \
+        -o shell/components/shaders/chamfer.frag.qsb \
+        shell/components/shaders/chamfer.frag
+    '';
+
     test.exec = ''
       set -euo pipefail
+      shaders
       sandbox="$(mktemp -d)"
       trap 'rm -rf "$sandbox"' EXIT
       export HOME="$sandbox"

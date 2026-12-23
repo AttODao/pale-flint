@@ -1305,14 +1305,22 @@ TestCase {
         const hyprSrc = _readRelativeFile("../../shell/compositor/HyprlandAdapter.qml");
         verify(hyprSrc.length > 0, "Failed to read shell/compositor/HyprlandAdapter.qml");
 
-        const revisionProps = ["monitors", "workspaces", "focusedMonitor", "activeWorkspace"];
+        const revisionProps = [
+            { name: "monitors", rev: "_monitorRev" },
+            { name: "focusedMonitor", rev: "_monitorRev" },
+            { name: "workspaces", rev: "_workspaceRev" },
+            { name: "activeWorkspace", rev: "_workspaceRev" },
+            { name: "toplevels", rev: "_toplevelRev" },
+            { name: "activeToplevel", rev: "_toplevelRev" }
+        ];
         for (let i = 0; i < revisionProps.length; i++) {
-            const propName = revisionProps[i];
+            const propName = revisionProps[i].name;
+            const revName = revisionProps[i].rev;
             const propIdx = hyprSrc.indexOf("readonly property var " + propName + ":");
             verify(propIdx >= 0, "HyprlandAdapter.qml must define " + propName);
             const propBlock = hyprSrc.slice(propIdx, propIdx + 160);
-            verify(propBlock.indexOf("void root._revision;") >= 0,
-                   "HyprlandAdapter.qml " + propName + " binding must depend on void root._revision;");
+            verify(propBlock.indexOf("void root." + revName + ";") >= 0,
+                   "HyprlandAdapter.qml " + propName + " binding must depend on void root." + revName + ";");
         }
 
         verify(hyprSrc.indexOf("root._hasFocusedWindow = (String(event.data || \"\").trim() !== \",\" && String(event.data || \"\").trim().length > 0);") >= 0,
@@ -1323,11 +1331,11 @@ TestCase {
         const openWinBlock = hyprSrc.slice(openWinIdx, moveWinIdx);
         verify(openWinBlock.indexOf("root._hasFocusedWindow = true;") >= 0,
                "HyprlandAdapter.qml openwindow must assert root._hasFocusedWindow = true");
-        const wsEvIdx = hyprSrc.indexOf("if (evName === \"workspace\" || evName === \"workspacev2\")");
-        verify(wsEvIdx >= 0, "HyprlandAdapter.qml must immediately bump _revision on workspace/workspacev2");
-        const wsEvBlock = hyprSrc.slice(wsEvIdx, wsEvIdx + 120);
-        verify(wsEvBlock.indexOf("root._revision++;") >= 0,
-               "HyprlandAdapter.qml workspace/workspacev2 branch must increment root._revision++");
+        const wsEvIdx = hyprSrc.indexOf("if (evName === \"workspace\"");
+        verify(wsEvIdx >= 0, "HyprlandAdapter.qml must immediately bump _workspaceRev on workspace/workspacev2");
+        const wsEvBlock = hyprSrc.slice(wsEvIdx, wsEvIdx + 650);
+        verify(wsEvBlock.indexOf("root._workspaceRev++;") >= 0,
+               "HyprlandAdapter.qml workspace/workspacev2 branch must increment root._workspaceRev++");
 
         const triggerSrc = _readRelativeFile("../../shell/surfaces/StatusBarPeekTrigger.qml");
         verify(triggerSrc.length > 0, "Failed to read shell/surfaces/StatusBarPeekTrigger.qml");
@@ -1591,5 +1599,108 @@ TestCase {
         const cfgSrc = _readRelativeFile("../../shell/core/Config.qml");
         verify(cfgSrc.indexOf("syncMode: \"virtual\"") >= 0 && cfgSrc.indexOf("syncMode: \"ondemand\"") < 0,
                "Config.qml must default files.opencloud.syncMode to \"virtual\"");
+    }
+
+    function test_waveP1LazyLoaderAsyncIoDpmsRevisionsAndIsolatedLock() {
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.length > 0, "Failed to read shell/shell.qml");
+
+        // 1. LazyLoader for HomeScreen and all 12 cold overlays
+        verify(shellSrc.indexOf("id: homeScreenLoader") >= 0
+               && shellSrc.indexOf("active: Profile.homeScreenEnabled") >= 0,
+               "shell.qml must lazily gate HomeScreen on Profile.homeScreenEnabled");
+        const lazyLoaders = [
+            "splitPartnerPickerLoader",
+            "polkitDialogLoader",
+            "controlCenterLoader",
+            "clipboardPanelLoader",
+            "quickNotePanelLoader",
+            "notificationShadeLoader",
+            "quickSettingsShadeLoader",
+            "recentsOverviewLoader",
+            "windowSwitcherLoader",
+            "attosJobsPanelLoader",
+            "tailscalePopupLoader",
+            "cheatSheetOverlayLoader"
+        ];
+        for (let i = 0; i < lazyLoaders.length; i++) {
+            verify(shellSrc.indexOf("id: " + lazyLoaders[i]) >= 0,
+                   "shell.qml must wrap cold overlay with LazyLoader id: " + lazyLoaders[i]);
+        }
+
+        // 2. QuickSettingsShade single active layout Loader
+        const qsSrc = _readRelativeFile("../../shell/surfaces/QuickSettingsShade.qml");
+        verify(qsSrc.indexOf("id: ipadosGridLoader") >= 0
+               && qsSrc.indexOf("active: root.resolvedLayout === \"ipados\"") >= 0,
+               "QuickSettingsShade must lazily load IpadosControlCenterGrid");
+        verify(qsSrc.indexOf("id: materialGridLoader") >= 0
+               && qsSrc.indexOf("active: root.resolvedLayout === \"material\"") >= 0,
+               "QuickSettingsShade must lazily load QuickSettingsTileGrid");
+
+        // 3. Async emojis.json in Launcher & FileView + dpmsOff in AttosJobsService / PeriodicCommandPool / SysmonService
+        const launcherSrc = _readRelativeFile("../../shell/surfaces/Launcher.qml");
+        verify(launcherSrc.indexOf("FileIO.readJson") < 0 && launcherSrc.indexOf("FileIO.js") < 0,
+               "Launcher.qml must not use synchronous FileIO for emojis.json");
+        verify(launcherSrc.indexOf("function _ensureEmojisLoaded()") >= 0
+               && launcherSrc.indexOf("xhr.open(\"GET\", Qt.resolvedUrl(\"../data/emojis.json\"), true)") >= 0,
+               "Launcher.qml must load emojis.json lazily and asynchronously");
+
+        const jobsSrc = _readRelativeFile("../../shell/services/AttosJobsService.qml");
+        verify(jobsSrc.indexOf("FileIO.readText") < 0 && jobsSrc.indexOf("FileIO.js") < 0,
+               "AttosJobsService.qml must not use synchronous FileIO polling");
+        verify(jobsSrc.indexOf("FileView {") >= 0 && jobsSrc.indexOf("watchChanges: root.enabled && !root.dpmsOff") >= 0,
+               "AttosJobsService.qml must watch statusFile via FileView gated on !dpmsOff");
+        verify(jobsSrc.indexOf("property bool dpmsOff: false") >= 0,
+               "AttosJobsService.qml must expose dpmsOff");
+
+        const poolSrc = _readRelativeFile("../../shell/services/PeriodicCommandPool.qml");
+        verify(poolSrc.indexOf("property bool dpmsOff: false") >= 0
+               && poolSrc.indexOf("running: root.itemNames.length > 0 && !root.dpmsOff") >= 0,
+               "PeriodicCommandPool.qml must gate _tickTimer on !dpmsOff");
+
+        const sysmonSrc = _readRelativeFile("../../shell/services/SysmonService.qml");
+        verify(sysmonSrc.indexOf("property bool dpmsOff: false") >= 0
+               && sysmonSrc.indexOf("running: root.active && !root.dpmsOff") >= 0,
+               "SysmonService.qml must gate pollTimer on !dpmsOff");
+
+        // 4. Domain-split HyprlandAdapter revisions
+        const hyprSrc = _readRelativeFile("../../shell/compositor/HyprlandAdapter.qml");
+        verify(hyprSrc.indexOf("property int _toplevelRev: 0") >= 0
+               && hyprSrc.indexOf("property int _workspaceRev: 0") >= 0
+               && hyprSrc.indexOf("property int _monitorRev: 0") >= 0,
+               "HyprlandAdapter.qml must split _revision into _toplevelRev, _workspaceRev, _monitorRev");
+        verify(hyprSrc.indexOf("void root._toplevelRev;") >= 0
+               && hyprSrc.indexOf("void root._workspaceRev;") >= 0
+               && hyprSrc.indexOf("void root._monitorRev;") >= 0,
+               "HyprlandAdapter.qml must bind properties to their domain revision counters");
+
+        // 5. FrameAnimation vsync throttling in FreeformDragHandle
+        const dragSrc = _readRelativeFile("../../shell/surfaces/FreeformDragHandle.qml");
+        verify(dragSrc.indexOf("FrameAnimation {") >= 0
+               && dragSrc.indexOf("function _flushPendingMove()") >= 0,
+               "FreeformDragHandle.qml must coalesce moves via FrameAnimation and flush on release");
+
+        // 6. Isolated shell/lock.qml entrypoint, pale-flint-ctl exclusion, and shell.qml fallback wiring
+        const lockQml = _readRelativeFile("../../shell/lock.qml");
+        verify(lockQml.length > 0, "Failed to read shell/lock.qml");
+        verify(lockQml.split(/\r?\n/)[0].trim() === "//@ pragma AppId cc.attodao.PaleFlint.Lock",
+               "shell/lock.qml must declare //@ pragma AppId cc.attodao.PaleFlint.Lock");
+        verify(lockQml.indexOf("Config.configurePaths(cfgPath, stPath);") >= 0,
+               "shell/lock.qml must bootstrap Config.configurePaths");
+        verify(lockQml.indexOf("target: \"lock\"") >= 0
+               && lockQml.indexOf("function peek(") >= 0
+               && lockQml.indexOf("function unlockNotify(") >= 0,
+               "shell/lock.qml must expose IpcHandler target lock with peek and unlockNotify");
+        verify(lockQml.indexOf("Qt.quit") >= 0,
+               "shell/lock.qml must exit cleanly via Qt.quit on lockReleased");
+
+        const ctlSrc = _readRelativeFile("../../bin/pale-flint-ctl");
+        verify(ctlSrc.indexOf("endswith(\"/lock.qml\")") >= 0,
+               "bin/pale-flint-ctl must exclude /lock.qml from shell discovery");
+
+        verify(shellSrc.indexOf("pale-flint-lock") >= 0
+               && shellSrc.indexOf("lockSpawnGuardTimer") >= 0
+               && shellSrc.indexOf("_fallbackInProcess") >= 0,
+               "shell.qml must spawn pale-flint-lock with 1.5s fallback to in-process LockScreen");
     }
 }

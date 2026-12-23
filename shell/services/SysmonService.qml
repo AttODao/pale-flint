@@ -11,6 +11,7 @@ Scope {
     id: root
 
     property bool active: false
+    property bool dpmsOff: false
 
     readonly property int intervalMs: {
         const raw = (Config.bar && Config.bar.sysmon && typeof Config.bar.sysmon.intervalMs === "number")
@@ -36,7 +37,7 @@ Scope {
     property var _prevCpuSample: null
 
     function poll() {
-        if (!root.active || sampleProc.running) {
+        if (!root.active || root.dpmsOff || sampleProc.running) {
             return;
         }
         const tz = root.thermalZone;
@@ -110,7 +111,7 @@ Scope {
         id: pollTimer
         interval: root.intervalMs
         repeat: true
-        running: root.active
+        running: root.active && !root.dpmsOff
         triggeredOnStart: true
         onTriggered: root.poll()
     }
