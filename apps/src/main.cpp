@@ -84,6 +84,18 @@ QString resolveSocketPath(const AppSpec &spec) {
     return {};
 }
 
+QString resolveShellSocketPath() {
+    const QString overrideSock = qEnvironmentVariable("PALE_FLINT_SOCK").trimmed();
+    if (!overrideSock.isEmpty()) {
+        return overrideSock;
+    }
+    const QString xdg = qEnvironmentVariable("XDG_RUNTIME_DIR").trimmed();
+    if (!xdg.isEmpty()) {
+        return xdg + QStringLiteral("/pale-flint.sock");
+    }
+    return {};
+}
+
 QString resolveShellDir(const QString &exeDir) {
     const QString envDir = qEnvironmentVariable("PALE_FLINT_SHELL_DIR").trimmed();
     if (!envDir.isEmpty() && QDir(envDir).exists()) {
@@ -183,6 +195,15 @@ int main(int argc, char *argv[]) {
     const QString sockPath = resolveSocketPath(spec);
     SingleInstanceServer singleInstance;
     if (!pickerMode) {
+        if (spec.name == QLatin1String("settings") &&
+            qEnvironmentVariable("PALE_FLINT_SETTINGS_STANDALONE").trimmed() != QLatin1String("1")) {
+            const QString shellSock = resolveShellSocketPath();
+            if (!shellSock.isEmpty() &&
+                SingleInstanceServer::tryForwardToRunning(shellSock, QStringLiteral("settings"),
+                                                          QStringLiteral("open"), positionalArg)) {
+                return 0;
+            }
+        }
         if (!sockPath.isEmpty() &&
             SingleInstanceServer::tryForwardToRunning(sockPath, spec.name, QStringLiteral("open"), positionalArg)) {
             return 0;

@@ -76,7 +76,8 @@ Scope {
         appRegistry: root.appRegistry,
         tabletWindowService: root.tabletWindowService,
         slideOverService: root.slideOverService,
-        compositorAdapter: root._compositor
+        compositorAdapter: root._compositor,
+        screens: Quickshell.screens
     })
 
     function _focusExistingToplevel() {

@@ -211,6 +211,89 @@ def _validate_download_filenames(raw_json: str | None) -> list[str] | None:
     return out
 
 
+def _is_setuid_executable(path: str) -> bool:
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    return stat.S_ISREG(st.st_mode) and bool(st.st_mode & stat.S_ISUID) and os.access(path, os.X_OK)
+
+
+def _find_pkexec(
+    search_path: str | None = None,
+    wrapper_path: str = "/run/wrappers/bin/pkexec",
+) -> tuple[str | None, str | None]:
+    """Locate a setuid-root pkexec binary, preferring NixOS /run/wrappers/bin/pkexec."""
+    if wrapper_path and _is_setuid_executable(wrapper_path):
+        return wrapper_path, None
+
+    path_env = os.environ.get("PATH", "") if search_path is None else search_path
+    first_non_setuid: str | None = None
+    for entry in path_env.split(os.pathsep):
+        if not entry:
+            continue
+        candidate = os.path.join(entry, "pkexec")
+        if not (os.path.isfile(candidate) and os.access(candidate, os.X_OK)):
+            continue
+        if _is_setuid_executable(candidate):
+            return candidate, None
+        if first_non_setuid is None:
+            first_non_setuid = candidate
+
+    fallback = shutil.which("pkexec", path=path_env) if path_env else None
+    if fallback:
+        if _is_setuid_executable(fallback):
+            return fallback, None
+        first_non_setuid = first_non_setuid or fallback
+
+    if first_non_setuid:
+        return (
+            None,
+            f"pkexec at {first_non_setuid} is not setuid root (expected {wrapper_path} or a setuid pkexec)",
+        )
+    return None, "pkexec not found"
+
+
+def _resolve_privileged_self(script_file: str | None = None) -> str:
+    """Resolve the script path to execute under pkexec, preferring a Nix wrapper sibling."""
+    real = os.path.realpath(script_file or __file__)
+    base = os.path.basename(real)
+    if base.startswith(".") and base.endswith("-wrapped") and len(base) > len(".-wrapped"):
+        unwrapped_name = base[1 : -len("-wrapped")]
+        sibling = os.path.join(os.path.dirname(real), unwrapped_name)
+        if os.path.isfile(sibling) and os.access(sibling, os.X_OK):
+            return sibling
+    return real
+
+
+def _find_system_cmd(
+    name: str,
+    search_path: str | None = None,
+    fallback_dirs: tuple[str, ...] = (
+        "/run/current-system/sw/bin",
+        "/nix/var/nix/profiles/default/bin",
+        "/usr/bin",
+        "/bin",
+    ),
+) -> str | None:
+    """Locate a system command even when pkexec sanitizes PATH."""
+    found = shutil.which(name, path=search_path)
+    if found:
+        return found
+    for directory in fallback_dirs:
+        candidate = os.path.join(directory, name)
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def _is_pkexec_auth_cancelled(rc: int, stderr_text: str) -> bool:
+    if rc == 126:
+        return True
+    low = (stderr_text or "").lower()
+    return ("dismissed" in low) or ("not authorized" in low)
+
+
 def _nix_gc_commands(policy: str) -> list[list[str]]:
     if policy == "14d":
         return [["nix-collect-garbage", "--delete-older-than", "14d"]]
@@ -447,9 +530,10 @@ def _exec_nix_gc(ctx: CleanupContext, nix_policy: str) -> tuple[int, int, str]:
 
     # Real host mode: strictly allowlisted argv, never shell=True
     for cmd in _nix_gc_commands(nix_policy):
-        if shutil.which(cmd[0]) is None:
+        resolved = _find_system_cmd(cmd[0])
+        if resolved is None:
             raise RuntimeError(f"Required command not found: {cmd[0]}")
-        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        proc = subprocess.run([resolved, *cmd[1:]], capture_output=True, text=True, check=False)
         if proc.returncode != 0:
             raise RuntimeError((proc.stderr or proc.stdout or f"{cmd[0]} failed").strip())
     return 0, 1, f"Completed Nix GC ({nix_policy})"
@@ -486,9 +570,10 @@ def _exec_journal(ctx: CleanupContext) -> tuple[int, int, str]:
                 pass
         return freed, deleted, f"Sandbox journal vacuumed {deleted} files"
 
-    if shutil.which("journalctl") is None:
+    journalctl_bin = _find_system_cmd("journalctl")
+    if journalctl_bin is None:
         raise RuntimeError("journalctl not found")
-    proc = subprocess.run(["journalctl", "--vacuum-size=100M"], capture_output=True, text=True, check=False)
+    proc = subprocess.run([journalctl_bin, "--vacuum-size=100M"], capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         raise RuntimeError((proc.stderr or proc.stdout or "journalctl failed").strip())
     return 0, 1, "Vacuumed systemd journal to 100M"
@@ -497,9 +582,10 @@ def _exec_journal(ctx: CleanupContext) -> tuple[int, int, str]:
 def _exec_nix_optimise(ctx: CleanupContext) -> tuple[int, int, str]:
     if ctx.sandbox_mode:
         return 0, 0, "Sandbox Nix store optimise (no-op)"
-    if shutil.which("nix-store") is None:
+    nix_store_bin = _find_system_cmd("nix-store")
+    if nix_store_bin is None:
         raise RuntimeError("nix-store not found")
-    proc = subprocess.run(["nix-store", "--optimise"], capture_output=True, text=True, check=False)
+    proc = subprocess.run([nix_store_bin, "--optimise"], capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         raise RuntimeError((proc.stderr or proc.stdout or "nix-store --optimise failed").strip())
     return 0, 1, "Completed nix-store --optimise"
@@ -718,17 +804,19 @@ def main(argv: list[str] | None = None) -> int:
             failed.append(item_id)
             emit({"event": "item_error", "id": item_id, "error": str(exc)})
 
+    auth_cancelled = False
     if priv_items:
-        pkexec_bin = shutil.which("pkexec")
+        pkexec_bin, pkexec_err = _find_pkexec()
         if not pkexec_bin:
+            err_msg = pkexec_err or "pkexec not found"
             for item_id in priv_items:
                 emit({"event": "item_start", "id": item_id})
                 failed.append(item_id)
-                emit({"event": "item_error", "id": item_id, "error": "pkexec not found"})
+                emit({"event": "item_error", "id": item_id, "error": err_msg})
         else:
             cmd = [
                 pkexec_bin,
-                os.path.realpath(__file__),
+                _resolve_privileged_self(),
                 "--privileged-batch",
                 "--items",
                 ",".join(priv_items),
@@ -764,27 +852,40 @@ def main(argv: list[str] | None = None) -> int:
                 emit(ev)
             stderr_text = proc.stderr.read().strip() if proc.stderr else ""
             rc = proc.wait()
-            for item_id in priv_items:
-                if item_id not in seen_priv:
-                    failed.append(item_id)
-                    emit(
-                        {
-                            "event": "item_error",
-                            "id": item_id,
-                            "error": stderr_text or f"Privileged batch exited with code {rc}",
-                        }
-                    )
+            if not seen_priv and _is_pkexec_auth_cancelled(rc, stderr_text):
+                auth_cancelled = True
+                emit(
+                    {
+                        "event": "auth_cancelled",
+                        "items": priv_items,
+                        "message": "Authentication cancelled",
+                    }
+                )
+            else:
+                for item_id in priv_items:
+                    if item_id not in seen_priv:
+                        failed.append(item_id)
+                        emit(
+                            {
+                                "event": "item_error",
+                                "id": item_id,
+                                "error": stderr_text or f"Privileged batch exited with code {rc}",
+                            }
+                        )
 
-    emit(
-        {
-            "event": "summary",
-            "mode": "execute",
-            "freedBytes": total_freed,
-            "succeeded": succeeded,
-            "failed": failed,
-        }
-    )
-    return 0 if not failed else 1
+    summary_event: dict[str, Any] = {
+        "event": "summary",
+        "mode": "execute",
+        "freedBytes": total_freed,
+        "succeeded": succeeded,
+        "failed": failed,
+    }
+    if auth_cancelled:
+        summary_event["cancelled"] = True
+    emit(summary_event)
+    if failed:
+        return 1
+    return 126 if auth_cancelled else 0
 
 
 if __name__ == "__main__":

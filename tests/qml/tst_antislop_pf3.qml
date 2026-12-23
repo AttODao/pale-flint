@@ -466,8 +466,9 @@ Item {
             compare(pinKeypad._effectivePasswordVisible, false);
 
             const polkitSrc = _readRelativeFile("../../shell/surfaces/PolkitDialog.qml");
+            const polkitContentSrc = _readRelativeFile("../../shell/surfaces/PolkitDialogContent.qml");
             verify(polkitSrc.indexOf("property bool showSecret: false") >= 0);
-            verify(polkitSrc.indexOf("polkitShowPwBtn") >= 0);
+            verify(polkitContentSrc.indexOf("polkitShowPwBtn") >= 0);
         }
 
         function test_pf04_focus_and_accessible_semantics() {

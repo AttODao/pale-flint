@@ -292,6 +292,7 @@ Scope {
         root.cleanupLogLines = [];
         root.cleanupLastFreedBytes = 0;
         root.cleanupFailedCount = 0;
+        root.lastError = "";
         cleanupExecProc.command = _helperCommand("pale-flint-sysmon-cleanup", root._cleanupFallback, args);
         cleanupExecProc.running = true;
         return true;
@@ -555,19 +556,46 @@ Scope {
             _appendCleanupLog("• Cleaning " + String(ev.id || "") + "...");
         } else if (kind === "item_done") {
             const freed = Number(ev.freedBytes) || 0;
+            root.cleanupLastFreedBytes += freed;
             _appendCleanupLog("✓ " + String(ev.id || "") + " (" + SysmonAppModel.formatBytes(freed) + ")");
         } else if (kind === "item_error") {
+            const errMsg = String(ev.error || "failed");
             root.cleanupFailedCount += 1;
-            _appendCleanupLog("✕ " + String(ev.id || "") + ": " + String(ev.error || "failed"));
+            if (root.lastError.length === 0) root.lastError = errMsg;
+            _appendCleanupLog("✕ " + String(ev.id || "") + ": " + errMsg);
+        } else if (kind === "auth_cancelled") {
+            const msg = String(ev.message || "Authentication cancelled");
+            _appendCleanupLog("⊘ " + msg);
+            if (root.cleanupFailedCount === 0) {
+                root.cleanupPhase = "cancelled";
+            }
+        } else if (kind === "summary") {
+            const freed = Number(ev.freedBytes);
+            if (isFinite(freed) && freed >= 0) root.cleanupLastFreedBytes = freed;
+            const failedArr = ListUtil.toArray(ev.failed);
+            const failed = Math.max(failedArr.length, root.cleanupFailedCount);
+            root.cleanupFailedCount = failed;
+            if (ev.cancelled && failed === 0) {
+                root.cleanupPhase = "cancelled";
+            } else {
+                _appendCleanupLog("■ Done — freed " + SysmonAppModel.formatBytes(root.cleanupLastFreedBytes));
+                if (root.cleanupPhase !== "cancelled") {
+                    root.cleanupPhase = failed > 0 ? "error" : "done";
+                }
+            }
         } else if (kind === "done") {
-            root.cleanupLastFreedBytes = Number(ev.totalFreedBytes) || 0;
+            root.cleanupLastFreedBytes = Number(ev.totalFreedBytes) || root.cleanupLastFreedBytes;
             const failed = Number(ev.failedCount) || root.cleanupFailedCount;
             root.cleanupFailedCount = failed;
             _appendCleanupLog("■ Done — freed " + SysmonAppModel.formatBytes(root.cleanupLastFreedBytes));
-            root.cleanupPhase = failed > 0 ? "error" : "done";
+            if (root.cleanupPhase !== "cancelled") {
+                root.cleanupPhase = failed > 0 ? "error" : "done";
+            }
         } else if (kind === "error") {
+            const errMsg = String(ev.message || ev.code || "error");
             root.cleanupFailedCount += 1;
-            _appendCleanupLog("✕ " + String(ev.message || ev.code || "error"));
+            if (root.lastError.length === 0) root.lastError = errMsg;
+            _appendCleanupLog("✕ " + errMsg);
             root.cleanupPhase = "error";
         }
     }
@@ -697,8 +725,23 @@ Scope {
                 root._handleCleanupEvent(line);
             }
         }
+        stderr: StdioCollector {
+            id: cleanupExecStderr
+        }
         onExited: function(code) {
             root.cleanupRunning = false;
+            const errOut = String(cleanupExecStderr.text || "").trim();
+            if (code !== 0 && root.cleanupPhase !== "cancelled") {
+                if (errOut.length > 0) {
+                    const errLines = errOut.split(/\r?\n/);
+                    for (let i = 0; i < errLines.length; i++) {
+                        const l = errLines[i].trim();
+                        if (l.length > 0) root._appendCleanupLog("✕ " + l);
+                    }
+                    if (root.lastError.length === 0) root.lastError = errOut;
+                }
+                if (root.cleanupFailedCount === 0) root.cleanupFailedCount = 1;
+            }
             if (root.cleanupPhase === "running") {
                 root.cleanupPhase = (code === 0 && root.cleanupFailedCount === 0) ? "done" : "error";
             }

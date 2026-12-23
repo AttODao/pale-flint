@@ -221,7 +221,7 @@ Column {
                 InlayBadge {
                     id: previewBtn
                     objectName: "sysmonCleanupPreviewBtn"
-                    visible: root._phase === "idle" || root._phase === "done" || root._phase === "error"
+                    visible: root._phase === "idle" || root._phase === "done" || root._phase === "error" || root._phase === "cancelled"
                     maxWidth: Math.max(80, execCol.width)
                     height: Math.max(root.ui.controlH, implicitHeight)
                     text: Strings.t("sysmon.cleanup.previewBtn", Config.locale)
@@ -349,7 +349,7 @@ Column {
             RecessedWell {
                 id: logPanel
                 objectName: "sysmonCleanupLogPanel"
-                visible: root._phase === "running" || root._phase === "done" || root._phase === "error"
+                visible: root._phase === "running" || root._phase === "done" || root._phase === "error" || root._phase === "cancelled"
                 width: parent.width
                 implicitHeight: logCol.implicitHeight + (root.isTabletContext ? 24 : 16)
                 height: visible ? implicitHeight : 0
@@ -371,14 +371,26 @@ Column {
                                 ? Strings.t("sysmon.cleanup.done", Config.locale, {
                                     size: SysmonAppModel.formatBytes(root.service ? root.service.cleanupLastFreedBytes : 0)
                                 })
-                                : Strings.t("sysmon.cleanup.partialError", Config.locale, {
-                                    failed: root.service ? (Number(root.service.cleanupFailedCount) || 1) : 1
-                                }))
+                                : (root._phase === "cancelled"
+                                    ? Strings.t("sysmon.cleanup.cancelled", Config.locale)
+                                    : Strings.t("sysmon.cleanup.partialError", Config.locale, {
+                                        failed: root.service ? (Number(root.service.cleanupFailedCount) || 1) : 1
+                                    })))
                         color: root._phase === "error" ? Theme.dangerOxide : Theme.sparkAmber
                         font.family: Theme.fontSans
                         font.pixelSize: Theme.px(root.ui.titlePx)
                         font.weight: Font.Bold
                         wrapMode: Text.Wrap
+                    }
+
+                    Text {
+                        visible: root._phase === "error" && !!(root.service && String(root.service.lastError || "").length > 0)
+                        width: parent.width
+                        text: root.service ? String(root.service.lastError || "") : ""
+                        color: Theme.dangerFg
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.px(root.ui.monoSmallPx)
+                        wrapMode: Text.WrapAnywhere
                     }
 
                     Repeater {

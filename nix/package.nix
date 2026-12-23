@@ -296,8 +296,7 @@ let
         coreutils
         util-linux
       ]
-      ++ lib.optional (systemd != null) systemd
-      ++ lib.optional (polkit != null) polkit;
+      ++ lib.optional (systemd != null) systemd;
     }
     {
       name = "pale-flint-files-fs";

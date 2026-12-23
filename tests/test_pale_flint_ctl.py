@@ -205,6 +205,16 @@ def main() -> int:
                 "args": ["display"],
             }
 
+            # 5b. Settings routes to live shell socket when standalone settings socket is absent
+            settings_srv.close()
+            rc, _, err, _ = run_ctl(ctl_bin, ["settings", "open", "network"], env)
+            assert rc == 0, f"settings shell-routing failed: {err}"
+            assert shell_srv.received[-1] == {
+                "target": "settings",
+                "action": "open",
+                "args": ["network"],
+            }
+
             # 6. App spawn fallback when app socket is absent
             files_srv.close()
             marker = os.path.join(tmp, "files-spawned.txt")

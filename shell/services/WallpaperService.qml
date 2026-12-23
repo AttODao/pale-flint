@@ -118,6 +118,7 @@ QtObject {
             Config.setStateValue("wallpaper.mode", "builtin");
         }
         root.lastError = "";
+        root._rebuildGallery();
         return true;
     }
 
@@ -200,6 +201,9 @@ QtObject {
                 }
                 if (chosen.length > 0) {
                     root.setWallpaper(chosen);
+                    if (!root._lastScannedPaths || root._lastScannedPaths.length === 0) {
+                        root.scanGallery();
+                    }
                 }
                 root.lastError = "";
             } else if (code === 1) {

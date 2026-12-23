@@ -143,7 +143,7 @@ QtObject {
                 root._handleCleanupEvent(line);
             }
         }
-        onFinished: function(runId, exitCode, stdoutText) {
+        onFinished: function(runId, exitCode, stdoutText, stderrText) {
             if (runId === root._storageRunId) {
                 root._storageRunId = -1;
                 root._applyStorage(stdoutText);
@@ -153,6 +153,25 @@ QtObject {
             } else if (runId === root._cleanupExecRunId) {
                 root._cleanupExecRunId = -1;
                 root.cleanupRunning = false;
+                const errOut = String(stderrText || "").trim();
+                if (exitCode !== 0 && root.cleanupPhase !== "cancelled") {
+                    if (errOut.length > 0) {
+                        const errLines = errOut.split(/\r?\n/);
+                        for (let i = 0; i < errLines.length; i++) {
+                            const l = errLines[i].trim();
+                            if (l.length > 0) _appendCleanupLog("✕ " + l);
+                        }
+                        if (root.lastError.length === 0) {
+                            root.lastError = errOut;
+                        }
+                    } else if (root.lastError.length === 0 && root.cleanupFailedCount === 0) {
+                        root.lastError = "Cleanup exited with code " + exitCode;
+                        _appendCleanupLog("✕ " + root.lastError);
+                    }
+                    if (root.cleanupFailedCount === 0) {
+                        root.cleanupFailedCount = 1;
+                    }
+                }
                 if (root.cleanupPhase === "running") {
                     root.cleanupPhase = (exitCode === 0 && root.cleanupFailedCount === 0) ? "done" : "error";
                 }
@@ -280,6 +299,7 @@ QtObject {
         root.cleanupLogLines = [];
         root.cleanupLastFreedBytes = 0;
         root.cleanupFailedCount = 0;
+        root.lastError = "";
         root._cleanupExecRunId = root._runner.start("pale-flint-sysmon-cleanup", args);
         return true;
     }
@@ -486,15 +506,51 @@ QtObject {
         try { ev = JSON.parse(trimmed); } catch (e) { _appendCleanupLog(trimmed); return; }
         if (!ev || typeof ev !== "object") return;
         const kind = String(ev.event || "");
-        if (kind === "item_done") {
-            _appendCleanupLog("✓ " + String(ev.id || "") + " (" + SysmonAppModel.formatBytes(Number(ev.freedBytes) || 0) + ")");
+        if (kind === "start") {
+            _appendCleanupLog("▶ Start cleanup (" + ListUtil.toArray(ev.items).join(", ") + ")");
+        } else if (kind === "item_start") {
+            _appendCleanupLog("• Cleaning " + String(ev.id || "") + "...");
+        } else if (kind === "item_done") {
+            const freed = Number(ev.freedBytes) || 0;
+            root.cleanupLastFreedBytes += freed;
+            _appendCleanupLog("✓ " + String(ev.id || "") + " (" + SysmonAppModel.formatBytes(freed) + ")");
         } else if (kind === "item_error") {
+            const errMsg = String(ev.error || "failed");
             root.cleanupFailedCount += 1;
-            _appendCleanupLog("✕ " + String(ev.id || "") + ": " + String(ev.error || "failed"));
+            if (root.lastError.length === 0) root.lastError = errMsg;
+            _appendCleanupLog("✕ " + String(ev.id || "") + ": " + errMsg);
+        } else if (kind === "auth_cancelled") {
+            const msg = String(ev.message || "Authentication cancelled");
+            _appendCleanupLog("⊘ " + msg);
+            if (root.cleanupFailedCount === 0) {
+                root.cleanupPhase = "cancelled";
+            }
+        } else if (kind === "error") {
+            const errMsg = String(ev.message || ev.code || "error");
+            root.cleanupFailedCount += 1;
+            if (root.lastError.length === 0) root.lastError = errMsg;
+            _appendCleanupLog("✕ " + errMsg);
+            root.cleanupPhase = "error";
+        } else if (kind === "summary") {
+            const freed = Number(ev.freedBytes);
+            if (isFinite(freed) && freed >= 0) root.cleanupLastFreedBytes = freed;
+            const failedArr = ListUtil.toArray(ev.failed);
+            const failedCount = Math.max(failedArr.length, root.cleanupFailedCount);
+            root.cleanupFailedCount = failedCount;
+            if (ev.cancelled && failedCount === 0) {
+                root.cleanupPhase = "cancelled";
+            } else {
+                _appendCleanupLog("■ Done — freed " + SysmonAppModel.formatBytes(root.cleanupLastFreedBytes));
+                if (root.cleanupPhase !== "cancelled") {
+                    root.cleanupPhase = failedCount > 0 ? "error" : "done";
+                }
+            }
         } else if (kind === "done") {
-            root.cleanupLastFreedBytes = Number(ev.totalFreedBytes) || 0;
+            root.cleanupLastFreedBytes = Number(ev.totalFreedBytes) || root.cleanupLastFreedBytes;
             root.cleanupFailedCount = Number(ev.failedCount) || root.cleanupFailedCount;
-            root.cleanupPhase = root.cleanupFailedCount > 0 ? "error" : "done";
+            if (root.cleanupPhase !== "cancelled") {
+                root.cleanupPhase = root.cleanupFailedCount > 0 ? "error" : "done";
+            }
         }
     }
 

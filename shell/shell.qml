@@ -743,10 +743,8 @@ ShellRoot {
     function _dispatchSettingsAction(action, page) {
         const act = String(action || "open").trim().toLowerCase();
         const pg = String(page || "").trim();
-        const isMock = CompositorAdapter.backend === "mock"
-            || String(Quickshell.env("PALE_FLINT_COMPOSITOR") || "").trim().toLowerCase() === "mock"
-            || String(Quickshell.env("PALE_FLINT_SETTINGS_IN_PROCESS") || "").trim() === "1";
-        if (isMock) {
+        const useExternal = String(Quickshell.env("PALE_FLINT_SETTINGS_EXTERNAL") || "").trim() === "1";
+        if (!useExternal) {
             if (act === "open") settingsWindow.open(pg);
             else if (act === "close") settingsWindow.close();
             else if (act === "toggle") settingsWindow.toggle(pg);

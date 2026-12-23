@@ -5,6 +5,7 @@ NavBar 1.0 NavBar.qml
 NotificationToasts 1.0 NotificationToasts.qml
 OsdOverlay 1.0 OsdOverlay.qml
 PolkitDialog 1.0 PolkitDialog.qml
+PolkitDialogContent 1.0 PolkitDialogContent.qml
 SessionMenu 1.0 SessionMenu.qml
 Launcher 1.0 Launcher.qml
 CalendarPopover 1.0 CalendarPopover.qml

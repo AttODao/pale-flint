@@ -101,11 +101,173 @@ ApplicationWindow {
         }
     }
 
+    QtObject {
+        id: nativeWallpaperService
+
+        property int _cfgRev: 0
+        readonly property string mode: (Config.wallpaper && Config.wallpaper.mode === "builtin")
+            ? "builtin"
+            : "external"
+        readonly property string currentPath: WallpaperModel.normalizeLocalPath(
+            (Config.wallpaper && Config.wallpaper.path) ? Config.wallpaper.path : "",
+            Config.homeDir
+        )
+        readonly property string currentSourceUrl: WallpaperModel.toImageSourceUrl(
+            nativeWallpaperService.currentPath,
+            Config.homeDir
+        )
+        readonly property string nixDefaultPath: {
+            void nativeWallpaperService._cfgRev;
+            const base = Config.nixBaseValue("wallpaper.path");
+            return WallpaperModel.normalizeLocalPath(base || "", Config.homeDir);
+        }
+
+        property var galleryItems: []
+        property var _lastScannedPaths: []
+        property bool scanning: false
+        property bool picking: false
+        property string lastError: ""
+        property int _scanRunId: -1
+        property int _pickerRunId: -1
+        property bool _rescanPending: false
+
+        property ProcessRunner _runner: ProcessRunner {
+            onFinished: function(runId, exitCode, stdoutText, stderrText) {
+                if (runId === nativeWallpaperService._scanRunId) {
+                    nativeWallpaperService._scanRunId = -1;
+                    nativeWallpaperService.scanning = false;
+                    if (exitCode === 0) {
+                        const text = String(stdoutText || "").replace(/\r/g, "");
+                        const lines = text.trim() ? text.split("\n") : [];
+                        const parsed = [];
+                        for (let i = 0; i < lines.length; i++) {
+                            const p = lines[i].trim();
+                            if (p.length > 0) parsed.push(p);
+                        }
+                        nativeWallpaperService._lastScannedPaths = parsed;
+                    }
+                    nativeWallpaperService._rebuildGallery();
+                    if (nativeWallpaperService._rescanPending) {
+                        nativeWallpaperService._rescanPending = false;
+                        nativeWallpaperService.scanGallery();
+                    }
+                } else if (runId === nativeWallpaperService._pickerRunId) {
+                    nativeWallpaperService._pickerRunId = -1;
+                    nativeWallpaperService.picking = false;
+                    if (exitCode === 0) {
+                        const lines = String(stdoutText || "").replace(/\r/g, "").split("\n");
+                        let chosen = "";
+                        for (let i = 0; i < lines.length; i++) {
+                            if (lines[i].trim().length > 0) {
+                                chosen = lines[i].trim();
+                                break;
+                            }
+                        }
+                        if (chosen.length > 0) {
+                            nativeWallpaperService.setWallpaper(chosen);
+                        }
+                        nativeWallpaperService.lastError = "";
+                    } else if (exitCode === 1) {
+                        nativeWallpaperService.lastError = "";
+                    } else {
+                        const cleanErr = String(stderrText || "").trim();
+                        nativeWallpaperService.lastError = cleanErr.length > 0
+                            ? cleanErr
+                            : ("Wallpaper picker failed (exit " + exitCode + ")");
+                    }
+                }
+            }
+        }
+
+        property Connections _cfgConn: Connections {
+            target: Config
+            function onReloaded() {
+                nativeWallpaperService._cfgRev++;
+                nativeWallpaperService._rebuildGallery();
+            }
+        }
+
+        Component.onCompleted: nativeWallpaperService._rebuildGallery()
+
+        function _rebuildGallery() {
+            nativeWallpaperService.galleryItems = WallpaperModel.mergeGalleryEntries(
+                nativeWallpaperService._lastScannedPaths,
+                nativeWallpaperService.currentPath,
+                nativeWallpaperService.nixDefaultPath,
+                Config.homeDir,
+                WallpaperModel.MAX_GALLERY_ITEMS
+            );
+        }
+
+        function scanGallery() {
+            if (nativeWallpaperService._scanRunId > 0) {
+                nativeWallpaperService._rescanPending = true;
+                return false;
+            }
+            nativeWallpaperService.scanning = true;
+            nativeWallpaperService._rescanPending = false;
+            const home = String(Config.homeDir || "").trim();
+            const scanScript =
+                "home=\"$1\"; [ -n \"$home\" ] || exit 0; " +
+                "set --; " +
+                "for d in \"$home/Pictures/Wallpapers\" \"$home/Pictures\" \"$home/Downloads\"; do " +
+                "  [ -d \"$d\" ] && set -- \"$@\" \"$d\"; " +
+                "done; " +
+                "[ \"$#\" -gt 0 ] || exit 0; " +
+                "find \"$@\" -maxdepth 2 -type f \\( " +
+                "  -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' " +
+                "  -o -iname '*.svg' -o -iname '*.avif' -o -iname '*.bmp' " +
+                "\\) -printf '%T@\\t%p\\n' 2>/dev/null " +
+                "| sort -t \"$(printf '\\t')\" -k1,1nr " +
+                "| head -n 96 " +
+                "| cut -f2-";
+            nativeWallpaperService._scanRunId = nativeWallpaperService._runner.start("sh", ["-c", scanScript, "sh", home]);
+            return nativeWallpaperService._scanRunId > 0;
+        }
+
+        function pickFile() {
+            if (nativeWallpaperService._pickerRunId > 0) return false;
+            nativeWallpaperService.picking = true;
+            nativeWallpaperService.lastError = "";
+            nativeWallpaperService._pickerRunId = nativeWallpaperService._runner.start("pale-flint-pick-wallpaper", []);
+            return nativeWallpaperService._pickerRunId > 0;
+        }
+
+        function setWallpaper(path) {
+            const normalized = WallpaperModel.normalizeLocalPath(path, Config.homeDir);
+            if (normalized.length === 0) return false;
+            Config.setStateValue("wallpaper.path", normalized);
+            if (Config.wallpaper && Config.wallpaper.mode !== "builtin") {
+                Config.setStateValue("wallpaper.mode", "builtin");
+            }
+            nativeWallpaperService.lastError = "";
+            nativeWallpaperService._rebuildGallery();
+            if (!nativeWallpaperService._lastScannedPaths || nativeWallpaperService._lastScannedPaths.length === 0) {
+                nativeWallpaperService.scanGallery();
+            }
+            return true;
+        }
+
+        function clearWallpaper() {
+            Config.setStateValue("wallpaper.path", "");
+            nativeWallpaperService.lastError = "";
+            nativeWallpaperService._rebuildGallery();
+        }
+
+        function setMode(nextMode) {
+            const m = String(nextMode || "").trim().toLowerCase();
+            if (m !== "builtin" && m !== "external") return false;
+            Config.setStateValue("wallpaper.mode", m);
+            return true;
+        }
+    }
+
     SettingsView {
         id: settingsView
         anchors.fill: parent
         ctx: ({
-            screens: Qt.application.screens
+            screens: Qt.application.screens,
+            wallpaperService: nativeWallpaperService
         })
         activeCategory: win.activeCategory
         highlightItemId: win.highlightItemId

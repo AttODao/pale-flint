@@ -463,6 +463,98 @@ class SysmonCleanupTests(unittest.TestCase):
         self.assertTrue(any(e["event"] == "item_error" and e["id"] == "downloads" for e in evs2))
         self.assertTrue(outside_file.exists())
 
+    def test_pkexec_and_system_cmd_resolution_and_cancel(self) -> None:
+        import importlib.machinery
+        import importlib.util
+        import stat
+        from unittest import mock
+
+        loader = importlib.machinery.SourceFileLoader("sysmon_cleanup_mod", str(CLEANUP_BIN))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        assert spec is not None
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+
+        # 1. _find_pkexec prefers setuid wrapper over non-setuid PATH binary
+        fake_wrapper = self.root / "wrappers" / "pkexec"
+        fake_path_dir = self.root / "pathbin"
+        fake_path_pkexec = fake_path_dir / "pkexec"
+        write_text(fake_wrapper, "#!/bin/sh\nexit 0\n")
+        write_text(fake_path_pkexec, "#!/bin/sh\nexit 0\n")
+        os.chmod(fake_wrapper, 0o755)
+        os.chmod(fake_path_pkexec, 0o755)
+
+        # Without setuid bit on either, _find_pkexec returns None + clear diagnostic
+        found, err = mod._find_pkexec(search_path=str(fake_path_dir), wrapper_path=str(fake_wrapper))
+        self.assertIsNone(found)
+        self.assertIsNotNone(err)
+        self.assertIn("not setuid root", err)
+
+        # With setuid mocked on wrapper_path, _find_pkexec picks wrapper_path
+        real_stat = os.stat
+
+        def stat_with_setuid(p, *a, **kw):
+            st = real_stat(p, *a, **kw)
+            if str(p) == str(fake_wrapper):
+                return os.stat_result(
+                    (st.st_mode | stat.S_ISUID, *st[1:])
+                )
+            return st
+
+        with mock.patch.object(mod.os, "stat", side_effect=stat_with_setuid):
+            found2, err2 = mod._find_pkexec(search_path=str(fake_path_dir), wrapper_path=str(fake_wrapper))
+            self.assertEqual(found2, str(fake_wrapper))
+            self.assertIsNone(err2)
+
+        # 2. _resolve_privileged_self resolves Nix .*-wrapped sibling wrapper
+        nix_bin = self.root / "nixbin"
+        wrapped = nix_bin / ".pale-flint-sysmon-cleanup-wrapped"
+        wrapper = nix_bin / "pale-flint-sysmon-cleanup"
+        write_text(wrapped, "#!/usr/bin/env python3\n")
+        write_text(wrapper, "#!/bin/sh\n")
+        os.chmod(wrapped, 0o755)
+        os.chmod(wrapper, 0o755)
+        self.assertEqual(mod._resolve_privileged_self(str(wrapped)), str(wrapper))
+
+        # 3. _find_system_cmd falls back to NixOS system dirs when PATH is sanitized
+        fallback_dir = self.root / "sw" / "bin"
+        fake_nix_gc = fallback_dir / "nix-collect-garbage"
+        write_text(fake_nix_gc, "#!/bin/sh\nexit 0\n")
+        os.chmod(fake_nix_gc, 0o755)
+        resolved = mod._find_system_cmd("nix-collect-garbage", search_path="", fallback_dirs=(str(fallback_dir),))
+        self.assertEqual(resolved, str(fake_nix_gc))
+        self.assertIsNone(mod._find_system_cmd("definitely-missing-bin", search_path="", fallback_dirs=(str(fallback_dir),)))
+
+        # 4. pkexec auth cancel detection (rc == 126 or dismissed stderr)
+        self.assertTrue(mod._is_pkexec_auth_cancelled(126, ""))
+        self.assertTrue(mod._is_pkexec_auth_cancelled(127, "Error executing command as another user: Request dismissed"))
+        self.assertTrue(mod._is_pkexec_auth_cancelled(1, "Not authorized"))
+        self.assertFalse(mod._is_pkexec_auth_cancelled(1, "disk full"))
+
+        # 5. End-to-end main() emits auth_cancelled and exits 126 when pkexec returns 126
+        class FakeCancelProc:
+            def __init__(self) -> None:
+                import io
+                self.stdout = io.StringIO("")
+                self.stderr = io.StringIO("Error executing command as another user: Request dismissed\n")
+
+            def wait(self) -> int:
+                return 126
+
+        emitted: list[dict] = []
+        with (
+            mock.patch.object(mod, "_find_pkexec", return_value=("/run/wrappers/bin/pkexec", None)),
+            mock.patch.object(mod.os, "geteuid", return_value=1000),
+            mock.patch.object(mod.subprocess, "Popen", return_value=FakeCancelProc()),
+            mock.patch.object(mod, "emit", side_effect=emitted.append),
+        ):
+            rc_cancel = mod.main(["--items", "journal", "--execute", "--home", str(self.home)])
+        self.assertEqual(rc_cancel, 126)
+        self.assertTrue(any(e.get("event") == "auth_cancelled" and e.get("items") == ["journal"] for e in emitted))
+        self.assertFalse(any(e.get("event") == "item_error" for e in emitted))
+        self.assertEqual(emitted[-1].get("event"), "summary")
+        self.assertTrue(emitted[-1].get("cancelled"))
+
 
 if __name__ == "__main__":
     unittest.main()

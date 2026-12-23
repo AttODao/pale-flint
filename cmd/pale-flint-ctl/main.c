@@ -405,6 +405,49 @@ static int handle_app_command(const char *app, const char *sock_env, const char 
     return spawn_detached_app(bin_env, default_bin, init_env_key, arg);
 }
 
+static int handle_settings_command(const char *act, const char *arg0) {
+    if (strcmp(act, "open") != 0 && strcmp(act, "toggle") != 0 && strcmp(act, "close") != 0) {
+        fprintf(stderr, "pale-flint-ctl: unknown settings action '%s' (expected open|toggle|close)\n", act);
+        return 2;
+    }
+
+    char sock_path[512];
+    const char *arg = arg0 ? arg0 : "";
+    char payload[MAX_PAYLOAD];
+    size_t plen = 0;
+    const char *call_args[1] = { arg };
+    int call_argc = strcmp(act, "close") == 0 ? 0 : 1;
+    bool has_payload = build_request_json(payload, sizeof(payload), &plen, "settings", act, call_args, call_argc);
+
+    // 1. Prefer an already-running standalone pale-flint-settings socket if listening.
+    if (has_payload && resolve_socket_path(sock_path, sizeof(sock_path),
+                                           "PALE_FLINT_SETTINGS_SOCK", "pale-flint-settings.sock")) {
+        int rc = send_unix_command(sock_path, payload, plen, false);
+        if (rc >= 0) {
+            return rc;
+        }
+    }
+
+    // 2. Otherwise route to the live shell socket so SettingsWindow opens with all 26 live services.
+    const char *ext_env = getenv("PALE_FLINT_SETTINGS_EXTERNAL");
+    bool force_external = (ext_env && strcmp(ext_env, "1") == 0);
+    if (!force_external && has_payload &&
+        resolve_socket_path(sock_path, sizeof(sock_path), "PALE_FLINT_SOCK", "pale-flint.sock")) {
+        int rc = send_unix_command(sock_path, payload, plen, false);
+        if (rc >= 0) {
+            return rc;
+        }
+    }
+
+    if (strcmp(act, "close") == 0) {
+        return 0;
+    }
+
+    // 3. Fallback when no shell is running: spawn standalone pale-flint-settings.
+    return spawn_detached_app("PALE_FLINT_SETTINGS_BIN", "pale-flint-settings",
+                              "PALE_FLINT_SETTINGS_INITIAL_PAGE", arg);
+}
+
 int main(int argc, char **argv) {
     if (argc < 2 || strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0) {
         usage(stdout);
@@ -454,11 +497,7 @@ int main(int argc, char **argv) {
             action, rem_argc > 0 ? argv[arg_start] : "");
     }
     if (strcmp(target, "settings") == 0) {
-        return handle_app_command(
-            "settings", "PALE_FLINT_SETTINGS_SOCK", "pale-flint-settings.sock",
-            "PALE_FLINT_SETTINGS_BIN", "pale-flint-settings",
-            "PALE_FLINT_SETTINGS_INITIAL_PAGE",
-            action, rem_argc > 0 ? argv[arg_start] : "");
+        return handle_settings_command(action, rem_argc > 0 ? argv[arg_start] : "");
     }
 
     const char *out_args[MAX_ARGS];
