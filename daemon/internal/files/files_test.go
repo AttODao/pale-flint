@@ -274,6 +274,108 @@ func TestStreamingCopyMoveSearch(t *testing.T) {
 	}
 }
 
+func TestEmitJobEventSingleDelivery(t *testing.T) {
+	home := t.TempDir()
+	srcDir := filepath.Join(home, "src")
+	dstA := filepath.Join(home, "dstA")
+	dstC := filepath.Join(home, "dstC")
+	_ = os.MkdirAll(srcDir, 0o755)
+	_ = os.MkdirAll(dstA, 0o755)
+	_ = os.MkdirAll(dstC, 0o755)
+	srcFile := filepath.Join(srcDir, "one.txt")
+	_ = os.WriteFile(srcFile, []byte("hello"), 0o644)
+
+	_, _, sock, stop := startTestServer(t, Config{HomeDir: home})
+	defer stop()
+
+	dial := func() (net.Conn, *bufio.Scanner) {
+		conn, err := net.Dial("unix", sock)
+		if err != nil {
+			t.Fatalf("dial: %v", err)
+		}
+		sc := bufio.NewScanner(conn)
+		sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+		return conn, sc
+	}
+
+	connA, scA := dial()
+	defer connA.Close()
+	connB, scB := dial()
+	defer connB.Close()
+	connC, scC := dial()
+	defer connC.Close()
+
+	// Client A (requester) and Client B (observer) subscribe to files.job; Client C does not.
+	_ = rpcCall(t, connA, scA, 1, "subscribe", map[string]any{"topics": []string{"files.job"}})
+	_ = rpcCall(t, connB, scB, 1, "subscribe", map[string]any{"topics": []string{"files.job"}})
+
+	countDoneAfterFlush := func(conn net.Conn, sc *bufio.Scanner, pingID int, jobID string) int {
+		_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+		doneCount := 0
+		for sc.Scan() {
+			var msg map[string]any
+			if err := json.Unmarshal(sc.Bytes(), &msg); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			if msg["event"] == "files.job" {
+				data, _ := msg["data"].(map[string]any)
+				if data["jobId"] == jobID && data["event"] == "done" {
+					doneCount++
+					break
+				}
+			}
+		}
+		// Flush channel order by issuing a synchronous ping and counting any trailing duplicate events.
+		pingReq, _ := json.Marshal(map[string]any{"id": pingID, "method": "ping"})
+		if _, err := conn.Write(append(pingReq, '\n')); err != nil {
+			t.Fatalf("write ping: %v", err)
+		}
+		for sc.Scan() {
+			var msg map[string]any
+			if err := json.Unmarshal(sc.Bytes(), &msg); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			if msg["event"] == "files.job" {
+				data, _ := msg["data"].(map[string]any)
+				if data["jobId"] == jobID && data["event"] == "done" {
+					doneCount++
+				}
+				continue
+			}
+			if id, ok := msg["id"].(float64); ok && int(id) == pingID {
+				break
+			}
+		}
+		return doneCount
+	}
+
+	// 1. Subscribed requester A triggers copy -> A and B each get exactly 1 done event.
+	_ = rpcCall(t, connA, scA, 2, "files.copy", map[string]any{
+		"jobId":   "cp_sub",
+		"sources": []string{srcFile},
+		"dst":     dstA,
+	})
+	if got := countDoneAfterFlush(connA, scA, 10, "cp_sub"); got != 1 {
+		t.Fatalf("subscribed requester received %d done events for cp_sub, want 1", got)
+	}
+	if got := countDoneAfterFlush(connB, scB, 11, "cp_sub"); got != 1 {
+		t.Fatalf("subscribed observer received %d done events for cp_sub, want 1", got)
+	}
+
+	// 2. Unsubscribed requester C triggers copy -> C and B each get exactly 1 done event.
+	_ = rpcCall(t, connC, scC, 2, "files.copy", map[string]any{
+		"jobId":   "cp_unsub",
+		"sources": []string{srcFile},
+		"dst":     dstC,
+	})
+	if got := countDoneAfterFlush(connC, scC, 12, "cp_unsub"); got != 1 {
+		t.Fatalf("unsubscribed requester received %d done events for cp_unsub, want 1", got)
+	}
+	if got := countDoneAfterFlush(connB, scB, 13, "cp_unsub"); got != 1 {
+		t.Fatalf("subscribed observer received %d done events for cp_unsub, want 1", got)
+	}
+}
+
 func TestArchiveNativeFormatsAndSecurity(t *testing.T) {
 	home := t.TempDir()
 	svc := New(nil, Config{HomeDir: home})

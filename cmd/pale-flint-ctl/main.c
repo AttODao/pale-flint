@@ -485,9 +485,6 @@ int main(int argc, char **argv) {
         out_args[out_argc++] = argv[arg_start];
         out_args[out_argc++] = "";
         rem_argc = 0;
-    } else if (strcmp(target, "settings") == 0 &&
-               (strcmp(action, "open") == 0 || strcmp(action, "toggle") == 0)) {
-        if (rem_argc == 0) out_args[out_argc++] = "";
     } else if (strcmp(target, "launcher") == 0 && strcmp(action, "open") == 0) {
         if (rem_argc == 0) out_args[out_argc++] = "apps";
     } else if (strcmp(target, "tablet") == 0 && strcmp(action, "mode") == 0) {

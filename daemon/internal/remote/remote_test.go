@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
@@ -301,5 +302,50 @@ func TestSMBPathParsing(t *testing.T) {
 	share, rel := splitSMBPath(tgt.Path)
 	if share != "Media" || rel != "Photos" {
 		t.Fatalf("unexpected splitSMBPath: %q %q", share, rel)
+	}
+}
+
+func TestDialSFTPClosesSSHAgentConn(t *testing.T) {
+	dir := t.TempDir()
+	agentSock := filepath.Join(dir, "ssh-agent.sock")
+	ln, err := net.Listen("unix", agentSock)
+	if err != nil {
+		t.Fatalf("listen mock ssh-agent: %v", err)
+	}
+	defer ln.Close()
+
+	closedCh := make(chan struct{}, 1)
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		buf := make([]byte, 64)
+		for {
+			if _, rerr := conn.Read(buf); rerr != nil {
+				closedCh <- struct{}{}
+				return
+			}
+		}
+	}()
+
+	t.Setenv("SSH_AUTH_SOCK", agentSock)
+
+	// Point at a guaranteed-failing known_hosts path so dialSFTP exits immediately after dialing agentConn.
+	svc := New(nil, Config{
+		StateDir:       dir,
+		KnownHostsPath: filepath.Join(dir, "missing_known_hosts"),
+	})
+	tgt, err := parseRemoteURI("sftp://alice@127.0.0.1:22/tmp")
+	if err != nil {
+		t.Fatalf("parseRemoteURI: %v", err)
+	}
+	_, _, _, _ = svc.dialSFTP(context.Background(), tgt)
+
+	select {
+	case <-closedCh:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("expected dialSFTP to close ssh-agent unix socket connection")
 	}
 }

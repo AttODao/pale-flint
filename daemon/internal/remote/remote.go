@@ -49,12 +49,18 @@ const propfindBody = `<?xml version="1.0" encoding="utf-8" ?>
 </d:propfind>
 `
 
+// FilesStateMu serializes all read-modify-write operations on files-state.json
+// shared across remote and opencloud services when no custom StateMu is supplied.
+var FilesStateMu sync.Mutex
+
 // Config configures the remote shares service.
 type Config struct {
 	StateDir          string
 	KnownHostsPath    string
 	AllowInsecureHTTP bool
 	SecretStore       *SecretStore
+	// Optional shared mutex protecting files-state.json (defaults to &FilesStateMu).
+	StateMu *sync.Mutex
 	// Optional custom host key callback for loopback SFTP tests.
 	SSHHostKeyCallback ssh.HostKeyCallback
 }
@@ -65,7 +71,7 @@ type Service struct {
 	cfg     Config
 	secrets *SecretStore
 	client  *http.Client
-	stateMu sync.Mutex
+	stateMu *sync.Mutex
 }
 
 // New creates a remote Service and registers files.remote.* RPCs on srv.
@@ -74,10 +80,15 @@ func New(srv *server.Server, cfg Config) *Service {
 	if sec == nil {
 		sec = NewSecretStore("", "")
 	}
+	stateMu := cfg.StateMu
+	if stateMu == nil {
+		stateMu = &FilesStateMu
+	}
 	s := &Service{
 		srv:     srv,
 		cfg:     cfg,
 		secrets: sec,
+		stateMu: stateMu,
 		client: &http.Client{
 			Timeout: 30 * time.Second,
 			Transport: &http.Transport{
@@ -357,6 +368,7 @@ func (s *Service) dialSFTP(ctx context.Context, tgt *remoteTarget) (*sftp.Client
 
 	if sock := os.Getenv("SSH_AUTH_SOCK"); sock != "" {
 		if agentConn, err := net.Dial("unix", sock); err == nil {
+			defer agentConn.Close()
 			ag := agent.NewClient(agentConn)
 			auths = append(auths, ssh.PublicKeysCallback(ag.Signers))
 			authMethod = "ssh-agent"

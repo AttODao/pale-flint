@@ -225,8 +225,10 @@ func (s *Service) emitJobEvent(clientID uint64, jobID, op, event string, fields 
 	}
 	if clientID > 0 {
 		s.srv.PublishToClient(clientID, "files.job", payload)
+		s.srv.PublishExcluding("files.job", payload, false, clientID)
+	} else {
+		s.srv.Publish("files.job", payload, false)
 	}
-	s.srv.Publish("files.job", payload, false)
 }
 
 func (s *Service) rpcJobCancel(_ context.Context, _ uint64, params json.RawMessage) (any, error) {
@@ -1432,7 +1434,13 @@ func spawnDetached(name string, args ...string) error {
 	cmd.Stdout = nil
 	cmd.Stderr = nil
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	return cmd.Start()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() {
+		_ = cmd.Wait()
+	}()
+	return nil
 }
 
 func (s *Service) rpcOpenXDG(_ context.Context, _ uint64, params json.RawMessage) (any, error) {
@@ -1470,8 +1478,15 @@ func (s *Service) rpcOpenTerminal(_ context.Context, _ uint64, params json.RawMe
 	} else {
 		cmd := exec.Command(term)
 		cmd.Dir = target
+		cmd.Stdin = nil
+		cmd.Stdout = nil
+		cmd.Stderr = nil
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-		err = cmd.Start()
+		if err = cmd.Start(); err == nil {
+			go func() {
+				_ = cmd.Wait()
+			}()
+		}
 	}
 	if err != nil {
 		return map[string]any{"ok": false, "error": err.Error(), "path": target}, nil

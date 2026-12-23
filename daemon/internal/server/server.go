@@ -42,6 +42,8 @@ type clientConn struct {
 	id     uint64
 	conn   net.Conn
 	sendCh chan []byte
+	sendMu sync.Mutex
+	closed bool
 	mu     sync.RWMutex
 	topics map[string]struct{}
 }
@@ -54,11 +56,25 @@ func (c *clientConn) subscribed(topic string) bool {
 }
 
 func (c *clientConn) trySend(line []byte) {
+	c.sendMu.Lock()
+	defer c.sendMu.Unlock()
+	if c.closed {
+		return
+	}
 	select {
 	case c.sendCh <- line:
 	default:
 		// Slow client; drop oldest push event rather than blocking the daemon.
 	}
+}
+
+func (c *clientConn) closeSend() {
+	c.sendMu.Lock()
+	if !c.closed {
+		c.closed = true
+		close(c.sendCh)
+	}
+	c.sendMu.Unlock()
 }
 
 // Server is a multiplexed NDJSON Unix domain socket server with topic pub/sub.
@@ -221,6 +237,12 @@ func marshalEvent(topic string, data any) ([]byte, error) {
 
 // Publish caches the latest state for topic (when cache is true) and pushes it to subscribed clients.
 func (s *Server) Publish(topic string, data any, cache bool) {
+	s.PublishExcluding(topic, data, cache, 0)
+}
+
+// PublishExcluding caches the latest state for topic (when cache is true) and pushes it to
+// subscribed clients other than excludeClientID.
+func (s *Server) PublishExcluding(topic string, data any, cache bool, excludeClientID uint64) {
 	line, err := marshalEvent(topic, data)
 	if err != nil {
 		return
@@ -231,6 +253,9 @@ func (s *Server) Publish(topic string, data any, cache bool) {
 	}
 	clients := make([]*clientConn, 0, len(s.clients))
 	for _, c := range s.clients {
+		if excludeClientID > 0 && c.id == excludeClientID {
+			continue
+		}
 		clients = append(clients, c)
 	}
 	s.mu.Unlock()
@@ -339,7 +364,7 @@ func (s *Server) handleConn(ctx context.Context, conn net.Conn) {
 		for _, cb := range cbs {
 			cb(id)
 		}
-		close(c.sendCh)
+		c.closeSend()
 		_ = conn.Close()
 		<-writeDone
 	}()

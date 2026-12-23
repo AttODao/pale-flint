@@ -143,8 +143,9 @@ func (s *Store) saveLocked() error {
 
 func makePreview(text string) string {
 	clean := strings.Join(strings.Fields(text), " ")
-	if len(clean) > 120 {
-		return clean[:120] + "…"
+	runes := []rune(clean)
+	if len(runes) > 120 {
+		return string(runes[:120]) + "…"
 	}
 	return clean
 }
@@ -450,35 +451,58 @@ func (s *Service) Run(ctx context.Context) {
 	}
 
 	backoff := time.Second
+	sleepBackoff := func() bool {
+		timer := time.NewTimer(backoff)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return false
+		case <-timer.C:
+		}
+		if backoff < 30*time.Second {
+			backoff *= 2
+			if backoff > 30*time.Second {
+				backoff = 30 * time.Second
+			}
+		}
+		return true
+	}
+
 	for {
 		if ctx.Err() != nil {
 			return
 		}
+		started := time.Now()
 		cmd := exec.CommandContext(ctx, wlPaste, "--watch", "sh", "-c", "printf 'change\\n'")
 		stdout, err := cmd.StdoutPipe()
 		if err != nil {
-			return
-		}
-		if err := cmd.Start(); err != nil {
-			timer := time.NewTimer(backoff)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
+			if !sleepBackoff() {
 				return
-			case <-timer.C:
-			}
-			if backoff < 30*time.Second {
-				backoff *= 2
 			}
 			continue
 		}
-		backoff = time.Second
+		if err := cmd.Start(); err != nil {
+			if !sleepBackoff() {
+				return
+			}
+			continue
+		}
 
 		sc := bufio.NewScanner(stdout)
 		for sc.Scan() {
 			s.captureCurrentClipboard(ctx, wlPaste)
 		}
 		_ = cmd.Wait()
+		if ctx.Err() != nil {
+			return
+		}
+		if time.Since(started) >= 2*time.Second {
+			backoff = time.Second
+			continue
+		}
+		if !sleepBackoff() {
+			return
+		}
 	}
 }
 

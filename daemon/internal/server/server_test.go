@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -132,6 +133,74 @@ func TestServerProtocolAndPubSub(t *testing.T) {
 	if disconnected.Load() == 0 {
 		t.Fatalf("expected disconnect callback")
 	}
+
+	cancel()
+	if err := <-errCh; err != nil {
+		t.Fatalf("serve returned error: %v", err)
+	}
+}
+
+func TestConcurrentPublishAndDisconnectNoPanic(t *testing.T) {
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "pale-flintd.sock")
+
+	srv := New(sock)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- srv.Serve(ctx)
+	}()
+
+	// Wait until socket is ready.
+	var probe net.Conn
+	var err error
+	for i := 0; i < 50; i++ {
+		probe, err = net.Dial("unix", sock)
+		if err == nil {
+			_ = probe.Close()
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("failed to dial server: %v", err)
+	}
+
+	pubCtx, pubCancel := context.WithCancel(ctx)
+	var pubWG sync.WaitGroup
+	for p := 0; p < 4; p++ {
+		pubWG.Add(1)
+		go func(worker int) {
+			defer pubWG.Done()
+			for i := 0; pubCtx.Err() == nil; i++ {
+				payload := map[string]any{"worker": worker, "seq": i}
+				srv.Publish("files.job", payload, false)
+				srv.PublishExcluding("files.job", payload, false, uint64(i%32+1))
+				srv.PublishToClient(uint64(i%64+1), "files.job", payload)
+			}
+		}(p)
+	}
+
+	var clientWG sync.WaitGroup
+	for c := 0; c < 40; c++ {
+		clientWG.Add(1)
+		go func() {
+			defer clientWG.Done()
+			conn, dialErr := net.Dial("unix", sock)
+			if dialErr != nil {
+				return
+			}
+			_, _ = conn.Write([]byte(`{"id":1,"method":"subscribe","params":{"topics":["files.job"]}}` + "\n"))
+			time.Sleep(2 * time.Millisecond)
+			_ = conn.Close()
+		}()
+	}
+
+	clientWG.Wait()
+	pubCancel()
+	pubWG.Wait()
 
 	cancel()
 	if err := <-errCh; err != nil {

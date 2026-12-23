@@ -2,10 +2,15 @@
 package clipboard
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+	"unicode/utf8"
+
+	"git.attodao.cc/AttODao/pale-flint/daemon/internal/server"
 )
 
 func TestClipboardDedupSecretAndPersistence(t *testing.T) {
@@ -64,5 +69,78 @@ func TestClipboardDedupSecretAndPersistence(t *testing.T) {
 	reloaded := NewStore(dir, 3, 64, 128)
 	if len(reloaded.List()) != 1 || reloaded.List()[0].Text != "alpha" {
 		t.Fatalf("expected reloaded store to contain alpha, got %+v", reloaded.List())
+	}
+}
+
+func TestMakePreviewUTF8(t *testing.T) {
+	// 1. Japanese text <= 120 runes (even though > 120 bytes) must not be truncated.
+	jpShort := strings.Repeat("あ", 50) // 150 bytes, 50 runes
+	if got := makePreview(jpShort); got != jpShort {
+		t.Fatalf("expected 50-rune Japanese text not truncated, got %q", got)
+	}
+
+	// 2. Japanese text > 120 runes must slice cleanly on rune boundary and stay valid UTF-8.
+	jpLong := strings.Repeat("日本語テスト", 30) // 180 runes
+	gotJP := makePreview(jpLong)
+	if !utf8.ValidString(gotJP) {
+		t.Fatalf("Japanese preview is invalid UTF-8: %q", gotJP)
+	}
+	if !strings.HasSuffix(gotJP, "…") {
+		t.Fatalf("expected ellipsis suffix on truncated Japanese preview: %q", gotJP)
+	}
+	if rc := utf8.RuneCountInString(gotJP); rc != 121 {
+		t.Fatalf("expected 121 runes (120 + ellipsis), got %d", rc)
+	}
+
+	// 3. Mixed ASCII + 4-byte emoji crossing the 120-byte mark must remain valid UTF-8.
+	emojiLong := strings.Repeat("a", 118) + strings.Repeat("🎉🚀🧪", 10) // 148 runes
+	gotEmoji := makePreview(emojiLong)
+	if !utf8.ValidString(gotEmoji) {
+		t.Fatalf("emoji preview is invalid UTF-8: %q", gotEmoji)
+	}
+	if rc := utf8.RuneCountInString(gotEmoji); rc != 121 {
+		t.Fatalf("expected 121 runes for emoji preview, got %d", rc)
+	}
+	if !strings.HasSuffix(gotEmoji, "…") {
+		t.Fatalf("expected ellipsis suffix on truncated emoji preview: %q", gotEmoji)
+	}
+}
+
+func TestRunBackoffOnImmediateExit(t *testing.T) {
+	binDir := t.TempDir()
+	logFile := filepath.Join(binDir, "invocations.log")
+	wlPastePath := filepath.Join(binDir, "wl-paste")
+	script := "#!/bin/sh\necho tick >> '" + logFile + "'\nexit 0\n"
+	if err := os.WriteFile(wlPastePath, []byte(script), 0o755); err != nil {
+		t.Fatalf("write fake wl-paste: %v", err)
+	}
+
+	t.Setenv("WAYLAND_DISPLAY", "wayland-test")
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+
+	srv := server.New(filepath.Join(t.TempDir(), "pale-flintd.sock"))
+	svc := New(srv, t.TempDir())
+	ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+	defer cancel()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		svc.Run(ctx)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("clipboard Run did not exit promptly on context cancel")
+	}
+
+	raw, err := os.ReadFile(logFile)
+	if err != nil {
+		t.Fatalf("read invocations log: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("expected wl-paste to run once before 1s backoff, got %d invocations", len(lines))
 	}
 }

@@ -176,7 +176,7 @@ void DaemonBridge::sendSubscriptions() {
     }
     QVariantMap params;
     params.insert(QStringLiteral("topics"), m_subscribedTopics);
-    request(QStringLiteral("daemon.subscribe"), params);
+    request(QStringLiteral("subscribe"), params);
 }
 
 void DaemonBridge::handleReadyRead() {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
@@ -28,6 +29,7 @@ private slots:
         QVERIFY(server.listen(sockPath));
 
         QStringList receivedMethods;
+        QStringList serverSubscribedTopics;
         QLocalSocket *serverClient = nullptr;
 
         connect(&server, &QLocalServer::newConnection, &server, [&]() {
@@ -41,12 +43,31 @@ private slots:
                     const QString method = req.value(QStringLiteral("method")).toString();
                     receivedMethods.append(method);
 
-                    QJsonObject data;
-                    data.insert(QStringLiteral("echoMethod"), method);
                     QJsonObject resp;
                     resp.insert(QStringLiteral("id"), id);
-                    resp.insert(QStringLiteral("ok"), true);
-                    resp.insert(QStringLiteral("data"), data);
+                    if (method == QStringLiteral("subscribe")) {
+                        const QJsonArray topics =
+                            req.value(QStringLiteral("params")).toObject().value(QStringLiteral("topics")).toArray();
+                        for (const QJsonValue &v : topics) {
+                            const QString t = v.toString();
+                            if (!t.isEmpty() && !serverSubscribedTopics.contains(t)) {
+                                serverSubscribedTopics.append(t);
+                            }
+                        }
+                        QJsonObject data;
+                        data.insert(QStringLiteral("subscribed"), topics);
+                        resp.insert(QStringLiteral("ok"), true);
+                        resp.insert(QStringLiteral("data"), data);
+                    } else if (method == QStringLiteral("files.list")) {
+                        QJsonObject data;
+                        data.insert(QStringLiteral("echoMethod"), method);
+                        resp.insert(QStringLiteral("ok"), true);
+                        resp.insert(QStringLiteral("data"), data);
+                    } else {
+                        resp.insert(QStringLiteral("ok"), false);
+                        resp.insert(QStringLiteral("error"),
+                                    QStringLiteral("unknown method: ") + method);
+                    }
                     serverClient->write(QJsonDocument(resp).toJson(QJsonDocument::Compact) + "\n");
                     serverClient->flush();
                 }
@@ -54,16 +75,21 @@ private slots:
         });
 
         DaemonBridge bridge;
-        bridge.setSubscribedTopics({QStringLiteral("files.job")});
+        bridge.setSubscribedTopics({QStringLiteral("files.job"), QStringLiteral("files.sync_state")});
         bridge.setSocketPath(sockPath);
 
         QSignalSpy respSpy(&bridge, &DaemonBridge::responseReceived);
         QSignalSpy eventSpy(&bridge, &DaemonBridge::eventReceived);
 
         QTRY_VERIFY_WITH_TIMEOUT(bridge.connected(), 2000);
-        // Wait for auto-subscribe response.
+        // Wait for auto-subscribe response matching pale-flintd's "subscribe" method.
         QTRY_VERIFY_WITH_TIMEOUT(respSpy.count() >= 1, 2000);
-        QVERIFY(receivedMethods.contains(QStringLiteral("daemon.subscribe")));
+        QVERIFY(receivedMethods.contains(QStringLiteral("subscribe")));
+        QVERIFY(!receivedMethods.contains(QStringLiteral("daemon.subscribe")));
+        QCOMPARE(respSpy.at(0).at(1).toBool(), true);
+        QCOMPARE(respSpy.at(0).at(3).toString(), QString());
+        QVERIFY(serverSubscribedTopics.contains(QStringLiteral("files.job")));
+        QVERIFY(serverSubscribedTopics.contains(QStringLiteral("files.sync_state")));
 
         const int reqId = bridge.request(QStringLiteral("files.list"),
                                          {{QStringLiteral("path"), QStringLiteral("/tmp")}});
@@ -77,12 +103,14 @@ private slots:
                  QStringLiteral("files.list"));
         QCOMPARE(lastResp.at(3).toString(), QString());
 
-        // Push event from server.
+        // Push event from server only when subscribed to topic.
         QVERIFY(serverClient != nullptr);
-        const QByteArray push =
-            "{\"event\":\"files.job\",\"data\":{\"jobId\":\"j1\",\"status\":\"running\"}}\n";
-        serverClient->write(push);
-        serverClient->flush();
+        if (serverSubscribedTopics.contains(QStringLiteral("files.job"))) {
+            const QByteArray push =
+                "{\"event\":\"files.job\",\"data\":{\"jobId\":\"j1\",\"status\":\"running\"}}\n";
+            serverClient->write(push);
+            serverClient->flush();
+        }
 
         QTRY_COMPARE_WITH_TIMEOUT(eventSpy.count(), 1, 2000);
         QCOMPARE(eventSpy.at(0).at(0).toString(), QStringLiteral("files.job"));

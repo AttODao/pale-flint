@@ -139,3 +139,53 @@ func TestTailscaleLocalAPIStream(t *testing.T) {
 		t.Fatalf("expected Stopped after watch-ipn-bus event, got %+v", ev2)
 	}
 }
+
+func TestTailscaleImmediateEOFBackoff(t *testing.T) {
+	dir := t.TempDir()
+	tsSock := filepath.Join(dir, "tailscaled.sock")
+	daemonSock := filepath.Join(dir, "pale-flintd.sock")
+
+	var watchCalls atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/localapi/v0/status", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"BackendState": "Running"})
+	})
+	mux.HandleFunc("/localapi/v0/prefs", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{})
+	})
+	mux.HandleFunc("/localapi/v0/watch-ipn-bus", func(w http.ResponseWriter, _ *http.Request) {
+		watchCalls.Add(1)
+		w.WriteHeader(http.StatusOK)
+		// Immediately return clean EOF -> streamOnce returns nil in < 2s.
+	})
+
+	ln, err := net.Listen("unix", tsSock)
+	if err != nil {
+		t.Fatalf("listen mock tailscale: %v", err)
+	}
+	httpSrv := &http.Server{Handler: mux}
+	go func() { _ = httpSrv.Serve(ln) }()
+	defer httpSrv.Close()
+
+	srv := server.New(daemonSock)
+	w := New(srv, tsSock)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+	defer cancel()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		w.Run(ctx)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("tailscale Watcher.Run did not exit promptly on context cancel")
+	}
+
+	if got := watchCalls.Load(); got != 1 {
+		t.Fatalf("expected 1 watch-ipn-bus call before backoff on immediate EOF, got %d", got)
+	}
+}

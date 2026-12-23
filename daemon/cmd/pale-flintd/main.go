@@ -76,13 +76,16 @@ func main() {
 	// Wave P3: Pure-Go Files, Archive, Remote Shares (SFTP/SMB2/WebDAV), and OpenCloud Sync
 	_ = files.New(srv, files.Config{})
 	secretStore := remote.NewSecretStore("", "")
+	filesStateMu := &remote.FilesStateMu
 	_ = remote.New(srv, remote.Config{
 		StateDir:    stateDir,
 		SecretStore: secretStore,
+		StateMu:     filesStateMu,
 	})
 	ocSvc := opencloud.New(srv, opencloud.Config{
 		StateDir:    stateDir,
 		SecretStore: secretStore,
+		StateMu:     filesStateMu,
 	})
 
 	var wg sync.WaitGroup

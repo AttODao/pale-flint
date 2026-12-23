@@ -2,12 +2,14 @@
 package opencloud
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -20,6 +22,7 @@ import (
 	"time"
 
 	"git.attodao.cc/AttODao/pale-flint/daemon/internal/remote"
+	"git.attodao.cc/AttODao/pale-flint/daemon/internal/server"
 )
 
 type mockOCFile struct {
@@ -320,5 +323,118 @@ func TestOpenCloudOIDCShareLinksSyncConflictAndDpmsPause(t *testing.T) {
 	})
 	if code != 0 {
 		t.Fatalf("RunSyncCLI --once exited %d", code)
+	}
+}
+
+func TestSharedFilesStateMutexNoClobber(t *testing.T) {
+	stateDir := t.TempDir()
+	secFile := filepath.Join(stateDir, "secrets.json")
+	sec := remote.NewSecretStore(secFile, "")
+
+	srv := server.New(filepath.Join(stateDir, "pale-flintd.sock"))
+	remSvc := remote.New(srv, remote.Config{
+		StateDir:    stateDir,
+		SecretStore: sec,
+	})
+	ocSvc := New(srv, Config{
+		StateDir:    stateDir,
+		ConfigDir:   t.TempDir(),
+		CacheDir:    t.TempDir(),
+		SecretStore: sec,
+	})
+	_ = remSvc
+
+	// Run concurrent bookmark saves (via remote.Service RPC) and pin writes (via opencloud.Service)
+	// against the same StateDir to verify remote & opencloud share one files-state.json mutex.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	srvDone := make(chan struct{})
+	go func() {
+		defer close(srvDone)
+		_ = srv.Serve(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-srvDone
+	}()
+
+	sock := filepath.Join(stateDir, "pale-flintd.sock")
+	var conn net.Conn
+	var dialErr error
+	for i := 0; i < 50; i++ {
+		conn, dialErr = net.Dial("unix", sock)
+		if dialErr == nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if dialErr != nil {
+		t.Fatalf("dial server sock: %v", dialErr)
+	}
+	defer conn.Close()
+	sc := bufio.NewScanner(conn)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+
+	const count = 20
+	var wg sync.WaitGroup
+	wg.Add(2)
+
+	go func() {
+		defer wg.Done()
+		for i := 0; i < count; i++ {
+			params, _ := json.Marshal(map[string]any{
+				"driveId": "drive-1",
+				"relPath": fmt.Sprintf("doc-%d.md", i),
+			})
+			if _, err := ocSvc.rpcPin(ctx, 0, params); err != nil {
+				t.Errorf("rpcPin %d: %v", i, err)
+			}
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		for i := 0; i < count; i++ {
+			req, _ := json.Marshal(map[string]any{
+				"id":     i + 1,
+				"method": "files.remote.bookmarks_save",
+				"params": map[string]any{
+					"id":  fmt.Sprintf("bm_%d", i),
+					"uri": fmt.Sprintf("sftp://host/path/%d", i),
+				},
+			})
+			if _, err := conn.Write(append(req, '\n')); err != nil {
+				t.Errorf("write bookmarks_save %d: %v", i, err)
+				return
+			}
+			if !sc.Scan() {
+				t.Errorf("read bookmarks_save resp %d: %v", i, sc.Err())
+				return
+			}
+			var resp map[string]any
+			if err := json.Unmarshal(sc.Bytes(), &resp); err != nil || resp["ok"] != true {
+				t.Errorf("bookmarks_save %d failed: %s %v", i, sc.Text(), err)
+				return
+			}
+		}
+	}()
+
+	wg.Wait()
+
+	raw, err := os.ReadFile(filepath.Join(stateDir, "files-state.json"))
+	if err != nil {
+		t.Fatalf("read files-state.json: %v", err)
+	}
+	var finalState map[string]any
+	if err := json.Unmarshal(raw, &finalState); err != nil {
+		t.Fatalf("unmarshal files-state.json: %v", err)
+	}
+	pinned, _ := finalState["pinned"].(map[string]any)
+	bookmarks, _ := finalState["bookmarks"].([]any)
+	if len(pinned) != count {
+		t.Fatalf("expected %d pinned entries preserved, got %d", count, len(pinned))
+	}
+	if len(bookmarks) != count {
+		t.Fatalf("expected %d bookmarks preserved, got %d", count, len(bookmarks))
 	}
 }

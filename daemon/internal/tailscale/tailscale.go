@@ -215,27 +215,40 @@ func (w *Watcher) Run(ctx context.Context) {
 	}
 
 	backoff := time.Second
+	sleepBackoff := func() bool {
+		timer := time.NewTimer(backoff)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return false
+		case <-timer.C:
+		}
+		if backoff < 30*time.Second {
+			backoff *= 2
+			if backoff > 30*time.Second {
+				backoff = 30 * time.Second
+			}
+		}
+		return true
+	}
+
 	for {
 		if ctx.Err() != nil {
 			return
 		}
+		started := time.Now()
 		err := w.streamOnce(ctx)
 		if ctx.Err() != nil {
 			return
 		}
-		if err != nil {
-			timer := time.NewTimer(backoff)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return
-			case <-timer.C:
-			}
-			if backoff < 30*time.Second {
-				backoff *= 2
-			}
-		} else {
+		if time.Since(started) >= 2*time.Second {
 			backoff = time.Second
+			if err == nil {
+				continue
+			}
+		}
+		if !sleepBackoff() {
+			return
 		}
 	}
 }

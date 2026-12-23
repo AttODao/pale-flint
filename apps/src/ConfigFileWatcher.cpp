@@ -60,9 +60,14 @@ void ConfigFileWatcher::onWatcherFileChanged(const QString &) {
 }
 
 void ConfigFileWatcher::onWatcherDirectoryChanged(const QString &) {
-    if (!m_path.isEmpty() && QFileInfo::exists(m_path)) {
-        if (!m_watcher.files().contains(m_path)) {
-            m_watcher.addPath(m_path);
+    if (m_path.isEmpty()) {
+        return;
+    }
+    const QFileInfo fi(m_path);
+    if (fi.exists()) {
+        const QString absPath = fi.absoluteFilePath();
+        if (!m_watcher.files().contains(absPath)) {
+            m_watcher.addPath(absPath);
         }
         m_debounceTimer.start();
     }

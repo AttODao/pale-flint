@@ -52,8 +52,10 @@ type Config struct {
 	CacheDir          string
 	AllowInsecureHTTP bool
 	SecretStore       *remote.SecretStore
-	IntervalSec       int
-	CacheLimitMiB     int
+	// Optional shared mutex protecting files-state.json (defaults to &remote.FilesStateMu).
+	StateMu       *sync.Mutex
+	IntervalSec   int
+	CacheLimitMiB int
 	// Optional hook to open OIDC browser URL (defaults to xdg-open; override in tests).
 	OpenBrowser func(authURL string) error
 }
@@ -65,7 +67,7 @@ type Service struct {
 	secrets *remote.SecretStore
 	client  *http.Client
 
-	stateMu sync.Mutex
+	stateMu *sync.Mutex
 	wakeCh  chan struct{}
 	dpmsMu  sync.Mutex
 	dpmsOff bool
@@ -77,10 +79,15 @@ func New(srv *server.Server, cfg Config) *Service {
 	if sec == nil {
 		sec = remote.NewSecretStore("", "")
 	}
+	stateMu := cfg.StateMu
+	if stateMu == nil {
+		stateMu = &remote.FilesStateMu
+	}
 	s := &Service{
 		srv:     srv,
 		cfg:     cfg,
 		secrets: sec,
+		stateMu: stateMu,
 		client: &http.Client{
 			Timeout: 30 * time.Second,
 			Transport: &http.Transport{
@@ -588,7 +595,12 @@ func (s *Service) LoginOIDC(ctx context.Context, serverURL, clientID, syncMode s
 			return nil, err
 		}
 	} else {
-		_ = exec.Command("xdg-open", authU.String()).Start()
+		cmd := exec.Command("xdg-open", authU.String())
+		if err := cmd.Start(); err == nil {
+			go func() {
+				_ = cmd.Wait()
+			}()
+		}
 	}
 
 	var code string
