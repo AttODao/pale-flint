@@ -3553,4 +3553,39 @@ in
 
         touch "$out"
       '';
+
+  wave-m1-sysmon-helpers =
+    pkgs.runCommand "pale-flint-wave-m1-sysmon-helpers"
+      {
+        nativeBuildInputs = [
+          pkgs.python3
+          pkgs.gnugrep
+          pkgs.coreutils
+        ];
+      }
+      ''
+        set -euo pipefail
+
+        # 1. Helpers are executable and pass py_compile.
+        test -x "${self}/helpers/sysmon-probe"
+        test -x "${self}/helpers/sysmon-cleanup"
+        python3 - "${self}/helpers/sysmon-probe" "$TMPDIR/sysmon-probe.pyc" "${self}/helpers/sysmon-cleanup" "$TMPDIR/sysmon-cleanup.pyc" <<'PY'
+        import py_compile, sys
+        py_compile.compile(sys.argv[1], cfile=sys.argv[2], doraise=True)
+        py_compile.compile(sys.argv[3], cfile=sys.argv[4], doraise=True)
+        PY
+
+        # 2. Pure JS model is registered in qmldir and has zero Quickshell/QtQuick imports or Array.isArray.
+        grep -q '^SysmonAppModel 1\.0 SysmonAppModel\.js$' "${self}/shell/core/qmldir"
+        if grep -qE 'import Quickshell|import QtQuick|Array\.isArray\(' "${self}/shell/core/SysmonAppModel.js"; then
+          echo "ERROR: SysmonAppModel.js must remain pure JS without Quickshell/QtQuick imports or Array.isArray" >&2
+          exit 1
+        fi
+
+        # 3. Run Python sandbox unit & security test suite.
+        export PYTHONDONTWRITEBYTECODE=1
+        python3 "${self}/tests/python/test_sysmon_helpers.py" -v
+
+        touch "$out"
+      '';
 }

@@ -1,0 +1,1410 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""System monitor telemetry, process, storage, and cleanup-scan probe helper.
+
+Stdlib-only Python 3 helper designed to work reliably on both ARM64 tablets
+(Snapdragon / Adreno / battery / DroidLoom / NixOS) and x86_64 desktops/laptops.
+Always emits a single UTF-8 JSON document on stdout.
+"""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import os
+import platform
+import re
+import shutil
+import socket
+import stat
+import sys
+import time
+from typing import Any
+
+SAFE_CACHE_SUBDIRS = (
+    "thumbnails",
+    "mesa_shader_cache",
+    "mesa_shader_cache_db",
+    "radv_builtin_shaders",
+    "fontconfig",
+    "chromium",
+    "google-chrome",
+    "mozilla",
+    "nix",
+    "pip",
+    "uv",
+    "npm",
+    "cargo",
+)
+
+VALID_NIX_POLICIES = ("7d", "14d", "keep3")
+
+PSEUDO_FS_TYPES = frozenset(
+    {
+        "proc",
+        "sysfs",
+        "tmpfs",
+        "devtmpfs",
+        "devpts",
+        "cgroup",
+        "cgroup2",
+        "overlay",
+        "squashfs",
+        "tracefs",
+        "securityfs",
+        "pstore",
+        "efivarfs",
+        "fuse.portal",
+        "fusectl",
+        "configfs",
+        "debugfs",
+        "hugetlbfs",
+        "mqueue",
+        "autofs",
+        "binfmt_misc",
+        "bpf",
+        "ramfs",
+        "rpc_pipefs",
+        "nfsd",
+        "fuse.gvfsd-fuse",
+        "nsfs",
+        "selinuxfs",
+        "fuse.lxcfs",
+    }
+)
+
+SYSTEM_DAEMON_NAMES = frozenset(
+    {
+        "systemd",
+        "dbus-daemon",
+        "dbus-broker",
+        "pipewire",
+        "pipewire-pulse",
+        "wireplumber",
+        "hyprland",
+        "quickshell",
+        "qs",
+        "xdg-desktop-portal",
+        "xdg-desktop-portal-hyprland",
+        "xdg-desktop-portal-gtk",
+        "xdg-document-portal",
+        "xdg-permission-store",
+        "at-spi-bus-launcher",
+        "at-spi2-registryd",
+        "gvfsd",
+        "gvfsd-fuse",
+        "polkitd",
+        "ssh-agent",
+        "gpg-agent",
+        "dconf-service",
+        "bluetoothd",
+        "wpa_supplicant",
+        "NetworkManager",
+        "bash",
+        "zsh",
+        "fish",
+        "sh",
+    }
+)
+
+JOURNAL_TARGET_BYTES = 100 * 1024 * 1024  # 100 MiB
+DOWNLOADS_OLD_DAYS = 30
+TMP_OLD_DAYS = 3
+
+_GEN_RE = re.compile(r"system-(\d+)-link$")
+_PART_PATTERNS = (
+    re.compile(r"^nvme\d+n\d+p\d+$"),
+    re.compile(r"^mmcblk\d+p\d+$"),
+    re.compile(r"^(?:sd|vd|hd|xvd)[a-z]+\d+$"),
+)
+
+
+class ProbeContext:
+    def __init__(
+        self,
+        proc_root: str,
+        sys_root: str,
+        home_dir: str,
+        root_prefix: str,
+    ) -> None:
+        self.root_prefix = root_prefix.rstrip("/") if root_prefix and root_prefix != "/" else ""
+        self.proc_root = proc_root
+        self.sys_root = sys_root
+        self.home_dir = home_dir
+
+    def rooted(self, abs_path: str) -> str:
+        clean = "/" + abs_path.lstrip("/")
+        if self.root_prefix:
+            return os.path.join(self.root_prefix, clean.lstrip("/"))
+        return clean
+
+    def proc(self, *parts: str) -> str:
+        return os.path.join(self.proc_root, *parts)
+
+    def sys(self, *parts: str) -> str:
+        return os.path.join(self.sys_root, *parts)
+
+    def home(self, *parts: str) -> str:
+        return os.path.join(self.home_dir, *parts)
+
+
+def read_text(path: str, default: str = "") -> str:
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return default
+
+
+def read_int(path: str, default: int | None = None) -> int | None:
+    text = read_text(path, "").strip()
+    if not text:
+        return default
+    m = re.match(r"^-?\d+", text)
+    if not m:
+        return default
+    try:
+        return int(m.group(0))
+    except ValueError:
+        return default
+
+
+def read_nix_generation(ctx: ProbeContext) -> int | None:
+    candidates = [
+        ctx.rooted("/nix/var/nix/profiles/system"),
+        ctx.rooted("/run/current-system"),
+    ]
+    for path in candidates:
+        try:
+            target = os.readlink(path)
+        except OSError:
+            continue
+        m = _GEN_RE.search(target)
+        if m:
+            return int(m.group(1))
+    # Fallback: highest numbered system-*-link
+    links = glob.glob(ctx.rooted("/nix/var/nix/profiles/system-*-link"))
+    gens: list[int] = []
+    for link in links:
+        m = _GEN_RE.search(os.path.basename(link))
+        if m:
+            gens.append(int(m.group(1)))
+    return max(gens) if gens else None
+
+
+def probe_host(ctx: ProbeContext) -> dict[str, Any]:
+    hostname = read_text(ctx.proc("sys/kernel/hostname"), "").strip()
+    if not hostname:
+        try:
+            hostname = socket.gethostname()
+        except OSError:
+            hostname = "unknown"
+
+    kernel = read_text(ctx.proc("sys/kernel/osrelease"), "").strip() or platform.release()
+    arch = platform.machine()
+
+    os_pretty = ""
+    for line in read_text(ctx.rooted("/etc/os-release"), "").splitlines():
+        line = line.strip()
+        if line.startswith("PRETTY_NAME="):
+            val = line.split("=", 1)[1].strip()
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+                val = val[1:-1]
+            os_pretty = val
+            break
+    if not os_pretty:
+        os_pretty = platform.system()
+
+    uptime_sec = 0.0
+    uptime_raw = read_text(ctx.proc("uptime"), "").strip().split()
+    if uptime_raw:
+        try:
+            uptime_sec = max(0.0, float(uptime_raw[0]))
+        except ValueError:
+            uptime_sec = 0.0
+
+    load_avg = [0.0, 0.0, 0.0]
+    load_raw = read_text(ctx.proc("loadavg"), "").strip().split()
+    if len(load_raw) >= 3:
+        try:
+            load_avg = [float(load_raw[0]), float(load_raw[1]), float(load_raw[2])]
+        except ValueError:
+            load_avg = [0.0, 0.0, 0.0]
+
+    return {
+        "hostname": hostname,
+        "kernel": kernel,
+        "arch": arch,
+        "osPretty": os_pretty,
+        "uptimeSec": int(uptime_sec),
+        "loadAvg": load_avg,
+        "nixGeneration": read_nix_generation(ctx),
+    }
+
+
+def _parse_cpu_fields(parts: list[str]) -> tuple[int, int]:
+    nums: list[int] = []
+    for p in parts[1:9]:
+        try:
+            nums.append(int(p))
+        except ValueError:
+            nums.append(0)
+    while len(nums) < 8:
+        nums.append(0)
+    user, nice, system, idle, iowait, irq, softirq, steal = nums[:8]
+    busy = user + nice + system + irq + softirq + steal
+    total = busy + idle + iowait
+    return busy, total
+
+
+def probe_cpu(ctx: ProbeContext) -> dict[str, Any]:
+    total_obj = {"busy": 0, "total": 0}
+    cores: list[dict[str, Any]] = []
+    stat_text = read_text(ctx.proc("stat"), "")
+    for line in stat_text.splitlines():
+        line = line.strip()
+        if not line.startswith("cpu"):
+            continue
+        parts = line.split()
+        if len(parts) < 5:
+            continue
+        tag = parts[0]
+        busy, total = _parse_cpu_fields(parts)
+        if tag == "cpu":
+            total_obj = {"busy": busy, "total": total}
+        elif tag[3:].isdigit():
+            core_id = int(tag[3:])
+            cpufreq_dir = ctx.sys(f"devices/system/cpu/cpu{core_id}/cpufreq")
+            freq_khz = read_int(os.path.join(cpufreq_dir, "scaling_cur_freq"))
+            if freq_khz is None:
+                freq_khz = read_int(os.path.join(cpufreq_dir, "cpuinfo_cur_freq"), 0) or 0
+            governor = read_text(os.path.join(cpufreq_dir, "scaling_governor"), "").strip()
+            cores.append(
+                {
+                    "id": core_id,
+                    "label": f"CPU {core_id}",
+                    "busy": busy,
+                    "total": total,
+                    "freqKHz": max(0, freq_khz),
+                    "governor": governor,
+                }
+            )
+    cores.sort(key=lambda c: c["id"])
+    return {"total": total_obj, "cores": cores}
+
+
+def probe_memory(ctx: ProbeContext) -> dict[str, Any]:
+    values: dict[str, int] = {}
+    for line in read_text(ctx.proc("meminfo"), "").splitlines():
+        if ":" not in line:
+            continue
+        key, rest = line.split(":", 1)
+        m = re.match(r"\s*(\d+)", rest)
+        if m:
+            values[key.strip()] = int(m.group(1))
+
+    total_kb = values.get("MemTotal", 0)
+    free_kb = values.get("MemFree", 0)
+    buffers_kb = values.get("Buffers", 0)
+    cached_kb = values.get("Cached", 0)
+    sreclaimable_kb = values.get("SReclaimable", 0)
+    if "MemAvailable" in values:
+        avail_kb = values["MemAvailable"]
+    else:
+        avail_kb = free_kb + buffers_kb + cached_kb + sreclaimable_kb
+
+    total_bytes = max(0, total_kb * 1024)
+    avail_bytes = max(0, min(total_bytes, avail_kb * 1024))
+    used_bytes = max(0, total_bytes - avail_bytes)
+    buffers_cached_bytes = max(0, (buffers_kb + cached_kb + sreclaimable_kb) * 1024)
+    if "AnonPages" in values:
+        apps_bytes = max(0, min(used_bytes, values["AnonPages"] * 1024))
+    else:
+        apps_bytes = max(0, min(used_bytes, total_bytes - free_kb * 1024 - buffers_cached_bytes))
+
+    swap_total_kb = values.get("SwapTotal", 0)
+    swap_free_kb = values.get("SwapFree", 0)
+    swap_total_bytes = max(0, swap_total_kb * 1024)
+    swap_used_bytes = max(0, (swap_total_kb - swap_free_kb) * 1024)
+
+    zram_used_bytes = 0
+    for mm_stat in sorted(glob.glob(ctx.sys("block/zram*/mm_stat"))):
+        parts = read_text(mm_stat, "").strip().split()
+        if len(parts) >= 3:
+            try:
+                zram_used_bytes += max(0, int(parts[2]))
+            except ValueError:
+                pass
+        elif parts:
+            try:
+                zram_used_bytes += max(0, int(parts[0]))
+            except ValueError:
+                pass
+
+    return {
+        "totalBytes": total_bytes,
+        "availableBytes": avail_bytes,
+        "usedBytes": used_bytes,
+        "appsBytes": apps_bytes,
+        "buffersCachedBytes": buffers_cached_bytes,
+        "swapTotalBytes": swap_total_bytes,
+        "swapUsedBytes": swap_used_bytes,
+        "zramUsedBytes": zram_used_bytes,
+    }
+
+
+def _parse_temp_value(raw: int | None) -> float | None:
+    if raw is None or raw <= 0:
+        return None
+    temp = raw / 1000.0 if raw > 1000 else float(raw)
+    if temp <= 0.0 or temp > 150.0:
+        return None
+    return round(temp, 1)
+
+
+def probe_gpu(ctx: ProbeContext) -> dict[str, Any]:
+    # 1. Qualcomm Adreno (KGSL)
+    kgsl_dir = ctx.sys("class/kgsl/kgsl-3d0")
+    if os.path.isdir(kgsl_dir):
+        busy_raw = read_text(os.path.join(kgsl_dir, "gpu_busy_percentage"), "").strip()
+        m_busy = re.match(r"^(\d+(?:\.\d+)?)", busy_raw)
+        busy = int(round(float(m_busy.group(1)))) if m_busy else 0
+        freq_hz = read_int(os.path.join(kgsl_dir, "gpuclk"))
+        if freq_hz is None:
+            freq_hz = read_int(os.path.join(kgsl_dir, "devfreq/cur_freq"), 0) or 0
+        freq_mhz = int(round(freq_hz / 1_000_000)) if freq_hz > 10_000 else int(freq_hz)
+        name = read_text(os.path.join(kgsl_dir, "gpu_model"), "").strip() or "Adreno GPU"
+        temp = _parse_temp_value(read_int(os.path.join(kgsl_dir, "temp")))
+        return {
+            "available": True,
+            "name": name,
+            "busyPercent": max(0, min(100, busy)),
+            "freqMHz": max(0, freq_mhz),
+            "tempCelsius": temp,
+        }
+
+    # 2. DRM card (AMD / Intel / etc.)
+    for card_dir in sorted(glob.glob(ctx.sys("class/drm/card*"))):
+        base = os.path.basename(card_dir)
+        if "-" in base:
+            continue
+        dev_dir = os.path.join(card_dir, "device")
+        busy_path = os.path.join(dev_dir, "gpu_busy_percent")
+        if not os.path.isfile(busy_path):
+            continue
+        busy = read_int(busy_path, 0) or 0
+        freq_mhz = 0
+        gt_freq = read_int(os.path.join(card_dir, "gt_cur_freq_mhz"))
+        if gt_freq is not None:
+            freq_mhz = gt_freq
+        else:
+            dpm_text = read_text(os.path.join(dev_dir, "pp_dpm_sclk"), "")
+            for line in dpm_text.splitlines():
+                if "*" in line:
+                    m_mhz = re.search(r"(\d+)\s*Mhz", line, re.IGNORECASE)
+                    if m_mhz:
+                        freq_mhz = int(m_mhz.group(1))
+                        break
+        temp = None
+        for tpath in sorted(glob.glob(os.path.join(dev_dir, "hwmon/hwmon*/temp1_input"))):
+            temp = _parse_temp_value(read_int(tpath))
+            if temp is not None:
+                break
+        name = read_text(os.path.join(dev_dir, "product_name"), "").strip()
+        if not name:
+            for line in read_text(os.path.join(dev_dir, "uevent"), "").splitlines():
+                if line.startswith("DRIVER="):
+                    name = line.split("=", 1)[1].strip()
+                    break
+        return {
+            "available": True,
+            "name": name or base,
+            "busyPercent": max(0, min(100, busy)),
+            "freqMHz": max(0, freq_mhz),
+            "tempCelsius": temp,
+        }
+
+    # 3. Generic devfreq GPU
+    for df_dir in sorted(glob.glob(ctx.sys("class/devfreq/*gpu*"))):
+        freq_hz = read_int(os.path.join(df_dir, "cur_freq"))
+        if freq_hz is not None:
+            freq_mhz = int(round(freq_hz / 1_000_000)) if freq_hz > 10_000 else int(freq_hz)
+            return {
+                "available": True,
+                "name": os.path.basename(df_dir),
+                "busyPercent": 0,
+                "freqMHz": max(0, freq_mhz),
+                "tempCelsius": None,
+            }
+
+    return {
+        "available": False,
+        "name": "",
+        "busyPercent": 0,
+        "freqMHz": 0,
+        "tempCelsius": None,
+    }
+
+
+def probe_battery(ctx: ProbeContext) -> dict[str, Any]:
+    ps_root = ctx.sys("class/power_supply")
+    bat_dir = ""
+    if os.path.isdir(ps_root):
+        try:
+            entries = sorted(os.listdir(ps_root))
+        except OSError:
+            entries = []
+        for name in entries:
+            full = os.path.join(ps_root, name)
+            if name.startswith("BAT") or name.lower() == "battery":
+                bat_dir = full
+                break
+            if read_text(os.path.join(full, "type"), "").strip().lower() == "battery":
+                bat_dir = full
+                break
+
+    if not bat_dir:
+        return {
+            "available": False,
+            "percent": 0,
+            "status": "Unavailable",
+            "powerWatts": 0.0,
+            "tempCelsius": None,
+            "remainingMinutes": None,
+            "capacityMah": None,
+            "chargeLimitPercent": None,
+        }
+
+    percent = read_int(os.path.join(bat_dir, "capacity"), 0) or 0
+    percent = max(0, min(100, percent))
+    status = read_text(os.path.join(bat_dir, "status"), "").strip() or "Unknown"
+
+    power_now = read_int(os.path.join(bat_dir, "power_now"))
+    voltage_now = read_int(os.path.join(bat_dir, "voltage_now"))
+    current_now = read_int(os.path.join(bat_dir, "current_now"))
+
+    power_watts = 0.0
+    if power_now is not None and power_now != 0:
+        power_watts = round(abs(power_now) / 1_000_000.0, 2)
+    elif voltage_now is not None and current_now is not None:
+        power_watts = round(abs(voltage_now * current_now) / 1_000_000_000_000.0, 2)
+
+    temp_raw = read_int(os.path.join(bat_dir, "temp"))
+    temp_celsius = None
+    if temp_raw is not None and temp_raw > 0:
+        t = temp_raw / 10.0 if temp_raw < 2000 else temp_raw / 1000.0
+        if 0.0 < t <= 150.0:
+            temp_celsius = round(t, 1)
+
+    charge_full = read_int(os.path.join(bat_dir, "charge_full"))
+    if charge_full is None:
+        charge_full = read_int(os.path.join(bat_dir, "charge_full_design"))
+    charge_now = read_int(os.path.join(bat_dir, "charge_now"))
+    energy_full = read_int(os.path.join(bat_dir, "energy_full"))
+    energy_now = read_int(os.path.join(bat_dir, "energy_now"))
+
+    capacity_mah = int(round(charge_full / 1000.0)) if charge_full and charge_full > 0 else None
+
+    remaining_min = None
+    st_low = status.lower()
+    if st_low == "discharging":
+        if energy_now and power_now and abs(power_now) > 0:
+            remaining_min = int(round((energy_now / abs(power_now)) * 60.0))
+        elif charge_now and current_now and abs(current_now) > 0:
+            remaining_min = int(round((charge_now / abs(current_now)) * 60.0))
+    elif st_low == "charging":
+        if energy_full and energy_now is not None and energy_full > energy_now and power_now and abs(power_now) > 0:
+            remaining_min = int(round(((energy_full - energy_now) / abs(power_now)) * 60.0))
+        elif charge_full and charge_now is not None and charge_full > charge_now and current_now and abs(current_now) > 0:
+            remaining_min = int(round(((charge_full - charge_now) / abs(current_now)) * 60.0))
+
+    charge_limit = read_int(os.path.join(bat_dir, "charge_control_end_threshold"))
+    if charge_limit is None:
+        charge_limit = read_int(os.path.join(bat_dir, "charge_stop_threshold"))
+
+    return {
+        "available": True,
+        "percent": percent,
+        "status": status,
+        "powerWatts": power_watts,
+        "tempCelsius": temp_celsius,
+        "remainingMinutes": remaining_min,
+        "capacityMah": capacity_mah,
+        "chargeLimitPercent": charge_limit,
+    }
+
+
+def probe_network(ctx: ProbeContext) -> dict[str, Any]:
+    wireless_signal: dict[str, int] = {}
+    for line in read_text(ctx.proc("net/wireless"), "").splitlines()[2:]:
+        if ":" not in line:
+            continue
+        iface, rest = line.split(":", 1)
+        parts = rest.split()
+        if len(parts) >= 3:
+            try:
+                wireless_signal[iface.strip()] = int(float(parts[2].rstrip(".")))
+            except ValueError:
+                pass
+
+    interfaces: list[dict[str, Any]] = []
+    total_rx = 0
+    total_tx = 0
+    for line in read_text(ctx.proc("net/dev"), "").splitlines()[2:]:
+        if ":" not in line:
+            continue
+        name, rest = line.split(":", 1)
+        name = name.strip()
+        if not name or name == "lo":
+            continue
+        parts = rest.split()
+        if len(parts) < 9:
+            continue
+        try:
+            rx_bytes = int(parts[0])
+            tx_bytes = int(parts[8])
+        except ValueError:
+            continue
+        oper = read_text(ctx.sys(f"class/net/{name}/operstate"), "").strip().lower()
+        carrier = read_text(ctx.sys(f"class/net/{name}/carrier"), "").strip()
+        is_up = oper == "up" or (oper == "" and carrier == "1")
+        is_wireless = (
+            os.path.isdir(ctx.sys(f"class/net/{name}/wireless"))
+            or name in wireless_signal
+            or name.startswith(("wl", "wlan"))
+        )
+        interfaces.append(
+            {
+                "name": name,
+                "rxBytes": max(0, rx_bytes),
+                "txBytes": max(0, tx_bytes),
+                "isUp": is_up,
+                "isWireless": is_wireless,
+                "signalDbm": wireless_signal.get(name),
+            }
+        )
+        total_rx += max(0, rx_bytes)
+        total_tx += max(0, tx_bytes)
+
+    return {
+        "interfaces": interfaces,
+        "totalRxBytes": total_rx,
+        "totalTxBytes": total_tx,
+    }
+
+
+def _is_physical_disk(ctx: ProbeContext, dev_name: str) -> bool:
+    if not dev_name:
+        return False
+    if dev_name.startswith(("loop", "ram", "zram", "sr")):
+        return False
+    for pat in _PART_PATTERNS:
+        if pat.match(dev_name):
+            return False
+    if os.path.exists(ctx.sys(f"class/block/{dev_name}/partition")):
+        return False
+    return True
+
+
+def probe_disk_io(ctx: ProbeContext) -> dict[str, int]:
+    read_sectors = 0
+    write_sectors = 0
+    for line in read_text(ctx.proc("diskstats"), "").splitlines():
+        parts = line.split()
+        if len(parts) < 10:
+            continue
+        dev_name = parts[2]
+        if not _is_physical_disk(ctx, dev_name):
+            continue
+        try:
+            read_sectors += int(parts[5])
+            write_sectors += int(parts[9])
+        except ValueError:
+            continue
+    return {
+        "readBytes": max(0, read_sectors * 512),
+        "writeBytes": max(0, write_sectors * 512),
+    }
+
+
+def probe_thermals(ctx: ProbeContext) -> list[dict[str, Any]]:
+    zones: list[dict[str, Any]] = []
+    seen: set[tuple[str, float]] = set()
+
+    for tz_dir in sorted(glob.glob(ctx.sys("class/thermal/thermal_zone*"))):
+        tz_id = os.path.basename(tz_dir)
+        temp_c = _parse_temp_value(read_int(os.path.join(tz_dir, "temp")))
+        if temp_c is None:
+            continue
+        label = read_text(os.path.join(tz_dir, "type"), "").strip() or tz_id
+        crit_c = None
+        for tp_type_path in sorted(glob.glob(os.path.join(tz_dir, "trip_point_*_type"))):
+            if read_text(tp_type_path, "").strip().lower() == "critical":
+                tp_temp_path = tp_type_path.replace("_type", "_temp")
+                crit_c = _parse_temp_value(read_int(tp_temp_path))
+                if crit_c is not None:
+                    break
+        key = (label.lower(), round(temp_c, 1))
+        if key in seen:
+            continue
+        seen.add(key)
+        zones.append(
+            {
+                "id": tz_id,
+                "label": label,
+                "tempCelsius": temp_c,
+                "criticalCelsius": crit_c,
+                "throttling": bool(crit_c is not None and temp_c >= crit_c - 5.0),
+            }
+        )
+
+    for hw_dir in sorted(glob.glob(ctx.sys("class/hwmon/hwmon*"))):
+        hw_id = os.path.basename(hw_dir)
+        hw_name = read_text(os.path.join(hw_dir, "name"), "").strip() or hw_id
+        for tpath in sorted(glob.glob(os.path.join(hw_dir, "temp*_input"))):
+            temp_c = _parse_temp_value(read_int(tpath))
+            if temp_c is None:
+                continue
+            prefix = tpath[:-6]  # strip "_input"
+            tlabel = read_text(prefix + "_label", "").strip()
+            label = f"{hw_name}: {tlabel}" if tlabel else hw_name
+            crit_c = _parse_temp_value(read_int(prefix + "_crit"))
+            key = (label.lower(), round(temp_c, 1))
+            if key in seen:
+                continue
+            seen.add(key)
+            zones.append(
+                {
+                    "id": f"{hw_id}_{os.path.basename(prefix)}",
+                    "label": label,
+                    "tempCelsius": temp_c,
+                    "criticalCelsius": crit_c,
+                    "throttling": bool(crit_c is not None and temp_c >= crit_c - 5.0),
+                }
+            )
+
+    return zones
+
+
+def _statvfs_mount(path: str, mountpoint: str, device: str, fstype: str) -> dict[str, Any] | None:
+    try:
+        st = os.statvfs(path)
+    except OSError:
+        return None
+    total = st.f_blocks * st.f_frsize
+    avail = st.f_bavail * st.f_frsize
+    free_total = st.f_bfree * st.f_frsize
+    used = max(0, total - free_total)
+    percent = round((used / total) * 100.0, 1) if total > 0 else 0.0
+    return {
+        "mountpoint": mountpoint,
+        "device": device,
+        "fstype": fstype,
+        "totalBytes": total,
+        "usedBytes": used,
+        "availableBytes": avail,
+        "percent": percent,
+    }
+
+
+def probe_root_fs(ctx: ProbeContext) -> dict[str, Any]:
+    device = ""
+    fstype = ""
+    for line in read_text(ctx.proc("mounts"), "").splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[1] == "/":
+            device = parts[0]
+            fstype = parts[2]
+            break
+    target = ctx.root_prefix if ctx.root_prefix else "/"
+    info = _statvfs_mount(target, "/", device, fstype)
+    if info is not None:
+        return info
+    return {
+        "mountpoint": "/",
+        "device": device,
+        "fstype": fstype,
+        "totalBytes": 0,
+        "usedBytes": 0,
+        "availableBytes": 0,
+        "percent": 0.0,
+    }
+
+
+def cmd_snapshot(ctx: ProbeContext) -> dict[str, Any]:
+    return {
+        "host": probe_host(ctx),
+        "cpu": probe_cpu(ctx),
+        "memory": probe_memory(ctx),
+        "gpu": probe_gpu(ctx),
+        "battery": probe_battery(ctx),
+        "network": probe_network(ctx),
+        "diskIo": probe_disk_io(ctx),
+        "thermals": probe_thermals(ctx),
+        "rootFs": probe_root_fs(ctx),
+    }
+
+
+def _extract_unit_from_cgroup(cgroup_text: str) -> str:
+    for line in cgroup_text.splitlines():
+        parts = line.split(":", 2)
+        if len(parts) < 3:
+            continue
+        path = parts[2].strip()
+        if not path or path == "/":
+            continue
+        segs = [s for s in path.split("/") if s]
+        for seg in reversed(segs):
+            if seg.endswith((".service", ".scope", ".slice")):
+                return seg
+    return ""
+
+
+def _classify_process(name: str, cmdline: str, unit: str, cgroup: str, uid: int, my_uid: int) -> str:
+    blob = f"{name} {cmdline} {unit} {cgroup}".lower()
+    if (
+        "droidloom" in blob
+        or "waydroid" in blob
+        or "com.android." in blob
+        or "android.process." in blob
+        or "org.lineageos." in blob
+        or name in ("surfaceflinger", "zygote", "zygote64", "system_server")
+    ):
+        return "droidloom"
+
+    unit_low = unit.lower()
+    if unit_low.startswith(("app-", "flatpak-")) and (unit_low.endswith(".scope") or unit_low.endswith(".service")):
+        return "app"
+
+    if uid == my_uid and uid >= 1000 and name not in SYSTEM_DAEMON_NAMES and not unit_low.endswith(".service"):
+        if cmdline and not cmdline.startswith("["):
+            return "app"
+
+    return "system"
+
+
+def cmd_processes(ctx: ProbeContext) -> dict[str, Any]:
+    my_uid = os.getuid()
+    self_pid = os.getpid()
+    try:
+        page_size = os.sysconf("SC_PAGE_SIZE")
+    except (ValueError, OSError):
+        page_size = 4096
+
+    total_threads = 0
+    procs: list[dict[str, Any]] = []
+
+    try:
+        entries = os.listdir(ctx.proc_root)
+    except OSError:
+        entries = []
+
+    for entry in entries:
+        if not entry.isdigit():
+            continue
+        pid = int(entry)
+        pdir = ctx.proc(entry)
+        try:
+            with open(os.path.join(pdir, "stat"), "r", encoding="utf-8", errors="replace") as fh:
+                stat_raw = fh.read()
+        except OSError:
+            continue
+
+        lparen = stat_raw.find("(")
+        rparen = stat_raw.rfind(")")
+        if lparen < 0 or rparen <= lparen:
+            continue
+        comm = stat_raw[lparen + 1 : rparen]
+        rest = stat_raw[rparen + 2 :].split()
+        if len(rest) < 22:
+            continue
+        try:
+            state = rest[0]
+            ppid = int(rest[1])
+            utime = int(rest[11])
+            stime = int(rest[12])
+            num_threads = max(1, int(rest[17]))
+            rss_pages = max(0, int(rest[21]))
+        except ValueError:
+            continue
+
+        total_threads += num_threads
+
+        uid = 0
+        name = comm
+        status_text = read_text(os.path.join(pdir, "status"), "")
+        for sline in status_text.splitlines():
+            if sline.startswith("Uid:"):
+                sparts = sline.split()
+                if len(sparts) >= 2 and sparts[1].isdigit():
+                    uid = int(sparts[1])
+            elif sline.startswith("Name:"):
+                nval = sline.split(":", 1)[1].strip()
+                if nval:
+                    name = nval
+
+        try:
+            with open(os.path.join(pdir, "cmdline"), "rb") as fh:
+                raw_cmd = fh.read()
+            cmdline = " ".join(p.decode("utf-8", errors="replace") for p in raw_cmd.split(b"\x00") if p).strip()
+        except OSError:
+            cmdline = ""
+
+        cgroup_text = read_text(os.path.join(pdir, "cgroup"), "")
+        unit = _extract_unit_from_cgroup(cgroup_text)
+        kind = _classify_process(name, cmdline, unit, cgroup_text, uid, my_uid)
+        can_signal = uid == my_uid and pid > 1 and pid != self_pid
+
+        procs.append(
+            {
+                "pid": pid,
+                "ppid": ppid,
+                "uid": uid,
+                "name": name,
+                "cmdline": cmdline,
+                "unit": unit,
+                "kind": kind,
+                "cpuTicks": max(0, utime + stime),
+                "rssBytes": rss_pages * page_size,
+                "state": state,
+                "canSignal": can_signal,
+            }
+        )
+
+    return {
+        "totalThreads": total_threads,
+        "selfPid": self_pid,
+        "processes": procs,
+    }
+
+
+def _dir_size_bounded(root_path: str, deadline: float, max_entries: int = 200_000) -> tuple[int, int]:
+    """Sum regular file sizes strictly within one filesystem without following symlinks."""
+    try:
+        st_root = os.lstat(root_path)
+    except OSError:
+        return 0, 0
+    if stat.S_ISLNK(st_root.st_mode):
+        return 0, 0
+    if stat.S_ISREG(st_root.st_mode):
+        return st_root.st_size, 1
+    if not stat.S_ISDIR(st_root.st_mode):
+        return 0, 0
+
+    root_dev = st_root.st_dev
+    total_bytes = 0
+    file_count = 0
+    visited = 0
+    stack = [root_path]
+
+    while stack:
+        if time.monotonic() >= deadline or visited >= max_entries:
+            break
+        cur = stack.pop()
+        try:
+            with os.scandir(cur) as it:
+                for entry in it:
+                    visited += 1
+                    if visited >= max_entries or time.monotonic() >= deadline:
+                        break
+                    try:
+                        st = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    if stat.S_ISLNK(st.st_mode):
+                        continue
+                    if st.st_dev != root_dev:
+                        continue
+                    if stat.S_ISDIR(st.st_mode):
+                        stack.append(entry.path)
+                    elif stat.S_ISREG(st.st_mode):
+                        total_bytes += st.st_size
+                        file_count += 1
+        except OSError:
+            continue
+
+    return total_bytes, file_count
+
+
+def cmd_storage(ctx: ProbeContext) -> dict[str, Any]:
+    mounts_by_dev: dict[str, dict[str, Any]] = {}
+    for line in read_text(ctx.proc("mounts"), "").splitlines():
+        parts = line.split()
+        if len(parts) < 3:
+            continue
+        device, mountpoint, fstype = parts[0], parts[1], parts[2]
+        if fstype in PSEUDO_FS_TYPES or fstype.startswith("cgroup"):
+            continue
+        target = ctx.rooted(mountpoint) if ctx.root_prefix else mountpoint
+        if ctx.root_prefix and not os.path.exists(target):
+            target = ctx.root_prefix
+        info = _statvfs_mount(target, mountpoint, device, fstype)
+        if info is None or info["totalBytes"] <= 0:
+            continue
+        prev = mounts_by_dev.get(device)
+        if prev is None or len(mountpoint) < len(prev["mountpoint"]):
+            mounts_by_dev[device] = info
+
+    mounts = sorted(mounts_by_dev.values(), key=lambda m: m["mountpoint"])
+    root_fs = probe_root_fs(ctx)
+
+    start = time.monotonic()
+    nix_store_bytes, _ = _dir_size_bounded(ctx.rooted("/nix/store"), start + 0.6)
+    droidloom_bytes, _ = _dir_size_bounded(ctx.rooted("/var/lib/droidloom"), start + 1.0)
+    cache_bytes, _ = _dir_size_bounded(ctx.home(".cache"), start + 1.3)
+    journal_bytes, _ = _dir_size_bounded(ctx.rooted("/var/log/journal"), start + 1.5)
+    home_total_bytes, _ = _dir_size_bounded(ctx.home_dir, start + 2.0)
+
+    user_data_bytes = max(0, home_total_bytes - cache_bytes)
+    cache_and_logs_bytes = cache_bytes + journal_bytes
+    system_other_bytes = max(
+        0,
+        root_fs["usedBytes"] - nix_store_bytes - droidloom_bytes - user_data_bytes - cache_and_logs_bytes,
+    )
+
+    largest: list[dict[str, Any]] = []
+    scan_deadline = start + 2.5
+    candidates: list[tuple[str, str]] = []
+
+    if os.path.isdir(ctx.home_dir):
+        try:
+            for entry in os.scandir(ctx.home_dir):
+                if entry.is_dir(follow_symlinks=False):
+                    tag = "cache" if entry.name == ".cache" else "user"
+                    candidates.append((entry.path, tag))
+        except OSError:
+            pass
+
+    for extra_path, tag in (
+        (ctx.rooted("/nix/store"), "nix"),
+        (ctx.rooted("/var/lib/droidloom"), "droidloom"),
+        (ctx.rooted("/var/log/journal"), "logs"),
+        (ctx.rooted("/var/lib/systemd/coredump"), "coredump"),
+    ):
+        if os.path.isdir(extra_path):
+            candidates.append((extra_path, tag))
+
+    seen_paths: set[str] = set()
+    for cpath, tag in candidates:
+        if time.monotonic() >= scan_deadline:
+            break
+        if cpath in seen_paths:
+            continue
+        seen_paths.add(cpath)
+        per_dir_deadline = min(scan_deadline, time.monotonic() + 0.35)
+        sz, _ = _dir_size_bounded(cpath, per_dir_deadline)
+        if sz > 0:
+            display_path = cpath
+            if ctx.root_prefix and display_path.startswith(ctx.root_prefix):
+                display_path = display_path[len(ctx.root_prefix) :] or "/"
+            largest.append({"path": display_path, "tag": tag, "bytes": sz})
+
+    largest.sort(key=lambda d: (-d["bytes"], d["path"]))
+
+    return {
+        "mounts": mounts,
+        "categories": {
+            "nixStore": nix_store_bytes,
+            "droidloom": droidloom_bytes,
+            "userData": user_data_bytes,
+            "cacheAndLogs": cache_and_logs_bytes,
+            "systemOther": system_other_bytes,
+            "free": root_fs["availableBytes"],
+        },
+        "largestDirs": largest[:12],
+    }
+
+
+def _scan_old_tmp_files(ctx: ProbeContext, now: float) -> tuple[int, int]:
+    tmp_dir = ctx.rooted("/tmp")
+    if not os.path.isdir(tmp_dir):
+        return 0, 0
+    my_uid = os.getuid()
+    cutoff = now - TMP_OLD_DAYS * 86400
+    total_bytes = 0
+    count = 0
+    try:
+        with os.scandir(tmp_dir) as it:
+            for entry in it:
+                try:
+                    st = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                if not stat.S_ISREG(st.st_mode):
+                    continue
+                if st.st_uid != my_uid:
+                    continue
+                if st.st_mtime < cutoff:
+                    total_bytes += st.st_size
+                    count += 1
+    except OSError:
+        pass
+    return total_bytes, count
+
+
+def _nix_gc_preview_cmd(policy: str) -> str:
+    if policy == "14d":
+        return "nix-collect-garbage --delete-older-than 14d"
+    if policy == "keep3":
+        return "nix-env --delete-generations +3 -p /nix/var/nix/profiles/system && nix-collect-garbage"
+    return "nix-collect-garbage --delete-older-than 7d"
+
+
+def _scan_nix_generations(ctx: ProbeContext, policy: str, now: float) -> tuple[bool, int, int]:
+    profiles_dir = ctx.rooted("/nix/var/nix/profiles")
+    has_nix = os.path.isdir(profiles_dir) or (not ctx.root_prefix and shutil.which("nix-collect-garbage") is not None)
+    if not has_nix:
+        return False, 0, 0
+
+    active_gens: set[int] = set()
+    for active_link in (
+        ctx.rooted("/nix/var/nix/profiles/system"),
+        ctx.rooted("/run/current-system"),
+        ctx.rooted("/run/booted-system"),
+    ):
+        try:
+            target = os.readlink(active_link)
+            m = _GEN_RE.search(target)
+            if m:
+                active_gens.add(int(m.group(1)))
+        except OSError:
+            pass
+
+    gens: list[tuple[int, float, str]] = []
+    for link in glob.glob(os.path.join(profiles_dir, "system-*-link")):
+        m = _GEN_RE.search(os.path.basename(link))
+        if not m:
+            continue
+        gen_num = int(m.group(1))
+        try:
+            mtime = os.lstat(link).st_mtime
+        except OSError:
+            mtime = now
+        gens.append((gen_num, mtime, link))
+
+    gens.sort(key=lambda g: g[0])
+    old_gens: list[tuple[int, float, str]] = []
+    if policy == "keep3":
+        keep_nums = {g[0] for g in gens[-3:]} | active_gens
+        old_gens = [g for g in gens if g[0] not in keep_nums]
+    else:
+        days = 14 if policy == "14d" else 7
+        cutoff = now - days * 86400
+        old_gens = [g for g in gens if g[0] not in active_gens and g[1] < cutoff]
+
+    # Conservative estimate per old generation if real store diff isn't computed
+    est_bytes = len(old_gens) * 256 * 1024 * 1024
+    return True, est_bytes, len(old_gens)
+
+
+def cmd_cleanup_scan(ctx: ProbeContext, nix_policy: str) -> dict[str, Any]:
+    now = time.time()
+    deadline = time.monotonic() + 3.0
+    items: list[dict[str, Any]] = []
+
+    # 1. trash
+    trash_dir = ctx.home(".local/share/Trash")
+    trash_bytes, trash_count = _dir_size_bounded(trash_dir, deadline)
+    items.append(
+        {
+            "id": "trash",
+            "group": "safe",
+            "available": True,
+            "defaultSelected": True,
+            "needsPolkit": False,
+            "estimatedBytes": trash_bytes,
+            "itemCount": trash_count,
+            "pathSummary": "~/.local/share/Trash",
+            "previewCmd": "rm -rf ~/.local/share/Trash/files/* ~/.local/share/Trash/info/*",
+            "previewFiles": [],
+        }
+    )
+
+    # 2. userCache (allowlisted subdirs ONLY)
+    cache_base = ctx.home(".cache")
+    cache_bytes = 0
+    cache_count = 0
+    present_subdirs: list[str] = []
+    if os.path.isdir(cache_base) and not os.path.islink(cache_base):
+        cache_real = os.path.realpath(cache_base)
+        for sub in SAFE_CACHE_SUBDIRS:
+            sub_path = os.path.join(cache_base, sub)
+            if os.path.islink(sub_path) or not os.path.isdir(sub_path):
+                continue
+            try:
+                sub_real = os.path.realpath(sub_path)
+                if os.path.commonpath([cache_real, sub_real]) != cache_real or sub_real == cache_real:
+                    continue
+            except ValueError:
+                continue
+            sz, cnt = _dir_size_bounded(sub_path, deadline)
+            if cnt > 0 or sz > 0:
+                present_subdirs.append(sub)
+                cache_bytes += sz
+                cache_count += cnt
+    items.append(
+        {
+            "id": "userCache",
+            "group": "safe",
+            "available": True,
+            "defaultSelected": True,
+            "needsPolkit": False,
+            "estimatedBytes": cache_bytes,
+            "itemCount": cache_count,
+            "pathSummary": "~/.cache/{" + ",".join(present_subdirs[:4]) + ("…" if len(present_subdirs) > 4 else "") + "}"
+            if present_subdirs
+            else "~/.cache (allowlisted caches)",
+            "previewCmd": "pale-flint-sysmon-cleanup --items userCache --execute",
+            "previewFiles": [],
+        }
+    )
+
+    # 3. coredump (+ user-owned old /tmp files >3d)
+    coredump_dir = ctx.rooted("/var/lib/systemd/coredump")
+    cd_bytes, cd_count = _dir_size_bounded(coredump_dir, deadline)
+    tmp_bytes, tmp_count = _scan_old_tmp_files(ctx, now)
+    items.append(
+        {
+            "id": "coredump",
+            "group": "safe",
+            "available": True,
+            "defaultSelected": True,
+            "needsPolkit": cd_count > 0,
+            "estimatedBytes": cd_bytes + tmp_bytes,
+            "itemCount": cd_count + tmp_count,
+            "pathSummary": "/var/lib/systemd/coredump + /tmp (>3d)",
+            "previewCmd": "pale-flint-sysmon-cleanup --items coredump --execute",
+            "previewFiles": [],
+        }
+    )
+
+    # 4. nixGc
+    nix_avail, nix_est_bytes, nix_old_count = _scan_nix_generations(ctx, nix_policy, now)
+    items.append(
+        {
+            "id": "nixGc",
+            "group": "system",
+            "available": nix_avail,
+            "defaultSelected": True,
+            "needsPolkit": True,
+            "estimatedBytes": nix_est_bytes,
+            "itemCount": nix_old_count,
+            "pathSummary": "/nix/var/nix/profiles/system + /nix/store",
+            "previewCmd": _nix_gc_preview_cmd(nix_policy),
+            "previewFiles": [],
+        }
+    )
+
+    # 5. journal
+    journal_dir = ctx.rooted("/var/log/journal")
+    j_avail = os.path.isdir(journal_dir) or (not ctx.root_prefix and shutil.which("journalctl") is not None)
+    j_total, j_count = _dir_size_bounded(journal_dir, deadline)
+    j_excess = max(0, j_total - JOURNAL_TARGET_BYTES)
+    items.append(
+        {
+            "id": "journal",
+            "group": "system",
+            "available": j_avail,
+            "defaultSelected": True,
+            "needsPolkit": True,
+            "estimatedBytes": j_excess,
+            "itemCount": j_count if j_excess > 0 else 0,
+            "pathSummary": "/var/log/journal (vacuum to 100 MiB)",
+            "previewCmd": "journalctl --vacuum-size=100M",
+            "previewFiles": [],
+        }
+    )
+
+    # 6. nixOptimise
+    items.append(
+        {
+            "id": "nixOptimise",
+            "group": "system",
+            "available": nix_avail,
+            "defaultSelected": False,
+            "needsPolkit": True,
+            "estimatedBytes": 0,
+            "itemCount": 0,
+            "pathSummary": "/nix/store (hardlink deduplication)",
+            "previewCmd": "nix-store --optimise",
+            "previewFiles": [],
+        }
+    )
+
+    # 7. droidCache (/var/lib/droidloom/data/data/*/cache ONLY)
+    droid_root = ctx.rooted("/var/lib/droidloom")
+    droid_data = os.path.join(droid_root, "data", "data")
+    droid_avail = os.path.isdir(droid_root)
+    droid_bytes = 0
+    droid_count = 0
+    if droid_avail and os.path.isdir(droid_data) and not os.path.islink(droid_data):
+        data_real = os.path.realpath(droid_data)
+        try:
+            for pkg_entry in os.scandir(droid_data):
+                if pkg_entry.is_symlink() or not pkg_entry.is_dir(follow_symlinks=False):
+                    continue
+                cache_dir = os.path.join(pkg_entry.path, "cache")
+                if os.path.islink(cache_dir) or not os.path.isdir(cache_dir):
+                    continue
+                try:
+                    c_real = os.path.realpath(cache_dir)
+                    if os.path.commonpath([data_real, c_real]) != data_real:
+                        continue
+                except ValueError:
+                    continue
+                sz, cnt = _dir_size_bounded(cache_dir, deadline)
+                droid_bytes += sz
+                droid_count += cnt
+        except OSError:
+            pass
+    items.append(
+        {
+            "id": "droidCache",
+            "group": "review",
+            "available": droid_avail,
+            "defaultSelected": False,
+            "needsPolkit": True,
+            "estimatedBytes": droid_bytes,
+            "itemCount": droid_count,
+            "pathSummary": "/var/lib/droidloom/data/data/*/cache",
+            "previewCmd": "pale-flint-sysmon-cleanup --items droidCache --execute",
+            "previewFiles": [],
+        }
+    )
+
+    # 8. downloads (~/Downloads regular files >30d)
+    downloads_dir = ctx.home("Downloads")
+    dl_avail = os.path.isdir(downloads_dir) and not os.path.islink(downloads_dir)
+    dl_bytes = 0
+    preview_files: list[dict[str, Any]] = []
+    cutoff = now - DOWNLOADS_OLD_DAYS * 86400
+    if dl_avail:
+        dl_real = os.path.realpath(downloads_dir)
+        try:
+            for entry in os.scandir(downloads_dir):
+                try:
+                    st = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                if not stat.S_ISREG(st.st_mode):
+                    continue
+                try:
+                    e_real = os.path.realpath(entry.path)
+                    if os.path.commonpath([dl_real, e_real]) != dl_real:
+                        continue
+                except ValueError:
+                    continue
+                if st.st_mtime < cutoff:
+                    age_days = max(DOWNLOADS_OLD_DAYS, int((now - st.st_mtime) // 86400))
+                    dl_bytes += st.st_size
+                    preview_files.append(
+                        {
+                            "name": entry.name,
+                            "relPath": entry.name,
+                            "bytes": st.st_size,
+                            "ageDays": age_days,
+                        }
+                    )
+        except OSError:
+            pass
+    preview_files.sort(key=lambda f: (-f["bytes"], f["name"]))
+    items.append(
+        {
+            "id": "downloads",
+            "group": "review",
+            "available": dl_avail,
+            "defaultSelected": False,
+            "needsPolkit": False,
+            "estimatedBytes": dl_bytes,
+            "itemCount": len(preview_files),
+            "pathSummary": "~/Downloads (>30d files)",
+            "previewCmd": "pale-flint-sysmon-cleanup --items downloads --execute",
+            "previewFiles": preview_files,
+        }
+    )
+
+    return {
+        "nixGeneration": read_nix_generation(ctx),
+        "nixPolicy": nix_policy,
+        "items": items,
+    }
+
+
+def build_parser() -> argparse.ArgumentParser:
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--proc-root", default=None)
+    common.add_argument("--sys-root", default=None)
+    common.add_argument("--home", default=None)
+    common.add_argument("--root-prefix", default=None)
+
+    parser = argparse.ArgumentParser(prog="sysmon-probe", parents=[common])
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("snapshot", parents=[common])
+    sub.add_parser("processes", parents=[common])
+    sub.add_parser("storage", parents=[common])
+    p_scan = sub.add_parser("cleanup-scan", parents=[common])
+    p_scan.add_argument("--nix-policy", default="7d")
+    return parser
+
+
+def resolve_context(args: argparse.Namespace) -> ProbeContext:
+    root_prefix = args.root_prefix if args.root_prefix is not None else os.environ.get("PALE_FLINT_SYSMON_ROOT", "")
+    root_prefix = root_prefix.rstrip("/") if root_prefix and root_prefix != "/" else ""
+
+    proc_root = args.proc_root if args.proc_root is not None else os.environ.get("PALE_FLINT_SYSMON_PROC", "")
+    if not proc_root:
+        if root_prefix and os.path.isdir(os.path.join(root_prefix, "proc")):
+            proc_root = os.path.join(root_prefix, "proc")
+        else:
+            proc_root = "/proc"
+
+    sys_root = args.sys_root if args.sys_root is not None else os.environ.get("PALE_FLINT_SYSMON_SYS", "")
+    if not sys_root:
+        if root_prefix and os.path.isdir(os.path.join(root_prefix, "sys")):
+            sys_root = os.path.join(root_prefix, "sys")
+        else:
+            sys_root = "/sys"
+
+    home_dir = args.home if args.home is not None else os.environ.get("PALE_FLINT_SYSMON_HOME", "")
+    if not home_dir:
+        home_dir = os.path.expanduser("~")
+
+    return ProbeContext(
+        proc_root=proc_root,
+        sys_root=sys_root,
+        home_dir=home_dir,
+        root_prefix=root_prefix,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    ctx = resolve_context(args)
+
+    if args.command == "cleanup-scan" and args.nix_policy not in VALID_NIX_POLICIES:
+        err = {
+            "error": "invalid_nix_policy",
+            "message": f"Invalid --nix-policy {args.nix_policy!r}; expected one of {', '.join(VALID_NIX_POLICIES)}",
+        }
+        sys.stdout.write(json.dumps(err, ensure_ascii=False) + "\n")
+        return 2
+
+    if args.command == "snapshot":
+        payload = cmd_snapshot(ctx)
+    elif args.command == "processes":
+        payload = cmd_processes(ctx)
+    elif args.command == "storage":
+        payload = cmd_storage(ctx)
+    elif args.command == "cleanup-scan":
+        payload = cmd_cleanup_scan(ctx, args.nix_policy)
+    else:
+        return 2
+
+    sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

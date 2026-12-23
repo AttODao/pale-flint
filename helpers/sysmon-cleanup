@@ -1,0 +1,791 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Strict allowlisted storage cleanup executor for pale-flint System Monitor.
+
+Zero arbitrary shell execution. All paths are allowlisted and protected against
+symlink escapes and path traversal. Emits NDJSON progress events on stdout.
+"""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import time
+from typing import Any
+
+ALLOWED_ITEMS = (
+    "trash",
+    "userCache",
+    "coredump",
+    "nixGc",
+    "journal",
+    "nixOptimise",
+    "droidCache",
+    "downloads",
+)
+ALLOWED_ITEM_SET = frozenset(ALLOWED_ITEMS)
+
+PRIVILEGED_ITEMS = frozenset({"coredump", "nixGc", "journal", "nixOptimise", "droidCache"})
+
+VALID_NIX_POLICIES = frozenset({"7d", "14d", "keep3"})
+
+SAFE_CACHE_SUBDIRS = (
+    "thumbnails",
+    "mesa_shader_cache",
+    "mesa_shader_cache_db",
+    "radv_builtin_shaders",
+    "fontconfig",
+    "chromium",
+    "google-chrome",
+    "mozilla",
+    "nix",
+    "pip",
+    "uv",
+    "npm",
+    "cargo",
+)
+
+JOURNAL_TARGET_BYTES = 100 * 1024 * 1024  # 100 MiB
+DOWNLOADS_OLD_DAYS = 30
+TMP_OLD_DAYS = 3
+
+_GEN_RE = re.compile(r"system-(\d+)-link$")
+
+
+class CleanupSecurityError(Exception):
+    """Raised when a symlink-escape or path-traversal attempt is detected."""
+
+
+class CleanupContext:
+    def __init__(self, home_dir: str, root_prefix: str) -> None:
+        self.home_dir = home_dir
+        self.root_prefix = root_prefix.rstrip("/") if root_prefix and root_prefix != "/" else ""
+        self.sandbox_mode = bool(self.root_prefix)
+
+    def rooted(self, abs_path: str) -> str:
+        clean = "/" + abs_path.lstrip("/")
+        if self.root_prefix:
+            return os.path.join(self.root_prefix, clean.lstrip("/"))
+        return clean
+
+    def home(self, *parts: str) -> str:
+        return os.path.join(self.home_dir, *parts)
+
+
+def emit(event: dict[str, Any]) -> None:
+    sys.stdout.write(json.dumps(event, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def is_strictly_inside(base_real: str, target_path: str) -> bool:
+    try:
+        target_real = os.path.realpath(target_path)
+        return os.path.commonpath([base_real, target_real]) == base_real and target_real != base_real
+    except ValueError:
+        return False
+
+
+def safe_clear_dir_contents(base_dir: str, target_dir: str) -> tuple[int, int, int]:
+    """Delete contents of target_dir without following symlinks or escaping base_dir.
+
+    Returns (freed_bytes, deleted_count, blocked_symlinks).
+    """
+    if not os.path.exists(base_dir) or os.path.islink(base_dir):
+        return 0, 0, 0
+    base_real = os.path.realpath(base_dir)
+
+    if os.path.islink(target_dir):
+        if not is_strictly_inside(base_real, target_dir):
+            raise CleanupSecurityError(f"Symlink escape blocked at {target_dir}")
+        return 0, 0, 1
+
+    if not os.path.isdir(target_dir):
+        return 0, 0, 0
+
+    target_real = os.path.realpath(target_dir)
+    if target_real != base_real and not is_strictly_inside(base_real, target_dir):
+        raise CleanupSecurityError(f"Path escape blocked at {target_dir}")
+
+    freed = 0
+    deleted = 0
+    blocked = 0
+
+    def _purge(dir_path: str, remove_self: bool) -> None:
+        nonlocal freed, deleted, blocked
+        if os.path.islink(dir_path):
+            blocked += 1
+            return
+        try:
+            entries = list(os.scandir(dir_path))
+        except OSError:
+            return
+        for entry in entries:
+            epath = entry.path
+            try:
+                st = entry.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            if stat.S_ISLNK(st.st_mode):
+                # Never follow symlinks; if it points outside base_real, block and leave it untouched.
+                if not is_strictly_inside(base_real, epath):
+                    blocked += 1
+                    continue
+                try:
+                    os.unlink(epath)
+                    deleted += 1
+                except OSError:
+                    pass
+                continue
+            if not is_strictly_inside(base_real, epath):
+                blocked += 1
+                continue
+            if stat.S_ISDIR(st.st_mode):
+                _purge(epath, remove_self=True)
+            else:
+                try:
+                    os.unlink(epath)
+                    freed += st.st_size
+                    deleted += 1
+                except OSError:
+                    pass
+        if remove_self:
+            try:
+                os.rmdir(dir_path)
+            except OSError:
+                pass
+
+    _purge(target_dir, remove_self=False)
+    return freed, deleted, blocked
+
+
+def _dir_size_safe(base_real: str, path: str) -> int:
+    if os.path.islink(path) or not os.path.isdir(path):
+        return 0
+    total = 0
+    stack = [path]
+    while stack:
+        cur = stack.pop()
+        try:
+            with os.scandir(cur) as it:
+                for entry in it:
+                    try:
+                        st = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    if stat.S_ISLNK(st.st_mode):
+                        continue
+                    if not is_strictly_inside(base_real, entry.path):
+                        continue
+                    if stat.S_ISDIR(st.st_mode):
+                        stack.append(entry.path)
+                    elif stat.S_ISREG(st.st_mode):
+                        total += st.st_size
+        except OSError:
+            continue
+    return total
+
+
+def _validate_download_filenames(raw_json: str | None) -> list[str] | None:
+    if raw_json is None:
+        return None
+    try:
+        parsed = json.loads(raw_json)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON for --download-files: {exc}") from exc
+    if not isinstance(parsed, list):
+        raise ValueError("--download-files must be a JSON array of filenames")
+    out: list[str] = []
+    for entry in parsed:
+        if not isinstance(entry, str) or not entry:
+            raise ValueError("--download-files entries must be non-empty strings")
+        if "/" in entry or "\\" in entry or "\x00" in entry or entry in (".", "..") or ".." in entry:
+            raise CleanupSecurityError(f"Path traversal rejected in --download-files: {entry!r}")
+        out.append(entry)
+    return out
+
+
+def _nix_gc_commands(policy: str) -> list[list[str]]:
+    if policy == "14d":
+        return [["nix-collect-garbage", "--delete-older-than", "14d"]]
+    if policy == "keep3":
+        return [
+            ["nix-env", "--delete-generations", "+3", "-p", "/nix/var/nix/profiles/system"],
+            ["nix-collect-garbage"],
+        ]
+    return [["nix-collect-garbage", "--delete-older-than", "7d"]]
+
+
+def _describe_dry_run(ctx: CleanupContext, item_id: str, nix_policy: str, download_files: list[str] | None) -> dict[str, Any]:
+    needs_polkit = item_id in PRIVILEGED_ITEMS
+    commands: list[str] = []
+    targets: list[str] = []
+    est_bytes = 0
+
+    if item_id == "trash":
+        trash_dir = ctx.home(".local/share/Trash")
+        if os.path.isdir(trash_dir) and not os.path.islink(trash_dir):
+            est_bytes = _dir_size_safe(os.path.realpath(trash_dir), trash_dir)
+        commands = ["clear ~/.local/share/Trash/{files,info}"]
+        targets = [trash_dir]
+    elif item_id == "userCache":
+        cache_dir = ctx.home(".cache")
+        if os.path.isdir(cache_dir) and not os.path.islink(cache_dir):
+            cache_real = os.path.realpath(cache_dir)
+            for sub in SAFE_CACHE_SUBDIRS:
+                sp = os.path.join(cache_dir, sub)
+                if not os.path.islink(sp) and os.path.isdir(sp) and is_strictly_inside(cache_real, sp):
+                    est_bytes += _dir_size_safe(cache_real, sp)
+                    targets.append(sp)
+        commands = ["clear allowlisted ~/.cache subdirs"]
+    elif item_id == "coredump":
+        cd_dir = ctx.rooted("/var/lib/systemd/coredump")
+        if os.path.isdir(cd_dir) and not os.path.islink(cd_dir):
+            est_bytes += _dir_size_safe(os.path.realpath(cd_dir), cd_dir)
+            targets.append(cd_dir)
+        targets.append(ctx.rooted("/tmp"))
+        commands = ["clear /var/lib/systemd/coredump + user /tmp files (>3d)"]
+    elif item_id == "nixGc":
+        commands = [" ".join(c) for c in _nix_gc_commands(nix_policy)]
+        targets = [ctx.rooted("/nix/var/nix/profiles/system")]
+    elif item_id == "journal":
+        j_dir = ctx.rooted("/var/log/journal")
+        if os.path.isdir(j_dir) and not os.path.islink(j_dir):
+            est_bytes = max(0, _dir_size_safe(os.path.realpath(j_dir), j_dir) - JOURNAL_TARGET_BYTES)
+        commands = ["journalctl --vacuum-size=100M"]
+        targets = [j_dir]
+    elif item_id == "nixOptimise":
+        commands = ["nix-store --optimise"]
+        targets = [ctx.rooted("/nix/store")]
+    elif item_id == "droidCache":
+        droid_data = ctx.rooted("/var/lib/droidloom/data/data")
+        if os.path.isdir(droid_data) and not os.path.islink(droid_data):
+            data_real = os.path.realpath(droid_data)
+            for cdir in sorted(glob.glob(os.path.join(droid_data, "*", "cache"))):
+                if not os.path.islink(cdir) and os.path.isdir(cdir) and is_strictly_inside(data_real, cdir):
+                    est_bytes += _dir_size_safe(data_real, cdir)
+                    targets.append(cdir)
+        commands = ["clear /var/lib/droidloom/data/data/*/cache"]
+    elif item_id == "downloads":
+        dl_dir = ctx.home("Downloads")
+        if os.path.isdir(dl_dir) and not os.path.islink(dl_dir):
+            dl_real = os.path.realpath(dl_dir)
+            if download_files is not None:
+                for fname in download_files:
+                    fpath = os.path.join(dl_dir, fname)
+                    if not os.path.islink(fpath) and os.path.isfile(fpath) and is_strictly_inside(dl_real, fpath):
+                        try:
+                            est_bytes += os.lstat(fpath).st_size
+                            targets.append(fpath)
+                        except OSError:
+                            pass
+            else:
+                cutoff = time.time() - DOWNLOADS_OLD_DAYS * 86400
+                try:
+                    for entry in os.scandir(dl_dir):
+                        st = entry.stat(follow_symlinks=False)
+                        if stat.S_ISREG(st.st_mode) and st.st_mtime < cutoff and is_strictly_inside(dl_real, entry.path):
+                            est_bytes += st.st_size
+                            targets.append(entry.path)
+                except OSError:
+                    pass
+        commands = ["remove confirmed regular files in ~/Downloads"]
+
+    return {
+        "event": "dry_run_item",
+        "id": item_id,
+        "needsPolkit": needs_polkit,
+        "estimatedBytes": est_bytes,
+        "commands": commands,
+        "targets": targets,
+    }
+
+
+def _exec_trash(ctx: CleanupContext) -> tuple[int, int, str]:
+    trash_dir = ctx.home(".local/share/Trash")
+    if not os.path.isdir(trash_dir) or os.path.islink(trash_dir):
+        return 0, 0, "Trash directory absent"
+    freed_total = 0
+    del_total = 0
+    blocked_total = 0
+    for sub in ("files", "info"):
+        sp = os.path.join(trash_dir, sub)
+        if os.path.exists(sp) or os.path.islink(sp):
+            f, d, b = safe_clear_dir_contents(trash_dir, sp)
+            freed_total += f
+            del_total += d
+            blocked_total += b
+    msg = f"Cleared {del_total} trash entries"
+    if blocked_total:
+        msg += f" ({blocked_total} symlink escapes blocked)"
+    return freed_total, del_total, msg
+
+
+def _exec_user_cache(ctx: CleanupContext) -> tuple[int, int, str]:
+    cache_dir = ctx.home(".cache")
+    if not os.path.isdir(cache_dir) or os.path.islink(cache_dir):
+        return 0, 0, "Cache directory absent"
+    freed_total = 0
+    del_total = 0
+    blocked_total = 0
+    for sub in SAFE_CACHE_SUBDIRS:
+        sp = os.path.join(cache_dir, sub)
+        if not os.path.exists(sp) and not os.path.islink(sp):
+            continue
+        if os.path.islink(sp):
+            blocked_total += 1
+            continue
+        f, d, b = safe_clear_dir_contents(cache_dir, sp)
+        freed_total += f
+        del_total += d
+        blocked_total += b
+    msg = f"Cleared {del_total} allowlisted cache entries"
+    if blocked_total:
+        msg += f" ({blocked_total} symlink escapes blocked)"
+    return freed_total, del_total, msg
+
+
+def _exec_coredump(ctx: CleanupContext) -> tuple[int, int, str]:
+    freed_total = 0
+    del_total = 0
+    blocked_total = 0
+
+    cd_dir = ctx.rooted("/var/lib/systemd/coredump")
+    if os.path.isdir(cd_dir) and not os.path.islink(cd_dir):
+        f, d, b = safe_clear_dir_contents(cd_dir, cd_dir)
+        freed_total += f
+        del_total += d
+        blocked_total += b
+
+    tmp_dir = ctx.rooted("/tmp")
+    if os.path.isdir(tmp_dir) and not os.path.islink(tmp_dir):
+        tmp_real = os.path.realpath(tmp_dir)
+        my_uid = os.getuid()
+        cutoff = time.time() - TMP_OLD_DAYS * 86400
+        try:
+            for entry in os.scandir(tmp_dir):
+                try:
+                    st = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                if not stat.S_ISREG(st.st_mode):
+                    continue
+                if st.st_uid != my_uid or st.st_mtime >= cutoff:
+                    continue
+                if not is_strictly_inside(tmp_real, entry.path):
+                    blocked_total += 1
+                    continue
+                try:
+                    os.unlink(entry.path)
+                    freed_total += st.st_size
+                    del_total += 1
+                except OSError:
+                    pass
+        except OSError:
+            pass
+
+    msg = f"Removed {del_total} coredump/temp files"
+    if blocked_total:
+        msg += f" ({blocked_total} symlink escapes blocked)"
+    return freed_total, del_total, msg
+
+
+def _exec_nix_gc(ctx: CleanupContext, nix_policy: str) -> tuple[int, int, str]:
+    if ctx.sandbox_mode:
+        profiles_dir = ctx.rooted("/nix/var/nix/profiles")
+        if not os.path.isdir(profiles_dir):
+            return 0, 0, "Sandbox Nix profiles absent"
+        protected: set[int] = set()
+        for active_link in (
+            ctx.rooted("/nix/var/nix/profiles/system"),
+            ctx.rooted("/run/current-system"),
+            ctx.rooted("/run/booted-system"),
+        ):
+            try:
+                target = os.readlink(active_link)
+                m = _GEN_RE.search(target)
+                if m:
+                    protected.add(int(m.group(1)))
+            except OSError:
+                pass
+
+        gens: list[tuple[int, float, str]] = []
+        for link in glob.glob(os.path.join(profiles_dir, "system-*-link")):
+            m = _GEN_RE.search(os.path.basename(link))
+            if not m:
+                continue
+            try:
+                mtime = os.lstat(link).st_mtime
+            except OSError:
+                mtime = time.time()
+            gens.append((int(m.group(1)), mtime, link))
+
+        gens.sort(key=lambda g: g[0])
+        to_remove: list[tuple[int, float, str]] = []
+        if nix_policy == "keep3":
+            keep = {g[0] for g in gens[-3:]} | protected
+            to_remove = [g for g in gens if g[0] not in keep]
+        else:
+            days = 14 if nix_policy == "14d" else 7
+            cutoff = time.time() - days * 86400
+            to_remove = [g for g in gens if g[0] not in protected and g[1] < cutoff]
+
+        removed = 0
+        for _, _, link in to_remove:
+            try:
+                os.unlink(link)
+                removed += 1
+            except OSError:
+                pass
+        return 0, removed, f"Sandbox Nix GC ({nix_policy}) removed {removed} old generations"
+
+    # Real host mode: strictly allowlisted argv, never shell=True
+    for cmd in _nix_gc_commands(nix_policy):
+        if shutil.which(cmd[0]) is None:
+            raise RuntimeError(f"Required command not found: {cmd[0]}")
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if proc.returncode != 0:
+            raise RuntimeError((proc.stderr or proc.stdout or f"{cmd[0]} failed").strip())
+    return 0, 1, f"Completed Nix GC ({nix_policy})"
+
+
+def _exec_journal(ctx: CleanupContext) -> tuple[int, int, str]:
+    if ctx.sandbox_mode:
+        j_dir = ctx.rooted("/var/log/journal")
+        if not os.path.isdir(j_dir) or os.path.islink(j_dir):
+            return 0, 0, "Sandbox journal absent"
+        j_real = os.path.realpath(j_dir)
+        files: list[tuple[float, int, str]] = []
+        for root, _, names in os.walk(j_dir, followlinks=False):
+            for name in names:
+                fpath = os.path.join(root, name)
+                try:
+                    st = os.lstat(fpath)
+                except OSError:
+                    continue
+                if stat.S_ISREG(st.st_mode) and is_strictly_inside(j_real, fpath):
+                    files.append((st.st_mtime, st.st_size, fpath))
+        total = sum(f[1] for f in files)
+        files.sort(key=lambda f: f[0])  # oldest first
+        freed = 0
+        deleted = 0
+        for _, sz, fpath in files:
+            if total - freed <= JOURNAL_TARGET_BYTES:
+                break
+            try:
+                os.unlink(fpath)
+                freed += sz
+                deleted += 1
+            except OSError:
+                pass
+        return freed, deleted, f"Sandbox journal vacuumed {deleted} files"
+
+    if shutil.which("journalctl") is None:
+        raise RuntimeError("journalctl not found")
+    proc = subprocess.run(["journalctl", "--vacuum-size=100M"], capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or proc.stdout or "journalctl failed").strip())
+    return 0, 1, "Vacuumed systemd journal to 100M"
+
+
+def _exec_nix_optimise(ctx: CleanupContext) -> tuple[int, int, str]:
+    if ctx.sandbox_mode:
+        return 0, 0, "Sandbox Nix store optimise (no-op)"
+    if shutil.which("nix-store") is None:
+        raise RuntimeError("nix-store not found")
+    proc = subprocess.run(["nix-store", "--optimise"], capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or proc.stdout or "nix-store --optimise failed").strip())
+    return 0, 1, "Completed nix-store --optimise"
+
+
+def _exec_droid_cache(ctx: CleanupContext) -> tuple[int, int, str]:
+    droid_data = ctx.rooted("/var/lib/droidloom/data/data")
+    if not os.path.isdir(droid_data) or os.path.islink(droid_data):
+        return 0, 0, "DroidLoom data directory absent"
+    data_real = os.path.realpath(droid_data)
+    freed_total = 0
+    del_total = 0
+    blocked_total = 0
+    try:
+        for pkg_entry in os.scandir(droid_data):
+            if pkg_entry.is_symlink() or not pkg_entry.is_dir(follow_symlinks=False):
+                continue
+            cache_dir = os.path.join(pkg_entry.path, "cache")
+            if not os.path.exists(cache_dir) and not os.path.islink(cache_dir):
+                continue
+            if os.path.islink(cache_dir):
+                blocked_total += 1
+                continue
+            if not is_strictly_inside(data_real, cache_dir):
+                blocked_total += 1
+                continue
+            f, d, b = safe_clear_dir_contents(droid_data, cache_dir)
+            freed_total += f
+            del_total += d
+            blocked_total += b
+    except OSError as exc:
+        raise RuntimeError(str(exc)) from exc
+    msg = f"Cleared {del_total} DroidLoom cache entries"
+    if blocked_total:
+        msg += f" ({blocked_total} symlink escapes blocked)"
+    return freed_total, del_total, msg
+
+
+def _exec_downloads(ctx: CleanupContext, download_files: list[str] | None) -> tuple[int, int, str]:
+    dl_dir = ctx.home("Downloads")
+    if not os.path.isdir(dl_dir) or os.path.islink(dl_dir):
+        return 0, 0, "Downloads directory absent"
+    dl_real = os.path.realpath(dl_dir)
+    freed = 0
+    deleted = 0
+
+    if download_files is not None:
+        for fname in download_files:
+            if "/" in fname or "\\" in fname or ".." in fname or fname in (".", ""):
+                raise CleanupSecurityError(f"Path traversal rejected: {fname!r}")
+            fpath = os.path.join(dl_dir, fname)
+            if os.path.islink(fpath):
+                raise CleanupSecurityError(f"Symlink escape rejected in Downloads: {fname!r}")
+            if not os.path.exists(fpath):
+                continue
+            st = os.lstat(fpath)
+            if not stat.S_ISREG(st.st_mode):
+                raise CleanupSecurityError(f"Non-regular file rejected in Downloads: {fname!r}")
+            if not is_strictly_inside(dl_real, fpath):
+                raise CleanupSecurityError(f"Path escape rejected in Downloads: {fname!r}")
+            os.unlink(fpath)
+            freed += st.st_size
+            deleted += 1
+    else:
+        cutoff = time.time() - DOWNLOADS_OLD_DAYS * 86400
+        for entry in os.scandir(dl_dir):
+            try:
+                st = entry.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            if not stat.S_ISREG(st.st_mode):
+                continue
+            if st.st_mtime >= cutoff:
+                continue
+            if not is_strictly_inside(dl_real, entry.path):
+                continue
+            os.unlink(entry.path)
+            freed += st.st_size
+            deleted += 1
+
+    return freed, deleted, f"Removed {deleted} file(s) from Downloads"
+
+
+def run_single_item(
+    ctx: CleanupContext,
+    item_id: str,
+    nix_policy: str,
+    download_files: list[str] | None,
+) -> tuple[int, int, str]:
+    if item_id == "trash":
+        return _exec_trash(ctx)
+    if item_id == "userCache":
+        return _exec_user_cache(ctx)
+    if item_id == "coredump":
+        return _exec_coredump(ctx)
+    if item_id == "nixGc":
+        return _exec_nix_gc(ctx, nix_policy)
+    if item_id == "journal":
+        return _exec_journal(ctx)
+    if item_id == "nixOptimise":
+        return _exec_nix_optimise(ctx)
+    if item_id == "droidCache":
+        return _exec_droid_cache(ctx)
+    if item_id == "downloads":
+        return _exec_downloads(ctx, download_files)
+    raise ValueError(f"Unknown item id: {item_id}")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="sysmon-cleanup")
+    parser.add_argument("--items", required=True, help="Comma-separated allowlisted cleanup item IDs")
+    parser.add_argument("--nix-policy", default="7d", help="Nix GC retention policy: 7d|14d|keep3")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="Preview cleanup actions without deleting")
+    mode.add_argument("--execute", action="store_true", help="Execute cleanup actions")
+    parser.add_argument("--download-files", default=None, help="JSON array of filenames in ~/Downloads")
+    parser.add_argument("--privileged-batch", action="store_true", help="Internal single-pkexec batch mode")
+    parser.add_argument("--home", default=None)
+    parser.add_argument("--root-prefix", default=None)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    raw_items = [x.strip() for x in args.items.split(",") if x.strip()]
+    if not raw_items:
+        emit({"event": "error", "code": "empty_items", "message": "At least one cleanup item must be specified"})
+        return 2
+
+    # Deduplicate while preserving order and validate strictly
+    items: list[str] = []
+    for item_id in raw_items:
+        if item_id not in ALLOWED_ITEM_SET:
+            emit(
+                {
+                    "event": "error",
+                    "code": "invalid_item",
+                    "message": f"Unknown cleanup item ID: {item_id!r}",
+                }
+            )
+            return 2
+        if item_id not in items:
+            items.append(item_id)
+
+    if args.nix_policy not in VALID_NIX_POLICIES:
+        emit(
+            {
+                "event": "error",
+                "code": "invalid_nix_policy",
+                "message": f"Invalid --nix-policy {args.nix_policy!r}; expected 7d, 14d, or keep3",
+            }
+        )
+        return 2
+
+    try:
+        download_files = _validate_download_filenames(args.download_files)
+    except (ValueError, CleanupSecurityError) as exc:
+        emit({"event": "error", "code": "invalid_download_files", "message": str(exc)})
+        return 2
+
+    root_prefix = args.root_prefix if args.root_prefix is not None else os.environ.get("PALE_FLINT_SYSMON_ROOT", "")
+    home_dir = args.home if args.home is not None else os.environ.get("PALE_FLINT_SYSMON_HOME", "")
+    if not home_dir:
+        home_dir = os.path.expanduser("~")
+    ctx = CleanupContext(home_dir=home_dir, root_prefix=root_prefix)
+
+    is_execute = bool(args.execute)
+    mode_name = "execute" if is_execute else "dry_run"
+
+    if not args.privileged_batch:
+        emit({"event": "start", "mode": mode_name, "items": items, "nixPolicy": args.nix_policy})
+
+    if not is_execute:
+        total_est = 0
+        for item_id in items:
+            ev = _describe_dry_run(ctx, item_id, args.nix_policy, download_files)
+            total_est += ev["estimatedBytes"]
+            emit(ev)
+        emit(
+            {
+                "event": "summary",
+                "mode": "dry_run",
+                "freedBytes": total_est,
+                "succeeded": items,
+                "failed": [],
+            }
+        )
+        return 0
+
+    succeeded: list[str] = []
+    failed: list[str] = []
+    total_freed = 0
+
+    need_pkexec = (not ctx.sandbox_mode) and (not args.privileged_batch) and (os.geteuid() != 0)
+    local_items = [i for i in items if not (need_pkexec and i in PRIVILEGED_ITEMS)]
+    priv_items = [i for i in items if (need_pkexec and i in PRIVILEGED_ITEMS)]
+
+    for item_id in local_items:
+        emit({"event": "item_start", "id": item_id})
+        try:
+            freed, count, msg = run_single_item(ctx, item_id, args.nix_policy, download_files)
+            total_freed += freed
+            succeeded.append(item_id)
+            emit(
+                {
+                    "event": "item_done",
+                    "id": item_id,
+                    "freedBytes": freed,
+                    "deletedCount": count,
+                    "message": msg,
+                }
+            )
+        except Exception as exc:
+            failed.append(item_id)
+            emit({"event": "item_error", "id": item_id, "error": str(exc)})
+
+    if priv_items:
+        pkexec_bin = shutil.which("pkexec")
+        if not pkexec_bin:
+            for item_id in priv_items:
+                emit({"event": "item_start", "id": item_id})
+                failed.append(item_id)
+                emit({"event": "item_error", "id": item_id, "error": "pkexec not found"})
+        else:
+            cmd = [
+                pkexec_bin,
+                os.path.realpath(__file__),
+                "--privileged-batch",
+                "--items",
+                ",".join(priv_items),
+                "--nix-policy",
+                args.nix_policy,
+                "--execute",
+                "--home",
+                ctx.home_dir,
+            ]
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            seen_priv: set[str] = set()
+            assert proc.stdout is not None
+            for raw_line in proc.stdout:
+                line = raw_line.strip()
+                if not line:
+                    continue
+                try:
+                    ev = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                ev_type = ev.get("event")
+                if ev_type == "summary":
+                    continue
+                if ev_type == "item_done":
+                    iid = ev.get("id", "")
+                    seen_priv.add(iid)
+                    succeeded.append(iid)
+                    total_freed += int(ev.get("freedBytes") or 0)
+                elif ev_type == "item_error":
+                    iid = ev.get("id", "")
+                    seen_priv.add(iid)
+                    failed.append(iid)
+                emit(ev)
+            stderr_text = proc.stderr.read().strip() if proc.stderr else ""
+            rc = proc.wait()
+            for item_id in priv_items:
+                if item_id not in seen_priv:
+                    failed.append(item_id)
+                    emit(
+                        {
+                            "event": "item_error",
+                            "id": item_id,
+                            "error": stderr_text or f"Privileged batch exited with code {rc}",
+                        }
+                    )
+
+    emit(
+        {
+            "event": "summary",
+            "mode": "execute",
+            "freedBytes": total_freed,
+            "succeeded": succeeded,
+            "failed": failed,
+        }
+    )
+    return 0 if not failed else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

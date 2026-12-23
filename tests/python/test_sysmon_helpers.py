@@ -1,0 +1,444 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Unit & security tests for helpers/sysmon-probe and helpers/sysmon-cleanup.
+
+All destructive execution tests run strictly inside isolated tempfile sandboxes
+via --root-prefix / --home and never touch host files or invoke pkexec/nix.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PROBE_BIN = REPO_ROOT / "helpers" / "sysmon-probe"
+CLEANUP_BIN = REPO_ROOT / "helpers" / "sysmon-cleanup"
+
+
+def run_probe(args: list[str], env: dict[str, str] | None = None) -> tuple[int, dict]:
+    proc = subprocess.run(
+        [sys.executable, str(PROBE_BIN), *args],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    data = json.loads(proc.stdout) if proc.stdout.strip() else {}
+    return proc.returncode, data
+
+
+def run_cleanup(args: list[str], env: dict[str, str] | None = None) -> tuple[int, list[dict]]:
+    proc = subprocess.run(
+        [sys.executable, str(CLEANUP_BIN), *args],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    events = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+    return proc.returncode, events
+
+
+def write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def write_bytes(path: Path, data: bytes, age_days: float | None = None) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    if age_days is not None:
+        ts = time.time() - age_days * 86400
+        os.utime(path, (ts, ts))
+
+
+class SysmonProbeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="sysmon-probe-test-")
+        self.root = Path(self._tmp.name)
+        self.proc = self.root / "proc"
+        self.sys = self.root / "sys"
+        self.home = self.root / "home" / "alice"
+        self.proc.mkdir(parents=True)
+        self.sys.mkdir(parents=True)
+        self.home.mkdir(parents=True)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _base_args(self) -> list[str]:
+        return [
+            "--proc-root",
+            str(self.proc),
+            "--sys-root",
+            str(self.sys),
+            "--home",
+            str(self.home),
+            "--root-prefix",
+            str(self.root),
+        ]
+
+    def test_snapshot_tablet_full_hardware(self) -> None:
+        write_text(self.proc / "sys/kernel/hostname", "attopad\n")
+        write_text(self.proc / "sys/kernel/osrelease", "6.12.5-attopad\n")
+        write_text(self.root / "etc/os-release", 'PRETTY_NAME="NixOS 25.05 (Warbler)"\n')
+        write_text(self.proc / "uptime", "7260.55 12000.00\n")
+        write_text(self.proc / "loadavg", "0.42 0.31 0.25 1/240 1234\n")
+
+        # NixOS generation symlink
+        prof_dir = self.root / "nix/var/nix/profiles"
+        prof_dir.mkdir(parents=True)
+        os.symlink("system-87-link", prof_dir / "system")
+
+        write_text(
+            self.proc / "stat",
+            "cpu  1000 100 500 8400 0 0 0 0 0 0\n"
+            "cpu0 500 50 250 4200 0 0 0 0 0 0\n"
+            "cpu1 500 50 250 4200 0 0 0 0 0 0\n",
+        )
+        write_text(self.sys / "devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "2400000\n")
+        write_text(self.sys / "devices/system/cpu/cpu0/cpufreq/scaling_governor", "schedutil\n")
+
+        write_text(
+            self.proc / "meminfo",
+            "MemTotal:       16777216 kB\n"
+            "MemFree:         2097152 kB\n"
+            "MemAvailable:    8388608 kB\n"
+            "Buffers:          524288 kB\n"
+            "Cached:          4194304 kB\n"
+            "SReclaimable:     262144 kB\n"
+            "AnonPages:       5242880 kB\n"
+            "SwapTotal:       4194304 kB\n"
+            "SwapFree:        3145728 kB\n",
+        )
+        write_text(self.sys / "block/zram0/mm_stat", "104857600 52428800 60000000 0 0 0 0 0\n")
+
+        # Adreno KGSL GPU
+        write_text(self.sys / "class/kgsl/kgsl-3d0/gpu_busy_percentage", "42 %\n")
+        write_text(self.sys / "class/kgsl/kgsl-3d0/gpuclk", "680000000\n")
+        write_text(self.sys / "class/kgsl/kgsl-3d0/gpu_model", "Adreno 740\n")
+        write_text(self.sys / "class/kgsl/kgsl-3d0/temp", "48500\n")
+
+        # Battery
+        bat = self.sys / "class/power_supply/battery"
+        write_text(bat / "capacity", "76\n")
+        write_text(bat / "status", "Discharging\n")
+        write_text(bat / "voltage_now", "3900000\n")
+        write_text(bat / "current_now", "1500000\n")
+        write_text(bat / "charge_full", "8800000\n")
+        write_text(bat / "charge_now", "6000000\n")
+        write_text(bat / "temp", "345\n")
+        write_text(bat / "charge_control_end_threshold", "80\n")
+
+        # Network (lo should be excluded)
+        write_text(
+            self.proc / "net/dev",
+            "Inter-|   Receive\n"
+            " face |bytes packets errs drop fifo frame compressed multicast|bytes packets\n"
+            "    lo: 9999 10 0 0 0 0 0 0 9999 10 0 0 0 0 0 0\n"
+            " wlan0: 123456 100 0 0 0 0 0 0 654321 90 0 0 0 0 0 0\n",
+        )
+        write_text(self.sys / "class/net/wlan0/operstate", "up\n")
+        (self.sys / "class/net/wlan0/wireless").mkdir(parents=True)
+        write_text(
+            self.proc / "net/wireless",
+            "Inter-| sta-|   Quality\n"
+            " face | tus | link level noise\n"
+            " wlan0: 0000   58.  -52.  -256\n",
+        )
+
+        # Diskstats (exclude loop0, zram0, nvme0n1p1)
+        write_text(
+            self.proc / "diskstats",
+            "   7 0 loop0 1 0 100 0 1 0 100 0 0 0 0\n"
+            " 253 0 zram0 1 0 100 0 1 0 100 0 0 0 0\n"
+            " 259 0 nvme0n1 10 0 200 0 10 0 400 0 0 0 0\n"
+            " 259 1 nvme0n1p1 10 0 200 0 10 0 400 0 0 0 0\n",
+        )
+
+        # Thermals (bogus 0 and 200C skipped)
+        write_text(self.sys / "class/thermal/thermal_zone0/type", "soc-thermal\n")
+        write_text(self.sys / "class/thermal/thermal_zone0/temp", "54200\n")
+        write_text(self.sys / "class/thermal/thermal_zone0/trip_point_0_type", "critical\n")
+        write_text(self.sys / "class/thermal/thermal_zone0/trip_point_0_temp", "95000\n")
+        write_text(self.sys / "class/thermal/thermal_zone1/type", "bogus\n")
+        write_text(self.sys / "class/thermal/thermal_zone1/temp", "0\n")
+
+        write_text(self.proc / "mounts", "/dev/nvme0n1p2 / ext4 rw,relatime 0 0\n")
+
+        rc, data = run_probe(["snapshot", *self._base_args()])
+        self.assertEqual(rc, 0)
+        self.assertEqual(data["host"]["hostname"], "attopad")
+        self.assertEqual(data["host"]["nixGeneration"], 87)
+        self.assertEqual(data["host"]["osPretty"], "NixOS 25.05 (Warbler)")
+        self.assertEqual(data["cpu"]["total"]["busy"], 1600)
+        self.assertEqual(data["cpu"]["total"]["total"], 10000)
+        self.assertEqual(len(data["cpu"]["cores"]), 2)
+        self.assertEqual(data["cpu"]["cores"][0]["freqKHz"], 2400000)
+        self.assertEqual(data["memory"]["zramUsedBytes"], 60000000)
+        self.assertTrue(data["gpu"]["available"])
+        self.assertEqual(data["gpu"]["name"], "Adreno 740")
+        self.assertEqual(data["gpu"]["busyPercent"], 42)
+        self.assertEqual(data["gpu"]["freqMHz"], 680)
+        self.assertEqual(data["gpu"]["tempCelsius"], 48.5)
+        self.assertTrue(data["battery"]["available"])
+        self.assertEqual(data["battery"]["percent"], 76)
+        self.assertEqual(data["battery"]["powerWatts"], 5.85)
+        self.assertEqual(data["battery"]["tempCelsius"], 34.5)
+        self.assertEqual(data["battery"]["remainingMinutes"], 240)
+        self.assertEqual(data["battery"]["capacityMah"], 8800)
+        self.assertEqual(data["battery"]["chargeLimitPercent"], 80)
+        self.assertEqual(len(data["network"]["interfaces"]), 1)
+        self.assertEqual(data["network"]["interfaces"][0]["name"], "wlan0")
+        self.assertEqual(data["network"]["interfaces"][0]["signalDbm"], -52)
+        self.assertEqual(data["diskIo"]["readBytes"], 200 * 512)
+        self.assertEqual(data["diskIo"]["writeBytes"], 400 * 512)
+        self.assertEqual(len(data["thermals"]), 1)
+        self.assertEqual(data["thermals"][0]["tempCelsius"], 54.2)
+
+    def test_snapshot_desktop_missing_battery_and_gpu(self) -> None:
+        write_text(self.proc / "stat", "cpu 10 0 10 80 0 0 0 0 0 0\n")
+        write_text(self.proc / "meminfo", "MemTotal: 8192 kB\nMemAvailable: 4096 kB\n")
+        rc, data = run_probe(["snapshot", *self._base_args()])
+        self.assertEqual(rc, 0)
+        self.assertFalse(data["battery"]["available"])
+        self.assertFalse(data["gpu"]["available"])
+        self.assertIsNone(data["host"]["nixGeneration"])
+
+    def test_processes_classification_and_vanished_pid(self) -> None:
+        my_uid = os.getuid()
+        # PID 1 (system, cannot signal)
+        write_text(self.proc / "1/stat", "1 (systemd) S 0 1 1 0 -1 0 0 0 0 0 10 5 0 0 20 0 1 0 100 0 50 0\n")
+        write_text(self.proc / "1/status", "Name:\tsystemd\nUid:\t0\t0\t0\t0\n")
+        write_text(self.proc / "1/cgroup", "0::/init.scope\n")
+
+        # User GUI app (app-*.scope, canSignal True)
+        write_text(self.proc / "2001/stat", "2001 (firefox (main)) R 1 2001 2001 0 -1 0 0 0 0 0 200 50 0 0 20 0 4 0 100 0 1000 0\n")
+        write_text(self.proc / "2001/status", f"Name:\tfirefox\nUid:\t{my_uid}\t{my_uid}\t{my_uid}\t{my_uid}\n")
+        (self.proc / "2001/cmdline").write_bytes(b"/usr/bin/firefox\x00--new-window\x00")
+        write_text(self.proc / "2001/cgroup", "0::/user.slice/user-1000.slice/app-firefox.scope\n")
+
+        # DroidLoom process
+        write_text(self.proc / "3001/stat", "3001 (surfaceflinger) S 1 3001 3001 0 -1 0 0 0 0 0 80 20 0 0 20 0 2 0 100 0 500 0\n")
+        write_text(self.proc / "3001/status", "Name:\tsurfaceflinger\nUid:\t0\t0\t0\t0\n")
+        write_text(self.proc / "3001/cgroup", "0::/system.slice/droidloom.service\n")
+
+        # Vanished/broken PID directory (no stat file)
+        (self.proc / "9999").mkdir()
+
+        rc, data = run_probe(["processes", *self._base_args()])
+        self.assertEqual(rc, 0)
+        self.assertEqual(data["totalThreads"], 7)
+        by_pid = {p["pid"]: p for p in data["processes"]}
+        self.assertNotIn(9999, by_pid)
+        self.assertEqual(by_pid[1]["kind"], "system")
+        self.assertFalse(by_pid[1]["canSignal"])
+        self.assertEqual(by_pid[2001]["kind"], "app")
+        self.assertTrue(by_pid[2001]["canSignal"])
+        self.assertEqual(by_pid[2001]["cpuTicks"], 250)
+        self.assertEqual(by_pid[3001]["kind"], "droidloom")
+        self.assertFalse(by_pid[3001]["canSignal"])
+
+    def test_storage_and_cleanup_scan(self) -> None:
+        write_text(
+            self.proc / "mounts",
+            "proc /proc proc rw 0 0\n"
+            "tmpfs /run tmpfs rw 0 0\n"
+            "/dev/nvme0n1p2 / ext4 rw 0 0\n"
+            "/dev/nvme0n1p2 /nix/store ext4 ro 0 0\n",
+        )
+        write_bytes(self.home / ".local/share/Trash/files/old.bin", b"x" * 2048)
+        write_bytes(self.home / ".cache/thumbnails/thumb.png", b"y" * 4096)
+        write_bytes(self.home / ".cache/important-user-data/secret.db", b"z" * 8192)
+        write_bytes(self.home / "Downloads/ancient.iso", b"a" * 1024, age_days=45)
+        write_bytes(self.home / "Downloads/fresh.iso", b"b" * 1024, age_days=2)
+
+        rc, st_data = run_probe(["storage", *self._base_args()])
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(st_data["mounts"]), 1)
+        self.assertEqual(st_data["mounts"][0]["mountpoint"], "/")
+        self.assertGreater(st_data["categories"]["cacheAndLogs"], 0)
+
+        rc, scan = run_probe(["cleanup-scan", "--nix-policy", "keep3", *self._base_args()])
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(scan["items"]), 8)
+        by_id = {i["id"]: i for i in scan["items"]}
+        self.assertEqual(by_id["trash"]["estimatedBytes"], 2048)
+        # Only allowlisted thumbnails counted, NOT important-user-data!
+        self.assertEqual(by_id["userCache"]["estimatedBytes"], 4096)
+        self.assertFalse(by_id["droidCache"]["available"])
+        self.assertFalse(by_id["nixGc"]["available"])
+        self.assertIn("+3", by_id["nixGc"]["previewCmd"])
+        self.assertEqual(len(by_id["downloads"]["previewFiles"]), 1)
+        self.assertEqual(by_id["downloads"]["previewFiles"][0]["name"], "ancient.iso")
+
+        # Invalid nix policy rejected with exit 2
+        rc_bad, bad = run_probe(["cleanup-scan", "--nix-policy", "999d", *self._base_args()])
+        self.assertEqual(rc_bad, 2)
+        self.assertEqual(bad["error"], "invalid_nix_policy")
+
+
+class SysmonCleanupTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="sysmon-cleanup-test-")
+        self.root = Path(self._tmp.name) / "sandbox"
+        self.outside = Path(self._tmp.name) / "outside"
+        self.home = self.root / "home" / "alice"
+        self.root.mkdir(parents=True)
+        self.outside.mkdir(parents=True)
+        self.home.mkdir(parents=True)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _sandbox_args(self) -> list[str]:
+        return ["--home", str(self.home), "--root-prefix", str(self.root)]
+
+    def test_validation_rejects_invalid_items_policy_and_traversal(self) -> None:
+        rc, evs = run_cleanup(["--items", "trash,rmrf_everything", "--dry-run", *self._sandbox_args()])
+        self.assertEqual(rc, 2)
+        self.assertEqual(evs[0]["code"], "invalid_item")
+
+        rc, evs = run_cleanup(["--items", "nixGc", "--nix-policy", "forever", "--dry-run", *self._sandbox_args()])
+        self.assertEqual(rc, 2)
+        self.assertEqual(evs[0]["code"], "invalid_nix_policy")
+
+        for bad_dl in ('["../secret.txt"]', '["sub/file.zip"]', '[".."]'):
+            rc, evs = run_cleanup(
+                ["--items", "downloads", "--download-files", bad_dl, "--execute", *self._sandbox_args()]
+            )
+            self.assertEqual(rc, 2)
+            self.assertEqual(evs[0]["code"], "invalid_download_files")
+
+    def test_dry_run_does_not_delete(self) -> None:
+        f = self.home / ".local/share/Trash/files/keep-during-dry-run.txt"
+        write_bytes(f, b"hello")
+        rc, evs = run_cleanup(["--items", "trash,nixGc", "--nix-policy", "14d", "--dry-run", *self._sandbox_args()])
+        self.assertEqual(rc, 0)
+        self.assertTrue(f.exists())
+        types = [e["event"] for e in evs]
+        self.assertEqual(types[0], "start")
+        self.assertIn("dry_run_item", types)
+        self.assertEqual(types[-1], "summary")
+
+    def test_execute_sandbox_and_symlink_escape_protection(self) -> None:
+        # Outside secret files that MUST NEVER be touched
+        outside_file = self.outside / "secret.txt"
+        outside_dir_file = self.outside / "dir/precious.txt"
+        write_bytes(outside_file, b"TOP-SECRET")
+        write_bytes(outside_dir_file, b"DO-NOT-DELETE")
+
+        # 1. Trash: normal file + symlink escape
+        trash_file = self.home / ".local/share/Trash/files/junk.txt"
+        write_bytes(trash_file, b"junk" * 100)
+        os.symlink(outside_file, self.home / ".local/share/Trash/files/escape-link")
+
+        # 2. userCache: allowlisted thumbnails + non-allowlisted important-user-data + symlink escape
+        thumb_file = self.home / ".cache/thumbnails/t1.png"
+        keep_cache = self.home / ".cache/important-user-data/keep.db"
+        write_bytes(thumb_file, b"t" * 512)
+        write_bytes(keep_cache, b"important")
+        os.symlink(self.outside / "dir", self.home / ".cache/pip")  # direct allowlisted subdir symlink attack!
+        os.symlink(self.outside / "dir", self.home / ".cache/thumbnails/escape-dir")
+
+        # 3. droidCache: cache wiped, databases preserved, symlink escape blocked
+        droid_cache_file = self.root / "var/lib/droidloom/data/data/com.example.app/cache/c.bin"
+        droid_db_file = self.root / "var/lib/droidloom/data/data/com.example.app/databases/app.db"
+        write_bytes(droid_cache_file, b"c" * 256)
+        write_bytes(droid_db_file, b"db-data")
+        (self.root / "var/lib/droidloom/data/data/com.evil.app").mkdir(parents=True)
+        os.symlink(self.outside / "dir", self.root / "var/lib/droidloom/data/data/com.evil.app/cache")
+
+        # 4. coredump + /tmp (>3d deleted, fresh kept)
+        cd_file = self.root / "var/lib/systemd/coredump/core.123"
+        old_tmp = self.root / "tmp/old-user-file.tmp"
+        new_tmp = self.root / "tmp/fresh-user-file.tmp"
+        write_bytes(cd_file, b"d" * 128)
+        write_bytes(old_tmp, b"o" * 64, age_days=5)
+        write_bytes(new_tmp, b"n" * 64, age_days=0.1)
+
+        # 5. nixGc in sandbox: protects active (gen 10) and booted (gen 9), removes old (gen 5)
+        prof_dir = self.root / "nix/var/nix/profiles"
+        prof_dir.mkdir(parents=True)
+        run_dir = self.root / "run"
+        run_dir.mkdir(parents=True)
+        for gen, age in ((5, 20), (9, 15), (10, 1)):
+            link = prof_dir / f"system-{gen}-link"
+            os.symlink(f"/nix/store/gen-{gen}", link)
+            ts = time.time() - age * 86400
+            os.utime(link, (ts, ts), follow_symlinks=False)
+        os.symlink("system-10-link", prof_dir / "system")
+        os.symlink("/nix/var/nix/profiles/system-10-link", run_dir / "current-system")
+        os.symlink("/nix/var/nix/profiles/system-9-link", run_dir / "booted-system")
+
+        # 6. downloads: explicit file deleted, unlisted kept
+        dl_del = self.home / "Downloads/old.zip"
+        dl_keep = self.home / "Downloads/keep.zip"
+        write_bytes(dl_del, b"z" * 300, age_days=40)
+        write_bytes(dl_keep, b"k" * 300, age_days=40)
+
+        rc, evs = run_cleanup(
+            [
+                "--items",
+                "trash,userCache,coredump,nixGc,droidCache,downloads",
+                "--nix-policy",
+                "7d",
+                "--download-files",
+                '["old.zip"]',
+                "--execute",
+                *self._sandbox_args(),
+            ]
+        )
+        self.assertEqual(rc, 0)
+        summary = evs[-1]
+        self.assertEqual(summary["event"], "summary")
+        self.assertEqual(summary["failed"], [])
+        self.assertGreater(summary["freedBytes"], 0)
+
+        # Verify expected deletions
+        self.assertFalse(trash_file.exists())
+        self.assertFalse(thumb_file.exists())
+        self.assertFalse(droid_cache_file.exists())
+        self.assertFalse(cd_file.exists())
+        self.assertFalse(old_tmp.exists())
+        self.assertFalse(dl_del.exists())
+        self.assertFalse((prof_dir / "system-5-link").is_symlink())
+
+        # Verify all protected / non-allowlisted / outside files survived!
+        self.assertTrue(keep_cache.exists())
+        self.assertTrue(droid_db_file.exists())
+        self.assertTrue(new_tmp.exists())
+        self.assertTrue(dl_keep.exists())
+        self.assertTrue((prof_dir / "system-9-link").is_symlink())
+        self.assertTrue((prof_dir / "system-10-link").is_symlink())
+        self.assertTrue(outside_file.exists())
+        self.assertEqual(outside_file.read_bytes(), b"TOP-SECRET")
+        self.assertTrue(outside_dir_file.exists())
+        self.assertEqual(outside_dir_file.read_bytes(), b"DO-NOT-DELETE")
+
+        # 7. Downloads symlink escape explicitly blocked with item_error
+        os.symlink(outside_file, self.home / "Downloads/evil.zip")
+        rc2, evs2 = run_cleanup(
+            [
+                "--items",
+                "downloads",
+                "--download-files",
+                '["evil.zip"]',
+                "--execute",
+                *self._sandbox_args(),
+            ]
+        )
+        self.assertEqual(rc2, 1)
+        self.assertTrue(any(e["event"] == "item_error" and e["id"] == "downloads" for e in evs2))
+        self.assertTrue(outside_file.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
