@@ -18,14 +18,17 @@ Column {
     signal openCleanupRequested()
     signal selectProcessRequested(int pid)
 
-    spacing: 12
+    readonly property bool isTabletContext: Profile.isTablet || Profile.isTabletDevice
+    readonly property var ui: SysmonAppModel.uiMetrics(isTabletContext)
 
-    readonly property bool _isWide: root.width >= 600
+    spacing: root.ui.sectionGap
+
+    readonly property bool _isWide: root.width >= (root.isTabletContext ? 760 : 600)
     readonly property int _kpiCols: root._isWide ? 4 : 2
-    readonly property int _kpiGap: 10
+    readonly property int _kpiGap: root.ui.sectionGap
     readonly property int _kpiCardWidth: Math.max(80, Math.floor((root.width - (root._kpiCols - 1) * root._kpiGap) / root._kpiCols))
-    readonly property int _chartCols: root.width >= 560 ? 2 : 1
-    readonly property int _chartGap: 10
+    readonly property int _chartCols: root.width >= (root.isTabletContext ? 680 : 560) ? 2 : 1
+    readonly property int _chartGap: root.ui.sectionGap
     readonly property int _chartCardWidth: Math.max(120, Math.floor((root.width - (root._chartCols - 1) * root._chartGap) / root._chartCols))
 
     readonly property int _cpuPct: root.service ? Math.max(0, Math.min(100, Math.round(Number(root.service.cpuPercent) || 0))) : 0
@@ -57,8 +60,9 @@ Column {
 
         // KPI 1: CPU
         ChamferSurface {
+            objectName: "sysmonOverviewKpiCpu"
             width: root._kpiCardWidth
-            implicitHeight: cpuKpiCol.implicitHeight + 20
+            implicitHeight: cpuKpiCol.implicitHeight + root.ui.cardPad * 2
             height: implicitHeight
             clip: true
             chamferTL: false
@@ -76,26 +80,27 @@ Column {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 10
-                spacing: 6
+                anchors.margins: root.ui.cardPad
+                spacing: root.isTabletContext ? 8 : 6
 
                 Text {
                     width: parent.width
                     text: Strings.t("sysmon.kpi.cpu", Config.locale).toUpperCase()
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.captionPx)
                     font.weight: Font.DemiBold
                     font.letterSpacing: 0.8
                     elide: Text.ElideRight
                 }
 
                 Text {
+                    objectName: "sysmonKpiValueText"
                     width: parent.width
                     text: root._cpuPct + "%"
                     color: root._cpuPct >= 85 ? Theme.dangerOxide : Theme.chalkText
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(20)
+                    font.pixelSize: Theme.px(root.ui.kpiPx)
                     font.weight: Font.Bold
                     font.features: ({ "tnum": 1 })
                     elide: Text.ElideRight
@@ -103,7 +108,7 @@ Column {
 
                 SegmentedMeter {
                     width: parent.width
-                    height: 6
+                    height: root.ui.meterH
                     segments: 10
                     gap: 2
                     value: root._cpuPct / 100.0
@@ -117,7 +122,7 @@ Column {
                     text: root._tempC > 0 ? (Math.round(root._tempC) + "°C") : "—"
                     color: root._tempC >= 80 ? Theme.dangerOxide : (root._tempC >= 65 ? Theme.sparkAmber : Theme.flintTextMuted)
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.captionPx)
                     font.features: ({ "tnum": 1 })
                     elide: Text.ElideRight
                 }
@@ -127,7 +132,7 @@ Column {
         // KPI 2: Memory + ZRAM
         ChamferSurface {
             width: root._kpiCardWidth
-            implicitHeight: memKpiCol.implicitHeight + 20
+            implicitHeight: memKpiCol.implicitHeight + root.ui.cardPad * 2
             height: implicitHeight
             clip: true
             chamferTL: false
@@ -145,15 +150,15 @@ Column {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 10
-                spacing: 6
+                anchors.margins: root.ui.cardPad
+                spacing: root.isTabletContext ? 8 : 6
 
                 Text {
                     width: parent.width
                     text: Strings.t("sysmon.kpi.memory", Config.locale).toUpperCase()
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.captionPx)
                     font.weight: Font.DemiBold
                     font.letterSpacing: 0.8
                     elide: Text.ElideRight
@@ -164,7 +169,7 @@ Column {
                     text: root._memPct + "%"
                     color: root._memPct >= 88 ? Theme.dangerOxide : Theme.chalkText
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(20)
+                    font.pixelSize: Theme.px(root.ui.kpiPx)
                     font.weight: Font.Bold
                     font.features: ({ "tnum": 1 })
                     elide: Text.ElideRight
@@ -172,7 +177,7 @@ Column {
 
                 SegmentedMeter {
                     width: parent.width
-                    height: 6
+                    height: root.ui.meterH
                     segments: 10
                     gap: 2
                     value: root._memPct / 100.0
@@ -187,7 +192,7 @@ Column {
                         + (root._zramUsed > 0 ? (" · Z " + SysmonAppModel.formatCompactBytes(root._zramUsed)) : "")
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.captionPx)
                     font.features: ({ "tnum": 1 })
                     elide: Text.ElideRight
                 }
@@ -197,7 +202,7 @@ Column {
         // KPI 3: GPU
         ChamferSurface {
             width: root._kpiCardWidth
-            implicitHeight: gpuKpiCol.implicitHeight + 20
+            implicitHeight: gpuKpiCol.implicitHeight + root.ui.cardPad * 2
             height: implicitHeight
             clip: true
             chamferTL: false
@@ -215,15 +220,15 @@ Column {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 10
-                spacing: 6
+                anchors.margins: root.ui.cardPad
+                spacing: root.isTabletContext ? 8 : 6
 
                 Text {
                     width: parent.width
                     text: Strings.t("sysmon.kpi.gpu", Config.locale).toUpperCase()
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.captionPx)
                     font.weight: Font.DemiBold
                     font.letterSpacing: 0.8
                     elide: Text.ElideRight
@@ -234,7 +239,7 @@ Column {
                     text: root._gpuAvail ? (root._gpuPct + "%") : "—"
                     color: root._gpuAvail ? Theme.chalkText : Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(20)
+                    font.pixelSize: Theme.px(root.ui.kpiPx)
                     font.weight: Font.Bold
                     font.features: ({ "tnum": 1 })
                     elide: Text.ElideRight
@@ -242,7 +247,7 @@ Column {
 
                 SegmentedMeter {
                     width: parent.width
-                    height: 6
+                    height: root.ui.meterH
                     segments: 10
                     gap: 2
                     value: root._gpuAvail ? (root._gpuPct / 100.0) : 0
@@ -259,7 +264,7 @@ Column {
                         : Strings.t("sysmon.kpi.unavailable", Config.locale)
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.captionPx)
                     font.features: ({ "tnum": 1 })
                     elide: Text.ElideRight
                 }
@@ -269,7 +274,7 @@ Column {
         // KPI 4: Storage
         ChamferSurface {
             width: root._kpiCardWidth
-            implicitHeight: storKpiCol.implicitHeight + 20
+            implicitHeight: storKpiCol.implicitHeight + root.ui.cardPad * 2
             height: implicitHeight
             clip: true
             chamferTL: false
@@ -287,15 +292,15 @@ Column {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 10
-                spacing: 6
+                anchors.margins: root.ui.cardPad
+                spacing: root.isTabletContext ? 8 : 6
 
                 Text {
                     width: parent.width
                     text: Strings.t("sysmon.kpi.storage", Config.locale).toUpperCase()
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.captionPx)
                     font.weight: Font.DemiBold
                     font.letterSpacing: 0.8
                     elide: Text.ElideRight
@@ -306,7 +311,7 @@ Column {
                     text: root._storagePct + "%"
                     color: root._storagePct >= 90 ? Theme.dangerOxide : (root._storagePct >= 75 ? Theme.sparkAmber : Theme.chalkText)
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(20)
+                    font.pixelSize: Theme.px(root.ui.kpiPx)
                     font.weight: Font.Bold
                     font.features: ({ "tnum": 1 })
                     elide: Text.ElideRight
@@ -314,7 +319,7 @@ Column {
 
                 SegmentedMeter {
                     width: parent.width
-                    height: 6
+                    height: root.ui.meterH
                     segments: 10
                     gap: 2
                     value: root._storagePct / 100.0
@@ -328,7 +333,7 @@ Column {
                     text: SysmonAppModel.formatCompactBytes(Number(root._rootFs.availableBytes) || 0) + " free"
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.captionPx)
                     font.features: ({ "tnum": 1 })
                     elide: Text.ElideRight
                 }
@@ -342,7 +347,7 @@ Column {
         objectName: "sysmonOverviewCleanupBanner"
         visible: root._showCleanupBanner
         width: parent.width
-        implicitHeight: bannerFlow.implicitHeight + 20
+        implicitHeight: bannerFlow.implicitHeight + root.ui.cardPad * 2
         height: visible ? implicitHeight : 0
         clip: true
         chamferTL: false
@@ -361,17 +366,17 @@ Column {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 10
-            spacing: 8
+            anchors.margins: root.ui.cardPad
+            spacing: 10
 
             Text {
-                width: Math.max(80, bannerFlow.width >= 360 ? (bannerFlow.width - openCleanupBtn.implicitWidth - 12) : bannerFlow.width)
+                width: Math.max(80, bannerFlow.width >= (root.isTabletContext ? 460 : 360) ? (bannerFlow.width - openCleanupBtn.implicitWidth - 14) : bannerFlow.width)
                 text: Strings.t("sysmon.overview.cleanupBanner", Config.locale, {
                     size: SysmonAppModel.formatBytes(root._reclaimBytes)
                 })
                 color: Theme.chalkText
                 font.family: Theme.fontSans
-                font.pixelSize: Theme.px(12)
+                font.pixelSize: Theme.px(root.ui.titlePx)
                 font.weight: Font.DemiBold
                 wrapMode: Text.Wrap
             }
@@ -380,14 +385,15 @@ Column {
                 id: openCleanupBtn
                 objectName: "sysmonOverviewOpenCleanupBtn"
                 maxWidth: Math.max(80, bannerFlow.width)
+                height: Math.max(root.ui.controlH, implicitHeight)
                 text: Strings.t("sysmon.overview.openCleanup", Config.locale)
                 uppercase: false
                 active: true
                 showCornerNotch: true
                 clickable: true
-                fontPixelSize: Theme.px(11)
-                horizontalPadding: 10
-                verticalPadding: Profile.isTablet ? 10 : 5
+                fontPixelSize: Theme.px(root.ui.bodyPx)
+                horizontalPadding: root.ui.badgePadH
+                verticalPadding: root.ui.badgePadV
                 activeFillColor: Theme.sparkAmber
                 activeTextColor: Theme.inkOnChalk
                 borderColor: Theme.sparkAmber
@@ -406,7 +412,7 @@ Column {
         // Chart A: CPU & Thermal
         ChamferSurface {
             width: root._chartCardWidth
-            implicitHeight: cpuChartCol.implicitHeight + 20
+            implicitHeight: cpuChartCol.implicitHeight + root.ui.cardPad * 2
             height: implicitHeight
             clip: true
             chamferTL: false
@@ -424,7 +430,7 @@ Column {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 10
+                anchors.margins: root.ui.cardPad
                 spacing: 8
 
                 Text {
@@ -432,7 +438,7 @@ Column {
                     text: Strings.t("sysmon.overview.cpuThermalChart", Config.locale).toUpperCase()
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.sectionPx)
                     font.weight: Font.DemiBold
                     font.letterSpacing: 0.8
                     elide: Text.ElideRight
@@ -440,7 +446,7 @@ Column {
 
                 SysmonChart {
                     width: parent.width
-                    height: 118
+                    height: root.ui.chartH
                     series: root.service ? root.service.cpuHistory : []
                     secondarySeries: root.service ? root.service.tempHistory : []
                     minValue: 0
@@ -459,7 +465,7 @@ Column {
         // Chart B: Battery & Power (or Memory history on desktops without battery)
         ChamferSurface {
             width: root._chartCardWidth
-            implicitHeight: pwrChartCol.implicitHeight + 20
+            implicitHeight: pwrChartCol.implicitHeight + root.ui.cardPad * 2
             height: implicitHeight
             clip: true
             chamferTL: false
@@ -479,7 +485,7 @@ Column {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 10
+                anchors.margins: root.ui.cardPad
                 spacing: 8
 
                 Text {
@@ -489,7 +495,7 @@ Column {
                         : Strings.t("sysmon.kpi.memory", Config.locale) + " (60s)").toUpperCase()
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.sectionPx)
                     font.weight: Font.DemiBold
                     font.letterSpacing: 0.8
                     elide: Text.ElideRight
@@ -497,7 +503,7 @@ Column {
 
                 SysmonChart {
                     width: parent.width
-                    height: 118
+                    height: root.ui.chartH
                     series: parent.parent.hasBat
                         ? (root.service ? root.service.batteryPowerHistory : [])
                         : (root.service ? root.service.memHistory : [])
@@ -519,7 +525,7 @@ Column {
     // 4. Top Consumers Card
     ChamferSurface {
         width: parent.width
-        implicitHeight: topCol.implicitHeight + 20
+        implicitHeight: topCol.implicitHeight + root.ui.cardPad * 2
         height: implicitHeight
         clip: true
         chamferTL: false
@@ -537,7 +543,7 @@ Column {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 10
+            anchors.margins: root.ui.cardPad
             spacing: 6
 
             Text {
@@ -545,7 +551,7 @@ Column {
                 text: Strings.t("sysmon.overview.topConsumers", Config.locale).toUpperCase()
                 color: Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(10)
+                font.pixelSize: Theme.px(root.ui.sectionPx)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.8
                 elide: Text.ElideRight
@@ -557,7 +563,7 @@ Column {
                 text: Strings.t("sysmon.processes.empty", Config.locale)
                 color: Theme.flintTextMuted
                 font.family: Theme.fontSans
-                font.pixelSize: Theme.px(12)
+                font.pixelSize: Theme.px(root.ui.bodyPx)
                 elide: Text.ElideRight
             }
 
@@ -569,7 +575,7 @@ Column {
                     required property var modelData
                     required property int index
                     width: topCol.width
-                    height: Profile.isTablet ? 44 : 32
+                    height: root.ui.rowH
                     radius: 0
                     color: topTap.pressed
                         ? Theme.surfacePress
@@ -578,6 +584,8 @@ Column {
 
                     readonly property real _cpuVal: Number(topRow.modelData.cpuPercent) || 0
                     readonly property real _rssVal: Number(topRow.modelData.rssBytes) || 0
+                    readonly property int _cpuW: root.isTabletContext ? 68 : 48
+                    readonly property int _rssW: root.isTabletContext ? 82 : 68
 
                     Row {
                         anchors.fill: parent
@@ -587,35 +595,35 @@ Column {
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(40, parent.width - 132)
+                            width: Math.max(40, parent.width - topRow._cpuW - topRow._rssW - 16)
                             text: String(topRow.modelData.name || "—")
                             color: Theme.chalkText
                             font.family: Theme.fontSans
-                            font.pixelSize: Theme.px(12)
+                            font.pixelSize: Theme.px(root.ui.bodyPx)
                             font.weight: Font.Medium
                             elide: Text.ElideRight
                         }
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 48
+                            width: topRow._cpuW
                             horizontalAlignment: Text.AlignRight
                             text: topRow._cpuVal.toFixed(1) + "%"
                             color: topRow._cpuVal >= 50 ? Theme.sparkAmber : Theme.chalkText
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(11)
+                            font.pixelSize: Theme.px(root.ui.bodyPx)
                             font.features: ({ "tnum": 1 })
                             elide: Text.ElideRight
                         }
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 68
+                            width: topRow._rssW
                             horizontalAlignment: Text.AlignRight
                             text: SysmonAppModel.formatCompactBytes(topRow._rssVal)
                             color: Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(11)
+                            font.pixelSize: Theme.px(root.ui.bodyPx)
                             font.features: ({ "tnum": 1 })
                             elide: Text.ElideRight
                         }

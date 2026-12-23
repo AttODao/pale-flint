@@ -255,15 +255,24 @@ Item {
         function test_allWidthsAllTabsZeroOverflowAndSearchStrictlyProcessesOnly() {
             const widths = [340, 520, 600, 860, 1080];
             const tabs = ["overview", "resources", "processes", "storage", "cleanup"];
-            const tabletModes = [false, true];
+            const profiles = [
+                { label: "desktop", isTab: false, fontScale: 1.0 },
+                { label: "tablet", isTab: true, fontScale: 1.0 },
+                { label: "tablet-1.2x", isTab: true, fontScale: 1.2 }
+            ];
             const cleanupPhases = ["idle", "confirm", "done"];
             const violations = [];
+            const measured = {};
 
             const origHardware = Profile.hardwareInputAttached;
             try {
-                for (let tm = 0; tm < tabletModes.length; tm++) {
-                    const isTab = tabletModes[tm];
-                    Config.loadConfigObject({ profile: isTab ? "tablet" : "desktop" });
+                for (let pm = 0; pm < profiles.length; pm++) {
+                    const prof = profiles[pm];
+                    const isTab = prof.isTab;
+                    Config.loadConfigObject({
+                        profile: isTab ? "tablet" : "desktop",
+                        theme: { fontScale: prof.fontScale }
+                    });
                     Profile.hardwareInputAttached = !isTab;
                     wait(10);
                     compare(Profile.isTablet, isTab, "Profile.isTablet should match " + isTab);
@@ -284,7 +293,7 @@ Item {
                                 sysmonView.drilldownShowingDetail = true;
                                 wait(20);
 
-                                const ctxLabel = (isTab ? "tablet" : "desktop") + "@" + w + "px/" + tab + "/" + phases[pi];
+                                const ctxLabel = prof.label + "@" + w + "px/" + tab + "/" + phases[pi];
 
                                 // Owner binding rule: search input visible ONLY in Processes tab!
                                 const searchInput = _findByObjectName(sysmonView, "sysmonProcessSearchInput");
@@ -302,12 +311,24 @@ Item {
                                 verify(_findByObjectName(topBar, "sysmonProcessSearchInput") === null,
                                     ctxLabel + ": topBar must NEVER contain search input");
 
+                                if (w === 1080 && tab === "overview" && pi === 0) {
+                                    const navOverview = _findByObjectName(sysmonView, "sysmonNav_overview");
+                                    const kpiText = _findByObjectName(sysmonView, "sysmonKpiValueText");
+                                    verify(navOverview !== null, ctxLabel + ": sysmonNav_overview must exist");
+                                    verify(kpiText !== null, ctxLabel + ": sysmonKpiValueText must exist");
+                                    measured[prof.label] = {
+                                        topBarH: topBar.height,
+                                        navRowH: navOverview.height,
+                                        kpiPx: kpiText.font.pixelSize
+                                    };
+                                }
+
                                 // Back button width must be bounded without binding loops in drilldown mode
                                 const backBtn = _findByObjectName(topBar, "sysmonBackBtn");
                                 verify(backBtn !== null, ctxLabel + ": sysmonBackBtn must exist");
                                 if (sysmonView.paneMode === "drilldown") {
                                     verify(backBtn.visible, ctxLabel + ": sysmonBackBtn must be visible in drilldown detail");
-                                    verify(backBtn.width >= (isTab ? 76 : 64) && backBtn.width <= 110,
+                                    verify(backBtn.width >= (isTab ? 88 : 64) && backBtn.width <= 132,
                                         ctxLabel + ": sysmonBackBtn.width out of bounds: " + backBtn.width);
                                 } else {
                                     compare(backBtn.width, 0, ctxLabel + ": sysmonBackBtn.width must be 0 outside drilldown");
@@ -322,6 +343,15 @@ Item {
                 Profile.hardwareInputAttached = origHardware;
                 Config.resetToDefaults();
             }
+
+            verify(measured["tablet"].topBarH > measured["desktop"].topBarH,
+                "tablet topBar height must be strictly larger than desktop");
+            verify(measured["tablet"].navRowH > measured["desktop"].navRowH,
+                "tablet nav row height must be strictly larger than desktop");
+            verify(measured["tablet"].kpiPx > measured["desktop"].kpiPx,
+                "tablet KPI font.pixelSize must be strictly larger than desktop");
+            verify(measured["tablet-1.2x"].kpiPx > measured["tablet"].kpiPx,
+                "tablet 1.2x KPI font.pixelSize must scale above 1.0x");
 
             if (violations.length > 0) {
                 fail("Layout bounds violations (" + violations.length + "):\n" + violations.slice(0, 15).join("\n"));

@@ -45,6 +45,61 @@ function resolvePaneMode(width) {
     return "sidebar";
 }
 
+function uiMetrics(isTablet) {
+    if (Boolean(isTablet)) {
+        return {
+            captionPx: 12,
+            bodyPx: 14,
+            titlePx: 15,
+            sectionPx: 13,
+            headingPx: 22,
+            kpiPx: 28,
+            iconPx: 19,
+            monoSmallPx: 12,
+            topbarH: 56,
+            sidebarW: 268,
+            railW: 68,
+            navRowH: 56,
+            controlH: 48,
+            rowH: 56,
+            chartH: 172,
+            meterH: 10,
+            stackedBarH: 22,
+            checkboxSize: 24,
+            cardPad: 16,
+            sectionGap: 14,
+            detailMargin: 18,
+            badgePadH: 14,
+            badgePadV: 10
+        };
+    }
+    return {
+        captionPx: 10,
+        bodyPx: 12,
+        titlePx: 13,
+        sectionPx: 11,
+        headingPx: 18,
+        kpiPx: 20,
+        iconPx: 15,
+        monoSmallPx: 10,
+        topbarH: 38,
+        sidebarW: 226,
+        railW: 56,
+        navRowH: 38,
+        controlH: 34,
+        rowH: 40,
+        chartH: 132,
+        meterH: 6,
+        stackedBarH: 14,
+        checkboxSize: 18,
+        cardPad: 10,
+        sectionGap: 10,
+        detailMargin: 14,
+        badgePadH: 8,
+        badgePadV: 4
+    };
+}
+
 function computeCpuDelta(prevSample, curSample) {
     if (!prevSample || typeof prevSample !== "object" || !curSample || typeof curSample !== "object") {
         return 0;

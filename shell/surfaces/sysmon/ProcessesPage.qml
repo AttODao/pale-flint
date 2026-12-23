@@ -21,7 +21,17 @@ Column {
     property int selectedPid: -1
     property bool _confirmSigkill: false
 
-    spacing: 10
+    readonly property bool isTabletContext: Profile.isTablet || Profile.isTabletDevice
+    readonly property var ui: SysmonAppModel.uiMetrics(isTabletContext)
+    readonly property bool _showPidCol: root.width >= (root.isTabletContext ? 580 : 480)
+    readonly property int _pidColW: root.isTabletContext ? 68 : 56
+    readonly property int _cpuColW: root.isTabletContext ? 66 : 52
+    readonly property int _memColW: root.isTabletContext ? 74 : 60
+    readonly property int _fixedColsReserve: root._showPidCol
+        ? (root._pidColW + root._cpuColW + root._memColW + 18)
+        : (root._cpuColW + root._memColW + 12)
+
+    spacing: root.ui.sectionGap
 
     function focusSearch() {
         searchInput.forceActiveFocus();
@@ -77,7 +87,7 @@ Column {
     RecessedWell {
         id: searchWell
         width: parent.width
-        height: Profile.isTablet ? 48 : 34
+        height: root.ui.controlH
         fillColor: Theme.flintWell
         topBorderColor: searchInput.activeFocus ? Theme.sparkAmber : Theme.wellBorder
         bottomBorderColor: searchInput.activeFocus ? Theme.sparkAmber : Theme.wellCatchlight
@@ -85,19 +95,19 @@ Column {
 
         Text {
             anchors.left: parent.left
-            anchors.leftMargin: 10
+            anchors.leftMargin: root.isTabletContext ? 12 : 10
             anchors.verticalCenter: parent.verticalCenter
             text: "󰍉"
             color: searchInput.activeFocus ? Theme.sparkAmber : Theme.flintTextMuted
             font.family: Theme.fontMono
-            font.pixelSize: Theme.px(14)
+            font.pixelSize: Theme.px(root.ui.iconPx)
         }
 
         TextInput {
             id: searchInput
             objectName: "sysmonProcessSearchInput"
             anchors.left: parent.left
-            anchors.leftMargin: 30
+            anchors.leftMargin: root.isTabletContext ? 38 : 30
             anchors.right: clearSearchBtn.visible ? clearSearchBtn.left : parent.right
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
@@ -105,7 +115,7 @@ Column {
             selectionColor: Theme.sparkAmber
             selectedTextColor: Theme.inkOnChalk
             font.family: Theme.fontSans
-            font.pixelSize: Theme.px(13)
+            font.pixelSize: Theme.px(root.ui.titlePx)
             clip: true
             Accessible.role: Accessible.EditableText
             Accessible.name: Strings.t("sysmon.processes.searchAria", Config.locale)
@@ -118,7 +128,7 @@ Column {
                 text: Strings.t("sysmon.processes.searchPlaceholder", Config.locale)
                 color: Theme.flintTextMuted
                 font.family: Theme.fontSans
-                font.pixelSize: Theme.px(12)
+                font.pixelSize: Theme.px(root.ui.bodyPx)
                 elide: Text.ElideRight
             }
         }
@@ -128,7 +138,7 @@ Column {
             visible: searchInput.text.length > 0
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            width: Profile.isTablet ? 48 : 30
+            width: root.ui.controlH
             height: parent.height
 
             Text {
@@ -136,7 +146,7 @@ Column {
                 text: "󰅖"
                 color: Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(13)
+                font.pixelSize: Theme.px(root.ui.titlePx)
             }
 
             TapHandler {
@@ -150,7 +160,7 @@ Column {
     Flow {
         id: chipFlow
         width: parent.width
-        spacing: 6
+        spacing: root.isTabletContext ? 8 : 6
 
         Repeater {
             model: [
@@ -164,13 +174,14 @@ Column {
                 id: kindChip
                 required property var modelData
                 maxWidth: Math.max(60, chipFlow.width)
+                height: Math.max(root.ui.controlH, implicitHeight)
                 text: Strings.t(kindChip.modelData.key, Config.locale)
                 uppercase: false
                 active: root.kindFilter === kindChip.modelData.id
                 clickable: true
-                fontPixelSize: Theme.px(11)
-                horizontalPadding: 9
-                verticalPadding: Profile.isTablet ? 10 : 4
+                fontPixelSize: Theme.px(root.ui.bodyPx)
+                horizontalPadding: root.ui.badgePadH
+                verticalPadding: root.ui.badgePadV
                 onClicked: root.kindFilter = kindChip.modelData.id
             }
         }
@@ -186,13 +197,14 @@ Column {
                 id: sortChip
                 required property var modelData
                 maxWidth: Math.max(60, chipFlow.width)
+                height: Math.max(root.ui.controlH, implicitHeight)
                 text: Strings.t(sortChip.modelData.key, Config.locale)
                 uppercase: false
                 active: root.sortBy === sortChip.modelData.id
                 clickable: true
-                fontPixelSize: Theme.px(11)
-                horizontalPadding: 9
-                verticalPadding: Profile.isTablet ? 10 : 4
+                fontPixelSize: Theme.px(root.ui.bodyPx)
+                horizontalPadding: root.ui.badgePadH
+                verticalPadding: root.ui.badgePadV
                 activeFillColor: Theme.sparkAmber
                 activeTextColor: Theme.inkOnChalk
                 borderColor: active ? Theme.sparkAmber : Theme.controlBorder
@@ -207,7 +219,7 @@ Column {
         objectName: "sysmonProcessInspector"
         visible: root._selectedProc !== null
         width: parent.width
-        implicitHeight: inspCol.implicitHeight + 20
+        implicitHeight: inspCol.implicitHeight + root.ui.cardPad * 2
         height: visible ? implicitHeight : 0
         clip: true
         chamferTL: false
@@ -225,33 +237,33 @@ Column {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 10
-            spacing: 6
+            anchors.margins: root.ui.cardPad
+            spacing: root.isTabletContext ? 8 : 6
 
             Row {
                 width: parent.width
                 spacing: 8
 
                 Text {
-                    width: Math.max(60, parent.width - 90)
+                    width: Math.max(60, parent.width - (root.isTabletContext ? 104 : 90))
                     text: root._selectedProc
                         ? (String(root._selectedProc.name || "—") + "  [PID " + Number(root._selectedProc.pid) + "]")
                         : ""
                     color: Theme.chalkText
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(12)
+                    font.pixelSize: Theme.px(root.ui.titlePx)
                     font.weight: Font.Bold
                     font.features: ({ "tnum": 1 })
                     elide: Text.ElideRight
                 }
 
                 Text {
-                    width: 82
+                    width: root.isTabletContext ? 96 : 82
                     horizontalAlignment: Text.AlignRight
                     text: root._selectedProc ? String(root._selectedProc.kind || "system").toUpperCase() : ""
                     color: Theme.sparkAmber
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.captionPx)
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
@@ -263,7 +275,7 @@ Column {
                 text: "unit: " + (root._selectedProc ? String(root._selectedProc.unit || "") : "")
                 color: Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(10)
+                font.pixelSize: Theme.px(root.ui.monoSmallPx)
                 elide: Text.ElideRight
             }
 
@@ -272,7 +284,7 @@ Column {
                 text: root._selectedProc ? String(root._selectedProc.cmdline || root._selectedProc.name || "—") : ""
                 color: Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(10)
+                font.pixelSize: Theme.px(root.ui.monoSmallPx)
                 wrapMode: Text.WrapAnywhere
                 maximumLineCount: 2
                 elide: Text.ElideRight
@@ -285,12 +297,13 @@ Column {
                 InlayBadge {
                     visible: !root._canSignalSelected
                     maxWidth: Math.max(80, inspCol.width)
+                    height: Math.max(root.ui.controlH, implicitHeight)
                     text: Strings.t("sysmon.processes.protected", Config.locale)
                     uppercase: false
                     active: false
-                    fontPixelSize: Theme.px(11)
-                    horizontalPadding: 8
-                    verticalPadding: 4
+                    fontPixelSize: Theme.px(root.ui.bodyPx)
+                    horizontalPadding: root.ui.badgePadH
+                    verticalPadding: root.ui.badgePadV
                     inactiveFillColor: Theme.flintWell
                     inactiveTextColor: Theme.flintTextMuted
                     borderColor: Theme.hairlineOuter
@@ -300,13 +313,14 @@ Column {
                     objectName: "sysmonSendSigtermBtn"
                     visible: root._canSignalSelected
                     maxWidth: Math.max(80, inspCol.width)
+                    height: Math.max(root.ui.controlH, implicitHeight)
                     text: Strings.t("sysmon.processes.sendSigterm", Config.locale)
                     uppercase: false
                     active: false
                     clickable: true
-                    fontPixelSize: Theme.px(11)
-                    horizontalPadding: 10
-                    verticalPadding: Profile.isTablet ? 10 : 5
+                    fontPixelSize: Theme.px(root.ui.bodyPx)
+                    horizontalPadding: root.ui.badgePadH
+                    verticalPadding: root.ui.badgePadV
                     inactiveFillColor: Theme.flintWell
                     inactiveTextColor: Theme.sparkAmber
                     borderColor: Theme.sparkDim
@@ -321,15 +335,16 @@ Column {
                     objectName: "sysmonSendSigkillBtn"
                     visible: root._canSignalSelected
                     maxWidth: Math.max(80, inspCol.width)
+                    height: Math.max(root.ui.controlH, implicitHeight)
                     text: root._confirmSigkill
                         ? Strings.t("sysmon.processes.confirmSigkill", Config.locale)
                         : Strings.t("sysmon.processes.sendSigkill", Config.locale)
                     uppercase: false
                     active: false
                     clickable: true
-                    fontPixelSize: Theme.px(11)
-                    horizontalPadding: 10
-                    verticalPadding: Profile.isTablet ? 10 : 5
+                    fontPixelSize: Theme.px(root.ui.bodyPx)
+                    horizontalPadding: root.ui.badgePadH
+                    verticalPadding: root.ui.badgePadV
                     inactiveFillColor: root._confirmSigkill ? Theme.dangerFill : Theme.flintWell
                     inactiveTextColor: root._confirmSigkill ? Theme.dangerFg : Theme.dangerOxide
                     borderColor: Theme.dangerOxide
@@ -353,7 +368,7 @@ Column {
     // 4. Process List Card
     ChamferSurface {
         width: parent.width
-        implicitHeight: listCol.implicitHeight + 16
+        implicitHeight: listCol.implicitHeight + (root.isTabletContext ? 24 : 16)
         height: implicitHeight
         clip: true
         chamferTL: false
@@ -371,70 +386,73 @@ Column {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 8
+            anchors.margins: root.isTabletContext ? 12 : 8
             spacing: 2
 
             // Header row
             Row {
                 width: parent.width
-                height: 22
+                height: root.isTabletContext ? 32 : 24
                 spacing: 6
 
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.max(40, parent.width - (root.width >= 480 ? 186 : 124))
+                    width: Math.max(40, parent.width - root._fixedColsReserve)
                     text: "PROCESS"
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.captionPx)
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
 
                 Text {
-                    visible: root.width >= 480
+                    visible: root._showPidCol
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 56
+                    width: root._pidColW
                     horizontalAlignment: Text.AlignRight
                     text: "PID"
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.captionPx)
                     font.weight: Font.DemiBold
+                    elide: Text.ElideRight
                 }
 
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 52
+                    width: root._cpuColW
                     horizontalAlignment: Text.AlignRight
                     text: "CPU"
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.captionPx)
                     font.weight: Font.DemiBold
+                    elide: Text.ElideRight
                 }
 
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 60
+                    width: root._memColW
                     horizontalAlignment: Text.AlignRight
                     text: "MEM"
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.captionPx)
                     font.weight: Font.DemiBold
+                    elide: Text.ElideRight
                 }
             }
 
             Text {
                 visible: root._filteredProcesses.length === 0
                 width: parent.width
-                height: 36
+                height: root.ui.rowH
                 verticalAlignment: Text.AlignVCenter
                 text: Strings.t("sysmon.processes.empty", Config.locale)
                 color: Theme.flintTextMuted
                 font.family: Theme.fontSans
-                font.pixelSize: Theme.px(12)
+                font.pixelSize: Theme.px(root.ui.bodyPx)
                 elide: Text.ElideRight
             }
 
@@ -449,7 +467,7 @@ Column {
                     readonly property real cpuVal: Number(procRow.modelData.cpuPercent) || 0
 
                     width: listCol.width
-                    height: Profile.isTablet ? 44 : 32
+                    height: root.ui.rowH
                     radius: 0
                     clip: true
                     color: isSelected
@@ -466,47 +484,50 @@ Column {
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(40, parent.width - (root.width >= 480 ? 186 : 124))
+                            width: Math.max(40, parent.width - root._fixedColsReserve)
                             text: String(procRow.modelData.name || "—")
                             color: Theme.chalkText
                             font.family: Theme.fontSans
-                            font.pixelSize: Theme.px(12)
+                            font.pixelSize: Theme.px(root.ui.titlePx)
                             font.weight: procRow.isSelected ? Font.DemiBold : Font.Normal
                             elide: Text.ElideRight
                         }
 
                         Text {
-                            visible: root.width >= 480
+                            visible: root._showPidCol
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 56
+                            width: root._pidColW
                             horizontalAlignment: Text.AlignRight
                             text: String(Number(procRow.modelData.pid) || 0)
                             color: Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(10)
+                            font.pixelSize: Theme.px(root.ui.monoSmallPx)
                             font.features: ({ "tnum": 1 })
+                            elide: Text.ElideRight
                         }
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 52
+                            width: root._cpuColW
                             horizontalAlignment: Text.AlignRight
                             text: procRow.cpuVal.toFixed(1) + "%"
                             color: procRow.cpuVal >= 50 ? Theme.sparkAmber : Theme.chalkText
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(11)
+                            font.pixelSize: Theme.px(root.ui.bodyPx)
                             font.features: ({ "tnum": 1 })
+                            elide: Text.ElideRight
                         }
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 60
+                            width: root._memColW
                             horizontalAlignment: Text.AlignRight
                             text: SysmonAppModel.formatCompactBytes(Number(procRow.modelData.rssBytes) || 0)
                             color: Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(11)
+                            font.pixelSize: Theme.px(root.ui.bodyPx)
                             font.features: ({ "tnum": 1 })
+                            elide: Text.ElideRight
                         }
                     }
 

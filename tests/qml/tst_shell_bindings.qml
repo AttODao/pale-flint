@@ -1379,6 +1379,27 @@ TestCase {
         verify(sysmonEntry.indexOf("FloatingWindow") >= 0, "shell/sysmon.qml must host FloatingWindow");
         verify(sysmonEntry.indexOf("Qt.quit()") >= 0, "shell/sysmon.qml must call Qt.quit() on close");
         verify(sysmonEntry.indexOf("target: \"sysmon\"") >= 0, "shell/sysmon.qml must expose IpcHandler target \"sysmon\"");
+        verify(sysmonEntry.indexOf("Config.homeDir") >= 0, "shell/sysmon.qml must initialize Config.homeDir");
+        verify(sysmonEntry.indexOf("Config.systemLocale") >= 0, "shell/sysmon.qml must initialize Config.systemLocale");
+        verify(sysmonEntry.indexOf("Config.configurePaths(") >= 0, "shell/sysmon.qml must call Config.configurePaths(...)");
+        verify(sysmonEntry.indexOf("FileView") >= 0 && sysmonEntry.indexOf("Config.reload()") >= 0,
+               "shell/sysmon.qml must watch config/state files with FileView and call Config.reload()");
+
+        const sysmonSurfaceFiles = [
+            "../../shell/surfaces/sysmon/SysmonChart.qml",
+            "../../shell/surfaces/sysmon/SysmonAppView.qml",
+            "../../shell/surfaces/sysmon/OverviewPage.qml",
+            "../../shell/surfaces/sysmon/ResourcesPage.qml",
+            "../../shell/surfaces/sysmon/ProcessesPage.qml",
+            "../../shell/surfaces/sysmon/StoragePage.qml",
+            "../../shell/surfaces/sysmon/CleanupPage.qml"
+        ];
+        for (let si = 0; si < sysmonSurfaceFiles.length; si++) {
+            const sPath = sysmonSurfaceFiles[si];
+            const sSrc = _readRelativeFile(sPath);
+            verify(sSrc.indexOf("SysmonAppModel.uiMetrics(") >= 0,
+                   sPath + " must wire SysmonAppModel.uiMetrics(...) for tablet/desktop scaling");
+        }
 
         const sysmonFiles = [
             "../../shell/sysmon.qml",

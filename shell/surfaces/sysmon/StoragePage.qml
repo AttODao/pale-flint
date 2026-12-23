@@ -17,7 +17,10 @@ Column {
 
     signal openCleanupRequested()
 
-    spacing: 12
+    readonly property bool isTabletContext: Profile.isTablet || Profile.isTabletDevice
+    readonly property var ui: SysmonAppModel.uiMetrics(isTabletContext)
+
+    spacing: root.ui.sectionGap
 
     readonly property var _mounts: root.service ? ListUtil.toArray(root.service.mounts) : []
     readonly property var _cats: (root.service && root.service.storageCategories) ? root.service.storageCategories : ({})
@@ -63,15 +66,16 @@ Column {
         InlayBadge {
             objectName: "sysmonStorageOpenCleanupBtn"
             maxWidth: Math.max(80, actionFlow.width)
+            height: Math.max(root.ui.controlH, implicitHeight)
             text: Strings.t("sysmon.overview.openCleanup", Config.locale)
                 + (root._reclaimBytes > 0 ? (" (" + SysmonAppModel.formatBytes(root._reclaimBytes) + ")") : "")
             uppercase: false
             active: true
             showCornerNotch: true
             clickable: true
-            fontPixelSize: Theme.px(11)
-            horizontalPadding: 10
-            verticalPadding: Profile.isTablet ? 10 : 5
+            fontPixelSize: Theme.px(root.ui.bodyPx)
+            horizontalPadding: root.ui.badgePadH
+            verticalPadding: root.ui.badgePadV
             activeFillColor: Theme.sparkAmber
             activeTextColor: Theme.inkOnChalk
             borderColor: Theme.sparkAmber
@@ -81,14 +85,15 @@ Column {
         InlayBadge {
             objectName: "sysmonStorageRescanBtn"
             maxWidth: Math.max(80, actionFlow.width)
+            height: Math.max(root.ui.controlH, implicitHeight)
             text: Strings.t("sysmon.refresh", Config.locale)
             uppercase: false
             active: false
             clickable: !(root.service && root.service.storageScanning)
             enabled: !(root.service && root.service.storageScanning)
-            fontPixelSize: Theme.px(11)
-            horizontalPadding: 10
-            verticalPadding: Profile.isTablet ? 10 : 5
+            fontPixelSize: Theme.px(root.ui.bodyPx)
+            horizontalPadding: root.ui.badgePadH
+            verticalPadding: root.ui.badgePadV
             onClicked: {
                 if (root.service && typeof root.service.scanStorage === "function") {
                     root.service.scanStorage();
@@ -100,7 +105,7 @@ Column {
     // 2. Category Breakdown Stacked Bar + Legend
     ChamferSurface {
         width: parent.width
-        implicitHeight: catCol.implicitHeight + 20
+        implicitHeight: catCol.implicitHeight + root.ui.cardPad * 2
         height: implicitHeight
         clip: true
         chamferTL: false
@@ -118,15 +123,15 @@ Column {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 10
-            spacing: 8
+            anchors.margins: root.ui.cardPad
+            spacing: root.isTabletContext ? 10 : 8
 
             Text {
                 width: parent.width
                 text: Strings.t("sysmon.storage.categories", Config.locale).toUpperCase()
                 color: Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(10)
+                font.pixelSize: Theme.px(root.ui.sectionPx)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.8
                 elide: Text.ElideRight
@@ -134,7 +139,7 @@ Column {
 
             RecessedWell {
                 width: parent.width
-                height: 14
+                height: root.ui.stackedBarH
                 clip: true
 
                 Row {
@@ -159,10 +164,12 @@ Column {
             }
 
             Grid {
+                id: legendGrid
+                readonly property int cols: root.width >= (root.isTabletContext ? 620 : 520) ? 3 : 2
                 width: parent.width
-                columns: root.width >= 520 ? 3 : 2
+                columns: cols
                 columnSpacing: 8
-                rowSpacing: 6
+                rowSpacing: root.isTabletContext ? 10 : 6
 
                 Repeater {
                     model: root._categoryEntries
@@ -170,13 +177,14 @@ Column {
                     delegate: Row {
                         id: legRow
                         required property var modelData
-                        width: Math.max(70, Math.floor((catCol.width - (root.width >= 520 ? 16 : 8)) / (root.width >= 520 ? 3 : 2)))
+                        readonly property int swatchSize: root.isTabletContext ? 12 : 8
+                        width: Math.max(70, Math.floor((catCol.width - (legendGrid.cols - 1) * 8) / legendGrid.cols))
                         spacing: 6
 
                         Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 8
-                            height: 8
+                            width: legRow.swatchSize
+                            height: legRow.swatchSize
                             radius: 0
                             color: legRow.modelData.col
                             border.width: 1
@@ -184,15 +192,15 @@ Column {
                         }
 
                         Column {
-                            width: Math.max(40, parent.width - 14)
-                            spacing: 1
+                            width: Math.max(40, parent.width - legRow.swatchSize - 6)
+                            spacing: 2
 
                             Text {
                                 width: parent.width
                                 text: Strings.t(legRow.modelData.key, Config.locale)
                                 color: Theme.flintTextMuted
                                 font.family: Theme.fontSans
-                                font.pixelSize: Theme.px(10)
+                                font.pixelSize: Theme.px(root.ui.captionPx)
                                 elide: Text.ElideRight
                             }
 
@@ -201,7 +209,7 @@ Column {
                                 text: SysmonAppModel.formatBytes(legRow.modelData.bytes)
                                 color: Theme.chalkText
                                 font.family: Theme.fontMono
-                                font.pixelSize: Theme.px(11)
+                                font.pixelSize: Theme.px(root.ui.bodyPx)
                                 font.weight: Font.DemiBold
                                 font.features: ({ "tnum": 1 })
                                 elide: Text.ElideRight
@@ -216,7 +224,7 @@ Column {
     // 3. Mounted Volumes
     ChamferSurface {
         width: parent.width
-        implicitHeight: mntCol.implicitHeight + 20
+        implicitHeight: mntCol.implicitHeight + root.ui.cardPad * 2
         height: implicitHeight
         clip: true
         chamferTL: false
@@ -234,15 +242,15 @@ Column {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 10
-            spacing: 8
+            anchors.margins: root.ui.cardPad
+            spacing: root.isTabletContext ? 12 : 8
 
             Text {
                 width: parent.width
                 text: Strings.t("sysmon.storage.mounts", Config.locale).toUpperCase()
                 color: Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(10)
+                font.pixelSize: Theme.px(root.ui.sectionPx)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.8
                 elide: Text.ElideRight
@@ -255,33 +263,36 @@ Column {
                     id: mntRow
                     required property var modelData
                     readonly property int pct: Math.max(0, Math.min(100, Math.round(Number(mntRow.modelData.percent) || 0)))
+                    readonly property int _statsW: root.isTabletContext ? 148 : 124
                     width: mntCol.width
-                    spacing: 4
+                    topPadding: root.isTabletContext ? 4 : 0
+                    bottomPadding: root.isTabletContext ? 4 : 0
+                    spacing: root.isTabletContext ? 6 : 4
 
                     Row {
                         width: parent.width
                         spacing: 6
 
                         Text {
-                            width: Math.max(50, parent.width - 130)
+                            width: Math.max(50, parent.width - mntRow._statsW - 6)
                             text: String(mntRow.modelData.mountpoint || "/")
                                 + (mntRow.modelData.fstype ? ("  (" + String(mntRow.modelData.fstype) + ")") : "")
                             color: Theme.chalkText
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(11)
+                            font.pixelSize: Theme.px(root.ui.bodyPx)
                             font.weight: Font.DemiBold
                             elide: Text.ElideRight
                         }
 
                         Text {
-                            width: 124
+                            width: mntRow._statsW
                             horizontalAlignment: Text.AlignRight
                             text: SysmonAppModel.formatCompactBytes(Number(mntRow.modelData.usedBytes) || 0)
                                 + " / " + SysmonAppModel.formatCompactBytes(Number(mntRow.modelData.totalBytes) || 0)
                                 + " (" + mntRow.pct + "%)"
                             color: Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(10)
+                            font.pixelSize: Theme.px(root.ui.captionPx)
                             font.features: ({ "tnum": 1 })
                             elide: Text.ElideRight
                         }
@@ -289,7 +300,7 @@ Column {
 
                     SegmentedMeter {
                         width: parent.width
-                        height: 6
+                        height: root.ui.meterH
                         segments: 12
                         gap: 2
                         value: mntRow.pct / 100.0
@@ -305,7 +316,7 @@ Column {
     // 4. Largest Directories
     ChamferSurface {
         width: parent.width
-        implicitHeight: dirCol.implicitHeight + 20
+        implicitHeight: dirCol.implicitHeight + root.ui.cardPad * 2
         height: implicitHeight
         clip: true
         chamferTL: false
@@ -323,15 +334,15 @@ Column {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 10
-            spacing: 8
+            anchors.margins: root.ui.cardPad
+            spacing: root.isTabletContext ? 12 : 8
 
             Text {
                 width: parent.width
                 text: Strings.t("sysmon.storage.largestDirs", Config.locale).toUpperCase()
                 color: Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(10)
+                font.pixelSize: Theme.px(root.ui.sectionPx)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.8
                 elide: Text.ElideRight
@@ -345,36 +356,40 @@ Column {
                     required property var modelData
                     readonly property real dirBytes: Number(dirRow.modelData.bytes) || 0
                     readonly property real ratio: Math.min(1, dirBytes / root._maxDirBytes)
+                    readonly property int _sizeW: root.isTabletContext ? 96 : 78
                     width: dirCol.width
-                    spacing: 3
+                    topPadding: root.isTabletContext ? 4 : 0
+                    bottomPadding: root.isTabletContext ? 4 : 0
+                    spacing: root.isTabletContext ? 6 : 3
 
                     Row {
                         width: parent.width
                         spacing: 6
 
                         Text {
-                            width: Math.max(50, parent.width - 84)
+                            width: Math.max(50, parent.width - dirRow._sizeW - 6)
                             text: String(dirRow.modelData.path || "—")
                             color: Theme.chalkText
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(11)
+                            font.pixelSize: Theme.px(root.ui.bodyPx)
                             elide: Text.ElideMiddle
                         }
 
                         Text {
-                            width: 78
+                            width: dirRow._sizeW
                             horizontalAlignment: Text.AlignRight
                             text: SysmonAppModel.formatBytes(dirRow.dirBytes)
                             color: Theme.sparkAmber
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(11)
+                            font.pixelSize: Theme.px(root.ui.bodyPx)
                             font.features: ({ "tnum": 1 })
+                            elide: Text.ElideRight
                         }
                     }
 
                     RecessedWell {
                         width: parent.width
-                        height: 6
+                        height: root.ui.meterH
                         clip: true
 
                         Rectangle {

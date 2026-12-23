@@ -15,12 +15,16 @@ Column {
     property var service: null
     property string paneMode: "sidebar"
 
-    spacing: 12
+    readonly property bool isTabletContext: Profile.isTablet || Profile.isTabletDevice
+    readonly property var ui: SysmonAppModel.uiMetrics(isTabletContext)
+
+    spacing: root.ui.sectionGap
 
     readonly property var _cores: root.service ? ListUtil.toArray(root.service.coreMetrics) : []
-    readonly property int _coreCols: root.width >= 600 ? 4 : 2
-    readonly property int _coreGap: 8
-    readonly property int _coreWidth: Math.max(70, Math.floor((root.width - 20 - (root._coreCols - 1) * root._coreGap) / root._coreCols))
+    readonly property int _coreGap: root.isTabletContext ? 10 : 8
+    readonly property int _coreInnerW: Math.max(100, root.width - root.ui.cardPad * 2)
+    readonly property int _coreCols: Math.floor((root._coreInnerW - 3 * root._coreGap) / 4) >= (root.isTabletContext ? 140 : 120) ? 4 : 2
+    readonly property int _coreWidth: Math.max(70, Math.floor((root._coreInnerW - (root._coreCols - 1) * root._coreGap) / root._coreCols))
 
     readonly property real _memTotal: root.service ? Math.max(1, Number(root.service.memTotalBytes) || 0) : 1
     readonly property real _memApps: root.service ? (Number(root.service.memAppsBytes) || 0) : 0
@@ -50,7 +54,7 @@ Column {
     // 1. Per-Core CPU Grid
     ChamferSurface {
         width: parent.width
-        implicitHeight: coreCol.implicitHeight + 20
+        implicitHeight: coreCol.implicitHeight + root.ui.cardPad * 2
         height: implicitHeight
         clip: true
         chamferTL: false
@@ -68,7 +72,7 @@ Column {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 10
+            anchors.margins: root.ui.cardPad
             spacing: 8
 
             Text {
@@ -76,7 +80,7 @@ Column {
                 text: Strings.t("sysmon.resources.perCore", Config.locale).toUpperCase()
                 color: Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(10)
+                font.pixelSize: Theme.px(root.ui.sectionPx)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.8
                 elide: Text.ElideRight
@@ -95,7 +99,7 @@ Column {
                         id: coreCell
                         required property var modelData
                         width: root._coreWidth
-                        implicitHeight: cellCol.implicitHeight + 12
+                        implicitHeight: cellCol.implicitHeight + (root.isTabletContext ? 16 : 12)
                         height: implicitHeight
                         clip: true
 
@@ -107,37 +111,38 @@ Column {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.top: parent.top
-                            anchors.margins: 6
-                            spacing: 4
+                            anchors.margins: root.isTabletContext ? 8 : 6
+                            spacing: root.isTabletContext ? 6 : 4
 
                             Row {
                                 width: parent.width
                                 spacing: 4
 
                                 Text {
-                                    width: Math.max(24, parent.width - 36)
+                                    width: Math.max(24, parent.width - (root.isTabletContext ? 50 : 38))
                                     text: String(coreCell.modelData.label || ("CPU " + coreCell.modelData.id))
                                     color: Theme.flintTextMuted
                                     font.family: Theme.fontMono
-                                    font.pixelSize: Theme.px(10)
+                                    font.pixelSize: Theme.px(root.ui.captionPx)
                                     elide: Text.ElideRight
                                 }
 
                                 Text {
-                                    width: 32
+                                    width: root.isTabletContext ? 46 : 34
                                     horizontalAlignment: Text.AlignRight
                                     text: coreCell.pct + "%"
                                     color: coreCell.pct >= 85 ? Theme.dangerOxide : Theme.chalkText
                                     font.family: Theme.fontMono
-                                    font.pixelSize: Theme.px(10)
+                                    font.pixelSize: Theme.px(root.ui.captionPx)
                                     font.weight: Font.Bold
                                     font.features: ({ "tnum": 1 })
+                                    elide: Text.ElideRight
                                 }
                             }
 
                             SegmentedMeter {
                                 width: parent.width
-                                height: 5
+                                height: root.ui.meterH
                                 segments: 8
                                 gap: 2
                                 value: coreCell.pct / 100.0
@@ -151,7 +156,7 @@ Column {
                                 text: coreCell.mhz > 0 ? (coreCell.mhz + " MHz") : "—"
                                 color: Theme.flintTextMuted
                                 font.family: Theme.fontMono
-                                font.pixelSize: Theme.px(9)
+                                font.pixelSize: Theme.px(root.ui.monoSmallPx)
                                 font.features: ({ "tnum": 1 })
                                 elide: Text.ElideRight
                             }
@@ -165,7 +170,7 @@ Column {
     // 2. Memory & ZRAM Breakdown
     ChamferSurface {
         width: parent.width
-        implicitHeight: memBreakCol.implicitHeight + 20
+        implicitHeight: memBreakCol.implicitHeight + root.ui.cardPad * 2
         height: implicitHeight
         clip: true
         chamferTL: false
@@ -183,15 +188,15 @@ Column {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 10
-            spacing: 8
+            anchors.margins: root.ui.cardPad
+            spacing: root.isTabletContext ? 10 : 8
 
             Text {
                 width: parent.width
                 text: Strings.t("sysmon.resources.memoryBreakdown", Config.locale).toUpperCase()
                 color: Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(10)
+                font.pixelSize: Theme.px(root.ui.sectionPx)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.8
                 elide: Text.ElideRight
@@ -208,28 +213,28 @@ Column {
                     id: memRow
                     required property var modelData
                     width: memBreakCol.width
-                    spacing: 4
+                    spacing: root.isTabletContext ? 6 : 4
 
                     Row {
                         width: parent.width
                         spacing: 6
 
                         Text {
-                            width: Math.max(40, parent.width - 96)
+                            width: Math.max(40, parent.width - (root.isTabletContext ? 118 : 96))
                             text: String(memRow.modelData.label)
                             color: Theme.chalkText
                             font.family: Theme.fontSans
-                            font.pixelSize: Theme.px(11)
+                            font.pixelSize: Theme.px(root.ui.bodyPx)
                             elide: Text.ElideRight
                         }
 
                         Text {
-                            width: 90
+                            width: root.isTabletContext ? 112 : 90
                             horizontalAlignment: Text.AlignRight
                             text: SysmonAppModel.formatBytes(memRow.modelData.bytes)
                             color: Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(11)
+                            font.pixelSize: Theme.px(root.ui.bodyPx)
                             font.features: ({ "tnum": 1 })
                             elide: Text.ElideRight
                         }
@@ -237,7 +242,7 @@ Column {
 
                     RecessedWell {
                         width: parent.width
-                        height: 8
+                        height: Math.max(8, root.ui.meterH)
                         clip: true
 
                         Rectangle {
@@ -258,7 +263,7 @@ Column {
     // 3. Network RX/TX Chart + Disk I/O Readout
     ChamferSurface {
         width: parent.width
-        implicitHeight: ioCol.implicitHeight + 20
+        implicitHeight: ioCol.implicitHeight + root.ui.cardPad * 2
         height: implicitHeight
         clip: true
         chamferTL: false
@@ -276,7 +281,7 @@ Column {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 10
+            anchors.margins: root.ui.cardPad
             spacing: 8
 
             Row {
@@ -284,30 +289,30 @@ Column {
                 spacing: 8
 
                 Text {
-                    width: Math.max(60, parent.width - 120)
+                    width: Math.max(60, parent.width - (root.isTabletContext ? 140 : 120))
                     text: Strings.t("sysmon.resources.network", Config.locale).toUpperCase()
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.sectionPx)
                     font.weight: Font.DemiBold
                     font.letterSpacing: 0.8
                     elide: Text.ElideRight
                 }
 
                 Text {
-                    width: 112
+                    width: root.isTabletContext ? 132 : 112
                     horizontalAlignment: Text.AlignRight
                     text: root.service ? String(root.service.netSummary || "—") : "—"
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.captionPx)
                     elide: Text.ElideRight
                 }
             }
 
             SysmonChart {
                 width: parent.width
-                height: 112
+                height: root.ui.chartH
                 series: root.service ? root.service.netRxHistory : []
                 secondarySeries: root.service ? root.service.netTxHistory : []
                 minValue: 0
@@ -326,24 +331,24 @@ Column {
                 spacing: 8
 
                 Text {
-                    width: Math.max(60, Math.floor(parent.width * 0.4))
+                    width: Math.max(60, Math.floor(parent.width * 0.38))
                     text: Strings.t("sysmon.resources.diskIo", Config.locale).toUpperCase()
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.sectionPx)
                     font.weight: Font.DemiBold
                     font.letterSpacing: 0.8
                     elide: Text.ElideRight
                 }
 
                 Text {
-                    width: Math.max(60, parent.width - Math.floor(parent.width * 0.4) - 8)
+                    width: Math.max(60, parent.width - Math.floor(parent.width * 0.38) - 8)
                     horizontalAlignment: Text.AlignRight
                     text: "R " + SysmonAppModel.formatRate(root.service ? root.service.diskReadRate : 0)
                         + " · W " + SysmonAppModel.formatRate(root.service ? root.service.diskWriteRate : 0)
                     color: Theme.chalkText
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(11)
+                    font.pixelSize: Theme.px(root.ui.bodyPx)
                     font.features: ({ "tnum": 1 })
                     elide: Text.ElideRight
                 }
@@ -354,7 +359,7 @@ Column {
     // 4. Thermal Zones
     ChamferSurface {
         width: parent.width
-        implicitHeight: thermCol.implicitHeight + 20
+        implicitHeight: thermCol.implicitHeight + root.ui.cardPad * 2
         height: implicitHeight
         clip: true
         chamferTL: false
@@ -372,7 +377,7 @@ Column {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 10
+            anchors.margins: root.ui.cardPad
             spacing: 6
 
             Text {
@@ -380,7 +385,7 @@ Column {
                 text: Strings.t("sysmon.resources.thermals", Config.locale).toUpperCase()
                 color: Theme.flintTextMuted
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(10)
+                font.pixelSize: Theme.px(root.ui.sectionPx)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.8
                 elide: Text.ElideRight
@@ -394,13 +399,15 @@ Column {
                     required property var modelData
                     required property int index
                     width: thermCol.width
-                    height: 28
+                    height: root.isTabletContext ? 44 : 30
                     radius: 0
                     color: index % 2 === 0 ? Theme.flintWell : "transparent"
                     clip: true
 
                     readonly property real tC: Number(thRow.modelData.tempCelsius) || 0
                     readonly property bool hot: !!thRow.modelData.throttling || tC >= 80
+                    readonly property int _tempW: root.isTabletContext ? 72 : 56
+                    readonly property int _badgeW: root.isTabletContext ? 92 : 72
 
                     Row {
                         anchors.fill: parent
@@ -410,21 +417,21 @@ Column {
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(40, parent.width - (thRow.modelData.throttling ? 136 : 64))
+                            width: Math.max(40, parent.width - (thRow.modelData.throttling ? (thRow._badgeW + thRow._tempW + 12) : (thRow._tempW + 6)))
                             text: String(thRow.modelData.label || thRow.modelData.id || "sensor")
                             color: Theme.chalkText
                             font.family: Theme.fontSans
-                            font.pixelSize: Theme.px(11)
+                            font.pixelSize: Theme.px(root.ui.bodyPx)
                             elide: Text.ElideRight
                         }
 
                         InlayBadge {
                             visible: !!thRow.modelData.throttling
                             anchors.verticalCenter: parent.verticalCenter
-                            maxWidth: 72
+                            maxWidth: thRow._badgeW
                             text: Strings.t("sysmon.resources.throttling", Config.locale)
                             active: false
-                            fontPixelSize: Theme.px(9)
+                            fontPixelSize: Theme.px(root.ui.captionPx)
                             horizontalPadding: 5
                             verticalPadding: 2
                             inactiveFillColor: Theme.dangerFill
@@ -434,14 +441,15 @@ Column {
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 56
+                            width: thRow._tempW
                             horizontalAlignment: Text.AlignRight
                             text: thRow.tC.toFixed(1) + "°C"
                             color: thRow.hot ? Theme.dangerOxide : (thRow.tC >= 65 ? Theme.sparkAmber : Theme.chalkText)
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(11)
+                            font.pixelSize: Theme.px(root.ui.bodyPx)
                             font.weight: Font.DemiBold
                             font.features: ({ "tnum": 1 })
+                            elide: Text.ElideRight
                         }
                     }
                 }

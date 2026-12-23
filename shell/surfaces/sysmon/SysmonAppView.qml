@@ -23,6 +23,9 @@ Rectangle {
     color: Theme.flintBase
     focus: true
 
+    readonly property bool isTabletContext: Profile.isTablet || Profile.isTabletDevice
+    readonly property var ui: SysmonAppModel.uiMetrics(isTabletContext)
+
     readonly property string paneMode: SysmonAppModel.resolvePaneMode(root.width)
     readonly property bool _showSidebar: root.paneMode === "sidebar"
     readonly property bool _showRail: root.paneMode === "rail"
@@ -48,6 +51,15 @@ Rectangle {
         }
         str += " · " + freeB;
         return str;
+    }
+
+    readonly property string _activeTabTitle: {
+        for (let i = 0; i < SysmonAppModel.TABS.length; i++) {
+            if (SysmonAppModel.TABS[i].id === root.activeTab) {
+                return Strings.t(SysmonAppModel.TABS[i].titleKey, Config.locale);
+            }
+        }
+        return Strings.t("sysmon.tab.overview", Config.locale);
     }
 
     function selectTab(tabId) {
@@ -102,7 +114,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        height: Profile.isTablet ? 52 : 38
+        height: root.ui.topbarH
         color: Theme.flintWell
         clip: true
 
@@ -134,8 +146,8 @@ Rectangle {
                 objectName: "sysmonBackBtn"
                 visible: root._isDrilldown && root.drilldownShowingDetail
                 anchors.verticalCenter: parent.verticalCenter
-                width: visible ? Math.min(110, Math.max(Profile.isTablet ? 76 : 64, Math.ceil(backLabelMetrics.advanceWidth) + 18)) : 0
-                height: Profile.isTablet ? 48 : 28
+                width: visible ? Math.min(132, Math.max(root.isTabletContext ? 88 : 64, Math.ceil(backLabelMetrics.advanceWidth) + 20)) : 0
+                height: Math.min(root.ui.controlH, Math.max(28, topBar.height - 6))
                 activeFocusOnTab: visible
                 Accessible.role: Accessible.Button
                 Accessible.name: Strings.t("sysmon.backAria", Config.locale)
@@ -159,7 +171,7 @@ Rectangle {
                         text: Strings.t("sysmon.backShort", Config.locale)
                         color: Theme.chalkText
                         font.family: Theme.fontSans
-                        font.pixelSize: Theme.px(12)
+                        font.pixelSize: Theme.px(root.ui.bodyPx)
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
@@ -178,7 +190,7 @@ Rectangle {
                 text: root._telemetryStripText
                 color: Theme.chalkText
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(11)
+                font.pixelSize: Theme.px(root.ui.bodyPx)
                 font.features: ({ "tnum": 1 })
                 elide: Text.ElideRight
             }
@@ -195,16 +207,17 @@ Rectangle {
             InlayBadge {
                 objectName: "sysmonLiveToggleBtn"
                 anchors.verticalCenter: parent.verticalCenter
-                maxWidth: 96
+                maxWidth: root.isTabletContext ? 128 : 96
+                height: Math.min(topBar.height - 8, Math.max(root.isTabletContext ? 42 : 26, implicitHeight))
                 text: root._paused
                     ? Strings.t("sysmon.pausedBadge", Config.locale)
                     : (Strings.t("sysmon.liveBadge", Config.locale) + " " + root._intervalSec + "s")
                 active: !root._paused
                 showCornerNotch: !root._paused
                 clickable: true
-                fontPixelSize: Theme.px(10)
-                horizontalPadding: 8
-                verticalPadding: Profile.isTablet ? 9 : 4
+                fontPixelSize: Theme.px(root.ui.captionPx)
+                horizontalPadding: root.ui.badgePadH
+                verticalPadding: root.ui.badgePadV
                 activeFillColor: Theme.chalkSurface
                 activeTextColor: Theme.inkOnChalk
                 inactiveFillColor: Theme.flintPlate
@@ -221,13 +234,14 @@ Rectangle {
                 objectName: "sysmonIntervalCycleBtn"
                 visible: !root._isDrilldown
                 anchors.verticalCenter: parent.verticalCenter
-                maxWidth: 72
+                maxWidth: root.isTabletContext ? 84 : 72
+                height: Math.min(topBar.height - 8, Math.max(root.isTabletContext ? 42 : 26, implicitHeight))
                 text: root._intervalSec + "s"
                 active: false
                 clickable: true
-                fontPixelSize: Theme.px(10)
-                horizontalPadding: 8
-                verticalPadding: Profile.isTablet ? 9 : 4
+                fontPixelSize: Theme.px(root.ui.captionPx)
+                horizontalPadding: root.ui.badgePadH
+                verticalPadding: root.ui.badgePadV
                 onClicked: {
                     if (root.service && typeof root.service.cycleInterval === "function") {
                         root.service.cycleInterval();
@@ -253,7 +267,7 @@ Rectangle {
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            width: root._showSidebar ? 226 : (root._showRail ? 56 : parent.width)
+            width: root._showSidebar ? root.ui.sidebarW : (root._showRail ? root.ui.railW : parent.width)
             fillColor: Theme.flintWell
             topBorderColor: Theme.wellBorder
             bottomBorderColor: Theme.wellBorder
@@ -304,7 +318,7 @@ Rectangle {
 
                             objectName: "sysmonNav_" + navItem.modelData.id
                             width: navCol.width
-                            height: Profile.isTablet ? 48 : 38
+                            height: root.ui.navRowH
                             clip: true
                             chamferTL: false
                             chamferTR: true
@@ -329,7 +343,7 @@ Rectangle {
                                     text: String(navItem.modelData.icon || "")
                                     color: navItem.isCurrent ? Theme.inkOnChalk : Theme.chalkText
                                     font.family: Theme.fontMono
-                                    font.pixelSize: Theme.px(16)
+                                    font.pixelSize: Theme.px(root.ui.iconPx)
                                 }
 
                                 Rectangle {
@@ -354,20 +368,20 @@ Rectangle {
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: 18
+                                    width: root.isTabletContext ? 24 : 18
                                     text: String(navItem.modelData.icon || "")
                                     color: navItem.isCurrent ? Theme.inkOnChalk : Theme.sparkAmber
                                     font.family: Theme.fontMono
-                                    font.pixelSize: Theme.px(15)
+                                    font.pixelSize: Theme.px(root.ui.iconPx)
                                 }
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: Math.max(40, parent.width - 26 - (reclaimPill.visible ? (reclaimPill.width + 8) : 0))
+                                    width: Math.max(40, parent.width - (root.isTabletContext ? 32 : 26) - (reclaimPill.visible ? (reclaimPill.width + 8) : 0))
                                     text: Strings.t(navItem.modelData.titleKey, Config.locale)
                                     color: navItem.isCurrent ? Theme.inkOnChalk : Theme.chalkText
                                     font.family: Theme.fontSans
-                                    font.pixelSize: Theme.px(13)
+                                    font.pixelSize: Theme.px(root.ui.titlePx)
                                     font.weight: navItem.isCurrent ? Font.Bold : Font.Medium
                                     elide: Text.ElideRight
                                 }
@@ -376,13 +390,13 @@ Rectangle {
                                     id: reclaimPill
                                     visible: navItem.isCleanup && root._reclaimBytes > 0
                                     anchors.verticalCenter: parent.verticalCenter
-                                    maxWidth: 58
+                                    maxWidth: root.isTabletContext ? 74 : 58
                                     text: SysmonAppModel.formatCompactBytes(root._reclaimBytes)
                                     uppercase: false
                                     active: false
-                                    fontPixelSize: Theme.px(10)
-                                    horizontalPadding: 5
-                                    verticalPadding: 2
+                                    fontPixelSize: Theme.px(root.ui.captionPx)
+                                    horizontalPadding: root.isTabletContext ? 8 : 5
+                                    verticalPadding: root.isTabletContext ? 4 : 2
                                     inactiveFillColor: navItem.isCurrent ? Theme.inkOnChalk : Theme.sparkDim
                                     inactiveTextColor: Theme.sparkAmber
                                     borderColor: Theme.sparkAmber
@@ -434,7 +448,7 @@ Rectangle {
                             : "pale-flint"
                         color: Theme.chalkText
                         font.family: Theme.fontMono
-                        font.pixelSize: Theme.px(11)
+                        font.pixelSize: Theme.px(root.ui.bodyPx)
                         font.weight: Font.Bold
                         elide: Text.ElideRight
                     }
@@ -446,7 +460,7 @@ Rectangle {
                             : ""
                         color: Theme.flintTextMuted
                         font.family: Theme.fontMono
-                        font.pixelSize: Theme.px(10)
+                        font.pixelSize: Theme.px(root.ui.captionPx)
                         elide: Text.ElideRight
                     }
 
@@ -460,7 +474,7 @@ Rectangle {
                         }
                         color: Theme.sparkAmber
                         font.family: Theme.fontMono
-                        font.pixelSize: Theme.px(10)
+                        font.pixelSize: Theme.px(root.ui.captionPx)
                         font.features: ({ "tnum": 1 })
                         elide: Text.ElideRight
                     }
@@ -482,7 +496,7 @@ Rectangle {
             Flickable {
                 id: detailFlick
                 anchors.fill: parent
-                anchors.margins: root._isDrilldown ? 10 : 14
+                anchors.margins: root._isDrilldown ? 12 : root.ui.detailMargin
                 contentWidth: width
                 contentHeight: detailStack.implicitHeight + 16
                 clip: true
@@ -502,6 +516,19 @@ Rectangle {
                     id: detailStack
                     width: detailFlick.width
                     spacing: 0
+
+                    Text {
+                        id: pageHeading
+                        objectName: "sysmonPageHeading"
+                        width: detailStack.width
+                        bottomPadding: root.ui.sectionGap
+                        text: root._activeTabTitle
+                        color: Theme.chalkText
+                        font.family: Theme.fontSans
+                        font.pixelSize: Theme.px(root.ui.headingPx)
+                        font.weight: Font.Bold
+                        elide: Text.ElideRight
+                    }
 
                     OverviewPage {
                         id: overviewPage

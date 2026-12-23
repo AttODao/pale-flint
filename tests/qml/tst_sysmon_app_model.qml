@@ -37,6 +37,68 @@ TestCase {
         compare(SysmonAppModel.resolvePaneMode(NaN), "drilldown");
     }
 
+    function test_uiMetrics() {
+        const d = SysmonAppModel.uiMetrics(false);
+        const t = SysmonAppModel.uiMetrics(true);
+
+        compare(d.captionPx, 10);
+        compare(d.bodyPx, 12);
+        compare(d.titlePx, 13);
+        compare(d.sectionPx, 11);
+        compare(d.headingPx, 18);
+        compare(d.kpiPx, 20);
+        compare(d.iconPx, 15);
+        compare(d.monoSmallPx, 10);
+        compare(d.topbarH, 38);
+        compare(d.sidebarW, 226);
+        compare(d.railW, 56);
+        compare(d.navRowH, 38);
+        compare(d.controlH, 34);
+        compare(d.rowH, 40);
+        compare(d.chartH, 132);
+        compare(d.meterH, 6);
+        compare(d.stackedBarH, 14);
+        compare(d.checkboxSize, 18);
+        compare(d.cardPad, 10);
+        compare(d.sectionGap, 10);
+        compare(d.detailMargin, 14);
+        compare(d.badgePadH, 8);
+        compare(d.badgePadV, 4);
+
+        compare(t.captionPx, 12);
+        compare(t.bodyPx, 14);
+        compare(t.titlePx, 15);
+        compare(t.sectionPx, 13);
+        compare(t.headingPx, 22);
+        compare(t.kpiPx, 28);
+        compare(t.iconPx, 19);
+        compare(t.monoSmallPx, 12);
+        compare(t.topbarH, 56);
+        compare(t.sidebarW, 268);
+        compare(t.railW, 68);
+        compare(t.navRowH, 56);
+        compare(t.controlH, 48);
+        compare(t.rowH, 56);
+        compare(t.chartH, 172);
+        compare(t.meterH, 10);
+        compare(t.stackedBarH, 22);
+        compare(t.checkboxSize, 24);
+        compare(t.cardPad, 16);
+        compare(t.sectionGap, 14);
+        compare(t.detailMargin, 18);
+        compare(t.badgePadH, 14);
+        compare(t.badgePadV, 10);
+
+        const keys = Object.keys(d);
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            verify(t[k] > d[k], "tablet uiMetrics." + k + " must be strictly greater than desktop");
+        }
+        verify(t.controlH >= 48, "tablet controlH must meet 48px touch target");
+        verify(t.navRowH >= 48, "tablet navRowH must meet 48px touch target");
+        verify(t.rowH >= 48, "tablet rowH must meet 48px touch target");
+    }
+
     function test_computeCpuDelta() {
         // First sample -> 0
         compare(SysmonAppModel.computeCpuDelta(null, { busy: 100, total: 1000 }), 0);

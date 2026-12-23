@@ -20,7 +20,10 @@ Column {
     property bool _downloadsExpanded: false
     property var selectedDownloadFiles: ({})
 
-    spacing: 12
+    readonly property bool isTabletContext: Profile.isTablet || Profile.isTabletDevice
+    readonly property var ui: SysmonAppModel.uiMetrics(isTabletContext)
+
+    spacing: root.ui.sectionGap
 
     readonly property var _items: root.service ? ListUtil.toArray(root.service.cleanupItems) : []
     readonly property string _phase: root.service ? String(root.service.cleanupPhase || "idle") : "idle"
@@ -108,7 +111,7 @@ Column {
     Flow {
         id: presetFlow
         width: parent.width
-        spacing: 6
+        spacing: root.isTabletContext ? 8 : 6
 
         Repeater {
             model: [
@@ -121,28 +124,30 @@ Column {
                 id: presetBtn
                 required property var modelData
                 maxWidth: Math.max(60, presetFlow.width)
+                height: Math.max(root.ui.controlH, implicitHeight)
                 text: Strings.t(presetBtn.modelData.key, Config.locale)
                 uppercase: false
                 active: false
                 clickable: !root._running
                 enabled: !root._running
-                fontPixelSize: Theme.px(11)
-                horizontalPadding: 9
-                verticalPadding: Profile.isTablet ? 10 : 4
+                fontPixelSize: Theme.px(root.ui.bodyPx)
+                horizontalPadding: root.ui.badgePadH
+                verticalPadding: root.ui.badgePadV
                 onClicked: root.applyPreset(presetBtn.modelData.id)
             }
         }
 
         InlayBadge {
             maxWidth: Math.max(60, presetFlow.width)
+            height: Math.max(root.ui.controlH, implicitHeight)
             text: Strings.t("sysmon.refresh", Config.locale)
             uppercase: false
             active: false
             clickable: !root._running && !(root.service && root.service.cleanupScanning)
             enabled: !root._running && !(root.service && root.service.cleanupScanning)
-            fontPixelSize: Theme.px(11)
-            horizontalPadding: 9
-            verticalPadding: Profile.isTablet ? 10 : 4
+            fontPixelSize: Theme.px(root.ui.bodyPx)
+            horizontalPadding: root.ui.badgePadH
+            verticalPadding: root.ui.badgePadV
             onClicked: {
                 if (root.service && typeof root.service.scanCleanup === "function") {
                     root.service.scanCleanup();
@@ -156,7 +161,7 @@ Column {
         id: execCard
         objectName: "sysmonCleanupExecCard"
         width: parent.width
-        implicitHeight: execCol.implicitHeight + 20
+        implicitHeight: execCol.implicitHeight + root.ui.cardPad * 2
         height: implicitHeight
         clip: true
         chamferTL: false
@@ -175,16 +180,16 @@ Column {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 10
-            spacing: 8
+            anchors.margins: root.ui.cardPad
+            spacing: 10
 
             // Summary header
             Flow {
                 width: parent.width
-                spacing: 8
+                spacing: 10
 
                 Column {
-                    width: Math.max(100, execCol.width >= 380 ? (execCol.width - previewBtn.implicitWidth - 12) : execCol.width)
+                    width: Math.max(100, execCol.width >= (root.isTabletContext ? 460 : 380) ? (execCol.width - previewBtn.implicitWidth - 14) : execCol.width)
                     spacing: 2
 
                     Text {
@@ -192,7 +197,7 @@ Column {
                         text: "+ " + SysmonAppModel.formatBytes(root._summary.totalBytes)
                         color: Theme.sparkAmber
                         font.family: Theme.fontMono
-                        font.pixelSize: Theme.px(20)
+                        font.pixelSize: Theme.px(root.ui.kpiPx)
                         font.weight: Font.Bold
                         font.features: ({ "tnum": 1 })
                         elide: Text.ElideRight
@@ -208,7 +213,7 @@ Column {
                             : Strings.t("sysmon.cleanup.nothingSelected", Config.locale)
                         color: Theme.flintTextMuted
                         font.family: Theme.fontSans
-                        font.pixelSize: Theme.px(11)
+                        font.pixelSize: Theme.px(root.ui.bodyPx)
                         wrapMode: Text.Wrap
                     }
                 }
@@ -218,15 +223,16 @@ Column {
                     objectName: "sysmonCleanupPreviewBtn"
                     visible: root._phase === "idle" || root._phase === "done" || root._phase === "error"
                     maxWidth: Math.max(80, execCol.width)
+                    height: Math.max(root.ui.controlH, implicitHeight)
                     text: Strings.t("sysmon.cleanup.previewBtn", Config.locale)
                     uppercase: false
                     active: root._summary.selectedCount > 0
                     showCornerNotch: true
                     clickable: root._summary.selectedCount > 0 && !root._running
                     enabled: root._summary.selectedCount > 0 && !root._running
-                    fontPixelSize: Theme.px(11)
-                    horizontalPadding: 10
-                    verticalPadding: Profile.isTablet ? 10 : 6
+                    fontPixelSize: Theme.px(root.ui.bodyPx)
+                    horizontalPadding: root.ui.badgePadH
+                    verticalPadding: root.ui.badgePadV
                     activeFillColor: Theme.sparkAmber
                     activeTextColor: Theme.inkOnChalk
                     borderColor: root._summary.selectedCount > 0 ? Theme.sparkAmber : Theme.hairlineOuter
@@ -244,7 +250,7 @@ Column {
                 objectName: "sysmonCleanupConfirmPanel"
                 visible: root._phase === "confirm"
                 width: parent.width
-                implicitHeight: confirmCol.implicitHeight + 16
+                implicitHeight: confirmCol.implicitHeight + (root.isTabletContext ? 24 : 16)
                 height: visible ? implicitHeight : 0
                 clip: true
                 topBorderColor: Theme.sparkAmber
@@ -255,15 +261,15 @@ Column {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.margins: 8
-                    spacing: 6
+                    anchors.margins: root.isTabletContext ? 12 : 8
+                    spacing: root.isTabletContext ? 8 : 6
 
                     Text {
                         width: parent.width
                         text: Strings.t("sysmon.cleanup.confirmTitle", Config.locale)
                         color: Theme.sparkAmber
                         font.family: Theme.fontSans
-                        font.pixelSize: Theme.px(12)
+                        font.pixelSize: Theme.px(root.ui.titlePx)
                         font.weight: Font.Bold
                         wrapMode: Text.Wrap
                     }
@@ -273,7 +279,7 @@ Column {
                         text: Strings.t("sysmon.cleanup.confirmBody", Config.locale)
                         color: Theme.chalkText
                         font.family: Theme.fontSans
-                        font.pixelSize: Theme.px(11)
+                        font.pixelSize: Theme.px(root.ui.bodyPx)
                         wrapMode: Text.Wrap
                     }
 
@@ -286,7 +292,7 @@ Column {
                             text: String(modelData || "")
                             color: Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(10)
+                            font.pixelSize: Theme.px(root.ui.monoSmallPx)
                             wrapMode: Text.WrapAnywhere
                         }
                     }
@@ -298,13 +304,14 @@ Column {
                         InlayBadge {
                             objectName: "sysmonCleanupCancelBtn"
                             maxWidth: Math.max(80, confirmCol.width)
+                            height: Math.max(root.ui.controlH, implicitHeight)
                             text: Strings.t("cancel", Config.locale)
                             uppercase: false
                             active: false
                             clickable: true
-                            fontPixelSize: Theme.px(11)
-                            horizontalPadding: 10
-                            verticalPadding: Profile.isTablet ? 10 : 5
+                            fontPixelSize: Theme.px(root.ui.bodyPx)
+                            horizontalPadding: root.ui.badgePadH
+                            verticalPadding: root.ui.badgePadV
                             onClicked: {
                                 if (root.service && typeof root.service.resetCleanupPhase === "function") {
                                     root.service.resetCleanupPhase();
@@ -315,15 +322,16 @@ Column {
                         InlayBadge {
                             objectName: "sysmonCleanupExecuteBtn"
                             maxWidth: Math.max(80, confirmCol.width)
+                            height: Math.max(root.ui.controlH, implicitHeight)
                             text: Strings.t("sysmon.cleanup.executeBtn", Config.locale)
                                 + " (" + SysmonAppModel.formatBytes(root._summary.totalBytes) + ")"
                             uppercase: false
                             active: false
                             clickable: root._summary.selectedCount > 0
                             enabled: root._summary.selectedCount > 0
-                            fontPixelSize: Theme.px(11)
-                            horizontalPadding: 10
-                            verticalPadding: Profile.isTablet ? 10 : 5
+                            fontPixelSize: Theme.px(root.ui.bodyPx)
+                            horizontalPadding: root.ui.badgePadH
+                            verticalPadding: root.ui.badgePadV
                             inactiveFillColor: Theme.dangerFill
                             inactiveTextColor: Theme.dangerFg
                             borderColor: Theme.dangerOxide
@@ -343,7 +351,7 @@ Column {
                 objectName: "sysmonCleanupLogPanel"
                 visible: root._phase === "running" || root._phase === "done" || root._phase === "error"
                 width: parent.width
-                implicitHeight: logCol.implicitHeight + 16
+                implicitHeight: logCol.implicitHeight + (root.isTabletContext ? 24 : 16)
                 height: visible ? implicitHeight : 0
                 clip: true
 
@@ -352,7 +360,7 @@ Column {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.margins: 8
+                    anchors.margins: root.isTabletContext ? 12 : 8
                     spacing: 4
 
                     Text {
@@ -368,7 +376,7 @@ Column {
                                 }))
                         color: root._phase === "error" ? Theme.dangerOxide : Theme.sparkAmber
                         font.family: Theme.fontSans
-                        font.pixelSize: Theme.px(12)
+                        font.pixelSize: Theme.px(root.ui.titlePx)
                         font.weight: Font.Bold
                         wrapMode: Text.Wrap
                     }
@@ -382,7 +390,7 @@ Column {
                             text: String(modelData || "")
                             color: Theme.chalkText
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(10)
+                            font.pixelSize: Theme.px(root.ui.monoSmallPx)
                             wrapMode: Text.WrapAnywhere
                         }
                     }
@@ -402,9 +410,10 @@ Column {
             readonly property bool avail: !!itemData.available
             readonly property bool checked: !!(avail && root.selectedMap[itemId])
             readonly property var previewFiles: ListUtil.toArray(itemData.previewFiles)
+            readonly property int _estW: root.isTabletContext ? 92 : 74
 
             width: parent ? parent.width : 200
-            implicitHeight: itemCol.implicitHeight + 14
+            implicitHeight: Math.max(root.isTabletContext ? 64 : 46, itemCol.implicitHeight + (root.isTabletContext ? 20 : 14))
             height: implicitHeight
             radius: 0
             clip: true
@@ -418,18 +427,18 @@ Column {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 7
-                spacing: 4
+                anchors.margins: root.isTabletContext ? 10 : 7
+                spacing: root.isTabletContext ? 6 : 4
 
                 Row {
                     width: parent.width
-                    spacing: 8
+                    spacing: root.isTabletContext ? 10 : 8
 
                     // Square architectural checkbox
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 18
-                        height: 18
+                        width: root.ui.checkboxSize
+                        height: root.ui.checkboxSize
                         radius: 0
                         color: itemRow.checked ? Theme.sparkAmber : Theme.flintBase
                         border.width: 1
@@ -441,21 +450,21 @@ Column {
                             text: "✓"
                             color: Theme.inkOnChalk
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(11)
+                            font.pixelSize: Theme.px(root.ui.bodyPx)
                             font.weight: Font.Bold
                         }
                     }
 
                     Column {
-                        width: Math.max(60, parent.width - 108)
-                        spacing: 1
+                        width: Math.max(60, parent.width - root.ui.checkboxSize - itemRow._estW - (root.isTabletContext ? 20 : 16))
+                        spacing: 2
 
                         Text {
                             width: parent.width
                             text: Strings.t("sysmon.cleanup.item." + itemRow.itemId, Config.locale)
                             color: Theme.chalkText
                             font.family: Theme.fontSans
-                            font.pixelSize: Theme.px(12)
+                            font.pixelSize: Theme.px(root.ui.titlePx)
                             font.weight: Font.DemiBold
                             elide: Text.ElideRight
                         }
@@ -466,19 +475,19 @@ Column {
                                 + (itemRow.itemData.needsPolkit ? " · pkexec" : "")
                             color: Theme.flintTextMuted
                             font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(10)
+                            font.pixelSize: Theme.px(root.ui.monoSmallPx)
                             elide: Text.ElideRight
                         }
                     }
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 74
+                        width: itemRow._estW
                         horizontalAlignment: Text.AlignRight
                         text: SysmonAppModel.formatBytes(Number(itemRow.itemData.estimatedBytes) || 0)
                         color: itemRow.checked ? Theme.sparkAmber : Theme.chalkText
                         font.family: Theme.fontMono
-                        font.pixelSize: Theme.px(11)
+                        font.pixelSize: Theme.px(root.ui.bodyPx)
                         font.weight: Font.Bold
                         font.features: ({ "tnum": 1 })
                         elide: Text.ElideRight
@@ -489,7 +498,7 @@ Column {
                 Column {
                     visible: itemRow.itemId === "downloads" && itemRow.previewFiles.length > 0
                     width: parent.width
-                    spacing: 3
+                    spacing: root.isTabletContext ? 6 : 3
 
                     Repeater {
                         model: itemRow.previewFiles.slice(0, 6)
@@ -499,26 +508,31 @@ Column {
                             required property var modelData
                             readonly property string fName: String(dlRow.modelData.name || "")
                             readonly property bool fChecked: !!root.selectedDownloadFiles[fName]
+                            readonly property int _dlSizeW: root.isTabletContext ? 84 : 68
                             width: itemCol.width
+                            height: root.isTabletContext ? 32 : 20
                             spacing: 6
 
                             Text {
-                                width: Math.max(40, parent.width - 74)
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.max(40, parent.width - dlRow._dlSizeW - 6)
                                 text: (dlRow.fChecked ? "[x] " : "[ ] ") + dlRow.fName
                                 color: dlRow.fChecked ? Theme.sparkAmber : Theme.flintTextMuted
                                 font.family: Theme.fontMono
-                                font.pixelSize: Theme.px(10)
+                                font.pixelSize: Theme.px(root.ui.monoSmallPx)
                                 elide: Text.ElideMiddle
                             }
 
                             Text {
-                                width: 68
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: dlRow._dlSizeW
                                 horizontalAlignment: Text.AlignRight
                                 text: SysmonAppModel.formatBytes(Number(dlRow.modelData.bytes) || 0)
                                 color: Theme.flintTextMuted
                                 font.family: Theme.fontMono
-                                font.pixelSize: Theme.px(10)
+                                font.pixelSize: Theme.px(root.ui.monoSmallPx)
                                 font.features: ({ "tnum": 1 })
+                                elide: Text.ElideRight
                             }
 
                             TapHandler {
@@ -541,7 +555,7 @@ Column {
     // 3. SAFE Group
     ChamferSurface {
         width: parent.width
-        implicitHeight: safeCol.implicitHeight + 20
+        implicitHeight: safeCol.implicitHeight + root.ui.cardPad * 2
         height: implicitHeight
         clip: true
         chamferTL: false
@@ -559,15 +573,15 @@ Column {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 10
-            spacing: 6
+            anchors.margins: root.ui.cardPad
+            spacing: root.isTabletContext ? 8 : 6
 
             Text {
                 width: parent.width
                 text: Strings.t("sysmon.cleanup.group.safe", Config.locale)
                 color: Theme.chalkText
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(10)
+                font.pixelSize: Theme.px(root.ui.sectionPx)
                 font.weight: Font.Bold
                 font.letterSpacing: 0.8
                 elide: Text.ElideRight
@@ -589,7 +603,7 @@ Column {
     // 4. SYSTEM / NIX Group (with Nix retention policy selector)
     ChamferSurface {
         width: parent.width
-        implicitHeight: sysCol.implicitHeight + 20
+        implicitHeight: sysCol.implicitHeight + root.ui.cardPad * 2
         height: implicitHeight
         clip: true
         chamferTL: false
@@ -607,8 +621,8 @@ Column {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 10
-            spacing: 8
+            anchors.margins: root.ui.cardPad
+            spacing: root.isTabletContext ? 10 : 8
 
             Text {
                 width: parent.width
@@ -616,7 +630,7 @@ Column {
                     + (root._nixGen > 0 ? ("  ·  GEN #" + root._nixGen) : "")
                 color: Theme.sparkAmber
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(10)
+                font.pixelSize: Theme.px(root.ui.sectionPx)
                 font.weight: Font.Bold
                 font.letterSpacing: 0.8
                 elide: Text.ElideRight
@@ -626,6 +640,8 @@ Column {
                 width: parent.width
                 title: Strings.t("sysmon.cleanup.nixPolicy", Config.locale)
                 currentValue: root._nixPolicy
+                optionHeight: root.ui.controlH
+                fontSize: Theme.px(root.ui.bodyPx)
                 accentBorder: true
                 options: [
                     { value: "7d", label: Strings.t("sysmon.cleanup.nixPolicy.7d", Config.locale) },
@@ -655,7 +671,7 @@ Column {
     // 5. REVIEW Group
     ChamferSurface {
         width: parent.width
-        implicitHeight: revCol.implicitHeight + 20
+        implicitHeight: revCol.implicitHeight + root.ui.cardPad * 2
         height: implicitHeight
         clip: true
         chamferTL: false
@@ -673,15 +689,15 @@ Column {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 10
-            spacing: 6
+            anchors.margins: root.ui.cardPad
+            spacing: root.isTabletContext ? 8 : 6
 
             Text {
                 width: parent.width
                 text: Strings.t("sysmon.cleanup.group.review", Config.locale)
                 color: Theme.dangerOxide
                 font.family: Theme.fontMono
-                font.pixelSize: Theme.px(10)
+                font.pixelSize: Theme.px(root.ui.sectionPx)
                 font.weight: Font.Bold
                 font.letterSpacing: 0.8
                 elide: Text.ElideRight

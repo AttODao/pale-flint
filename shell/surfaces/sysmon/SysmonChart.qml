@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../../core"
 import "../../core/ListUtil.js" as ListUtil
+import "../../core/SysmonAppModel.js" as SysmonAppModel
 import "../../components"
 
 // Recessed mineral line/area chart using QtQuick Canvas.
@@ -25,7 +26,10 @@ RecessedWell {
     property string secondaryLegend: ""
     property string rightLegend: ""
 
-    implicitHeight: 132
+    readonly property bool isTabletContext: Profile.isTablet || Profile.isTabletDevice
+    readonly property var ui: SysmonAppModel.uiMetrics(isTabletContext)
+
+    implicitHeight: root.ui.chartH
     fillColor: Theme.flintWell
     topBorderColor: Theme.wellBorder
     bottomBorderColor: Theme.wellCatchlight
@@ -129,7 +133,7 @@ RecessedWell {
         anchors.leftMargin: 8
         anchors.rightMargin: 8
         anchors.bottomMargin: 5
-        height: visible ? 16 : 0
+        height: visible ? (root.isTabletContext ? 22 : 16) : 0
 
         Row {
             id: leftLegends
@@ -157,7 +161,7 @@ RecessedWell {
                     text: root.primaryLegend
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.captionPx)
                     font.features: ({ "tnum": 1 })
                     elide: Text.ElideRight
                 }
@@ -181,7 +185,7 @@ RecessedWell {
                     text: root.secondaryLegend
                     color: Theme.flintTextMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: Theme.px(10)
+                    font.pixelSize: Theme.px(root.ui.captionPx)
                     font.features: ({ "tnum": 1 })
                     elide: Text.ElideRight
                 }
@@ -198,7 +202,7 @@ RecessedWell {
             text: root.rightLegend
             color: Theme.chalkText
             font.family: Theme.fontMono
-            font.pixelSize: Theme.px(10)
+            font.pixelSize: Theme.px(root.ui.captionPx)
             font.features: ({ "tnum": 1 })
             elide: Text.ElideRight
         }
