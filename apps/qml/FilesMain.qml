@@ -8,7 +8,10 @@ import surfaces.files 1.0
 ApplicationWindow {
     id: win
 
-    title: Strings.t("files.windowTitle", Config.locale)
+    title: (AppHost.pickerMode && AppHost.pickerTitle.length > 0)
+        ? AppHost.pickerTitle
+        : Strings.t("files.windowTitle", Config.locale)
+    property bool _picked: false
     width: Profile.isTablet ? 1180 : 1120
     height: Profile.isTablet ? 780 : 740
     minimumWidth: 340
@@ -43,7 +46,13 @@ ApplicationWindow {
     }
 
     onClosing: function() {
-        AppHost.quit();
+        if (AppHost.pickerMode) {
+            if (!win._picked) {
+                AppHost.cancelPick();
+            }
+        } else {
+            AppHost.quit();
+        }
     }
 
     ConfigFileWatcher {
@@ -109,6 +118,20 @@ ApplicationWindow {
         objectName: "filesAppView"
         anchors.fill: parent
         service: filesSvc
-        onCloseRequested: AppHost.quit()
+        pickerMode: AppHost.pickerMode
+        pickerFilter: AppHost.pickerFilter
+        pickerTitle: AppHost.pickerTitle
+        onFilePicked: function(path) {
+            win._picked = true;
+            AppHost.finishPick(path);
+        }
+        onPickerCancelled: AppHost.cancelPick()
+        onCloseRequested: {
+            if (AppHost.pickerMode) {
+                AppHost.cancelPick();
+            } else {
+                AppHost.quit();
+            }
+        }
     }
 }

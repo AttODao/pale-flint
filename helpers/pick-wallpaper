@@ -96,6 +96,29 @@ def run_override_cmd(cmd_str: str) -> int:
     return res.returncode
 
 
+def try_pale_flint_files(start_dir: str) -> int | None:
+    exe = shutil.which("pale-flint-files")
+    if not exe:
+        return None
+    cmd = [
+        exe,
+        "--pick-file",
+        "--filter",
+        "image",
+        "--title",
+        "壁紙画像を選択",
+    ]
+    if start_dir:
+        cmd.extend(["--start-dir", start_dir])
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode == 0:
+        return emit_choice_or_cancel(res.stdout)
+    if res.returncode == 1:
+        return 1
+    # Exit code other than 0/1 indicates backend/display failure; try fallbacks.
+    return None
+
+
 def try_zenity(start_dir: str) -> int | None:
     exe = shutil.which("zenity")
     if not exe:
@@ -223,14 +246,14 @@ def main() -> int:
         return run_override_cmd(override)
 
     start_dir = initial_directory()
-    for backend in (try_zenity, try_kdialog, try_portal_gdbus):
+    for backend in (try_pale_flint_files, try_zenity, try_kdialog, try_portal_gdbus):
         rc = backend(start_dir)
         if rc is not None:
             return rc
 
     sys.stderr.write(
         "pale-flint-pick-wallpaper: no supported file picker backend found "
-        "(expected zenity, kdialog, or gdbus with xdg-desktop-portal).\n"
+        "(expected pale-flint-files, zenity, kdialog, or gdbus with xdg-desktop-portal).\n"
     )
     return 127
 

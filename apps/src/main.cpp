@@ -117,6 +117,7 @@ void printUsage() {
         "Usage:\n"
         "  pale-flint-apps --app <files|sysmon|settings> [initial-arg]\n"
         "  pale-flint-files [path]\n"
+        "  pale-flint-files --pick-file [--filter <image|all>] [--start-dir <dir>] [--title <text>]\n"
         "  pale-flint-sysmon [tab]\n"
         "  pale-flint-settings [page]\n",
         stdout);
@@ -127,9 +128,13 @@ void printUsage() {
 int main(int argc, char *argv[]) {
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
-    // Parse --app / -h before QGuiApplication takes over Qt flags.
+    // Parse --app / --pick-file / -h before QGuiApplication takes over Qt flags.
     QString selectedApp = (argc > 0) ? detectAppFromArgv0(QString::fromLocal8Bit(argv[0])) : QString();
     QString positionalArg;
+    bool pickerMode = false;
+    QString pickerFilter;
+    QString pickerTitle;
+    QString startDir;
     for (int i = 1; i < argc; ++i) {
         const QString a = QString::fromLocal8Bit(argv[i]);
         if (a == QLatin1String("-h") || a == QLatin1String("--help")) {
@@ -140,6 +145,20 @@ int main(int argc, char *argv[]) {
             selectedApp = QString::fromLocal8Bit(argv[++i]);
         } else if (a.startsWith(QLatin1String("--app="))) {
             selectedApp = a.mid(6);
+        } else if (a == QLatin1String("--pick-file")) {
+            pickerMode = true;
+        } else if (a == QLatin1String("--filter") && i + 1 < argc) {
+            pickerFilter = QString::fromLocal8Bit(argv[++i]);
+        } else if (a.startsWith(QLatin1String("--filter="))) {
+            pickerFilter = a.mid(9);
+        } else if (a == QLatin1String("--start-dir") && i + 1 < argc) {
+            startDir = QString::fromLocal8Bit(argv[++i]);
+        } else if (a.startsWith(QLatin1String("--start-dir="))) {
+            startDir = a.mid(12);
+        } else if (a == QLatin1String("--title") && i + 1 < argc) {
+            pickerTitle = QString::fromLocal8Bit(argv[++i]);
+        } else if (a.startsWith(QLatin1String("--title="))) {
+            pickerTitle = a.mid(8);
         } else if (!a.startsWith(QLatin1Char('-')) && positionalArg.isEmpty()) {
             positionalArg = a;
         }
@@ -149,7 +168,9 @@ int main(int argc, char *argv[]) {
         selectedApp = QStringLiteral("files");
     }
     const AppSpec spec = resolveAppSpec(selectedApp);
-    if (positionalArg.isEmpty()) {
+    if (!startDir.isEmpty()) {
+        positionalArg = startDir;
+    } else if (positionalArg.isEmpty()) {
         positionalArg = qEnvironmentVariable(spec.initEnv.toUtf8().constData()).trimmed();
     }
 
@@ -160,20 +181,23 @@ int main(int argc, char *argv[]) {
     app.setDesktopFileName(spec.desktopId);
 
     const QString sockPath = resolveSocketPath(spec);
-    if (!sockPath.isEmpty() &&
-        SingleInstanceServer::tryForwardToRunning(sockPath, spec.name, QStringLiteral("open"), positionalArg)) {
-        return 0;
-    }
-
     SingleInstanceServer singleInstance;
-    if (!sockPath.isEmpty()) {
-        singleInstance.listen(sockPath);
+    if (!pickerMode) {
+        if (!sockPath.isEmpty() &&
+            SingleInstanceServer::tryForwardToRunning(sockPath, spec.name, QStringLiteral("open"), positionalArg)) {
+            return 0;
+        }
+        if (!sockPath.isEmpty()) {
+            singleInstance.listen(sockPath);
+        }
     }
 
     const QString shellDir = resolveShellDir(QCoreApplication::applicationDirPath());
-    AppHost host(spec.name, positionalArg, shellDir);
-    QObject::connect(&singleInstance, &SingleInstanceServer::commandReceived,
-                     &host, &AppHost::dispatchCommand);
+    AppHost host(spec.name, positionalArg, shellDir, pickerMode, pickerFilter, pickerTitle);
+    if (!pickerMode) {
+        QObject::connect(&singleInstance, &SingleInstanceServer::commandReceived,
+                         &host, &AppHost::dispatchCommand);
+    }
 
     QQmlApplicationEngine engine;
     engine.addImportPath(shellDir);

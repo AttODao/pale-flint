@@ -28,6 +28,8 @@ Item {
     property int verticalPadding: 3
     property bool clickable: false
     property real maxWidth: 0
+    property int tapDragThreshold: Profile.isTablet ? 20 : 10
+    property bool insideFlickable: false
 
     signal clicked()
 
@@ -158,7 +160,8 @@ Item {
     TapHandler {
         id: tapHandler
         enabled: root.clickable && root.enabled
-        gesturePolicy: TapHandler.ReleaseWithinBounds
+        gesturePolicy: root.insideFlickable ? TapHandler.DragThreshold : TapHandler.ReleaseWithinBounds
+        dragThreshold: root.tapDragThreshold
         onTapped: root.clicked()
     }
 }

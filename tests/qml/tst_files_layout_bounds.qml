@@ -246,6 +246,7 @@ Item {
             const scenarios = [
                 "local-list",
                 "local-grid-select",
+                "picker-image",
                 "archive-browse",
                 "opencloud-spaces",
                 "sftp",
@@ -286,6 +287,9 @@ Item {
                             if (sc === "split-pane" && w < 900) continue;
 
                             // Reset state before each scenario
+                            filesView.pickerMode = false;
+                            filesView.pickerFilter = "";
+                            filesView.pickerTitle = "";
                             filesView.activeModal = "";
                             filesView.showJobsPopover = false;
                             filesView.showSortPopover = false;
@@ -304,6 +308,11 @@ Item {
                                 mockService.selectMode = true;
                                 mockService.selectedIds = ["e2", "e3"];
                                 mockService.showFilter = true;
+                            } else if (sc === "picker-image") {
+                                filesView.pickerMode = true;
+                                filesView.pickerFilter = "image";
+                                filesView.pickerTitle = "壁紙画像を選択";
+                                mockService.focusedItem = mockService.entries[2];
                             } else if (sc === "archive-browse") {
                                 mockService.inArchive = true;
                                 mockService.archiveInfo = {
@@ -350,11 +359,33 @@ Item {
 
                             const ctxLabel = prof.label + "@" + w + "px/" + sc;
 
+                            if (w >= 520 && sc === "local-list") {
+                                const crumbWell = _findByObjectName(filesView, "filesBreadcrumbWell");
+                                verify(crumbWell !== null, ctxLabel + ": filesBreadcrumbWell must exist");
+                                verify(crumbWell.width >= 120,
+                                    ctxLabel + ": breadcrumbWell width (" + Math.round(crumbWell.width) + ") must stay >= 120");
+                            }
+
                             if (w === 1080 && sc === "local-list") {
                                 const toolbar = _findByObjectName(filesView, "filesNavToolbar");
                                 const sidebar = _findByObjectName(filesView, "filesLeftSidebar");
+                                const backBtn = _findByObjectName(filesView, "filesNavBackBtn");
+                                const searchBtn = _findByObjectName(filesView, "filesSearchBtn");
+                                const newTabBtn = _findByObjectName(filesView, "filesNewTabBtn");
+                                const inspCloseBtn = _findByObjectName(filesView, "filesInspectorCloseBtn");
                                 verify(toolbar !== null, ctxLabel + ": filesNavToolbar must exist");
                                 verify(sidebar !== null, ctxLabel + ": filesLeftSidebar must exist");
+                                verify(backBtn !== null && searchBtn !== null && newTabBtn !== null && inspCloseBtn !== null,
+                                    ctxLabel + ": toolbar/tab/inspector buttons must exist");
+                                const minBtn = prof.isTab ? 48 : 34;
+                                verify(backBtn.width >= minBtn && backBtn.height >= minBtn,
+                                    ctxLabel + ": backBtn must be >= " + minBtn + "px");
+                                verify(searchBtn.width >= minBtn && searchBtn.height >= minBtn,
+                                    ctxLabel + ": searchBtn must be >= " + minBtn + "px");
+                                verify(newTabBtn.width >= minBtn,
+                                    ctxLabel + ": newTabBtn width must be >= " + minBtn + "px");
+                                verify(inspCloseBtn.width >= minBtn && inspCloseBtn.height >= minBtn,
+                                    ctxLabel + ": inspCloseBtn must be >= " + minBtn + "px");
                                 measured[prof.label] = {
                                     toolbarH: toolbar.height,
                                     sidebarW: sidebar.width,

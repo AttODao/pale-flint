@@ -17,6 +17,10 @@ Item {
     property bool isSecondary: false
     property var ui: FilesAppModel.uiMetrics(false)
     property bool compactMode: false
+    property bool pickerMode: false
+    property string pickerFilter: ""
+
+    readonly property bool isTabletContext: Profile.isTablet || Profile.isTabletDevice
 
     signal itemActivated(var item)
     signal itemFocused(var item)
@@ -67,10 +71,10 @@ Item {
 
     readonly property var _selectedIds: (!root.isSecondary && root.service) ? ListUtil.toArray(root.service.selectedIds) : []
     readonly property var _selSummary: FilesAppModel.summarizeSelection(root._visibleEntries, root._selectedIds)
-    readonly property bool _showSelectionBar: !root.isSecondary && (root._selSummary.count > 0 || !!(root.service && root.service.clipboard))
+    readonly property bool _showSelectionBar: !root.pickerMode && !root.isSecondary && (root._selSummary.count > 0 || !!(root.service && root.service.clipboard))
     readonly property string _viewMode: (root.service && root.service.viewMode === "grid") ? "grid" : "list"
     readonly property bool _showFilter: !root.isSecondary && !!(root.service && root.service.showFilter)
-    readonly property bool _selectMode: !root.isSecondary && !!(root.service && root.service.selectMode)
+    readonly property bool _selectMode: !root.pickerMode && !root.isSecondary && !!(root.service && root.service.selectMode)
     readonly property string _focusedId: (root.service && root.service.focusedItem)
         ? String(root.service.focusedItem.id !== undefined ? root.service.focusedItem.id : (root.service.focusedItem.path || root.service.focusedItem.name || ""))
         : ""
@@ -92,6 +96,11 @@ Item {
 
     function _isDirEntry(entry) {
         return !!(entry && (entry.isDir || String(entry.kind || "").toLowerCase() === "folder"));
+    }
+
+    function _isPickerEligible(entry) {
+        if (!root.pickerMode) return true;
+        return FilesAppModel.matchesPickerFilter(entry, root.pickerFilter);
     }
 
     function _isSelected(entry) {
@@ -178,20 +187,26 @@ Item {
                 }
 
                 InlayBadge {
+                    height: root.isTabletContext ? root.ui.controlH : implicitHeight
                     text: Strings.t("files.archive.extractAll", Config.locale)
                     uppercase: false
                     active: true
                     activeFillColor: Theme.sparkAmber
                     activeTextColor: Theme.inkOnChalk
                     fontPixelSize: Theme.px(root.ui.captionPx)
+                    tapDragThreshold: root.ui.tapDragThreshold
+                    insideFlickable: false
                     clickable: true
                     onClicked: root.extractRequested(root._archiveInfo)
                 }
 
                 InlayBadge {
+                    height: root.isTabletContext ? root.ui.controlH : implicitHeight
                     text: Strings.t("files.archive.exit", Config.locale)
                     uppercase: false
                     fontPixelSize: Theme.px(root.ui.captionPx)
+                    tapDragThreshold: root.ui.tapDragThreshold
+                    insideFlickable: false
                     clickable: true
                     onClicked: if (root.service) root.service.exitArchive()
                 }
@@ -259,9 +274,12 @@ Item {
                     }
 
                     InlayBadge {
+                        height: root.isTabletContext ? root.ui.controlH : implicitHeight
                         text: Strings.t("files.opencloud.syncNow", Config.locale)
                         uppercase: false
                         fontPixelSize: Theme.px(root.ui.captionPx)
+                        tapDragThreshold: root.ui.tapDragThreshold
+                        insideFlickable: false
                         clickable: true
                         onClicked: if (root.service) root.service.triggerOpencloudSync()
                     }
@@ -275,12 +293,15 @@ Item {
                         model: FilesAppModel.OPENCLOUD_SPACES
                         delegate: InlayBadge {
                             required property string modelData
+                            height: root.isTabletContext ? root.ui.controlH : implicitHeight
                             text: Strings.t("files.opencloud.space." + modelData, Config.locale)
                             uppercase: false
                             active: !!(root.service && root.service.activeOpencloudSpace === modelData)
                             activeFillColor: root._steelBlue
                             activeTextColor: Theme.inkOnChalk
                             fontPixelSize: Theme.px(root.ui.captionPx)
+                            tapDragThreshold: root.ui.tapDragThreshold
+                            insideFlickable: false
                             clickable: true
                             onClicked: if (root.service) root.service.selectOpencloudSpace(modelData)
                         }
@@ -338,9 +359,12 @@ Item {
                 }
 
                 InlayBadge {
+                    height: root.isTabletContext ? root.ui.controlH : implicitHeight
                     text: Strings.t("files.connect.disconnect", Config.locale)
                     uppercase: false
                     fontPixelSize: Theme.px(root.ui.captionPx)
+                    tapDragThreshold: root.ui.tapDragThreshold
+                    insideFlickable: false
                     clickable: true
                     onClicked: if (root.service) root.service.navigateTo(root.service._homeDir || "/", true)
                 }
@@ -387,6 +411,7 @@ Item {
                 }
 
                 InlayBadge {
+                    height: root.isTabletContext ? root.ui.controlH : implicitHeight
                     text: root._confirmEmptyTrash
                         ? Strings.t("files.confirm.emptyTrashTitle", Config.locale)
                         : Strings.t("files.action.emptyTrash", Config.locale)
@@ -397,6 +422,8 @@ Item {
                     inactiveTextColor: Theme.dangerOxide
                     borderColor: Theme.dangerOxide
                     fontPixelSize: Theme.px(root.ui.captionPx)
+                    tapDragThreshold: root.ui.tapDragThreshold
+                    insideFlickable: false
                     clickable: true
                     onClicked: {
                         if (!root._confirmEmptyTrash) {
@@ -470,10 +497,13 @@ Item {
                         model: ["all", "folder", "archive", "image", "code", "doc"]
                         delegate: InlayBadge {
                             required property string modelData
+                            height: root.isTabletContext ? root.ui.controlH : implicitHeight
                             text: Strings.t("files.filter." + modelData, Config.locale)
                             uppercase: false
                             active: !!(root.service && root.service.filterKind === modelData)
                             fontPixelSize: Theme.px(root.ui.captionPx)
+                            tapDragThreshold: root.ui.tapDragThreshold
+                            insideFlickable: false
                             clickable: true
                             onClicked: if (root.service) root.service.filterKind = modelData
                         }
@@ -616,15 +646,19 @@ Item {
                 readonly property bool isSel: root._isSelected(modelData)
                 readonly property bool isFoc: eid.length > 0 && eid === root._focusedId
                 readonly property bool isArc: !!(modelData && (modelData.isArchive || FilesAppModel.isArchiveName(modelData.name)))
+                readonly property bool isPickerMatch: root._isPickerEligible(modelData)
 
                 width: fileList.width
                 height: root.ui.rowH
+                opacity: fileRow.isPickerMatch ? 1.0 : 0.38
 
                 Rectangle {
                     anchors.fill: parent
-                    color: fileRow.isSel
-                        ? Qt.rgba(Theme.sparkAmber.r, Theme.sparkAmber.g, Theme.sparkAmber.b, 0.16)
-                        : (fileRow.isFoc ? Theme.flintPlate : "transparent")
+                    color: rowTap.pressed
+                        ? Theme.surfacePress
+                        : (fileRow.isSel
+                            ? Qt.rgba(Theme.sparkAmber.r, Theme.sparkAmber.g, Theme.sparkAmber.b, 0.16)
+                            : (fileRow.isFoc ? Theme.flintPlate : "transparent"))
                 }
 
                 Rectangle {
@@ -743,6 +777,9 @@ Item {
                 }
 
                 TapHandler {
+                    id: rowTap
+                    dragThreshold: root.ui.tapDragThreshold
+                    longPressThreshold: root.isTabletContext ? 500 : 800
                     onTapped: function(eventPoint) {
                         if (root._selectMode && root.service) {
                             root.service.toggleItemSelected(fileRow.eid);
@@ -751,21 +788,29 @@ Item {
                         if (tapCount >= 2) {
                             return;
                         }
+                        if (root.pickerMode && !fileRow.isPickerMatch) {
+                            return;
+                        }
                         const isTouch = !!(eventPoint && eventPoint.device && eventPoint.device.type === PointerDevice.TouchScreen);
-                        if (isTouch && root._isDirEntry(fileRow.modelData)) {
-                            root.itemActivated(fileRow.modelData);
+                        if (isTouch) {
+                            if (root._isDirEntry(fileRow.modelData) || fileRow.isFoc) {
+                                root.itemActivated(fileRow.modelData);
+                            } else {
+                                root.itemFocused(fileRow.modelData);
+                            }
                         } else {
                             root.itemFocused(fileRow.modelData);
                         }
                     }
                     onDoubleTapped: function(eventPoint) {
                         if (root._selectMode) return;
+                        if (root.pickerMode && !fileRow.isPickerMatch) return;
                         const isTouch = !!(eventPoint && eventPoint.device && eventPoint.device.type === PointerDevice.TouchScreen);
-                        if (isTouch && root._isDirEntry(fileRow.modelData)) return;
+                        if (isTouch) return;
                         root.itemActivated(fileRow.modelData);
                     }
                     onLongPressed: {
-                        if (root.service) {
+                        if (!root.pickerMode && root.service) {
                             root.service.selectMode = true;
                             root.service.toggleItemSelected(fileRow.eid);
                         }
@@ -793,10 +838,13 @@ Item {
                 required property var modelData
                 readonly property string eid: root._entryId(modelData)
                 readonly property bool isSel: root._isSelected(modelData)
+                readonly property bool isFoc: eid.length > 0 && eid === root._focusedId
                 readonly property bool isArc: !!(modelData && (modelData.isArchive || FilesAppModel.isArchiveName(modelData.name)))
+                readonly property bool isPickerMatch: root._isPickerEligible(modelData)
 
                 width: fileGrid.cellWidth
                 height: fileGrid.cellHeight
+                opacity: gridCell.isPickerMatch ? 1.0 : 0.38
 
                 ChamferSurface {
                     anchors.fill: parent
@@ -806,8 +854,12 @@ Item {
                     chamferBL: false
                     chamferBR: false
                     chamferSize: Theme.chamferSm
-                    fillColor: gridCell.isSel ? Theme.surfaceHigh : Theme.flintPlate
-                    borderColor: gridCell.isSel ? Theme.sparkAmber : Theme.hairlineOuter
+                    fillColor: gridTap.pressed
+                        ? Theme.surfacePress
+                        : ((gridCell.isSel || gridCell.isFoc) ? Theme.surfaceHigh : Theme.flintPlate)
+                    borderColor: gridCell.isSel
+                        ? Theme.sparkAmber
+                        : (gridCell.isFoc ? Theme.chalkSurface : Theme.hairlineOuter)
                     cornerNotch: gridCell.isSel || gridCell.isArc
                     sparkColor: Theme.sparkAmber
                     clip: true
@@ -859,6 +911,9 @@ Item {
                     }
 
                     TapHandler {
+                        id: gridTap
+                        dragThreshold: root.ui.tapDragThreshold
+                        longPressThreshold: root.isTabletContext ? 500 : 800
                         onTapped: function(eventPoint) {
                             if (root._selectMode && root.service) {
                                 root.service.toggleItemSelected(gridCell.eid);
@@ -867,21 +922,29 @@ Item {
                             if (tapCount >= 2) {
                                 return;
                             }
+                            if (root.pickerMode && !gridCell.isPickerMatch) {
+                                return;
+                            }
                             const isTouch = !!(eventPoint && eventPoint.device && eventPoint.device.type === PointerDevice.TouchScreen);
-                            if (isTouch && root._isDirEntry(gridCell.modelData)) {
-                                root.itemActivated(gridCell.modelData);
+                            if (isTouch) {
+                                if (root._isDirEntry(gridCell.modelData) || gridCell.isFoc) {
+                                    root.itemActivated(gridCell.modelData);
+                                } else {
+                                    root.itemFocused(gridCell.modelData);
+                                }
                             } else {
                                 root.itemFocused(gridCell.modelData);
                             }
                         }
                         onDoubleTapped: function(eventPoint) {
                             if (root._selectMode) return;
+                            if (root.pickerMode && !gridCell.isPickerMatch) return;
                             const isTouch = !!(eventPoint && eventPoint.device && eventPoint.device.type === PointerDevice.TouchScreen);
-                            if (isTouch && root._isDirEntry(gridCell.modelData)) return;
+                            if (isTouch) return;
                             root.itemActivated(gridCell.modelData);
                         }
                         onLongPressed: {
-                            if (root.service) {
+                            if (!root.pickerMode && root.service) {
                                 root.service.selectMode = true;
                                 root.service.toggleItemSelected(gridCell.eid);
                             }
@@ -934,9 +997,12 @@ Item {
 
                 InlayBadge {
                     visible: !root._inArchive && !root._isTrash && root._selSummary.count > 0
+                    height: root.isTabletContext ? root.ui.controlH : implicitHeight
                     text: Strings.t("files.action.compress", Config.locale)
                     uppercase: false
                     fontPixelSize: Theme.px(root.ui.captionPx)
+                    tapDragThreshold: root.ui.tapDragThreshold
+                    insideFlickable: false
                     clickable: true
                     onClicked: {
                         const paths = [];
@@ -950,23 +1016,29 @@ Item {
 
                 InlayBadge {
                     visible: root._inArchive && root._selSummary.count > 0
+                    height: root.isTabletContext ? root.ui.controlH : implicitHeight
                     text: Strings.t("files.archive.extractSelected", Config.locale)
                     uppercase: false
                     active: true
                     activeFillColor: Theme.sparkAmber
                     activeTextColor: Theme.inkOnChalk
                     fontPixelSize: Theme.px(root.ui.captionPx)
+                    tapDragThreshold: root.ui.tapDragThreshold
+                    insideFlickable: false
                     clickable: true
                     onClicked: root.extractRequested(root._archiveInfo)
                 }
 
                 InlayBadge {
                     visible: !root._inArchive && !root._isTrash && root._selSummary.count > 0
+                    height: root.isTabletContext ? root.ui.controlH : implicitHeight
                     text: Strings.t("files.action.trash", Config.locale)
                     uppercase: false
                     inactiveTextColor: Theme.dangerOxide
                     borderColor: Theme.dangerFill
                     fontPixelSize: Theme.px(root.ui.captionPx)
+                    tapDragThreshold: root.ui.tapDragThreshold
+                    insideFlickable: false
                     clickable: true
                     onClicked: {
                         if (!root.service) return;
@@ -981,9 +1053,12 @@ Item {
 
                 InlayBadge {
                     visible: root._isTrash && root._selSummary.count > 0
+                    height: root.isTabletContext ? root.ui.controlH : implicitHeight
                     text: Strings.t("files.action.restore", Config.locale)
                     uppercase: false
                     fontPixelSize: Theme.px(root.ui.captionPx)
+                    tapDragThreshold: root.ui.tapDragThreshold
+                    insideFlickable: false
                     clickable: true
                     onClicked: {
                         if (!root.service) return;
@@ -997,9 +1072,12 @@ Item {
                 }
 
                 InlayBadge {
+                    height: root.isTabletContext ? root.ui.controlH : implicitHeight
                     text: Strings.t("files.select.clear", Config.locale)
                     uppercase: false
                     fontPixelSize: Theme.px(root.ui.captionPx)
+                    tapDragThreshold: root.ui.tapDragThreshold
+                    insideFlickable: false
                     clickable: true
                     onClicked: if (root.service) root.service.clearSelection()
                 }

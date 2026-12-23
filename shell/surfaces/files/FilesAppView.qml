@@ -15,6 +15,9 @@ Rectangle {
 
     property var service: null
     property bool mockMode: false
+    property bool pickerMode: false
+    property string pickerFilter: ""
+    property string pickerTitle: ""
 
     // Deterministic modal / popover / drawer state (controllable by user actions or bounds tests)
     property string activeModal: "" // "" | "extract" | "compress" | "connect" | "share"
@@ -29,6 +32,8 @@ Rectangle {
     property var modalShareTarget: null
 
     signal closeRequested()
+    signal filePicked(string path)
+    signal pickerCancelled()
 
     color: Theme.flintBase
     focus: true
@@ -43,7 +48,18 @@ Rectangle {
     readonly property bool _isRail: root.paneMode === "rail"
     readonly property bool _isDrilldown: root.paneMode === "drilldown"
     readonly property bool _canSplit: FilesAppModel.canShowSplitPane(root.width)
-    readonly property bool _splitActive: root._canSplit && !!(root.service && root.service.splitPaneEnabled)
+    readonly property bool _splitActive: !root.pickerMode && root._canSplit && !!(root.service && root.service.splitPaneEnabled)
+    readonly property var _focusedItem: root.service ? root.service.focusedItem : null
+    readonly property bool _focusedPickable: !!(root.pickerMode
+        && root._focusedItem
+        && !(root._focusedItem.isDir || String(root._focusedItem.kind || "").toLowerCase() === "folder")
+        && FilesAppModel.matchesPickerFilter(root._focusedItem, root.pickerFilter)
+        && String(root._focusedItem.path || "").length > 0)
+    readonly property string _resolvedPickerTitle: root.pickerTitle.length > 0
+        ? root.pickerTitle
+        : (String(root.pickerFilter || "").toLowerCase() === "image"
+            ? Strings.t("files.picker.titleImage", Config.locale)
+            : Strings.t("files.picker.title", Config.locale))
     readonly property bool _showInlineInspector: root._isSidebar
         && !root._splitActive
         && root.width >= 820
@@ -158,6 +174,8 @@ Rectangle {
                 root.editingPath = false;
             } else if (root.service && root.service.selectMode) {
                 root.service.clearSelection();
+            } else if (root.pickerMode) {
+                root.pickerCancelled();
             } else {
                 root.closeRequested();
             }
@@ -165,11 +183,114 @@ Rectangle {
         }
     }
 
-    // ==================== TAB BAR (hidden in drilldown < 520px) ====================
+    // ==================== PICKER HEADER BAR (when pickerMode === true) ====================
+    Rectangle {
+        id: pickerHeader
+        objectName: "filesPickerHeader"
+        visible: root.pickerMode
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: visible ? (root.ui.controlH + 12) : 0
+        color: Theme.flintWell
+        clip: true
+
+        Rectangle {
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            width: 3
+            color: Theme.sparkAmber
+        }
+
+        Column {
+            anchors.left: parent.left
+            anchors.leftMargin: 12
+            anchors.right: pickerActions.left
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
+
+            Text {
+                width: parent.width
+                text: root._resolvedPickerTitle
+                color: Theme.chalkText
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.px(root.ui.titlePx)
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
+            }
+
+            Text {
+                width: parent.width
+                text: root._focusedPickable
+                    ? String(root._focusedItem.name || "")
+                    : (String(root.pickerFilter || "").toLowerCase() === "image"
+                        ? Strings.t("files.picker.hintImage", Config.locale)
+                        : Strings.t("files.picker.hintFile", Config.locale))
+                color: root._focusedPickable ? Theme.sparkAmber : Theme.flintTextMuted
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.px(root.ui.captionPx)
+                elide: Text.ElideRight
+            }
+        }
+
+        Row {
+            id: pickerActions
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: root.isTabletContext ? 8 : 6
+
+            InlayBadge {
+                id: pickerCancelBtn
+                objectName: "filesPickerCancelBtn"
+                height: root.ui.controlH
+                text: Strings.t("files.picker.cancel", Config.locale)
+                uppercase: false
+                fontPixelSize: Theme.px(root.ui.bodyPx)
+                horizontalPadding: root.ui.badgePadH
+                tapDragThreshold: root.ui.tapDragThreshold
+                clickable: true
+                onClicked: root.pickerCancelled()
+            }
+
+            InlayBadge {
+                id: pickerSelectBtn
+                objectName: "filesPickerSelectBtn"
+                height: root.ui.controlH
+                text: Strings.t("files.picker.select", Config.locale)
+                uppercase: false
+                active: root._focusedPickable
+                activeFillColor: Theme.sparkAmber
+                activeTextColor: Theme.inkOnChalk
+                fontPixelSize: Theme.px(root.ui.bodyPx)
+                horizontalPadding: root.ui.badgePadH + 4
+                tapDragThreshold: root.ui.tapDragThreshold
+                enabled: root._focusedPickable
+                clickable: true
+                onClicked: {
+                    if (root._focusedPickable) {
+                        root.filePicked(String(root._focusedItem.path || ""));
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 1
+            color: Theme.hairlineOuter
+        }
+    }
+
+    // ==================== TAB BAR (hidden in drilldown < 520px or pickerMode) ====================
     Rectangle {
         id: tabBar
         objectName: "filesTabBar"
-        visible: !root._isDrilldown
+        visible: !root._isDrilldown && !root.pickerMode
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
@@ -191,9 +312,10 @@ Rectangle {
                     required property var modelData
                     required property int index
                     readonly property bool isActive: index === root._activeTabIdx
-                    readonly property int maxTabW: Math.max(72, Math.floor((tabBar.width - newTabBtn.implicitWidth - 24) / Math.max(1, root._tabs.length)) - 4)
+                    readonly property int closeBtnW: root._tabs.length > 1 ? (root.isTabletContext ? 36 : 24) : 0
+                    readonly property int maxTabW: Math.max(72, Math.floor((tabBar.width - newTabBtn.width - 24) / Math.max(1, root._tabs.length)) - 4)
 
-                    width: Math.min(180, maxTabW)
+                    width: Math.min(200, maxTabW)
                     height: tabBar.height - 4
                     anchors.bottom: parent.bottom
 
@@ -204,21 +326,28 @@ Rectangle {
                         chamferBL: false
                         chamferBR: false
                         chamferSize: Theme.chamferSm
-                        fillColor: tabChip.isActive ? Theme.flintBase : Theme.flintPlate
+                        fillColor: tabChip.isActive
+                            ? Theme.flintBase
+                            : (tabSelectTap.pressed ? Theme.surfacePress : Theme.flintPlate)
                         borderColor: tabChip.isActive ? Theme.hairlineOuter : Theme.hairlineInner
                         openBottom: tabChip.isActive
                         topSparkActive: tabChip.isActive
                         sparkColor: root._tabAccentColor(tabChip.modelData)
                     }
 
-                    Row {
-                        anchors.fill: parent
-                        anchors.leftMargin: 8
-                        anchors.rightMargin: 6
-                        spacing: 4
+                    // Sibling tab selection area (never nested with tabCloseBtn)
+                    Item {
+                        id: tabSelectArea
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.left: parent.left
+                        anchors.right: tabCloseBtn.visible ? tabCloseBtn.left : parent.right
 
                         Text {
-                            width: Math.max(20, parent.width - (tabCloseBtn.visible ? 18 : 0))
+                            anchors.left: parent.left
+                            anchors.leftMargin: 8
+                            anchors.right: parent.right
+                            anchors.rightMargin: 4
                             anchors.verticalCenter: parent.verticalCenter
                             text: String((tabChip.modelData && tabChip.modelData.title) || "Tab")
                             color: tabChip.isActive ? Theme.chalkText : Theme.flintTextMuted
@@ -228,36 +357,58 @@ Rectangle {
                             elide: Text.ElideRight
                         }
 
-                        Text {
-                            id: tabCloseBtn
-                            visible: root._tabs.length > 1
-                            width: 14
-                            anchors.verticalCenter: parent.verticalCenter
-                            horizontalAlignment: Text.AlignHCenter
-                            text: "×"
-                            color: Theme.flintTextMuted
-                            font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(root.ui.captionPx)
-
-                            TapHandler {
-                                onTapped: if (root.service) root.service.closeTab(tabChip.index)
-                            }
+                        TapHandler {
+                            id: tabSelectTap
+                            dragThreshold: root.ui.tapDragThreshold
+                            onTapped: if (root.service) root.service.switchTab(tabChip.index)
                         }
                     }
 
-                    TapHandler {
-                        onTapped: if (root.service) root.service.switchTab(tabChip.index)
+                    // Sibling tab close button
+                    Item {
+                        id: tabCloseBtn
+                        objectName: "filesTabCloseBtn"
+                        visible: root._tabs.length > 1
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.right: parent.right
+                        width: tabChip.closeBtnW
+
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: 3
+                            color: tabCloseTap.pressed ? Theme.surfacePress : "transparent"
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "×"
+                            color: tabCloseTap.pressed ? Theme.chalkText : Theme.flintTextMuted
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.px(root.ui.bodyPx)
+                            font.weight: Font.DemiBold
+                        }
+
+                        TapHandler {
+                            id: tabCloseTap
+                            dragThreshold: root.ui.tapDragThreshold
+                            onTapped: if (root.service) root.service.closeTab(tabChip.index)
+                        }
                     }
                 }
             }
 
             InlayBadge {
                 id: newTabBtn
+                objectName: "filesNewTabBtn"
                 anchors.verticalCenter: parent.verticalCenter
+                width: root.ui.controlH
+                height: Math.min(root.ui.controlH, Math.max(24, tabBar.height - 6))
                 text: "+"
-                fontPixelSize: Theme.px(root.ui.bodyPx)
-                horizontalPadding: 7
-                verticalPadding: 2
+                fontPixelSize: Theme.px(root.ui.iconPx)
+                horizontalPadding: 0
+                verticalPadding: 0
+                tapDragThreshold: root.ui.tapDragThreshold
                 clickable: true
                 onClicked: if (root.service) root.service.openNewTab(root._currentUri)
             }
@@ -276,7 +427,7 @@ Rectangle {
     Rectangle {
         id: navToolbar
         objectName: "filesNavToolbar"
-        anchors.top: tabBar.bottom
+        anchors.top: root.pickerMode ? pickerHeader.bottom : tabBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         height: root.ui.toolbarH
@@ -288,44 +439,59 @@ Rectangle {
             anchors.left: parent.left
             anchors.leftMargin: 8
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 4
+            spacing: root.isTabletContext ? 6 : 4
 
             InlayBadge {
+                objectName: "filesDrawerBtn"
                 visible: root._isDrilldown
                 height: root.ui.controlH
                 text: Strings.t("files.backShort", Config.locale)
                 uppercase: false
                 fontPixelSize: Theme.px(root.ui.captionPx)
+                horizontalPadding: root.ui.badgePadH
+                tapDragThreshold: root.ui.tapDragThreshold
                 clickable: true
                 onClicked: root.showDrawer = !root.showDrawer
             }
 
             InlayBadge {
+                objectName: "filesNavBackBtn"
                 visible: root._isSidebar
+                width: root.ui.toolBtnW
                 height: root.ui.controlH
                 text: "←"
-                fontPixelSize: Theme.px(root.ui.bodyPx)
-                horizontalPadding: 7
+                fontPixelSize: Theme.px(root.ui.iconPx)
+                horizontalPadding: 0
+                verticalPadding: 0
+                tapDragThreshold: root.ui.tapDragThreshold
                 clickable: true
                 onClicked: if (root.service) root.service.navigateBack()
             }
 
             InlayBadge {
+                objectName: "filesNavForwardBtn"
                 visible: root._isSidebar
+                width: root.ui.toolBtnW
                 height: root.ui.controlH
                 text: "→"
-                fontPixelSize: Theme.px(root.ui.bodyPx)
-                horizontalPadding: 7
+                fontPixelSize: Theme.px(root.ui.iconPx)
+                horizontalPadding: 0
+                verticalPadding: 0
+                tapDragThreshold: root.ui.tapDragThreshold
                 clickable: true
                 onClicked: if (root.service) root.service.navigateForward()
             }
 
             InlayBadge {
+                objectName: "filesNavUpBtn"
                 visible: !root._isDrilldown
+                width: root.ui.toolBtnW
                 height: root.ui.controlH
                 text: "↑"
-                fontPixelSize: Theme.px(root.ui.bodyPx)
-                horizontalPadding: 7
+                fontPixelSize: Theme.px(root.ui.iconPx)
+                horizontalPadding: 0
+                verticalPadding: 0
+                tapDragThreshold: root.ui.tapDragThreshold
                 clickable: true
                 onClicked: if (root.service) root.service.navigateUp()
             }
@@ -337,37 +503,49 @@ Rectangle {
             anchors.right: parent.right
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 4
+            spacing: root.isTabletContext ? 6 : 4
 
             InlayBadge {
-                visible: root._activeJobs.length > 0
+                objectName: "filesJobsBtn"
+                visible: !root.pickerMode && root._activeJobs.length > 0
+                width: root.ui.toolBtnW
                 height: root.ui.controlH
                 text: String(root._activeJobs.length)
                 active: true
                 activeFillColor: Theme.sparkAmber
                 activeTextColor: Theme.inkOnChalk
-                fontPixelSize: Theme.px(root.ui.captionPx)
-                horizontalPadding: 7
+                fontPixelSize: Theme.px(root.ui.bodyPx)
+                horizontalPadding: 0
+                verticalPadding: 0
+                tapDragThreshold: root.ui.tapDragThreshold
                 clickable: true
                 onClicked: root.showJobsPopover = !root.showJobsPopover
             }
 
             InlayBadge {
+                objectName: "filesSearchBtn"
+                width: root.ui.toolBtnW
                 height: root.ui.controlH
                 text: "\uf002"
                 active: !!(root.service && root.service.showFilter)
-                fontPixelSize: Theme.px(root.ui.bodyPx)
-                horizontalPadding: 7
+                fontPixelSize: Theme.px(root.ui.iconPx)
+                horizontalPadding: 0
+                verticalPadding: 0
+                tapDragThreshold: root.ui.tapDragThreshold
                 clickable: true
                 onClicked: if (root.service) root.service.showFilter = !root.service.showFilter
             }
 
             InlayBadge {
-                visible: root.width >= 380
+                objectName: "filesViewModeBtn"
+                visible: root.width >= (root.isTabletContext ? 430 : 380)
+                width: root.ui.toolBtnW
                 height: root.ui.controlH
                 text: (root.service && root.service.viewMode === "grid") ? "≡" : "⊞"
-                fontPixelSize: Theme.px(root.ui.bodyPx)
-                horizontalPadding: 7
+                fontPixelSize: Theme.px(root.ui.iconPx)
+                horizontalPadding: 0
+                verticalPadding: 0
+                tapDragThreshold: root.ui.tapDragThreshold
                 clickable: true
                 onClicked: {
                     if (root.service) {
@@ -377,33 +555,45 @@ Rectangle {
             }
 
             InlayBadge {
+                objectName: "filesSortBtn"
+                width: root.ui.toolBtnW
                 height: root.ui.controlH
                 text: "⇅"
                 active: root.showSortPopover
-                fontPixelSize: Theme.px(root.ui.bodyPx)
-                horizontalPadding: 7
+                fontPixelSize: Theme.px(root.ui.iconPx)
+                horizontalPadding: 0
+                verticalPadding: 0
+                tapDragThreshold: root.ui.tapDragThreshold
                 clickable: true
                 onClicked: root.showSortPopover = !root.showSortPopover
             }
 
             InlayBadge {
-                visible: root._canSplit
+                objectName: "filesSplitBtn"
+                visible: !root.pickerMode && root._canSplit
+                width: root.ui.toolBtnW
                 height: root.ui.controlH
                 text: "◫"
                 active: root._splitActive
-                fontPixelSize: Theme.px(root.ui.bodyPx)
-                horizontalPadding: 7
+                fontPixelSize: Theme.px(root.ui.iconPx)
+                horizontalPadding: 0
+                verticalPadding: 0
+                tapDragThreshold: root.ui.tapDragThreshold
                 clickable: true
                 onClicked: if (root.service) root.service.toggleSplitPane()
             }
 
             InlayBadge {
-                visible: root.width >= 440
+                objectName: "filesSelectBtn"
+                visible: !root.pickerMode && root.width >= (root.isTabletContext ? 500 : 440)
+                width: root.ui.toolBtnW
                 height: root.ui.controlH
                 text: "☑"
                 active: !!(root.service && root.service.selectMode)
-                fontPixelSize: Theme.px(root.ui.bodyPx)
-                horizontalPadding: 7
+                fontPixelSize: Theme.px(root.ui.iconPx)
+                horizontalPadding: 0
+                verticalPadding: 0
+                tapDragThreshold: root.ui.tapDragThreshold
                 clickable: true
                 onClicked: {
                     if (root.service) {
@@ -414,12 +604,16 @@ Rectangle {
             }
 
             InlayBadge {
-                visible: root.width >= 600
+                objectName: "filesInspectorBtn"
+                visible: root.width >= (root.isTabletContext ? 660 : 600)
+                width: root.ui.toolBtnW
                 height: root.ui.controlH
                 text: "◨"
                 active: !!(root.service && root.service.showInspector)
-                fontPixelSize: Theme.px(root.ui.bodyPx)
-                horizontalPadding: 7
+                fontPixelSize: Theme.px(root.ui.iconPx)
+                horizontalPadding: 0
+                verticalPadding: 0
+                tapDragThreshold: root.ui.tapDragThreshold
                 clickable: true
                 onClicked: if (root.service) root.service.showInspector = !root.service.showInspector
             }
@@ -428,6 +622,7 @@ Rectangle {
         // Center Breadcrumb RecessedWell / Path edit
         RecessedWell {
             id: breadcrumbWell
+            objectName: "filesBreadcrumbWell"
             anchors.left: leftNavGroup.right
             anchors.leftMargin: 8
             anchors.right: rightActionGroup.left
@@ -439,9 +634,9 @@ Rectangle {
             Row {
                 visible: !root.editingPath
                 anchors.fill: parent
-                anchors.leftMargin: 6
-                anchors.rightMargin: 6
-                spacing: 4
+                anchors.leftMargin: 4
+                anchors.rightMargin: 4
+                spacing: 2
 
                 Repeater {
                     model: root._crumbs
@@ -450,9 +645,9 @@ Rectangle {
                         id: crumbItem
                         required property var modelData
                         required property int index
-                        readonly property int maxCrumbW: Math.max(32, Math.floor((breadcrumbWell.width - 24) / Math.max(1, root._crumbs.length)) - 10)
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 4
+                        readonly property int maxCrumbW: Math.max(16, Math.floor((breadcrumbWell.width - 12 - (root._crumbs.length - 1) * 14) / Math.max(1, root._crumbs.length)) - 12)
+                        height: breadcrumbWell.height
+                        spacing: 2
 
                         Text {
                             visible: crumbItem.index > 0
@@ -463,19 +658,35 @@ Rectangle {
                             font.pixelSize: Theme.px(root.ui.captionPx)
                         }
 
-                        Text {
-                            width: Math.min(implicitWidth, crumbItem.maxCrumbW)
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: String((crumbItem.modelData && crumbItem.modelData.label) || "")
-                            color: (crumbItem.modelData && crumbItem.modelData.isArchive)
-                                ? Theme.sparkAmber
-                                : (crumbItem.index === root._crumbs.length - 1 ? Theme.chalkText : Theme.flintTextMuted)
-                            font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(root.ui.captionPx)
-                            font.weight: crumbItem.index === root._crumbs.length - 1 ? Font.DemiBold : Font.Normal
-                            elide: Text.ElideRight
+                        Item {
+                            id: crumbHit
+                            height: breadcrumbWell.height
+                            width: crumbLabel.width + 12
+
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.topMargin: 3
+                                anchors.bottomMargin: 3
+                                color: crumbTap.pressed ? Theme.surfacePress : "transparent"
+                            }
+
+                            Text {
+                                id: crumbLabel
+                                anchors.centerIn: parent
+                                width: Math.min(implicitWidth, crumbItem.maxCrumbW)
+                                text: String((crumbItem.modelData && crumbItem.modelData.label) || "")
+                                color: (crumbItem.modelData && crumbItem.modelData.isArchive)
+                                    ? Theme.sparkAmber
+                                    : (crumbItem.index === root._crumbs.length - 1 ? Theme.chalkText : Theme.flintTextMuted)
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.px(root.ui.captionPx)
+                                font.weight: crumbItem.index === root._crumbs.length - 1 ? Font.DemiBold : Font.Normal
+                                elide: Text.ElideRight
+                            }
 
                             TapHandler {
+                                id: crumbTap
+                                dragThreshold: root.ui.tapDragThreshold
                                 onTapped: {
                                     if (!root.service || !crumbItem.modelData) return;
                                     if (crumbItem.modelData.isArchive) {
@@ -494,6 +705,7 @@ Rectangle {
                     width: Math.max(12, breadcrumbWell.width - 40)
                     height: parent.height
                     TapHandler {
+                        dragThreshold: root.ui.tapDragThreshold
                         onTapped: {
                             root.pathDraft = root._currentUri;
                             root.editingPath = true;
@@ -613,6 +825,8 @@ Rectangle {
                 service: root.service
                 isSecondary: false
                 compactMode: root._splitActive || root._isDrilldown
+                pickerMode: root.pickerMode
+                pickerFilter: root.pickerFilter
                 ui: root.ui
                 onItemFocused: function(item) {
                     if (root.service) {
@@ -886,6 +1100,12 @@ Rectangle {
             const target = String(item.uri || item.path || "");
             if (target.length > 0) {
                 root.service.navigateTo(target, true);
+            }
+            return;
+        }
+        if (root.pickerMode) {
+            if (FilesAppModel.matchesPickerFilter(item, root.pickerFilter) && item.path) {
+                root.filePicked(String(item.path));
             }
             return;
         }

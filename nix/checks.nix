@@ -3510,13 +3510,27 @@ in
           exit 1
         fi
 
-        # 2. Packaged wrapper exists, is executable, and wraps zenity + gdbus (glib) and findutils on pale-flint.
+        # 2. Packaged wrapper exists, is executable, and wraps $out/bin + zenity + gdbus (glib) and findutils on pale-flint.
         picker="${pfPkg}/bin/pale-flint-pick-wallpaper"
         test -x "$picker"
+        grep -qE "PATH=.*${pfPkg}/bin" "$picker"
         grep -qE "PATH=.*zenity.*/bin" "$picker"
         grep -qE "PATH=.*glib.*/bin" "$picker"
         pf_wrap="${pfPkg}/bin/pale-flint"
         grep -qE "PATH=.*findutils.*/bin" "$pf_wrap"
+
+        # 2b. Primary backend prefers pale-flint-files --pick-file --filter image over zenity.
+        mkdir -p "$TMPDIR/mock-bin"
+        cat > "$TMPDIR/mock-bin/pale-flint-files" <<'EOF'
+        #!${pkgs.bash}/bin/bash
+        printf '%s\n' "$*" > "$TMPDIR/files-picker-args.txt"
+        printf '/tmp/wallpapers/from-files.png\n'
+        EOF
+        chmod +x "$TMPDIR/mock-bin/pale-flint-files"
+        got_files="$(PATH="$TMPDIR/mock-bin" TMPDIR="$TMPDIR" "${pkgs.python3}/bin/python3" "${self}/helpers/pick-wallpaper")"
+        test "$got_files" = '/tmp/wallpapers/from-files.png'
+        grep -q -- '--pick-file' "$TMPDIR/files-picker-args.txt"
+        grep -q -- '--filter image' "$TMPDIR/files-picker-args.txt"
 
         # 3. Override test: local path with spaces, #, %, and Japanese characters.
         cat > "$TMPDIR/mock-local.sh" <<'EOF'

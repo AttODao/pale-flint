@@ -46,22 +46,25 @@ function uiMetrics(isTablet) {
             bodyPx: 14,
             titlePx: 15,
             headingPx: 20,
-            iconPx: 19,
+            iconPx: 20,
             monoSmallPx: 12,
             titlebarH: 42,
-            tabbarH: 42,
-            toolbarH: 56,
+            tabbarH: 52,
+            toolbarH: 60,
             sidebarW: 266,
             railW: 68,
             inspectorW: 310,
-            navRowH: 48,
+            navRowH: 50,
             controlH: 48,
-            rowH: 54,
+            toolBtnW: 48,
+            smallBtnSize: 40,
+            tapDragThreshold: 22,
+            rowH: 56,
             gridCellMinW: 168,
             checkboxSize: 24,
             cardPad: 14,
             badgePadH: 12,
-            badgePadV: 7
+            badgePadV: 8
         };
     }
     return {
@@ -69,22 +72,25 @@ function uiMetrics(isTablet) {
         bodyPx: 12,
         titlePx: 13,
         headingPx: 16,
-        iconPx: 15,
+        iconPx: 16,
         monoSmallPx: 10,
         titlebarH: 36,
-        tabbarH: 32,
+        tabbarH: 36,
         toolbarH: 44,
         sidebarW: 222,
         railW: 54,
         inspectorW: 274,
         navRowH: 34,
         controlH: 34,
+        toolBtnW: 34,
+        smallBtnSize: 28,
+        tapDragThreshold: 10,
         rowH: 38,
         gridCellMinW: 136,
         checkboxSize: 18,
         cardPad: 10,
-        badgePadH: 7,
-        badgePadV: 3
+        badgePadH: 8,
+        badgePadV: 4
     };
 }
 
@@ -113,8 +119,44 @@ function archiveFormatFromName(name) {
     return "";
 }
 
+var IMAGE_SUFFIXES = [
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".svg",
+    ".avif",
+    ".bmp",
+    ".gif"
+];
+
 function isArchiveName(name) {
     return archiveFormatFromName(name).length > 0;
+}
+
+function isImageName(name) {
+    var s = String(name || "").trim().toLowerCase();
+    if (!s) return false;
+    for (var i = 0; i < IMAGE_SUFFIXES.length; i++) {
+        var suf = IMAGE_SUFFIXES[i];
+        if (s.length > suf.length && s.slice(-suf.length) === suf) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function matchesPickerFilter(entry, pickerFilter) {
+    if (!entry || typeof entry !== "object") return false;
+    var isDir = Boolean(entry.isDir) || String(entry.kind || "").toLowerCase() === "folder";
+    if (isDir) return true;
+    var f = String(pickerFilter || "").trim().toLowerCase();
+    if (!f || f === "all") return true;
+    var kind = String(entry.kind || "").toLowerCase();
+    if (f === "image") {
+        return kind === "image" || isImageName(entry.name);
+    }
+    return kind === f;
 }
 
 function _stripTrailingSlashes(path) {

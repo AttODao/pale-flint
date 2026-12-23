@@ -621,7 +621,13 @@ var CATALOG = {
         "files.toast.restored": "Restored {count} item(s)",
         "files.toast.extracted": "Extracted to {dir}",
         "files.toast.compressed": "Created archive {name}",
-        "files.error.generic": "File operation failed"
+        "files.error.generic": "File operation failed",
+        "files.picker.title": "Select File",
+        "files.picker.titleImage": "Select Image",
+        "files.picker.select": "Select",
+        "files.picker.cancel": "Cancel",
+        "files.picker.hintImage": "Choose an image file",
+        "files.picker.hintFile": "Choose a file"
     },
 
     ja: {
@@ -1237,7 +1243,13 @@ var CATALOG = {
         "files.toast.restored": "{count} 件を元に戻しました",
         "files.toast.extracted": "{dir} に展開しました",
         "files.toast.compressed": "アーカイブ {name} を作成しました",
-        "files.error.generic": "ファイル操作に失敗しました"
+        "files.error.generic": "ファイル操作に失敗しました",
+        "files.picker.title": "ファイルを選択",
+        "files.picker.titleImage": "画像を選択",
+        "files.picker.select": "選択",
+        "files.picker.cancel": "キャンセル",
+        "files.picker.hintImage": "画像ファイルを選択してください",
+        "files.picker.hintFile": "ファイルを選択してください"
     }
 };
 

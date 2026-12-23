@@ -31,6 +31,11 @@ Rectangle {
     readonly property bool _isDir: !!(_item && (_item.isDir || String(_item.kind || "").toLowerCase() === "folder"))
     readonly property bool _isArchive: !!(_item && (_item.isArchive || FilesAppModel.isArchiveName(_item.name)))
     readonly property bool _isOpencloud: root._scheme === "opencloud"
+    readonly property bool _isLocalImage: !!(_item
+        && !_isDir
+        && root._scheme === "local"
+        && String(_item.path || "").length > 0
+        && (String(_item.kind || "").toLowerCase() === "image" || FilesAppModel.isImageName(_item.name)))
     readonly property string _sha256: root.service ? String(root.service.sha256Value || "") : ""
     readonly property bool _shaLoading: !!(root.service && root.service.sha256Loading)
 
@@ -53,7 +58,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.leftMargin: 1
         anchors.right: parent.right
-        height: root.ui.navRowH + 4
+        height: Math.max(root.ui.navRowH + 4, root.ui.controlH + 8)
 
         Text {
             anchors.left: parent.left
@@ -72,13 +77,17 @@ Rectangle {
 
         InlayBadge {
             id: closeBtn
+            objectName: "filesInspectorCloseBtn"
             anchors.right: parent.right
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
+            width: root.ui.controlH
+            height: root.ui.controlH
             text: "×"
-            fontPixelSize: Theme.px(root.ui.bodyPx)
-            horizontalPadding: 6
-            verticalPadding: 2
+            fontPixelSize: Theme.px(root.ui.iconPx)
+            horizontalPadding: 0
+            verticalPadding: 0
+            tapDragThreshold: root.ui.tapDragThreshold
             clickable: true
             onClicked: root.closeRequested()
         }
@@ -127,7 +136,7 @@ Rectangle {
             RecessedWell {
                 visible: !!root._item
                 width: parent.width
-                height: 112
+                height: root._isLocalImage ? 168 : 112
                 clip: true
 
                 Column {
@@ -148,8 +157,21 @@ Rectangle {
                         elide: Text.ElideRight
                     }
 
+                    Image {
+                        id: imagePreview
+                        objectName: "filesInspectorImagePreview"
+                        visible: root._isLocalImage && status !== Image.Error
+                        width: parent.width
+                        height: Math.max(0, parent.height - 24)
+                        source: root._isLocalImage ? ("file://" + String(root._item.path)) : ""
+                        asynchronous: true
+                        cache: false
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                    }
+
                     Text {
-                        visible: !root._isArchive
+                        visible: !root._isArchive && (!root._isLocalImage || imagePreview.status === Image.Error)
                         width: parent.width
                         height: Math.max(0, parent.height - 24)
                         text: {
@@ -235,6 +257,8 @@ Rectangle {
                     active: true
                     uppercase: false
                     fontPixelSize: Theme.px(root.ui.bodyPx)
+                    insideFlickable: true
+                    tapDragThreshold: root.ui.tapDragThreshold
                     clickable: true
                     onClicked: if (root._item) root.openItemRequested(root._item)
                 }
@@ -253,6 +277,8 @@ Rectangle {
                     inactiveFillColor: Theme.flintPlate
                     inactiveTextColor: root._isArchive ? Theme.sparkAmber : (root._isOpencloud ? root._steelBlue : Theme.chalkText)
                     borderColor: root._isArchive ? Theme.sparkDim : Theme.controlBorder
+                    insideFlickable: true
+                    tapDragThreshold: root.ui.tapDragThreshold
                     clickable: true
                     onClicked: {
                         if (!root._item) return;
@@ -298,6 +324,8 @@ Rectangle {
                         text: (root._item && root._item.pinned) ? "ON" : "OFF"
                         active: !!(root._item && root._item.pinned)
                         fontPixelSize: Theme.px(root.ui.captionPx)
+                        insideFlickable: true
+                        tapDragThreshold: root.ui.tapDragThreshold
                         clickable: true
                         onClicked: if (root._item) root.togglePinRequested(root._item)
                     }
@@ -428,6 +456,8 @@ Rectangle {
                     text: Strings.t("files.action.copyPath", Config.locale)
                     uppercase: false
                     fontPixelSize: Theme.px(root.ui.bodyPx)
+                    insideFlickable: true
+                    tapDragThreshold: root.ui.tapDragThreshold
                     clickable: true
                     onClicked: {
                         if (root.service && root._item) {
@@ -444,6 +474,8 @@ Rectangle {
                     text: root._shaLoading ? "SHA-256..." : Strings.t("files.inspector.computeSha", Config.locale)
                     uppercase: false
                     fontPixelSize: Theme.px(root.ui.bodyPx)
+                    insideFlickable: true
+                    tapDragThreshold: root.ui.tapDragThreshold
                     clickable: !root._shaLoading
                     onClicked: {
                         if (root.service && root._item && root._item.path) {
@@ -460,6 +492,8 @@ Rectangle {
                     text: Strings.t("files.action.openTerminal", Config.locale)
                     uppercase: false
                     fontPixelSize: Theme.px(root.ui.bodyPx)
+                    insideFlickable: true
+                    tapDragThreshold: root.ui.tapDragThreshold
                     clickable: true
                     onClicked: {
                         if (root.service) {

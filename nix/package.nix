@@ -269,6 +269,7 @@ let
       src = "helpers/pick-wallpaper";
       interpreter = "${python3}/bin/python3";
       origShebang = "#!/usr/bin/env python3";
+      suffixOutBin = true;
       path = [
         coreutils
       ]

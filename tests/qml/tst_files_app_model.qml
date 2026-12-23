@@ -30,43 +30,49 @@ TestCase {
         compare(d.bodyPx, 12);
         compare(d.titlePx, 13);
         compare(d.headingPx, 16);
-        compare(d.iconPx, 15);
+        compare(d.iconPx, 16);
         compare(d.monoSmallPx, 10);
         compare(d.titlebarH, 36);
-        compare(d.tabbarH, 32);
+        compare(d.tabbarH, 36);
         compare(d.toolbarH, 44);
         compare(d.sidebarW, 222);
         compare(d.railW, 54);
         compare(d.inspectorW, 274);
         compare(d.navRowH, 34);
         compare(d.controlH, 34);
+        compare(d.toolBtnW, 34);
+        compare(d.smallBtnSize, 28);
+        compare(d.tapDragThreshold, 10);
         compare(d.rowH, 38);
         compare(d.gridCellMinW, 136);
         compare(d.checkboxSize, 18);
         compare(d.cardPad, 10);
-        compare(d.badgePadH, 7);
-        compare(d.badgePadV, 3);
+        compare(d.badgePadH, 8);
+        compare(d.badgePadV, 4);
 
         compare(t.captionPx, 12);
         compare(t.bodyPx, 14);
         compare(t.titlePx, 15);
         compare(t.headingPx, 20);
-        compare(t.iconPx, 19);
+        compare(t.iconPx, 20);
         compare(t.monoSmallPx, 12);
         compare(t.titlebarH, 42);
-        compare(t.tabbarH, 42);
-        compare(t.toolbarH, 56);
+        compare(t.tabbarH, 52);
+        compare(t.toolbarH, 60);
         compare(t.sidebarW, 266);
         compare(t.railW, 68);
         compare(t.inspectorW, 310);
-        compare(t.navRowH, 48);
+        compare(t.navRowH, 50);
         compare(t.controlH, 48);
-        compare(t.rowH, 54);
+        compare(t.toolBtnW, 48);
+        compare(t.smallBtnSize, 40);
+        compare(t.tapDragThreshold, 22);
+        compare(t.rowH, 56);
         compare(t.gridCellMinW, 168);
         compare(t.checkboxSize, 24);
         compare(t.cardPad, 14);
         compare(t.badgePadH, 12);
-        compare(t.badgePadV, 7);
+        compare(t.badgePadV, 8);
 
         const keys = Object.keys(d);
         for (let i = 0; i < keys.length; i++) {
@@ -75,7 +81,37 @@ TestCase {
         }
         verify(t.navRowH >= 48);
         verify(t.controlH >= 48);
+        verify(t.toolBtnW >= 48);
+        verify(t.smallBtnSize >= 40);
         verify(t.rowH >= 48);
+    }
+
+    function test_imageAndPickerFilter() {
+        verify(FilesAppModel.isImageName("wallpaper.png"));
+        verify(FilesAppModel.isImageName("PHOTO.JPEG"));
+        verify(FilesAppModel.isImageName("hero.webp"));
+        verify(FilesAppModel.isImageName("vector.svg"));
+        verify(FilesAppModel.isImageName("modern.avif"));
+        verify(FilesAppModel.isImageName("anim.gif"));
+        verify(FilesAppModel.isImageName("scan.bmp"));
+        verify(!FilesAppModel.isImageName("notes.txt"));
+        verify(!FilesAppModel.isImageName(".png"));
+        verify(!FilesAppModel.isImageName(""));
+
+        const folder = { name: "Wallpapers", kind: "folder", isDir: true };
+        const imgByExt = { name: "bg.png", kind: "file", isDir: false };
+        const imgByKind = { name: "noext", kind: "image", isDir: false };
+        const doc = { name: "readme.md", kind: "doc", isDir: false };
+
+        verify(FilesAppModel.matchesPickerFilter(folder, "image"));
+        verify(FilesAppModel.matchesPickerFilter(imgByExt, "image"));
+        verify(FilesAppModel.matchesPickerFilter(imgByKind, "image"));
+        verify(!FilesAppModel.matchesPickerFilter(doc, "image"));
+
+        verify(FilesAppModel.matchesPickerFilter(folder, ""));
+        verify(FilesAppModel.matchesPickerFilter(doc, "all"));
+        verify(FilesAppModel.matchesPickerFilter(doc, "doc"));
+        verify(!FilesAppModel.matchesPickerFilter(null, "image"));
     }
 
     function test_schemeAndArchiveDetection() {

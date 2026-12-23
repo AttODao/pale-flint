@@ -164,6 +164,7 @@ Rectangle {
 
                     TapHandler {
                         id: placeTap
+                        dragThreshold: root.ui.tapDragThreshold
                         onTapped: root.locationSelected(placeRow.itemPath)
                     }
                 }
@@ -274,6 +275,7 @@ Rectangle {
 
                 TapHandler {
                     id: ocTap
+                    dragThreshold: root.ui.tapDragThreshold
                     onTapped: {
                         const host = (root._ocAccount && root._ocAccount.serverUrl)
                             ? String(root._ocAccount.serverUrl).replace(/^https?:\/\//, "").replace(/\/+$/, "")
@@ -292,7 +294,7 @@ Rectangle {
 
             Item {
                 width: navCol.width
-                height: root.compactRail ? root.ui.navRowH : Math.max(24, root.ui.navRowH - 6)
+                height: Math.max(root.ui.navRowH, root.ui.smallBtnSize + 4)
 
                 Text {
                     visible: !root.compactRail
@@ -316,10 +318,14 @@ Rectangle {
                     anchors.right: parent.right
                     anchors.left: root.compactRail ? parent.left : undefined
                     anchors.verticalCenter: parent.verticalCenter
+                    width: root.compactRail ? parent.width : root.ui.smallBtnSize
+                    height: root.ui.smallBtnSize
                     text: "+"
-                    fontPixelSize: Theme.px(root.ui.bodyPx)
-                    horizontalPadding: 6
-                    verticalPadding: 2
+                    fontPixelSize: Theme.px(root.ui.iconPx)
+                    horizontalPadding: 0
+                    verticalPadding: 0
+                    insideFlickable: true
+                    tapDragThreshold: root.ui.tapDragThreshold
                     clickable: true
                     onClicked: root.connectRequested()
                 }
@@ -338,7 +344,7 @@ Rectangle {
                     readonly property bool active: root._isActive(bmUri)
 
                     width: navCol.width
-                    height: root.ui.navRowH
+                    height: Math.max(root.ui.navRowH, root.ui.smallBtnSize + 6)
 
                     ChamferSurface {
                         anchors.fill: parent
@@ -354,50 +360,81 @@ Rectangle {
                         sparkColor: root._safeChalk
                     }
 
-                    Row {
-                        anchors.fill: parent
-                        anchors.leftMargin: root.compactRail ? 0 : 8
-                        anchors.rightMargin: root.compactRail ? 0 : 6
-                        spacing: 6
+                    // Sibling navigation area (never nested with bmRemoveBtn)
+                    Item {
+                        id: bmNavArea
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.left: parent.left
+                        anchors.right: bmRemoveBtn.visible ? bmRemoveBtn.left : parent.right
+                        anchors.rightMargin: bmRemoveBtn.visible ? 4 : 0
 
-                        Text {
-                            width: root.compactRail ? parent.width : Math.max(18, root.ui.iconPx + 2)
-                            anchors.verticalCenter: parent.verticalCenter
-                            horizontalAlignment: Text.AlignHCenter
-                            text: "\uf233"
-                            color: root._safeChalk
-                            font.family: Theme.fontMono
-                            font.pixelSize: Theme.px(root.ui.iconPx)
+                        Row {
+                            anchors.fill: parent
+                            anchors.leftMargin: root.compactRail ? 0 : 8
+                            anchors.rightMargin: root.compactRail ? 0 : 4
+                            spacing: 6
+
+                            Text {
+                                width: root.compactRail ? parent.width : Math.max(18, root.ui.iconPx + 2)
+                                anchors.verticalCenter: parent.verticalCenter
+                                horizontalAlignment: Text.AlignHCenter
+                                text: "\uf233"
+                                color: root._safeChalk
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.px(root.ui.iconPx)
+                            }
+
+                            Text {
+                                visible: !root.compactRail
+                                width: Math.max(0, parent.width - Math.max(18, root.ui.iconPx + 2) - protoBadge.implicitWidth - 12)
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: bmRow.bmName
+                                color: Theme.chalkText
+                                font.family: Theme.fontSans
+                                font.pixelSize: Theme.px(root.ui.bodyPx)
+                                elide: Text.ElideRight
+                            }
+
+                            InlayBadge {
+                                id: protoBadge
+                                visible: !root.compactRail
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: bmRow.bmProto
+                                fontPixelSize: Theme.px(Math.max(9, root.ui.captionPx - 1))
+                                horizontalPadding: 4
+                                verticalPadding: 1
+                                inactiveFillColor: Theme.flintPlate
+                                inactiveTextColor: root._safeChalk
+                                borderColor: root._safeDim
+                            }
                         }
 
-                        Text {
-                            visible: !root.compactRail
-                            width: Math.max(0, parent.width - Math.max(18, root.ui.iconPx + 2) - protoBadge.implicitWidth - 12)
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: bmRow.bmName
-                            color: Theme.chalkText
-                            font.family: Theme.fontSans
-                            font.pixelSize: Theme.px(root.ui.bodyPx)
-                            elide: Text.ElideRight
-                        }
-
-                        InlayBadge {
-                            id: protoBadge
-                            visible: !root.compactRail
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: bmRow.bmProto
-                            fontPixelSize: Theme.px(Math.max(9, root.ui.captionPx - 1))
-                            horizontalPadding: 4
-                            verticalPadding: 1
-                            inactiveFillColor: Theme.flintPlate
-                            inactiveTextColor: root._safeChalk
-                            borderColor: root._safeDim
+                        TapHandler {
+                            id: bmTap
+                            dragThreshold: root.ui.tapDragThreshold
+                            onTapped: root.locationSelected(bmRow.bmUri)
                         }
                     }
 
-                    TapHandler {
-                        id: bmTap
-                        onTapped: root.locationSelected(bmRow.bmUri)
+                    // Sibling bookmark remove button
+                    InlayBadge {
+                        id: bmRemoveBtn
+                        objectName: "filesBookmarkRemoveBtn"
+                        visible: !root.compactRail && bmRow.bmId.length > 0
+                        anchors.right: parent.right
+                        anchors.rightMargin: 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: root.ui.smallBtnSize
+                        height: root.ui.smallBtnSize
+                        text: "×"
+                        fontPixelSize: Theme.px(root.ui.bodyPx)
+                        horizontalPadding: 0
+                        verticalPadding: 0
+                        insideFlickable: true
+                        tapDragThreshold: root.ui.tapDragThreshold
+                        clickable: true
+                        onClicked: root.removeBookmarkRequested(bmRow.bmId)
                     }
                 }
             }
@@ -437,67 +474,92 @@ Rectangle {
                     readonly property bool ejectable: !!(modelData && (modelData.ejectable || modelData.removable))
 
                     width: navCol.width
-                    height: root.compactRail ? root.ui.navRowH : (root.ui.navRowH + 10)
+                    height: root.compactRail ? root.ui.navRowH : Math.max(root.ui.navRowH + 10, root.ui.smallBtnSize + 14)
 
-                    Column {
+                    Rectangle {
                         anchors.fill: parent
-                        anchors.leftMargin: root.compactRail ? 0 : 8
-                        anchors.rightMargin: root.compactRail ? 0 : 6
-                        anchors.topMargin: 4
-                        spacing: 3
+                        color: mntTap.pressed ? Theme.surfacePress : "transparent"
+                    }
 
-                        Row {
-                            width: parent.width
-                            spacing: 6
+                    // Sibling mount navigation area (never nested with ejectBtn)
+                    Item {
+                        id: mntNavArea
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.left: parent.left
+                        anchors.right: ejectBtn.visible ? ejectBtn.left : parent.right
+                        anchors.rightMargin: ejectBtn.visible ? 4 : 0
 
-                            Text {
-                                width: root.compactRail ? parent.width : Math.max(18, root.ui.iconPx + 2)
-                                anchors.verticalCenter: parent.verticalCenter
-                                horizontalAlignment: Text.AlignHCenter
-                                text: "\uf0a0"
-                                color: Theme.flintTextMuted
-                                font.family: Theme.fontMono
-                                font.pixelSize: Theme.px(root.ui.iconPx)
+                        Column {
+                            anchors.fill: parent
+                            anchors.leftMargin: root.compactRail ? 0 : 8
+                            anchors.rightMargin: root.compactRail ? 0 : 4
+                            anchors.topMargin: 4
+                            spacing: 4
+
+                            Row {
+                                width: parent.width
+                                spacing: 6
+
+                                Text {
+                                    width: root.compactRail ? parent.width : Math.max(18, root.ui.iconPx + 2)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: "\uf0a0"
+                                    color: Theme.flintTextMuted
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.px(root.ui.iconPx)
+                                }
+
+                                Text {
+                                    visible: !root.compactRail
+                                    width: Math.max(0, parent.width - Math.max(18, root.ui.iconPx + 2) - 6)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: mntRow.mntLabel
+                                    color: Theme.chalkText
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: Theme.px(root.ui.bodyPx)
+                                    elide: Text.ElideRight
+                                }
                             }
 
-                            Text {
+                            SegmentedMeter {
                                 visible: !root.compactRail
-                                width: Math.max(0, parent.width - Math.max(18, root.ui.iconPx + 2) - (ejectBtn.visible ? ejectBtn.implicitWidth + 12 : 6))
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: mntRow.mntLabel
-                                color: Theme.chalkText
-                                font.family: Theme.fontSans
-                                font.pixelSize: Theme.px(root.ui.bodyPx)
-                                elide: Text.ElideRight
-                            }
-
-                            InlayBadge {
-                                id: ejectBtn
-                                visible: !root.compactRail && mntRow.ejectable
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "⏏"
-                                fontPixelSize: Theme.px(root.ui.captionPx)
-                                horizontalPadding: 5
-                                verticalPadding: 1
-                                clickable: true
-                                onClicked: root.ejectRequested(String((mntRow.modelData && (mntRow.modelData.device || mntRow.modelData.mountpoint)) || ""))
+                                width: parent.width
+                                height: 4
+                                segments: 8
+                                value: mntRow.mntPct
+                                low: mntRow.mntPct >= 0.85
+                                fillColor: Theme.chalkSurface
+                                emptyColor: Theme.hairlineOuter
                             }
                         }
 
-                        SegmentedMeter {
-                            visible: !root.compactRail
-                            width: parent.width
-                            height: 4
-                            segments: 8
-                            value: mntRow.mntPct
-                            low: mntRow.mntPct >= 0.85
-                            fillColor: Theme.chalkSurface
-                            emptyColor: Theme.hairlineOuter
+                        TapHandler {
+                            id: mntTap
+                            dragThreshold: root.ui.tapDragThreshold
+                            onTapped: root.locationSelected(mntRow.mntPath)
                         }
                     }
 
-                    TapHandler {
-                        onTapped: root.locationSelected(mntRow.mntPath)
+                    // Sibling eject button
+                    InlayBadge {
+                        id: ejectBtn
+                        objectName: "filesMountEjectBtn"
+                        visible: !root.compactRail && mntRow.ejectable
+                        anchors.right: parent.right
+                        anchors.rightMargin: 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: root.ui.smallBtnSize
+                        height: root.ui.smallBtnSize
+                        text: "⏏"
+                        fontPixelSize: Theme.px(root.ui.bodyPx)
+                        horizontalPadding: 0
+                        verticalPadding: 0
+                        insideFlickable: true
+                        tapDragThreshold: root.ui.tapDragThreshold
+                        clickable: true
+                        onClicked: root.ejectRequested(String((mntRow.modelData && (mntRow.modelData.device || mntRow.modelData.mountpoint)) || ""))
                     }
                 }
             }
@@ -565,6 +627,7 @@ Rectangle {
         }
 
         TapHandler {
+            dragThreshold: root.ui.tapDragThreshold
             onTapped: root.locationSelected("trash:///")
         }
     }

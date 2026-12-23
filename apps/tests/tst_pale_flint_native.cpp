@@ -94,12 +94,31 @@ QQuickItem *findFirstDelegateItem(QQuickItem *listView) {
     return best;
 }
 
+QQuickItem *findQuickItemByObjectName(QQuickItem *root, const QString &name) {
+    if (!root) {
+        return nullptr;
+    }
+    if (root->objectName() == name) {
+        return root;
+    }
+    for (QQuickItem *child : root->childItems()) {
+        if (QQuickItem *hit = findQuickItemByObjectName(child, name)) {
+            return hit;
+        }
+    }
+    return nullptr;
+}
+
 } // namespace
 
 class TestPaleFlintNative : public QObject {
     Q_OBJECT
 
 private slots:
+    void initTestCase() {
+        QQuickStyle::setStyle(QStringLiteral("Basic"));
+    }
+
     void testDaemonBridgeRoundTripAndEvents() {
         QTemporaryDir tmp;
         QVERIFY(tmp.isValid());
@@ -389,7 +408,6 @@ private slots:
         qputenv("XDG_STATE_HOME", stateDir.toUtf8());
         qputenv("PALE_FLINTD_SOCK", sockPath.toUtf8());
         qputenv("PALE_FLINT_CHAMFER_FALLBACK", "1");
-        QQuickStyle::setStyle(QStringLiteral("Basic"));
 
         QLocalServer server;
         QVERIFY(server.listen(sockPath));
@@ -788,6 +806,240 @@ private slots:
         QCOMPARE(shareParams.value(QStringLiteral("expiresDays")).toInt(), 7);
 
         // Strict zero QML warning / TypeError assertion!
+        QVERIFY2(qmlWarnings.isEmpty(),
+                 qPrintable(QStringLiteral("Unexpected QML/JS warnings:\n") + qmlWarnings.join(QStringLiteral("\n"))));
+    }
+
+    void testNativeFilesTouchSizingAndPickerMode() {
+        const QString shellDir = resolveTestShellDir();
+        QVERIFY2(!shellDir.isEmpty(), "PALE_FLINT_SHELL_DIR must point to shell/ directory");
+
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString homeDir = tmp.filePath(QStringLiteral("home"));
+        const QString wallPath = homeDir + QStringLiteral("/wall.png");
+        const QString notePath = homeDir + QStringLiteral("/notes.txt");
+        const QString subDir = homeDir + QStringLiteral("/Wallpapers");
+        const QString sockPath = tmp.filePath(QStringLiteral("pale-flintd.sock"));
+        const QString cfgDir = tmp.filePath(QStringLiteral("cfg"));
+        const QString stateDir = tmp.filePath(QStringLiteral("state"));
+        QDir().mkpath(homeDir);
+        QDir().mkpath(cfgDir + QStringLiteral("/pale-flint"));
+        QDir().mkpath(stateDir + QStringLiteral("/pale-flint"));
+
+        // Configure tablet profile so toolbar/close buttons use >=48px touch metrics.
+        QFile cfgFile(cfgDir + QStringLiteral("/pale-flint/config.json"));
+        QVERIFY(cfgFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        cfgFile.write("{\"profile\":\"tablet\"}\n");
+        cfgFile.close();
+
+        qputenv("HOME", homeDir.toUtf8());
+        qputenv("XDG_CONFIG_HOME", cfgDir.toUtf8());
+        qputenv("XDG_STATE_HOME", stateDir.toUtf8());
+        qputenv("PALE_FLINTD_SOCK", sockPath.toUtf8());
+        qputenv("PALE_FLINT_CHAMFER_FALLBACK", "1");
+
+        QLocalServer server;
+        QVERIFY(server.listen(sockPath));
+        connect(&server, &QLocalServer::newConnection, &server, [&]() {
+            QLocalSocket *client = server.nextPendingConnection();
+            QVERIFY(client != nullptr);
+            connect(client, &QLocalSocket::readyRead, client, [&, client]() {
+                while (client->canReadLine()) {
+                    const QByteArray line = client->readLine().trimmed();
+                    const QJsonObject req = QJsonDocument::fromJson(line).object();
+                    const int id = req.value(QStringLiteral("id")).toInt();
+                    const QString method = req.value(QStringLiteral("method")).toString();
+
+                    QJsonObject resp;
+                    resp.insert(QStringLiteral("id"), id);
+                    resp.insert(QStringLiteral("ok"), true);
+                    QJsonObject data;
+                    data.insert(QStringLiteral("ok"), true);
+
+                    if (method == QStringLiteral("files.places")) {
+                        data.insert(QStringLiteral("home"), homeDir);
+                        data.insert(QStringLiteral("places"), QJsonArray{
+                            QJsonObject{{QStringLiteral("id"), QStringLiteral("home")},
+                                        {QStringLiteral("name"), QStringLiteral("Home")},
+                                        {QStringLiteral("path"), homeDir},
+                                        {QStringLiteral("exists"), true}}
+                        });
+                        data.insert(QStringLiteral("mounts"), QJsonArray{});
+                        data.insert(QStringLiteral("trash"), QJsonObject{
+                            {QStringLiteral("uri"), QStringLiteral("trash:///")},
+                            {QStringLiteral("count"), 0},
+                            {QStringLiteral("bytes"), 0}
+                        });
+                    } else if (method == QStringLiteral("files.remote.bookmarks_list")) {
+                        data.insert(QStringLiteral("bookmarks"), QJsonArray{});
+                    } else if (method == QStringLiteral("files.ssh_hosts")) {
+                        data.insert(QStringLiteral("hosts"), QJsonArray{});
+                    } else if (method == QStringLiteral("files.opencloud.status")) {
+                        data.insert(QStringLiteral("syncState"), QJsonObject{{QStringLiteral("daemonRunning"), false}});
+                        data.insert(QStringLiteral("account"), QJsonObject{{QStringLiteral("configured"), false}});
+                    } else if (method == QStringLiteral("files.opencloud.spaces")) {
+                        data.insert(QStringLiteral("drives"), QJsonArray{});
+                    } else if (method == QStringLiteral("files.list")) {
+                        const QString path = req.value(QStringLiteral("params")).toObject().value(QStringLiteral("path")).toString();
+                        data.insert(QStringLiteral("path"), path);
+                        data.insert(QStringLiteral("entries"), QJsonArray{
+                            QJsonObject{{QStringLiteral("id"), subDir},
+                                        {QStringLiteral("name"), QStringLiteral("Wallpapers")},
+                                        {QStringLiteral("path"), subDir},
+                                        {QStringLiteral("kind"), QStringLiteral("folder")},
+                                        {QStringLiteral("isDir"), true}},
+                            QJsonObject{{QStringLiteral("id"), notePath},
+                                        {QStringLiteral("name"), QStringLiteral("notes.txt")},
+                                        {QStringLiteral("path"), notePath},
+                                        {QStringLiteral("kind"), QStringLiteral("doc")},
+                                        {QStringLiteral("isDir"), false},
+                                        {QStringLiteral("sizeBytes"), 128}},
+                            QJsonObject{{QStringLiteral("id"), wallPath},
+                                        {QStringLiteral("name"), QStringLiteral("wall.png")},
+                                        {QStringLiteral("path"), wallPath},
+                                        {QStringLiteral("kind"), QStringLiteral("image")},
+                                        {QStringLiteral("isDir"), false},
+                                        {QStringLiteral("sizeBytes"), 4096}}
+                        });
+                    } else if (method == QStringLiteral("files.preview")) {
+                        data.insert(QStringLiteral("previewKind"), QStringLiteral("image"));
+                        data.insert(QStringLiteral("imageFormat"), QStringLiteral("png"));
+                        data.insert(QStringLiteral("imageWidth"), 1920);
+                        data.insert(QStringLiteral("imageHeight"), 1080);
+                    }
+
+                    resp.insert(QStringLiteral("data"), data);
+                    client->write(QJsonDocument(resp).toJson(QJsonDocument::Compact) + "\n");
+                    client->flush();
+                }
+            });
+        });
+
+        QStringList qmlWarnings;
+        g_capturedQmlWarnings = &qmlWarnings;
+        g_prevHandler = qInstallMessageHandler(strictQmlMessageHandler);
+        auto restoreHandler = qScopeGuard([]() {
+            qInstallMessageHandler(g_prevHandler);
+            g_capturedQmlWarnings = nullptr;
+        });
+
+        // Part A: Tablet sizing + sibling tab close non-overlap in normal Files mode.
+        {
+            AppHost normalHost(QStringLiteral("files"), homeDir, shellDir);
+            QQmlApplicationEngine engine;
+            engine.addImportPath(shellDir);
+            engine.rootContext()->setContextProperty(QStringLiteral("AppHost"), &normalHost);
+            engine.loadFromModule(QStringLiteral("PaleFlint.Native"), QStringLiteral("FilesMain"));
+            QVERIFY2(!engine.rootObjects().isEmpty(), "Failed to load FilesMain.qml");
+
+            QQuickWindow *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+            QVERIFY(win != nullptr);
+            win->resize(1180, 780);
+            win->show();
+            QVERIFY(QTest::qWaitForWindowExposed(win, 2000));
+
+            QObject *svc = win->findChild<QObject *>(QStringLiteral("nativeFilesService"));
+            QVERIFY(svc != nullptr);
+            QTRY_COMPARE_WITH_TIMEOUT(svc->property("currentUri").toString(), homeDir, 3000);
+
+            const QStringList btnNames = {
+                QStringLiteral("filesNavBackBtn"),
+                QStringLiteral("filesNavForwardBtn"),
+                QStringLiteral("filesNavUpBtn"),
+                QStringLiteral("filesSearchBtn"),
+                QStringLiteral("filesSortBtn"),
+                QStringLiteral("filesInspectorBtn"),
+                QStringLiteral("filesInspectorCloseBtn"),
+            };
+            for (const QString &name : btnNames) {
+                QQuickItem *btn = win->findChild<QQuickItem *>(name);
+                QVERIFY2(btn != nullptr, qPrintable(QStringLiteral("Missing button: ") + name));
+                QVERIFY2(btn->width() >= 48.0 && btn->height() >= 48.0,
+                         qPrintable(QStringLiteral("%1 size %2x%3 < 48x48")
+                                        .arg(name).arg(btn->width()).arg(btn->height())));
+            }
+
+            QQuickItem *newTabBtn = win->findChild<QQuickItem *>(QStringLiteral("filesNewTabBtn"));
+            QVERIFY(newTabBtn != nullptr);
+            QVERIFY(newTabBtn->width() >= 48.0);
+
+            // Open second tab and verify tapping sibling close button closes tab cleanly.
+            QVERIFY(QMetaObject::invokeMethod(svc, "openNewTab", Q_ARG(QVariant, QVariant(homeDir))));
+            QCOMPARE(svc->property("tabs").toList().size(), 2);
+            QQuickItem *closeBtn = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT(
+                (closeBtn = findQuickItemByObjectName(win->contentItem(), QStringLiteral("filesTabCloseBtn"))) != nullptr
+                    && closeBtn->isVisible(),
+                2000);
+            QVERIFY(closeBtn->width() >= 36.0);
+            const QPoint closePt = closeBtn->mapToScene(QPointF(closeBtn->width() * 0.5, closeBtn->height() * 0.5)).toPoint();
+            QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, closePt);
+            QTRY_COMPARE_WITH_TIMEOUT(svc->property("tabs").toList().size(), 1, 2000);
+
+            win->close();
+        }
+
+        // Part B: Picker mode (--pick-file --filter image) filtering & filePicked signal.
+        {
+            AppHost pickerHost(QStringLiteral("files"), homeDir, shellDir,
+                               true, QStringLiteral("image"), QStringLiteral("壁紙画像を選択"));
+            QCOMPARE(pickerHost.pickerMode(), true);
+            QCOMPARE(pickerHost.pickerFilter(), QStringLiteral("image"));
+            QCOMPARE(pickerHost.pickerTitle(), QStringLiteral("壁紙画像を選択"));
+
+            QQmlApplicationEngine engine;
+            engine.addImportPath(shellDir);
+            engine.rootContext()->setContextProperty(QStringLiteral("AppHost"), &pickerHost);
+            engine.loadFromModule(QStringLiteral("PaleFlint.Native"), QStringLiteral("FilesMain"));
+            QVERIFY2(!engine.rootObjects().isEmpty(), "Failed to load FilesMain.qml in picker mode");
+
+            QQuickWindow *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+            QVERIFY(win != nullptr);
+            win->resize(1180, 780);
+            win->show();
+            QVERIFY(QTest::qWaitForWindowExposed(win, 2000));
+
+            QObject *svc = win->findChild<QObject *>(QStringLiteral("nativeFilesService"));
+            QQuickItem *view = win->findChild<QQuickItem *>(QStringLiteral("filesAppView"));
+            QQuickItem *pickerHeader = win->findChild<QQuickItem *>(QStringLiteral("filesPickerHeader"));
+            QQuickItem *tabBar = win->findChild<QQuickItem *>(QStringLiteral("filesTabBar"));
+            QQuickItem *selectBtn = win->findChild<QQuickItem *>(QStringLiteral("filesPickerSelectBtn"));
+            QVERIFY(svc != nullptr && view != nullptr && pickerHeader != nullptr && tabBar != nullptr && selectBtn != nullptr);
+
+            QTRY_COMPARE_WITH_TIMEOUT(svc->property("currentUri").toString(), homeDir, 3000);
+            QCOMPARE(pickerHeader->isVisible(), true);
+            QCOMPARE(tabBar->isVisible(), false);
+            QCOMPARE(selectBtn->isEnabled(), false);
+
+            QSignalSpy pickedSpy(&pickerHost, &AppHost::pickFinished);
+
+            // Non-matching doc item must NOT trigger filePicked or enable Select.
+            const QVariantMap noteItem{{QStringLiteral("id"), notePath},
+                                       {QStringLiteral("name"), QStringLiteral("notes.txt")},
+                                       {QStringLiteral("path"), notePath},
+                                       {QStringLiteral("kind"), QStringLiteral("doc")},
+                                       {QStringLiteral("isDir"), false}};
+            QVERIFY(QMetaObject::invokeMethod(svc, "focusItem", Q_ARG(QVariant, QVariant(noteItem))));
+            QCOMPARE(selectBtn->isEnabled(), false);
+            QVERIFY(QMetaObject::invokeMethod(view, "_activateItem", Q_ARG(QVariant, QVariant(noteItem))));
+            QCOMPARE(pickedSpy.count(), 0);
+
+            // Matching image item enables Select and emits filePicked -> AppHost::pickFinished.
+            const QVariantMap imgItem{{QStringLiteral("id"), wallPath},
+                                      {QStringLiteral("name"), QStringLiteral("wall.png")},
+                                      {QStringLiteral("path"), wallPath},
+                                      {QStringLiteral("kind"), QStringLiteral("image")},
+                                      {QStringLiteral("isDir"), false}};
+            QVERIFY(QMetaObject::invokeMethod(svc, "focusItem", Q_ARG(QVariant, QVariant(imgItem))));
+            QTRY_COMPARE_WITH_TIMEOUT(selectBtn->isEnabled(), true, 1000);
+            QVERIFY(QMetaObject::invokeMethod(view, "_activateItem", Q_ARG(QVariant, QVariant(imgItem))));
+            QCOMPARE(pickedSpy.count(), 1);
+            QCOMPARE(pickedSpy.at(0).at(0).toString(), wallPath);
+
+            win->close();
+        }
+
         QVERIFY2(qmlWarnings.isEmpty(),
                  qPrintable(QStringLiteral("Unexpected QML/JS warnings:\n") + qmlWarnings.join(QStringLiteral("\n"))));
     }
