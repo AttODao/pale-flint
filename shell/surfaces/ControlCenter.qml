@@ -47,6 +47,7 @@ OverlayPanelWindow {
     signal sessionMenuRequested()
     signal settingsRequested()
     signal openSettingsPageRequested(string pageId)
+    signal sysmonRequested()
     signal attosJobsRequested()
     signal clipboardRequested()
     signal quickNoteRequested()
@@ -711,6 +712,75 @@ OverlayPanelWindow {
                                         fillColor: Theme.chalkSurface
                                         lowColor: Theme.dangerOxide
                                     }
+                                }
+                            }
+                        }
+
+                        // Open standalone System Monitor app
+                        ChamferSurface {
+                            id: openSysmonBtn
+                            objectName: "ccOpenSysmonBtn"
+                            width: parent.width
+                            height: 40
+                            chamferTL: false
+                            chamferTR: true
+                            chamferBL: false
+                            chamferBR: false
+                            chamferSize: Theme.chamferSm
+                            fillColor: openSysmonTap.pressed
+                                ? Theme.surfacePress
+                                : ((!Profile.isTablet && openSysmonHover.hovered) ? Theme.surfaceHigh : Theme.flintPlate)
+                            borderColor: Theme.sparkDim
+                            borderWidth: Theme.borderWidth
+                            cornerNotch: true
+                            sparkColor: Theme.sparkAmber
+
+                            Row {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                spacing: 8
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "󰄪"
+                                    color: Theme.sparkAmber
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.px(15)
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.max(80, parent.width - 42)
+                                    text: "システムモニタを開く"
+                                    color: Theme.chalkText
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: Theme.px(12)
+                                    font.weight: Font.DemiBold
+                                    elide: Text.ElideRight
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "›"
+                                    color: Theme.sparkAmber
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.px(15)
+                                }
+                            }
+
+                            HoverHandler {
+                                id: openSysmonHover
+                                enabled: !Profile.isTablet
+                                cursorShape: Qt.PointingHandCursor
+                            }
+
+                            TapHandler {
+                                id: openSysmonTap
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
+                                onTapped: {
+                                    root.close();
+                                    root.sysmonRequested();
                                 }
                             }
                         }

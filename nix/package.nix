@@ -24,6 +24,9 @@
   hyprsunset ? null,
   zenity ? null,
   glib ? null,
+  procps ? null,
+  systemd ? null,
+  polkit ? null,
   nerd-fonts,
   writeText,
 }:
@@ -96,6 +99,7 @@ let
     {
       name = "pale-flint-ctl";
       src = "bin/pale-flint-ctl";
+      suffixOutBin = true;
       extraWrapArgs = ''--set-default PALE_FLINT_QS_PATH "$out/share/pale-flint/shell/shell.qml"'';
       path = [
         quickshell
@@ -215,6 +219,29 @@ let
       ++ lib.optional (zenity != null) zenity
       ++ lib.optional (glib != null) glib;
     }
+    {
+      name = "pale-flint-sysmon-probe";
+      src = "helpers/sysmon-probe";
+      interpreter = "${python3}/bin/python3";
+      origShebang = "#!/usr/bin/env python3";
+      path = [
+        coreutils
+        util-linux
+      ]
+      ++ lib.optional (systemd != null) systemd;
+    }
+    {
+      name = "pale-flint-sysmon-cleanup";
+      src = "helpers/sysmon-cleanup";
+      interpreter = "${python3}/bin/python3";
+      origShebang = "#!/usr/bin/env python3";
+      path = [
+        coreutils
+        util-linux
+      ]
+      ++ lib.optional (systemd != null) systemd
+      ++ lib.optional (polkit != null) polkit;
+    }
   ];
 
   qsWrappers = [
@@ -241,6 +268,16 @@ let
         python3
         coreutils
       ];
+    }
+    {
+      name = "pale-flint-sysmon";
+      entry = "sysmon.qml";
+      path = [
+        quickshell
+        coreutils
+        util-linux
+      ]
+      ++ lib.optional (procps != null) procps;
     }
   ];
 in
@@ -274,6 +311,7 @@ stdenvNoCC.mkDerivation {
     mkdir -p "$out/share/pale-flint" "$out/share/applications" "$out/share/icons/hicolor/scalable/apps" "$out/bin"
     cp -r shell "$out/share/pale-flint/shell"
     install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.Settings.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Settings.svg"
+    install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.SystemMonitor.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.SystemMonitor.svg"
     install -m 0644 "${fontconfigFile}" "$out/share/pale-flint/fonts.conf"
     cat > "$out/share/applications/cc.attodao.PaleFlint.Settings.desktop" <<'EOF'
     [Desktop Entry]
@@ -288,6 +326,20 @@ stdenvNoCC.mkDerivation {
     Categories=Settings;DesktopSettings;
     StartupWMClass=cc.attodao.PaleFlint.Settings
     Keywords=settings;preferences;config;wifi;bluetooth;audio;display;power;設定;
+    EOF
+    cat > "$out/share/applications/cc.attodao.PaleFlint.SystemMonitor.desktop" <<'EOF'
+    [Desktop Entry]
+    Type=Application
+    Name=System Monitor
+    Name[ja]=システムモニタ
+    Comment=pale-flint System Monitor & Storage Cleanup
+    Comment[ja]=pale-flint システムモニタ・ストレージクリーンアップ
+    Exec=pale-flint-ctl sysmon open
+    Icon=cc.attodao.PaleFlint.SystemMonitor
+    Terminal=false
+    Categories=System;Monitor;
+    StartupWMClass=cc.attodao.PaleFlint.SystemMonitor
+    Keywords=system;monitor;cpu;memory;process;storage;cleanup;nix;システムモニタ;クリーンアップ;
     EOF
 
     "${python3}/bin/python3" - "$out/share/pale-flint/notify-chime.wav" <<'PY'

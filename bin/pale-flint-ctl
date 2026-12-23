@@ -15,6 +15,7 @@ discover_instance_id() {
         | select((.dead // false) != true)
         | (.config_path // .configPath // .path // "") as $p
         | select(($p | endswith("/greeter.qml")) | not)
+        | select(($p | endswith("/sysmon.qml")) | not)
         | select((.id // "") != "")
         | . + { _p: $p }
       ] as $all
@@ -30,6 +31,62 @@ discover_instance_id() {
       | if length > 0 then last.id else empty end
     end
   ' <<<"$json" 2>/dev/null
+}
+
+discover_sysmon_instance_id() {
+  local json=""
+  json="$(qs list -a -j 2>/dev/null || true)"
+  [[ -n "$json" ]] || return 1
+  command -v jq >/dev/null 2>&1 || return 1
+  jq -r '
+    if type != "array" then empty else
+      [ .[] | select(type == "object")
+        | select((.alive // true) != false)
+        | select((.dead // false) != true)
+        | (.config_path // .configPath // .path // "") as $p
+        | select($p | endswith("/sysmon.qml"))
+        | select((.id // "") != "")
+      ]
+      | if length > 0 then last.id else empty end
+    end
+  ' <<<"$json" 2>/dev/null
+}
+
+handle_sysmon() {
+  local act="${1:-open}"
+  local tab="${2:-}"
+  local sysmon_id=""
+  sysmon_id="$(discover_sysmon_instance_id || true)"
+
+  case "$act" in
+    open|toggle)
+      if [[ -n "$sysmon_id" ]]; then
+        exec qs ipc -i "$sysmon_id" call -- sysmon "$act" "$tab"
+      fi
+      local bin_dir=""
+      bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+      if [[ -n "${PALE_FLINT_SYSMON_BIN:-}" ]]; then
+        nohup env PALE_FLINT_SYSMON_INITIAL_TAB="$tab" "$PALE_FLINT_SYSMON_BIN" </dev/null >/dev/null 2>&1 &
+      elif command -v pale-flint-sysmon >/dev/null 2>&1; then
+        nohup env PALE_FLINT_SYSMON_INITIAL_TAB="$tab" pale-flint-sysmon </dev/null >/dev/null 2>&1 &
+      elif [[ -x "$bin_dir/pale-flint-sysmon" ]]; then
+        nohup env PALE_FLINT_SYSMON_INITIAL_TAB="$tab" "$bin_dir/pale-flint-sysmon" </dev/null >/dev/null 2>&1 &
+      else
+        nohup env PALE_FLINT_SYSMON_INITIAL_TAB="$tab" quickshell -p "$bin_dir/../shell/sysmon.qml" </dev/null >/dev/null 2>&1 &
+      fi
+      exit 0
+      ;;
+    close)
+      if [[ -n "$sysmon_id" ]]; then
+        exec qs ipc -i "$sysmon_id" call -- sysmon close
+      fi
+      exit 0
+      ;;
+    *)
+      echo "pale-flint-ctl: unknown sysmon action '$act' (expected open|toggle|close)" >&2
+      exit 2
+      ;;
+  esac
 }
 
 qs_call() {
@@ -74,6 +131,7 @@ Usage:
   pale-flint-ctl panel open <name> [tab]
   pale-flint-ctl panel close <name>
   pale-flint-ctl settings <open [page]|close|toggle [page]>
+  pale-flint-ctl sysmon <open [tab]|toggle [tab]|close>
   pale-flint-ctl launcher open [apps|emoji|svc|calc]
   pale-flint-ctl dock <peek|show|hide|toggle>
   pale-flint-ctl bar <peek|hide|toggle>
@@ -124,6 +182,10 @@ fi
 
 action="$1"
 shift
+
+if [[ "$target" == "sysmon" ]]; then
+  handle_sysmon "$action" "${1:-}"
+fi
 
 # Normalize hyphenated CLI actions to QML function names.
 case "${target}:${action}" in

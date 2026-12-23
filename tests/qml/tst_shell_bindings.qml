@@ -1369,4 +1369,53 @@ TestCase {
                && dragBlock.indexOf("_triggered = false;") >= 0,
                "FreeformStashTab.qml unstashSwipeDrag must reset _triggered on canceled");
     }
+
+    function test_waveM2SysmonStandaloneAndPackagingInvariants() {
+        const sysmonEntry = _readRelativeFile("../../shell/sysmon.qml");
+        verify(sysmonEntry.length > 0, "Failed to read shell/sysmon.qml");
+        const firstLine = sysmonEntry.split(/\r?\n/)[0].trim();
+        compare(firstLine, "//@ pragma AppId cc.attodao.PaleFlint.SystemMonitor",
+                "shell/sysmon.qml line 1 must declare standalone AppId");
+        verify(sysmonEntry.indexOf("FloatingWindow") >= 0, "shell/sysmon.qml must host FloatingWindow");
+        verify(sysmonEntry.indexOf("Qt.quit()") >= 0, "shell/sysmon.qml must call Qt.quit() on close");
+        verify(sysmonEntry.indexOf("target: \"sysmon\"") >= 0, "shell/sysmon.qml must expose IpcHandler target \"sysmon\"");
+
+        const sysmonFiles = [
+            "../../shell/sysmon.qml",
+            "../../shell/services/SysmonAppService.qml",
+            "../../shell/surfaces/sysmon/SysmonChart.qml",
+            "../../shell/surfaces/sysmon/SysmonAppView.qml",
+            "../../shell/surfaces/sysmon/OverviewPage.qml",
+            "../../shell/surfaces/sysmon/ResourcesPage.qml",
+            "../../shell/surfaces/sysmon/ProcessesPage.qml",
+            "../../shell/surfaces/sysmon/StoragePage.qml",
+            "../../shell/surfaces/sysmon/CleanupPage.qml"
+        ];
+        for (let i = 0; i < sysmonFiles.length; i++) {
+            const path = sysmonFiles[i];
+            const src = _readRelativeFile(path);
+            verify(src.length > 0, "Failed to read " + path);
+            verify(src.indexOf("Array.isArray(") < 0, path + " must not use Array.isArray (use ListUtil)");
+            verify(!/font\.pixelSize:\s*[0-9]+\.[0-9]+/.test(src), path + " must use integer font.pixelSize only");
+            verify(!/boundsBehavior:\s*Flickable\.StopAtBounds/.test(src),
+                   path + " must not use unconditional Flickable.StopAtBounds");
+        }
+
+        const viewSrc = _readRelativeFile("../../shell/surfaces/sysmon/SysmonAppView.qml");
+        const procSrc = _readRelativeFile("../../shell/surfaces/sysmon/ProcessesPage.qml");
+        verify(viewSrc.indexOf("sysmonProcessSearchInput") < 0 && viewSrc.indexOf("TextInput") < 0,
+               "SysmonAppView.qml must NEVER contain a global search input");
+        verify(procSrc.indexOf("objectName: \"sysmonProcessSearchInput\"") >= 0,
+               "ProcessesPage.qml must host sysmonProcessSearchInput");
+
+        const regSrc = _readRelativeFile("../../shell/services/AppRegistry.qml");
+        verify(regSrc.indexOf("cc.attodao.PaleFlint.SystemMonitor.svg") >= 0,
+               "AppRegistry.qml must include SystemMonitor SVG icon fallback");
+        verify(regSrc.indexOf("cc.attodao.paleflint.systemmonitor") >= 0,
+               "AppRegistry.qml must include single-instance focus check for SystemMonitor");
+
+        const ccSrc = _readRelativeFile("../../shell/surfaces/ControlCenter.qml");
+        verify(ccSrc.indexOf("objectName: \"ccOpenSysmonBtn\"") >= 0 && ccSrc.indexOf("signal sysmonRequested()") >= 0,
+               "ControlCenter.qml must expose System Monitor launch button in system tab");
+    }
 }

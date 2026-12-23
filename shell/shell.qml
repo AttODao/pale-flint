@@ -1548,6 +1548,10 @@ ShellRoot {
             controlCenter.close();
             settingsWindow.open(pageId || "");
         }
+        onSysmonRequested: {
+            controlCenter.close();
+            CompositorAdapter.execApp("pale-flint-ctl sysmon open");
+        }
         onAttosJobsRequested: ipcRouter.panelToggle("attos-jobs")
         onClipboardRequested: ipcRouter.panelOpen("clipboard", "")
         onRecorderToggleRequested: ipcRouter.recorderActionRequested("toggle")

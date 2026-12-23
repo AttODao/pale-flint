@@ -3588,4 +3588,93 @@ in
 
         touch "$out"
       '';
+
+  wave-m2-sysmon-packaging =
+    let
+      pfPkg = self.packages.${system}.default;
+    in
+    pkgs.runCommand "pale-flint-wave-m2-sysmon-packaging"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.coreutils
+          pkgs.gnumake
+          pkgs.gnugrep
+          pkgs.jq
+        ];
+      }
+      ''
+        set -euo pipefail
+
+        # 1. Packaged Nix outputs ship pale-flint-sysmon, helpers, .desktop, and .svg.
+        test -x "${pfPkg}/bin/pale-flint-sysmon"
+        test -x "${pfPkg}/bin/pale-flint-sysmon-probe"
+        test -x "${pfPkg}/bin/pale-flint-sysmon-cleanup"
+        test -f "${pfPkg}/share/pale-flint/shell/sysmon.qml"
+        test -f "${pfPkg}/share/applications/cc.attodao.PaleFlint.SystemMonitor.desktop"
+        test -f "${pfPkg}/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.SystemMonitor.svg"
+        grep -q '^Exec=pale-flint-ctl sysmon open$' "${pfPkg}/share/applications/cc.attodao.PaleFlint.SystemMonitor.desktop"
+        grep -q '^StartupWMClass=cc\.attodao\.PaleFlint\.SystemMonitor$' "${pfPkg}/share/applications/cc.attodao.PaleFlint.SystemMonitor.desktop"
+
+        # 2. pale-flint-ctl excludes /sysmon.qml from shell.qml discovery and routes sysmon IPC cleanly.
+        mkdir -p "$TMPDIR/mockbin"
+        cat > "$TMPDIR/mockbin/qs" <<'MOCK'
+        #!${pkgs.bash}/bin/bash
+        set -euo pipefail
+        if [[ "$1" == "list" && "$2" == "-p" ]]; then printf '%s\n' "''${MOCK_QS_EXACT:-[]}"; exit 0; fi
+        if [[ "$1" == "list" && "$2" == "-a" ]]; then printf '%s\n' "''${MOCK_QS_ALL:-[]}"; exit 0; fi
+        if [[ "$1" == "list" && "$2" == "-c" ]]; then printf '%s\n' "''${MOCK_QS_CFG:-[]}"; exit 0; fi
+        printf 'QS_ARGS:%s\n' "$*"
+        MOCK
+        chmod +x "$TMPDIR/mockbin/qs"
+
+        ctl="${self}/bin/pale-flint-ctl"
+        mixed_json='[{"id":"greeter99","config_path":"/nix/store/old/share/pale-flint/shell/greeter.qml"},{"id":"sysmon77","config_path":"/nix/store/old/share/pale-flint/shell/sysmon.qml"},{"id":"shell123","config_path":"/nix/store/old/share/pale-flint/shell/shell.qml"}]'
+
+        # 2a. Normal shell target ignores /sysmon.qml and /greeter.qml.
+        res="$(PATH="$TMPDIR/mockbin:$PATH" MOCK_QS_EXACT='[]' MOCK_QS_ALL="$mixed_json" PALE_FLINT_QS_PATH=/nix/store/new/share/pale-flint/shell/shell.qml bash "$ctl" panel toggle help)"
+        [[ "$res" == "QS_ARGS:ipc -i shell123 call -- panel toggle help" ]]
+
+        # 2b. sysmon target routes open/toggle/close to running /sysmon.qml instance.
+        res="$(PATH="$TMPDIR/mockbin:$PATH" MOCK_QS_ALL="$mixed_json" bash "$ctl" sysmon open cleanup)"
+        [[ "$res" == "QS_ARGS:ipc -i sysmon77 call -- sysmon open cleanup" ]]
+
+        res="$(PATH="$TMPDIR/mockbin:$PATH" MOCK_QS_ALL="$mixed_json" bash "$ctl" sysmon close)"
+        [[ "$res" == "QS_ARGS:ipc -i sysmon77 call -- sysmon close" ]]
+
+        # 2c. sysmon open spawns pale-flint-sysmon with PALE_FLINT_SYSMON_INITIAL_TAB when not running.
+        marker="$TMPDIR/spawned.txt"
+        cat > "$TMPDIR/mock-sysmon" <<EOF
+        #!${pkgs.bash}/bin/bash
+        printf '%s' "\''${PALE_FLINT_SYSMON_INITIAL_TAB:-}" > "$marker"
+        EOF
+        chmod +x "$TMPDIR/mock-sysmon"
+        PATH="$TMPDIR/mockbin:$PATH" MOCK_QS_ALL='[]' PALE_FLINT_SYSMON_BIN="$TMPDIR/mock-sysmon" bash "$ctl" sysmon open cleanup
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+          [[ -f "$marker" ]] && break
+          sleep 0.1
+        done
+        test -f "$marker"
+        [[ "$(cat "$marker")" == "cleanup" ]]
+
+        # 2d. sysmon close exits 0 when not running.
+        PATH="$TMPDIR/mockbin:$PATH" MOCK_QS_ALL='[]' bash "$ctl" sysmon close
+
+        # 3. Makefile install & uninstall ship and remove all SystemMonitor artifacts.
+        stage="$TMPDIR/stage-m2"
+        make -C "${self}" install PREFIX=/usr/local DESTDIR="$stage"
+        test -x "$stage/usr/local/bin/pale-flint-sysmon"
+        test -x "$stage/usr/local/bin/pale-flint-sysmon-probe"
+        test -x "$stage/usr/local/bin/pale-flint-sysmon-cleanup"
+        test -f "$stage/usr/local/share/applications/cc.attodao.PaleFlint.SystemMonitor.desktop"
+        test -f "$stage/usr/local/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.SystemMonitor.svg"
+        make -C "${self}" uninstall PREFIX=/usr/local DESTDIR="$stage"
+        test ! -e "$stage/usr/local/bin/pale-flint-sysmon"
+        test ! -e "$stage/usr/local/bin/pale-flint-sysmon-probe"
+        test ! -e "$stage/usr/local/bin/pale-flint-sysmon-cleanup"
+        test ! -e "$stage/usr/local/share/applications/cc.attodao.PaleFlint.SystemMonitor.desktop"
+        test ! -e "$stage/usr/local/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.SystemMonitor.svg"
+
+        touch "$out"
+      '';
 }

@@ -1,0 +1,7 @@
+SysmonChart 1.0 SysmonChart.qml
+SysmonAppView 1.0 SysmonAppView.qml
+OverviewPage 1.0 OverviewPage.qml
+ResourcesPage 1.0 ResourcesPage.qml
+ProcessesPage 1.0 ProcessesPage.qml
+StoragePage 1.0 StoragePage.qml
+CleanupPage 1.0 CleanupPage.qml

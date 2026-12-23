@@ -158,8 +158,12 @@ Scope {
         const name = String(iconName || "").trim();
         const resolved = name ? String(Quickshell.iconPath(name, true) || "") : "";
         if (resolved.length > 0) return resolved;
-        if (AppIdentity.stripDesktop(String(appId || "")) === "cc.attodao.paleflint.settings") {
+        const normId = AppIdentity.stripDesktop(String(appId || ""));
+        if (normId === "cc.attodao.paleflint.settings") {
             return String(Qt.resolvedUrl("../assets/icons/cc.attodao.PaleFlint.Settings.svg"));
+        }
+        if (normId === "cc.attodao.paleflint.systemmonitor") {
+            return String(Qt.resolvedUrl("../assets/icons/cc.attodao.PaleFlint.SystemMonitor.svg"));
         }
         return "";
     }
@@ -426,10 +430,12 @@ Scope {
         if (!appId) return false;
 
         const forceNew = !!(options && options.forceNewWindow);
+        const normalizedLaunchId = AppIdentity.stripDesktop(appId);
+        const isSingleInstanceApp = normalizedLaunchId === "cc.attodao.paleflint.systemmonitor";
         const pendingForMatch = root._pendingLaunchIntent;
         const hasMatchingIntent = !!(pendingForMatch && (!pendingForMatch.appId
-            || AppIdentity.stripDesktop(pendingForMatch.appId) === AppIdentity.stripDesktop(appId)));
-        if (!forceNew && (Profile.isTabletFullscreen || hasMatchingIntent)) {
+            || AppIdentity.stripDesktop(pendingForMatch.appId) === normalizedLaunchId));
+        if (!forceNew && (Profile.isTabletFullscreen || hasMatchingIntent || isSingleInstanceApp)) {
             const existing = AppLaunchModel.findMatchingToplevel(app || appId, CompositorAdapter.toplevels);
             if (existing && existing.address) {
                 const addr = String(existing.address);

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>pale-flint System Monitor</title>
+  <!-- Chamfered dark flint chassis (sibling to cc.attodao.PaleFlint.Settings.svg) -->
+  <path d="M 24 6 L 104 6 L 122 24 L 122 104 L 104 122 L 24 122 L 6 104 L 6 24 Z"
+        fill="#1E2125" stroke="#383E47" stroke-width="3" stroke-linejoin="miter"/>
+  <!-- Inner recessed bevel hairline -->
+  <path d="M 27 12 L 101 12 L 116 27 L 116 101 L 101 116 L 27 116 L 12 101 L 12 27 Z"
+        fill="none" stroke="#2D323A" stroke-width="1.5" stroke-linejoin="miter"/>
+  <!-- Top-right Spark Amber precision notch -->
+  <path d="M 109 6 L 122 6 L 122 19 Z" fill="#E0A35C"/>
+  <!-- Recessed telemetry viewport well -->
+  <rect x="22" y="26" width="84" height="54" fill="#141619" stroke="#383E47" stroke-width="2"/>
+  <!-- Subtle calibration grid hairlines -->
+  <line x1="24" y1="44" x2="104" y2="44" stroke="#2D323A" stroke-width="1.2"/>
+  <line x1="24" y1="62" x2="104" y2="62" stroke="#2D323A" stroke-width="1.2"/>
+  <!-- Pale Chalk live telemetry waveform -->
+  <polyline points="26,64 42,64 50,48 58,70 68,36 78,60 88,52 102,52"
+            fill="none" stroke="#E6E5E0" stroke-width="4" stroke-linejoin="miter" stroke-linecap="square"/>
+  <!-- Spark Amber live peak highlight & pulse node -->
+  <polyline points="58,70 68,36 78,60"
+            fill="none" stroke="#E0A35C" stroke-width="4" stroke-linejoin="miter" stroke-linecap="square"/>
+  <rect x="64" y="32" width="8" height="8" fill="#E0A35C" stroke="#181A1D" stroke-width="1.5"/>
+  <!-- Bottom segmented resource gauge bars -->
+  <rect x="22" y="88" width="24" height="8" fill="#E0A35C"/>
+  <rect x="50" y="88" width="24" height="8" fill="#E6E5E0"/>
+  <rect x="78" y="88" width="28" height="8" fill="#383E47"/>
+  <rect x="22" y="100" width="44" height="6" fill="#E6E5E0"/>
+  <rect x="70" y="100" width="36" height="6" fill="#2D323A"/>
+</svg>

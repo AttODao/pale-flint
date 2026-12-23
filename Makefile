@@ -12,6 +12,8 @@ DOCDIR     ?= $(DATADIR)/doc/pale-flint
 HELPERS := $(sort $(wildcard helpers/*))
 DESKTOP_ID := cc.attodao.PaleFlint.Settings
 ICON_FILE := shell/assets/icons/$(DESKTOP_ID).svg
+SYSMON_DESKTOP_ID := cc.attodao.PaleFlint.SystemMonitor
+SYSMON_ICON_FILE := shell/assets/icons/$(SYSMON_DESKTOP_ID).svg
 
 .PHONY: all install uninstall
 
@@ -32,7 +34,10 @@ install:
 	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint"
 	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexec quickshell -p "%s/shell/greeter.qml" "$$@"\n' "$(PKGDATADIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-greeter-ui"
 	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-greeter-ui"
+	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexec quickshell -p "%s/shell/sysmon.qml" "$$@"\n' "$(PKGDATADIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-sysmon"
+	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-sysmon"
 	install -m 0644 "$(ICON_FILE)" "$(DESTDIR)$(ICONDIR)/$(DESKTOP_ID).svg"
+	install -m 0644 "$(SYSMON_ICON_FILE)" "$(DESTDIR)$(ICONDIR)/$(SYSMON_DESKTOP_ID).svg"
 	printf '%s\n' \
 		'[Desktop Entry]' \
 		'Type=Application' \
@@ -48,16 +53,34 @@ install:
 		'Keywords=settings;preferences;config;wifi;bluetooth;audio;display;power;設定;' \
 		> "$(DESTDIR)$(APPSDIR)/$(DESKTOP_ID).desktop"
 	chmod 0644 "$(DESTDIR)$(APPSDIR)/$(DESKTOP_ID).desktop"
+	printf '%s\n' \
+		'[Desktop Entry]' \
+		'Type=Application' \
+		'Name=System Monitor' \
+		'Name[ja]=システムモニタ' \
+		'Comment=pale-flint System Monitor & Storage Cleanup' \
+		'Comment[ja]=pale-flint システムモニタ・ストレージクリーンアップ' \
+		'Exec=pale-flint-ctl sysmon open' \
+		'Icon=$(SYSMON_DESKTOP_ID)' \
+		'Terminal=false' \
+		'Categories=System;Monitor;' \
+		'StartupWMClass=$(SYSMON_DESKTOP_ID)' \
+		'Keywords=system;monitor;cpu;memory;process;storage;cleanup;nix;システムモニタ;クリーンアップ;' \
+		> "$(DESTDIR)$(APPSDIR)/$(SYSMON_DESKTOP_ID).desktop"
+	chmod 0644 "$(DESTDIR)$(APPSDIR)/$(SYSMON_DESKTOP_ID).desktop"
 	install -m 0644 LICENSE README.md "$(DESTDIR)$(DOCDIR)/"
 
 uninstall:
 	rm -f "$(DESTDIR)$(BINDIR)/pale-flint" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-greeter-ui" \
+		"$(DESTDIR)$(BINDIR)/pale-flint-sysmon" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-ctl"
 	@for helper in $(HELPERS); do \
 		base="$$(basename "$$helper")"; \
 		rm -f "$(DESTDIR)$(BINDIR)/pale-flint-$$base"; \
 	done
 	rm -f "$(DESTDIR)$(APPSDIR)/$(DESKTOP_ID).desktop" \
-		"$(DESTDIR)$(ICONDIR)/$(DESKTOP_ID).svg"
+		"$(DESTDIR)$(ICONDIR)/$(DESKTOP_ID).svg" \
+		"$(DESTDIR)$(APPSDIR)/$(SYSMON_DESKTOP_ID).desktop" \
+		"$(DESTDIR)$(ICONDIR)/$(SYSMON_DESKTOP_ID).svg"
 	rm -rf "$(DESTDIR)$(PKGDATADIR)" "$(DESTDIR)$(DOCDIR)"
