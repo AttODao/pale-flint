@@ -1045,7 +1045,8 @@ TestCase {
         verify(shellSrc.indexOf("settingsPanel.active") < 0, "shell.qml must not reference settingsPanel.active");
         verify(shellSrc.indexOf("onSettingsActionRequested:") >= 0, "shell.qml must wire onSettingsActionRequested");
         verify(shellSrc.indexOf("onSettingsLaunchRequested") >= 0, "shell.qml must wire onSettingsLaunchRequested");
-        verify(shellSrc.indexOf("settingsWindow.open(pageId || \"\")") >= 0, "shell.qml must forward pageId to settingsWindow.open");
+        verify(shellSrc.indexOf("root._dispatchSettingsAction(\"open\", pageId || \"\")") >= 0, "shell.qml must forward pageId through _dispatchSettingsAction");
+        verify(shellSrc.indexOf("settingsWindow.open(pageId || \"\")") < 0, "ControlCenter and QuickSettingsShade must not bypass _dispatchSettingsAction with settingsWindow.open");
 
         const regMatch = shellSrc.match(/readonly property var _overlayRegistry:\s*\(\{([\s\S]*?)\n    \}\)/);
         verify(regMatch !== null, "Expected _overlayRegistry in shell.qml");

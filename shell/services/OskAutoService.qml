@@ -47,21 +47,21 @@ Scope {
         && !dpmsOff
         && !lockActive
         && policyState.visible
-        && (_shellInputFocused || _builtinManualOpen)
+        && ((Profile.isTablet && _shellInputFocused) || _builtinManualOpen)
     readonly property bool effectiveFocused: !suppressed && (
         builtinActive ? _shellInputFocused : (_externalFocused || _shellInputFocused)
     )
     readonly property bool oskVisible: !suppressed && !dpmsOff && !lockActive && !!(policyState && policyState.visible)
     readonly property bool autoShowEnabled: !Config.tablet || !Config.tablet.osk || Config.tablet.osk.autoShow !== false
     readonly property bool hideOnPhysicalKeyboard: !Config.tablet || !Config.tablet.osk || Config.tablet.osk.hideOnPhysicalKeyboard !== false
-    readonly property bool nativeFutabaAutoShowDesired: Profile.isTabletDevice
+    readonly property bool nativeFutabaAutoShowDesired: Profile.isTablet
         && effectiveBackend === "futaba"
         && autoShowEnabled
         && !(hideOnPhysicalKeyboard && Profile.hardwareInputAttached)
     readonly property int hideDelayMs: (Config.tablet && Config.tablet.osk && typeof Config.tablet.osk.hideDelayMs === "number" && Config.tablet.osk.hideDelayMs >= 0)
         ? Config.tablet.osk.hideDelayMs
         : Policy.DEFAULT_HIDE_DELAY_MS
-    readonly property bool watcherActive: Profile.isTabletDevice
+    readonly property bool watcherActive: Profile.isTablet
         && autoShowEnabled
         && !(hideOnPhysicalKeyboard && Profile.hardwareInputAttached)
         && !dpmsOff
@@ -308,12 +308,23 @@ Scope {
         }
     }
 
+    Connections {
+        target: Profile
+        function onIsTabletChanged() {
+            if (!Profile.isTablet && !root._builtinManualOpen && root.builtinActive
+                    && root.policyState && root.policyState.visible) {
+                hideTimer.stop();
+                root.policyState = Policy.onSuppressed(root.policyState).state;
+            }
+        }
+    }
+
     function handleFocusEvent(focused, nowMs) {
         const ts = (typeof nowMs === "number") ? nowMs : Date.now();
         const eff = !root.suppressed && !!focused;
         const res = Policy.onFocusEvent(policyState, eff, ts, {
             enabled: autoShowEnabled,
-            isTabletDevice: Profile.isTabletDevice,
+            isTabletDevice: Profile.isTablet,
             hideOnPhysicalKbd: hideOnPhysicalKeyboard,
             hardwareInputAttached: Profile.hardwareInputAttached
         });

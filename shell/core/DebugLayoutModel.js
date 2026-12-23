@@ -71,28 +71,44 @@ function isTextType(typeName, item) {
     return false;
 }
 
-function hasPointerHandler(item) {
-    if (!item) return false;
+function pointerHandlerKinds(item) {
+    var res = { hasTap: false, hasDrag: false, hasPoint: false };
+    if (!item) return res;
     var data = null;
     try {
         data = item.data;
     } catch (e) {
-        return false;
+        return res;
     }
-    if (!data || typeof data.length !== "number") return false;
+    if (!data || typeof data.length !== "number") return res;
     for (var i = 0; i < data.length; i++) {
         var d = data[i];
         if (!d) continue;
         var t = shortTypeName(d);
-        if (t === "TapHandler" || t === "DragHandler" || t === "PointHandler") {
-            try {
-                if (d.enabled !== false) return true;
-            } catch (e2) {
-                return true;
-            }
+        if (t !== "TapHandler" && t !== "DragHandler" && t !== "PointHandler") continue;
+        var enabled = true;
+        try {
+            if (d.enabled === false) enabled = false;
+        } catch (e2) {
+            enabled = true;
         }
+        if (!enabled) continue;
+        if (t === "TapHandler") res.hasTap = true;
+        else if (t === "DragHandler") res.hasDrag = true;
+        else if (t === "PointHandler") res.hasPoint = true;
     }
-    return false;
+    return res;
+}
+
+function hasPointerHandler(item) {
+    var kinds = pointerHandlerKinds(item);
+    return kinds.hasTap || kinds.hasDrag || kinds.hasPoint;
+}
+
+function isDragOnlyContainer(typeName, item) {
+    if (isInteractiveType(typeName)) return false;
+    var kinds = pointerHandlerKinds(item);
+    return kinds.hasDrag && !kinds.hasTap && !kinds.hasPoint;
 }
 
 function isVisualItem(obj) {
@@ -157,7 +173,11 @@ function walkItem(surfaceName, rootItem, item, depth, parentId, clippedAncestor,
     }
 
     var textItem = isTextType(typeName, item);
-    var interactive = isInteractiveType(typeName) || hasPointerHandler(item);
+    var handlerKinds = pointerHandlerKinds(item);
+    var clickableType = isInteractiveType(typeName);
+    var hasHandler = handlerKinds.hasTap || handlerKinds.hasDrag || handlerKinds.hasPoint;
+    var dragOnly = !clickableType && handlerKinds.hasDrag && !handlerKinds.hasTap && !handlerKinds.hasPoint;
+    var interactive = clickableType || hasHandler;
     var isImportant = textItem || interactive || objName.length > 0 || depth <= 2;
 
     var nextParentId = parentId;
@@ -211,7 +231,8 @@ function walkItem(surfaceName, rootItem, item, depth, parentId, clippedAncestor,
             truncated: truncVal,
             fontPixelSize: fontPx,
             text: textPreview,
-            interactive: interactive
+            interactive: interactive,
+            dragOnly: dragOnly
         });
     }
 

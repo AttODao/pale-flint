@@ -149,7 +149,8 @@ TestCase {
 
         const launcherSrc = _readRelativeFile("../../shell/surfaces/Launcher.qml");
         verify(launcherSrc.indexOf("isAppRow && (Profile.isTablet || isSelected || rowMouse.containsMouse)") >= 0);
-        verify(launcherSrc.indexOf("Profile.isTablet ? 108 : 80") >= 0);
+        verify(launcherSrc.indexOf("quickAppActionsRow.implicitWidth + rowContent.spacing") >= 0);
+        verify(launcherSrc.indexOf("svcActionsRow.implicitWidth + rowContent.spacing") >= 0);
         verify(launcherSrc.indexOf('iconText: "󰖲"') >= 0);
         verify(launcherSrc.indexOf('iconText: "󰖯"') < 0);
 

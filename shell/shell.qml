@@ -555,6 +555,12 @@ ShellRoot {
             Profile.isPortrait = CompositorAdapter.isPortrait(null);
             root._recordActiveMru();
         }
+        function onStateUpdated() {
+            Profile.isPortrait = CompositorAdapter.isPortrait(null);
+        }
+        function onFocusedMonitorChanged() {
+            Profile.isPortrait = CompositorAdapter.isPortrait(null);
+        }
         function onActiveToplevelChanged() {
             root._recordActiveMru();
         }
@@ -1810,11 +1816,11 @@ ShellRoot {
                 onSessionMenuRequested: ipcRouter.panelOpen("session", "")
                 onSettingsRequested: {
                     controlCenter.close();
-                    settingsWindow.open("");
+                    root._dispatchSettingsAction("open", "");
                 }
                 onOpenSettingsPageRequested: function(pageId) {
                     controlCenter.close();
-                    settingsWindow.open(pageId || "");
+                    root._dispatchSettingsAction("open", pageId || "");
                 }
                 onSysmonRequested: {
                     controlCenter.close();
@@ -1970,11 +1976,11 @@ ShellRoot {
                 onRecorderToggleRequested: ipcRouter.recorderActionRequested("toggle")
                 onSettingsRequested: {
                     quickSettingsShade.close();
-                    settingsWindow.open("");
+                    root._dispatchSettingsAction("open", "");
                 }
                 onOpenSettingsPageRequested: function(pageId) {
                     quickSettingsShade.close();
-                    settingsWindow.open(pageId || "");
+                    root._dispatchSettingsAction("open", pageId || "");
                 }
                 onSessionLockRequested: ipcRouter.sessionLock()
                 onSessionMenuRequested: ipcRouter.panelOpen("session", "")

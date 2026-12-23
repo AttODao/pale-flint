@@ -756,9 +756,9 @@ OverlayPanelWindow {
                                 : (quickAppActionsRow.visible
                                     ? quickAppActionsRow.implicitWidth
                                     : (trailingTag.visible ? trailingTag.width : 0))
-                            readonly property real overheadW: rowContent.anchors.leftMargin
-                                + rowContent.anchors.rightMargin
-                                + (trailingW > 0 ? (rowContent.spacing * 2) : rowContent.spacing)
+                            readonly property real overheadW: trailingW > 0
+                                ? (rowContent.spacing * 2)
+                                : rowContent.spacing
                             width: Math.max(80, rowContent.width - leadingW - trailingW - overheadW)
                             spacing: 1
 
@@ -820,7 +820,7 @@ OverlayPanelWindow {
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.px(10)
                             elide: Text.ElideLeft
-                            width: 72
+                            width: Math.min(implicitWidth, Profile.isTablet ? 132 : 168)
                             horizontalAlignment: Text.AlignRight
                         }
 
@@ -900,9 +900,12 @@ OverlayPanelWindow {
                     MouseArea {
                         id: rowMouse
                         anchors.fill: parent
-                        anchors.rightMargin: (root.effectiveMode === "svc" && !rowItem.isSlashHint)
-                            ? (Profile.isTablet ? 156 : 116)
-                            : (rowItem.showQuickAppActions ? (Profile.isTablet ? 108 : 80) : 0)
+                        anchors.rightMargin: rowContent.anchors.rightMargin
+                            + (svcActionsRow.visible
+                                ? (svcActionsRow.implicitWidth + rowContent.spacing)
+                                : (quickAppActionsRow.visible
+                                    ? (quickAppActionsRow.implicitWidth + rowContent.spacing)
+                                    : 0))
                         hoverEnabled: !Profile.isTablet
                         acceptedButtons: (!Profile.isTablet && rowItem.isAppRow)
                             ? (Qt.LeftButton | Qt.RightButton)

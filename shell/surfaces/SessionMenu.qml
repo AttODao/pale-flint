@@ -75,9 +75,26 @@ OverlayPanelWindow {
     }
 
     ChamferSurface {
+        id: sessionCard
+        readonly property real availableWidth: Math.max(0, parent.width - 24)
+        readonly property bool compactLayout: Profile.isPortrait || (availableWidth > 0 && availableWidth < 520)
+        readonly property int padX: compactLayout ? 12 : 18
+        readonly property int btnSpacing: compactLayout
+            ? (root.confirmAction.length > 0 && availableWidth > 0 && availableWidth < 400 ? 4 : 8)
+            : (Profile.isTablet ? 18 : 14)
+        readonly property int maxBtnSize: Profile.isTablet ? (compactLayout ? 56 : 64) : (compactLayout ? 48 : 56)
+        readonly property int confirmReserve: root.confirmAction.length > 0 ? 72 : 0
+        readonly property int adaptiveBtnSize: availableWidth > 0
+            ? Math.max(Profile.minTouchTarget, Math.min(maxBtnSize, Math.floor((availableWidth - padX * 2 - btnSpacing * 4 - confirmReserve) / 5)))
+            : maxBtnSize
+
         anchors.centerIn: parent
-        implicitWidth: actionsRow.implicitWidth + 36
+        implicitWidth: availableWidth > 0
+            ? Math.min(availableWidth, actionsRow.implicitWidth + padX * 2)
+            : (actionsRow.implicitWidth + padX * 2)
+        width: implicitWidth
         implicitHeight: actionsRow.implicitHeight + 32
+        height: implicitHeight
         chamferTL: false
         chamferTR: true
         chamferBL: true
@@ -93,7 +110,7 @@ OverlayPanelWindow {
         Row {
             id: actionsRow
             anchors.centerIn: parent
-            spacing: Profile.isTablet ? 18 : 14
+            spacing: sessionCard.btnSpacing
 
             Column {
                 spacing: 4
@@ -104,7 +121,7 @@ OverlayPanelWindow {
                     iconText: "󰌾"
                     variant: "accent"
                     radius: Theme.chamferSm
-                    buttonSize: Profile.isTablet ? 64 : 56
+                    buttonSize: sessionCard.adaptiveBtnSize
                     accessibleLabel: Strings.t("sessionLock", Config.locale)
                     KeyNavigation.left: poweroffBtn
                     KeyNavigation.right: suspendBtn
@@ -132,7 +149,7 @@ OverlayPanelWindow {
                     iconText: "󰤄"
                     variant: "tonal"
                     radius: Theme.chamferSm
-                    buttonSize: Profile.isTablet ? 64 : 56
+                    buttonSize: sessionCard.adaptiveBtnSize
                     accessibleLabel: Strings.t("powerSuspend", Config.locale)
                     KeyNavigation.left: lockBtn
                     KeyNavigation.right: logoutBtn
@@ -158,7 +175,7 @@ OverlayPanelWindow {
                     variant: root.confirmAction === "logout" ? "dangerConfirm" : "danger"
                     confirmLabel: Strings.t("sessionLogout", Config.locale)
                     radius: Theme.chamferSm
-                    buttonSize: Profile.isTablet ? 64 : 56
+                    buttonSize: sessionCard.adaptiveBtnSize
                     accessibleLabel: root.confirmAction === "logout" ? Strings.t("sessionLogoutConfirm", Config.locale) : Strings.t("sessionLogout", Config.locale)
                     KeyNavigation.left: suspendBtn
                     KeyNavigation.right: rebootBtn
@@ -184,7 +201,7 @@ OverlayPanelWindow {
                     variant: root.confirmAction === "reboot" ? "dangerConfirm" : "danger"
                     confirmLabel: Strings.t("powerReboot", Config.locale)
                     radius: Theme.chamferSm
-                    buttonSize: Profile.isTablet ? 64 : 56
+                    buttonSize: sessionCard.adaptiveBtnSize
                     accessibleLabel: root.confirmAction === "reboot" ? Strings.t("powerRebootConfirm", Config.locale) : Strings.t("powerReboot", Config.locale)
                     KeyNavigation.left: logoutBtn
                     KeyNavigation.right: poweroffBtn
@@ -210,7 +227,7 @@ OverlayPanelWindow {
                     variant: root.confirmAction === "poweroff" ? "dangerConfirm" : "danger"
                     confirmLabel: Strings.t("powerPoweroff", Config.locale)
                     radius: Theme.chamferSm
-                    buttonSize: Profile.isTablet ? 64 : 56
+                    buttonSize: sessionCard.adaptiveBtnSize
                     accessibleLabel: root.confirmAction === "poweroff" ? Strings.t("powerPoweroffConfirm", Config.locale) : Strings.t("powerPoweroff", Config.locale)
                     KeyNavigation.left: rebootBtn
                     KeyNavigation.right: lockBtn

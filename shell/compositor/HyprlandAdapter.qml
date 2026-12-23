@@ -104,6 +104,7 @@ Scope {
             if (root._pendingMonitorBump) {
                 root._pendingMonitorBump = false;
                 root._monitorRev++;
+                root.stateUpdated();
             }
             root._diffToplevels();
         }
@@ -145,6 +146,7 @@ Scope {
                 root._markHyprlandReady();
             }
             root._monitorRev++;
+            root.stateUpdated();
         }
         function onRawEvent(event) {
             const evName = (event && event.name) ? String(event.name) : "";
@@ -236,6 +238,9 @@ Scope {
             if (evName === "configreloaded") {
                 root._resetDecorationSnapshot();
                 root._probeCompositorCapabilities();
+                root._pendingMonitorBump = true;
+                _refreshRequestTimer.interval = 35;
+                _refreshRequestTimer.restart();
                 root.configReloaded();
             }
             if (evName === "futaba") {
@@ -259,7 +264,48 @@ Scope {
                     || evName === "monitorremovedv2") {
                 root._monitorRev++;
                 root._pendingMonitorBump = true;
+                _refreshRequestTimer.interval = 35;
+                _refreshRequestTimer.restart();
                 root.stateUpdated();
+            }
+        }
+    }
+
+    Connections {
+        target: Hyprland.focusedMonitor
+        ignoreUnknownSignals: true
+        function onWidthChanged() {
+            root._monitorRev++;
+            root.stateUpdated();
+        }
+        function onHeightChanged() {
+            root._monitorRev++;
+            root.stateUpdated();
+        }
+        function onTransformChanged() {
+            root._monitorRev++;
+            root.stateUpdated();
+        }
+        function onScaleChanged() {
+            root._monitorRev++;
+            root.stateUpdated();
+        }
+    }
+
+    Variants {
+        model: Quickshell.screens
+
+        Scope {
+            required property ShellScreen modelData
+            Connections {
+                target: modelData
+                ignoreUnknownSignals: true
+                function onWidthChanged() {
+                    root.refreshState();
+                }
+                function onHeightChanged() {
+                    root.refreshState();
+                }
             }
         }
     }
@@ -313,6 +359,7 @@ Scope {
         root._toplevelRev++;
         root._workspaceRev++;
         root._monitorRev++;
+        root.stateUpdated();
         if (root._pendingRefresh) {
             root._pendingRefresh = false;
             root._refreshToplevels();

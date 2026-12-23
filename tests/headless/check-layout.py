@@ -118,6 +118,7 @@ def audit_file(path: str) -> dict[str, Any]:
         w = float(it.get("width") or 0)
         h = float(it.get("height") or 0)
         interactive = bool(it.get("interactive"))
+        drag_only = bool(it.get("dragOnly"))
         truncated = bool(it.get("truncated"))
         text_preview = str(it.get("text") or "")
 
@@ -171,7 +172,7 @@ def audit_file(path: str) -> dict[str, Any]:
                 )
 
         # Collect interactive controls for sibling overlap audit
-        if interactive and w > 0 and h > 0:
+        if interactive and not drag_only and w > 0 and h > 0:
             # Skip full-surface backdrop click catchers (>= 90% of surface area)
             if bw > 0 and bh > 0 and (w * h) >= 0.90 * (bw * bh):
                 continue

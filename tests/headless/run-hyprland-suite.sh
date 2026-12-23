@@ -270,9 +270,7 @@ hl.config({
     no_donation_nag = true,
   },
 })
-hl.bind("SUPER", "Q", function()
-  hl.dsp.killactive()
-end)
+hl.bind("SUPER + Q", hl.dsp.window.close())
 EOF
 
 WAYLAND_DISPLAY="$OUTER_WL" \
@@ -412,6 +410,15 @@ set_viewport() {
     || true
   ctl profile set "$profile"
   sleep 0.6
+}
+
+set_theme_preset() {
+  local preset="$1"
+  local cfg="$XDG_CONFIG_HOME/pale-flint/config.json"
+  local tmp_cfg="${cfg}.tmp"
+  jq --arg p "$preset" '.theme.preset = $p' "$cfg" > "$tmp_cfg"
+  mv "$tmp_cfg" "$cfg"
+  ctl config reload
 }
 
 # Scenario tracking
@@ -647,9 +654,37 @@ if [[ "$SKIP_MATRIX" != "1" ]]; then
     IFS=':' read -r pname pw ph pscale pprof <<< "$pspec"
     set_viewport "$pw" "$ph" "$pscale" "$pprof"
 
+    VP_STATE="$(debug_state)"
+    EXPECTED_PORTRAIT="false"
+    if (( ph > pw )); then
+      EXPECTED_PORTRAIT="true"
+    fi
+    if ! printf '%s' "$VP_STATE" | jq -e --argjson exp "$EXPECTED_PORTRAIT" '.isPortrait == $exp' >/dev/null 2>&1; then
+      echo "run-hyprland-suite.sh: FAIL: viewport ${pname} (${pw}x${ph}) expected isPortrait=${EXPECTED_PORTRAIT}, got: $VP_STATE" >&2
+      SUITE_FAIL=1
+    fi
+
     for theme in "${THEMES[@]}"; do
-      ctl theme "$theme"
-      sleep 0.35
+      if [[ "$theme" == "light" ]]; then
+        set_theme_preset "monochrome"
+        ctl theme light
+        sleep 0.35
+        TH_STATE="$(debug_state)"
+        if ! printf '%s' "$TH_STATE" | jq -e '.theme == "light" and .themePreset == "monochrome"' >/dev/null 2>&1; then
+          echo "run-hyprland-suite.sh: FAIL: light sweep expected theme==light & themePreset==monochrome, got: $TH_STATE" >&2
+          SUITE_FAIL=1
+        fi
+      else
+        ctl theme dark || true
+        sleep 0.15
+        set_theme_preset "architectural-mineral"
+        sleep 0.35
+        TH_STATE="$(debug_state)"
+        if ! printf '%s' "$TH_STATE" | jq -e '.theme == "dark" and .themePreset == "architectural-mineral"' >/dev/null 2>&1; then
+          echo "run-hyprland-suite.sh: FAIL: dark sweep expected theme==dark & themePreset==architectural-mineral, got: $TH_STATE" >&2
+          SUITE_FAIL=1
+        fi
+      fi
 
       # Surfaces to sweep at this profile x theme
       if [[ "$pprof" == "desktop" ]]; then
@@ -702,17 +737,24 @@ fi
 QS_ERROR_COUNT="$(grep -cE '(^ERROR:|wl_display.*error|Protocol error)' "$OUT_DIR/quickshell.log" 2>/dev/null || true)"
 QS_ERROR_COUNT="${QS_ERROR_COUNT:-0}"
 
+HYPR_CFG_ERROR_COUNT="$(grep -cE '(Config error in file|Lua error|error in config)' "$OUT_DIR/hyprland.log" 2>/dev/null || true)"
+HYPR_CFG_ERROR_COUNT="${HYPR_CFG_ERROR_COUNT:-0}"
+if [[ "$HYPR_CFG_ERROR_COUNT" != "0" ]]; then
+  echo "run-hyprland-suite.sh: FAIL: hyprland.log contains ${HYPR_CFG_ERROR_COUNT} config/Lua error(s)" >&2
+  SUITE_FAIL=1
+fi
+
 python3 - "$OUT_DIR/suite-summary.json" \
   "$S1_OK" "$S1_NOTE" \
   "$S2_OK" "$S2_NOTE" \
   "$S3_OK" "$S3_NOTE" \
   "$S4_OK" "$S4_NOTE" \
-  "$MATRIX_COUNT" "$LAYOUT_OK" "$VISUAL_OK" "$QS_ERROR_COUNT" "$SUITE_FAIL" <<'PY'
+  "$MATRIX_COUNT" "$LAYOUT_OK" "$VISUAL_OK" "$QS_ERROR_COUNT" "$HYPR_CFG_ERROR_COUNT" "$SUITE_FAIL" <<'PY'
 import json, sys
 out_path = sys.argv[1]
 def b(v): return v == "true"
 summary = {
-    "ok": int(sys.argv[14]) == 0,
+    "ok": int(sys.argv[15]) == 0,
     "scenarios": {
         "S1_startup_readiness": {"ok": b(sys.argv[2]), "note": sys.argv[3]},
         "S2_app_recents_lifecycle": {"ok": b(sys.argv[4]), "note": sys.argv[5]},
@@ -723,6 +765,7 @@ summary = {
     "layoutCheckOk": b(sys.argv[11]),
     "visualCheckOk": b(sys.argv[12]),
     "quickshellErrorCount": int(sys.argv[13]),
+    "hyprlandConfigErrorCount": int(sys.argv[14]),
 }
 with open(out_path, "w", encoding="utf-8") as fh:
     json.dump(summary, fh, indent=2)

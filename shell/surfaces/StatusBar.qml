@@ -391,6 +391,7 @@ PanelWindow {
 
             Item {
                 id: pullDownZone
+                objectName: "statusBarPullDownZone"
                 anchors.fill: parent
                 visible: Profile.isTablet
 

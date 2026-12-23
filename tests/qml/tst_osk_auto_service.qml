@@ -398,5 +398,57 @@ Item {
             verify(!oskAutoService.oskVisible);
             verify(!oskAutoService.policyState.visible);
         }
+
+        function test_desktop_override_on_tablet_device_blocks_auto_show_but_allows_manual() {
+            adapter.futabaLoaded = false;
+            Config.loadConfigObject({
+                profile: "tablet",
+                convergence: {
+                    autoSwitch: false,
+                    override: "desktop"
+                },
+                tablet: {
+                    osk: {
+                        autoShow: true,
+                        hideOnPhysicalKeyboard: true,
+                        hideDelayMs: 40
+                    }
+                }
+            });
+            compare(Profile.configuredProfile, "tablet");
+            compare(Profile.isTabletDevice, true);
+            compare(Profile.activeProfile, "desktop");
+            compare(Profile.isTablet, false);
+            compare(oskAutoService.effectiveBackend, "builtin");
+            compare(oskAutoService.nativeFutabaAutoShowDesired, false);
+            compare(oskAutoService.watcherActive, false);
+
+            // Focusing Launcher text field on desktop override must NOT auto-show built-in OSK.
+            oskAutoService.setShellInputFocused(true, "launcher", sampleInput);
+            verify(!oskAutoService.showBuiltinKeyboard);
+            verify(!oskAutoService.oskVisible);
+            verify(!oskAutoService.policyState.visible);
+
+            // Explicit manual show/toggle/hide still works on desktop/laptop.
+            verify(oskAutoService.requestOskCommand("show"));
+            verify(oskAutoService.showBuiltinKeyboard);
+            verify(oskAutoService.requestOskCommand("toggle"));
+            verify(!oskAutoService.showBuiltinKeyboard);
+            verify(oskAutoService.requestOskCommand("toggle"));
+            verify(oskAutoService.showBuiltinKeyboard);
+            verify(oskAutoService.requestOskCommand("hide"));
+            verify(!oskAutoService.showBuiltinKeyboard);
+
+            // Switching from active tablet auto-shown OSK back to desktop override hides auto-shown built-in OSK.
+            oskAutoService.setShellInputFocused(false, "launcher", null);
+            Profile.setConvergenceOverride("tablet");
+            compare(Profile.isTablet, true);
+            oskAutoService.setShellInputFocused(true, "launcher", sampleInput);
+            verify(oskAutoService.showBuiltinKeyboard);
+            Profile.setConvergenceOverride("desktop");
+            compare(Profile.isTablet, false);
+            verify(!oskAutoService.showBuiltinKeyboard);
+            verify(!oskAutoService.oskVisible);
+        }
     }
 }
