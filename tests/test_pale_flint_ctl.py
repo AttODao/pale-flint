@@ -85,6 +85,7 @@ def main() -> int:
         shell_sock = os.path.join(tmp, "pale-flint.sock")
         sysmon_sock = os.path.join(tmp, "pale-flint-sysmon.sock")
         files_sock = os.path.join(tmp, "pale-flint-files.sock")
+        settings_sock = os.path.join(tmp, "pale-flint-settings.sock")
 
         def shell_handler(req: dict) -> dict:
             if req.get("target") == "bad":
@@ -94,9 +95,11 @@ def main() -> int:
         shell_srv = MockUnixServer(shell_sock, shell_handler)
         sysmon_srv = MockUnixServer(sysmon_sock, lambda _r: {"ok": True})
         files_srv = MockUnixServer(files_sock, lambda _r: {"ok": True})
+        settings_srv = MockUnixServer(settings_sock, lambda _r: {"ok": True})
         shell_srv.start()
         sysmon_srv.start()
         files_srv.start()
+        settings_srv.start()
 
         try:
             env = {
@@ -171,6 +174,14 @@ def main() -> int:
                 "args": ["/home/alice/Docs"],
             }
 
+            rc, _, err, _ = run_ctl(ctl_bin, ["settings", "open", "display"], env)
+            assert rc == 0, f"settings open failed: {err}"
+            assert settings_srv.received[-1] == {
+                "target": "settings",
+                "action": "open",
+                "args": ["display"],
+            }
+
             # 6. App spawn fallback when app socket is absent
             files_srv.close()
             marker = os.path.join(tmp, "files-spawned.txt")
@@ -198,6 +209,7 @@ def main() -> int:
             shell_srv.close()
             sysmon_srv.close()
             files_srv.close()
+            settings_srv.close()
 
     return 0
 

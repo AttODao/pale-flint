@@ -51,6 +51,19 @@ Item {
         sortDir: root.service ? root.service.sortDir : "asc",
         foldersFirst: root.service ? root.service.foldersFirst : true
     })
+    readonly property var _nativeEntryModel: root.service
+        ? (root.isSecondary ? root.service.secondaryEntryListModel : root.service.entryListModel)
+        : null
+
+    function _syncNativeEntryModel() {
+        if (root._nativeEntryModel && typeof root._nativeEntryModel.setEntries === "function") {
+            root._nativeEntryModel.setEntries(root._visibleEntries);
+        }
+    }
+
+    on_VisibleEntriesChanged: root._syncNativeEntryModel()
+    on_NativeEntryModelChanged: root._syncNativeEntryModel()
+    Component.onCompleted: root._syncNativeEntryModel()
 
     readonly property var _selectedIds: (!root.isSecondary && root.service) ? ListUtil.toArray(root.service.selectedIds) : []
     readonly property var _selSummary: FilesAppModel.summarizeSelection(root._visibleEntries, root._selectedIds)
@@ -583,7 +596,7 @@ Item {
             visible: root._viewMode === "list" && root._visibleEntries.length > 0
             anchors.fill: parent
             anchors.bottomMargin: root._showSelectionBar ? (selectionBar.height + 12) : 0
-            model: root._visibleEntries
+            model: root._nativeEntryModel ? root._nativeEntryModel : root._visibleEntries
             clip: true
             boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
 
@@ -744,7 +757,7 @@ Item {
             readonly property int cols: Math.max(1, Math.floor(width / Math.max(110, root.ui.gridCellMinW)))
             cellWidth: Math.max(110, Math.floor(width / cols))
             cellHeight: root.ui.rowH * 2 + 24
-            model: root._visibleEntries
+            model: root._nativeEntryModel ? root._nativeEntryModel : root._visibleEntries
             clip: true
             boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
 

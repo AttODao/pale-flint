@@ -1031,8 +1031,15 @@ TestCase {
         const shellSrc = _readRelativeFile("../../shell/shell.qml");
         verify(shellSrc.length > 0);
         const firstLine = shellSrc.split(/\r?\n/)[0].trim();
-        compare(firstLine, "//@ pragma AppId cc.attodao.PaleFlint.Settings",
-                "shell.qml line 1 must declare AppId pragma");
+        compare(firstLine, "//@ pragma AppId cc.attodao.PaleFlint.Shell",
+                "shell.qml line 1 must declare cc.attodao.PaleFlint.Shell AppId pragma");
+        const appsMainSrc = _readRelativeFile("../../apps/src/main.cpp");
+        verify(appsMainSrc.indexOf("cc.attodao.PaleFlint.Settings") >= 0,
+               "apps/src/main.cpp must declare cc.attodao.PaleFlint.Settings desktop id");
+        verify(appsMainSrc.indexOf("cc.attodao.PaleFlint.Files") >= 0,
+               "apps/src/main.cpp must declare cc.attodao.PaleFlint.Files desktop id");
+        verify(appsMainSrc.indexOf("cc.attodao.PaleFlint.SystemMonitor") >= 0,
+               "apps/src/main.cpp must declare cc.attodao.PaleFlint.SystemMonitor desktop id");
         verify(shellSrc.indexOf("SettingsWindow {") >= 0, "shell.qml must instantiate SettingsWindow");
         verify(shellSrc.indexOf("SettingsPanel {") < 0, "shell.qml must replace SettingsPanel with SettingsWindow");
         verify(shellSrc.indexOf("settingsPanel.active") < 0, "shell.qml must not reference settingsPanel.active");

@@ -47,6 +47,13 @@ install: shaders
 	@if command -v go >/dev/null 2>&1 && [ -d daemon/vendor ]; then \
 		(cd daemon && CGO_ENABLED=0 go build -mod=vendor -ldflags='-s -w' -o "$(DESTDIR)$(BINDIR)/pale-flintd" ./cmd/pale-flintd); \
 	fi
+	@if command -v cmake >/dev/null 2>&1 && command -v qmake6 >/dev/null 2>&1 && [ -f apps/CMakeLists.txt ]; then \
+		build_dir="$${TMPDIR:-/tmp}/pale-flint-apps-build-$$$$"; \
+		cmake -S apps -B "$$build_dir" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DPALE_FLINT_DEFAULT_SHELL_DIR="$(PKGDATADIR)/shell" && \
+		cmake --build "$$build_dir" -j && \
+		install -m 0755 "$$build_dir/pale-flint-apps" "$(DESTDIR)$(BINDIR)/pale-flint-apps"; \
+		rm -rf "$$build_dir"; \
+	fi
 	@for helper in $(HELPERS); do \
 		base="$$(basename "$$helper")"; \
 		install -m 0755 "$$helper" "$(DESTDIR)$(BINDIR)/pale-flint-$$base"; \
@@ -55,10 +62,12 @@ install: shaders
 	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint"
 	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexec quickshell -p "%s/shell/greeter.qml" "$$@"\n' "$(PKGDATADIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-greeter-ui"
 	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-greeter-ui"
-	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexec quickshell -p "%s/shell/sysmon.qml" "$$@"\n' "$(PKGDATADIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-sysmon"
+	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexport PALE_FLINT_SHELL_DIR="$${PALE_FLINT_SHELL_DIR:-%s/shell}"\nif [ -x "%s/pale-flint-apps" ]; then exec "%s/pale-flint-apps" --app sysmon "$$@"; fi\nexec quickshell -p "%s/shell/sysmon.qml" "$$@"\n' "$(PKGDATADIR)" "$(BINDIR)" "$(BINDIR)" "$(PKGDATADIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-sysmon"
 	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-sysmon"
-	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexec quickshell -p "%s/shell/files.qml" "$$@"\n' "$(PKGDATADIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-files"
+	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexport PALE_FLINT_SHELL_DIR="$${PALE_FLINT_SHELL_DIR:-%s/shell}"\nif [ -x "%s/pale-flint-apps" ]; then exec "%s/pale-flint-apps" --app files "$$@"; fi\nexec quickshell -p "%s/shell/files.qml" "$$@"\n' "$(PKGDATADIR)" "$(BINDIR)" "$(BINDIR)" "$(PKGDATADIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-files"
 	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-files"
+	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexport PALE_FLINT_SHELL_DIR="$${PALE_FLINT_SHELL_DIR:-%s/shell}"\nexec "%s/pale-flint-apps" --app settings "$$@"\n' "$(PKGDATADIR)" "$(BINDIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-settings"
+	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-settings"
 	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexec quickshell -p "%s/shell/lock.qml" "$$@"\n' "$(PKGDATADIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-lock"
 	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-lock"
 	install -m 0644 "$(ICON_FILE)" "$(DESTDIR)$(ICONDIR)/$(DESKTOP_ID).svg"
@@ -115,8 +124,10 @@ install: shaders
 uninstall:
 	rm -f "$(DESTDIR)$(BINDIR)/pale-flint" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-greeter-ui" \
+		"$(DESTDIR)$(BINDIR)/pale-flint-apps" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-sysmon" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-files" \
+		"$(DESTDIR)$(BINDIR)/pale-flint-settings" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-lock" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-ctl" \
 		"$(DESTDIR)$(BINDIR)/pale-flintd"

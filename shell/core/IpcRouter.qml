@@ -22,6 +22,7 @@ Scope {
     signal panelOpenRequested(string name, string tab)
     signal panelCloseRequested(string name)
     signal settingsActionRequested(string action, string page)
+    signal configReloadRequested()
     signal launcherOpenRequested(string mode)
     signal dockActionRequested(string action)
     signal barActionRequested(string action)
@@ -84,6 +85,13 @@ Scope {
                     root.panelToggleRequested(pName);
                 }
                 return true;
+            }
+            if (t === "config") {
+                if (act === "reload") {
+                    root.configReloadRequested();
+                    return true;
+                }
+                return false;
             }
             if (t === "settings") {
                 const sAct = act || "toggle";

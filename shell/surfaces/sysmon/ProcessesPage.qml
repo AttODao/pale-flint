@@ -65,6 +65,19 @@ Column {
         root.service ? root.service.processes : [],
         { query: root.searchQuery, kind: root.kindFilter, sortBy: root.sortBy }
     )
+    readonly property var _nativeProcessModel: (root.service && root.service.processListModel)
+        ? root.service.processListModel
+        : null
+
+    function _syncNativeProcessModel() {
+        if (root._nativeProcessModel && typeof root._nativeProcessModel.setProcesses === "function") {
+            root._nativeProcessModel.setProcesses(root._filteredProcesses.slice(0, 60));
+        }
+    }
+
+    on_FilteredProcessesChanged: root._syncNativeProcessModel()
+    on_NativeProcessModelChanged: root._syncNativeProcessModel()
+    Component.onCompleted: root._syncNativeProcessModel()
 
     readonly property var _selectedProc: {
         const list = root._filteredProcesses;
@@ -457,7 +470,7 @@ Column {
             }
 
             Repeater {
-                model: root._filteredProcesses.slice(0, 60)
+                model: root._nativeProcessModel ? root._nativeProcessModel : root._filteredProcesses.slice(0, 60)
 
                 delegate: Rectangle {
                     id: procRow

@@ -19,6 +19,7 @@ QtObject {
     property string systemLocale: ""
     property string configParseError: ""
     property string stateParseError: ""
+    property bool chamferForceFallback: false
     property var stateWriter: null
     property bool _stateDirty: false
 

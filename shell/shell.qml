@@ -1,4 +1,4 @@
-//@ pragma AppId cc.attodao.PaleFlint.Settings
+//@ pragma AppId cc.attodao.PaleFlint.Shell
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import Quickshell
@@ -176,6 +176,7 @@ ShellRoot {
         const homeDir = Quickshell.env("HOME") || "";
         Config.homeDir = homeDir;
         Config.systemLocale = Quickshell.env("LC_ALL") || Quickshell.env("LC_MESSAGES") || Quickshell.env("LANG") || "";
+        Config.chamferForceFallback = Quickshell.env("PALE_FLINT_CHAMFER_FALLBACK") === "1";
         const xdgConfig = Quickshell.env("XDG_CONFIG_HOME") || (homeDir ? (homeDir + "/.config") : "");
         const xdgState = Quickshell.env("XDG_STATE_HOME") || (homeDir ? (homeDir + "/.local/state") : "");
 
@@ -567,7 +568,7 @@ ShellRoot {
             appLaunchOverlay.showLaunch(appInfo);
         }
         function onSettingsLaunchRequested(page) {
-            settingsWindow.open(page || "");
+            root._dispatchSettingsAction("open", page || "");
         }
     }
 
@@ -715,11 +716,49 @@ ShellRoot {
         }
     }
 
+    Process {
+        id: settingsAppProc
+        property string fallbackAction: ""
+        property string fallbackPage: ""
+        onExited: function(code) {
+            if (code !== 0 && fallbackAction.length > 0) {
+                const act = fallbackAction;
+                const pg = fallbackPage;
+                fallbackAction = "";
+                fallbackPage = "";
+                if (act === "open") settingsWindow.open(pg);
+                else if (act === "close") settingsWindow.close();
+                else if (act === "toggle") settingsWindow.toggle(pg);
+            }
+        }
+    }
+
+    function _dispatchSettingsAction(action, page) {
+        const act = String(action || "open").trim().toLowerCase();
+        const pg = String(page || "").trim();
+        const isMock = CompositorAdapter.backend === "mock"
+            || String(Quickshell.env("PALE_FLINT_COMPOSITOR") || "").trim().toLowerCase() === "mock"
+            || String(Quickshell.env("PALE_FLINT_SETTINGS_IN_PROCESS") || "").trim() === "1";
+        if (isMock) {
+            if (act === "open") settingsWindow.open(pg);
+            else if (act === "close") settingsWindow.close();
+            else if (act === "toggle") settingsWindow.toggle(pg);
+            return;
+        }
+        settingsAppProc.fallbackAction = act;
+        settingsAppProc.fallbackPage = pg;
+        const cmd = pg.length > 0
+            ? ["pale-flint-ctl", "settings", act, pg]
+            : ["pale-flint-ctl", "settings", act];
+        settingsAppProc.command = cmd;
+        settingsAppProc.running = true;
+    }
+
     function openOverlay(name, tab, skipGameModeGuard) {
         if (name === "settings") {
             root.dispatchDockAction("hide");
             root.closeAllOverlays("");
-            settingsWindow.open(tab || "");
+            root._dispatchSettingsAction("open", tab || "");
             return true;
         }
         const entry = root._overlayEntry(name);
@@ -737,7 +776,7 @@ ShellRoot {
             return;
         }
         if (name === "settings") {
-            settingsWindow.close();
+            root._dispatchSettingsAction("close", "");
             return;
         }
         const entry = root._overlayEntry(name);
@@ -755,7 +794,7 @@ ShellRoot {
                 root.dispatchDockAction("hide");
                 root.closeAllOverlays("");
             }
-            settingsWindow.toggle("");
+            root._dispatchSettingsAction("toggle", "");
             return;
         }
         const entry = root._overlayEntry(name);
@@ -826,14 +865,12 @@ ShellRoot {
             root.closeOverlay(name);
         }
 
+        onConfigReloadRequested: {
+            Config.reload();
+        }
+
         onSettingsActionRequested: function(action, page) {
-            if (action === "open") {
-                settingsWindow.open(page || "");
-            } else if (action === "close") {
-                settingsWindow.close();
-            } else if (action === "toggle") {
-                settingsWindow.toggle(page || "");
-            }
+            root._dispatchSettingsAction(action, page || "");
         }
 
         onLauncherOpenRequested: function(mode) {

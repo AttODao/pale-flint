@@ -62,6 +62,7 @@ static void usage(FILE *out) {
         "  PALE_FLINT_SOCK         Override shell Unix socket path (default $XDG_RUNTIME_DIR/pale-flint.sock)\n"
         "  PALE_FLINT_SYSMON_SOCK  Override sysmon Unix socket path\n"
         "  PALE_FLINT_FILES_SOCK   Override files Unix socket path\n"
+        "  PALE_FLINT_SETTINGS_SOCK Override settings Unix socket path\n"
         "  PALE_FLINT_QS_CONFIG    Legacy Quickshell config fallback (-c)\n"
         "  PALE_FLINT_QS_PATH      Legacy Quickshell path fallback (-p)\n",
         out);
@@ -415,6 +416,13 @@ int main(int argc, char **argv) {
             "files", "PALE_FLINT_FILES_SOCK", "pale-flint-files.sock",
             "PALE_FLINT_FILES_BIN", "pale-flint-files",
             "PALE_FLINT_FILES_INITIAL_PATH",
+            action, rem_argc > 0 ? argv[arg_start] : "");
+    }
+    if (strcmp(target, "settings") == 0) {
+        return handle_app_command(
+            "settings", "PALE_FLINT_SETTINGS_SOCK", "pale-flint-settings.sock",
+            "PALE_FLINT_SETTINGS_BIN", "pale-flint-settings",
+            "PALE_FLINT_SETTINGS_INITIAL_PAGE",
             action, rem_argc > 0 ? argv[arg_start] : "");
     }
 

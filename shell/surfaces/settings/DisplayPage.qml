@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
-import Quickshell
 import "../../core"
 import "../../core/ListUtil.js" as ListUtil
 import "../../core/ExtraDimModel.js" as ExtraDimModel
@@ -106,9 +105,10 @@ Column {
             }
             return out;
         }
-        const screens = (Quickshell.screens && ListUtil.isListLike(Quickshell.screens))
-            ? ListUtil.toArray(Quickshell.screens)
-            : [];
+        const rawScreens = (root.ctx && ListUtil.isListLike(root.ctx.screens))
+            ? root.ctx.screens
+            : ((Qt.application && ListUtil.isListLike(Qt.application.screens)) ? Qt.application.screens : []);
+        const screens = ListUtil.toArray(rawScreens);
         const fallback = [];
         for (let j = 0; j < screens.length; j++) {
             const s = screens[j];

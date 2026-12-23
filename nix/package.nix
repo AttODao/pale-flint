@@ -3,6 +3,7 @@
   lib,
   stdenv,
   buildGoModule,
+  cmake,
   makeWrapper,
   quickshell,
   coreutils,
@@ -122,6 +123,45 @@ let
     ];
     doCheck = false;
   };
+
+  paleFlintApps = stdenv.mkDerivation {
+    pname = "pale-flint-apps";
+    version = "0.0.1";
+    src = lib.cleanSource ../apps;
+    nativeBuildInputs = [
+      cmake
+      qt6.wrapQtAppsHook
+    ];
+    buildInputs = [
+      qt6.qtbase
+      qt6.qtdeclarative
+      qt6.qtwayland
+    ];
+    cmakeFlags = [
+      "-DBUILD_TESTING=OFF"
+    ];
+  };
+
+  mkAppWrapper =
+    {
+      name,
+      app ? null,
+      path ? [ ],
+    }:
+    ''
+      makeWrapper "${paleFlintApps}/bin/pale-flint-apps" "$out/bin/${name}" \
+        --run 'if [ -z "''${PALE_FLINT_FONTCONFIG_SAVED:-}" ]; then export PALE_FLINT_FONTCONFIG_SAVED=1; if [ -n "''${FONTCONFIG_FILE+x}" ]; then export PALE_FLINT_ORIG_FONTCONFIG_FILE="''${FONTCONFIG_FILE}"; else export PALE_FLINT_ORIG_FONTCONFIG_UNSET=1; fi; fi' \
+        --set-default QML_XHR_ALLOW_FILE_READ 1 \
+        --set-default QML_XHR_ALLOW_FILE_WRITE 1 \
+        --set-default FONTCONFIG_FILE "$out/share/pale-flint/fonts.conf" \
+        --set-default PALE_FLINT_SHELL_DIR "$out/share/pale-flint/shell"${
+          lib.optionalString (app != null) ''
+            \
+                    --add-flags "--app" \
+                    --add-flags "${app}"''
+        } \
+        --prefix PATH : "$out/bin:${lib.makeBinPath path}"
+    '';
 
   helpers = [
     {
@@ -338,27 +378,6 @@ let
       ];
     }
     {
-      name = "pale-flint-sysmon";
-      entry = "sysmon.qml";
-      path = [
-        quickshell
-        coreutils
-        util-linux
-      ]
-      ++ lib.optional (procps != null) procps;
-    }
-    {
-      name = "pale-flint-files";
-      entry = "files.qml";
-      path = [
-        quickshell
-        coreutils
-        findutils
-        wl-clipboard
-        xdg-utils
-      ];
-    }
-    {
       name = "pale-flint-lock";
       entry = "lock.qml";
       path = [
@@ -366,6 +385,43 @@ let
         coreutils
       ]
       ++ lib.optional (systemd != null) systemd;
+    }
+  ];
+
+  appWrappers = [
+    {
+      name = "pale-flint-apps";
+      path = [
+        coreutils
+        util-linux
+        xdg-utils
+      ];
+    }
+    {
+      name = "pale-flint-files";
+      app = "files";
+      path = [
+        coreutils
+        findutils
+        wl-clipboard
+        xdg-utils
+      ];
+    }
+    {
+      name = "pale-flint-sysmon";
+      app = "sysmon";
+      path = [
+        coreutils
+        util-linux
+      ]
+      ++ lib.optional (procps != null) procps;
+    }
+    {
+      name = "pale-flint-settings";
+      app = "settings";
+      path = [
+        coreutils
+      ];
     }
   ];
 in
@@ -523,6 +579,7 @@ stdenv.mkDerivation {
 
     ${lib.concatMapStringsSep "\n" mkHelper helpers}
     ${lib.concatMapStringsSep "\n" mkQsWrapper qsWrappers}
+    ${lib.concatMapStringsSep "\n" mkAppWrapper appWrappers}
 
     runHook postInstall
   '';

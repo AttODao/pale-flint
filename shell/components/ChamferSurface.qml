@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Shapes
-import Quickshell
 import "../core"
 import "../core/ChamferGeometry.js" as ChamferGeometry
 
@@ -34,7 +33,7 @@ Item {
     property real topGapStart: -1
     property real topGapEnd: -1
 
-    readonly property bool forceFallback: Quickshell.env("PALE_FLINT_CHAMFER_FALLBACK") === "1"
+    readonly property bool forceFallback: Config.chamferForceFallback
     readonly property bool usingShader: !forceFallback && shaderPlate.status !== ShaderEffect.Error
 
     readonly property real _effectiveChamfer: ChamferGeometry.clampChamfer(root.chamferSize, root.width, root.height)
