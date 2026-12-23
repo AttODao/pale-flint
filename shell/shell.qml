@@ -11,6 +11,7 @@ import "core/SysmonModel.js" as SysmonModel
 import "core/DisplayModeModel.js" as DisplayModeModel
 import "core/HomeWorkspaceModel.js" as HomeWorkspaceModel
 import "core/NotificationWakeModel.js" as NotificationWakeModel
+import "core/DebugLayoutModel.js" as DebugLayoutModel
 import "compositor"
 import "components"
 import "services"
@@ -849,9 +850,146 @@ ShellRoot {
         }
     }
 
+    // ==================== OPT-IN TEST DEBUG IPC ====================
+    function _debugMonitors() {
+        const raw = CompositorAdapter.monitors || [];
+        const out = [];
+        for (let i = 0; i < raw.length; i++) {
+            const m = raw[i];
+            if (!m) continue;
+            const rect = CompositorAdapter.logicalMonitorRect(m);
+            out.push({
+                name: rect.name || String(m.name || ""),
+                x: rect.x,
+                y: rect.y,
+                width: rect.width,
+                height: rect.height,
+                scale: Number(m.scale || 1),
+                transform: rect.transform
+            });
+        }
+        return out;
+    }
+
+    function _debugOpenPanels() {
+        const open = [];
+        const keys = Object.keys(root._overlayRegistry);
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            const entry = root._overlayRegistry[k];
+            if (!entry || entry.alias || !entry.item) continue;
+            if (entry.item.active) open.push(k);
+        }
+        if (settingsWindow.active) open.push("settings");
+        return open;
+    }
+
+    function _buildDebugState() {
+        const mons = root._debugMonitors();
+        const ws = CompositorAdapter.activeWorkspace;
+        const tops = CompositorAdapter.toplevels || [];
+        const topSummary = [];
+        for (let i = 0; i < tops.length; i++) {
+            const t = tops[i];
+            if (!t) continue;
+            topSummary.push({
+                address: String(t.address || ""),
+                appId: String(t.appId || t.wmClass || ""),
+                title: String(t.title || "").slice(0, 60),
+                workspaceId: typeof t.workspaceId === "number" ? t.workspaceId : -1
+            });
+        }
+        return {
+            compositor: String(CompositorAdapter.backend || "mock"),
+            hyprlandReady: !!CompositorAdapter.hyprlandReady,
+            monitors: mons,
+            monitorCount: mons.length,
+            activeWorkspace: ws ? {
+                id: typeof ws.id === "number" ? ws.id : -1,
+                name: String(ws.name || "")
+            } : null,
+            profile: String(Profile.activeProfile || ""),
+            configuredProfile: String(Profile.configuredProfile || ""),
+            isTablet: !!Profile.isTablet,
+            isPortrait: !!Profile.isPortrait,
+            theme: String(Theme.mode || ""),
+            themePreset: String(Theme.preset || ""),
+            tabletWindowMode: String(Profile.tabletDisplayMode || ""),
+            gameModeActive: !!gameModeSvc.active,
+            suppressTouchGestures: !!gameModeSvc.suppressTouchGestures,
+            locked: !!lockScreen.locked,
+            homeVisible: !!root.isHomeVisible,
+            openPanels: root._debugOpenPanels(),
+            toplevelCount: topSummary.length,
+            toplevels: topSummary
+        };
+    }
+
+    function _buildDebugLayout() {
+        const surfaceList = [];
+        const itemList = [];
+        const idCounter = { next: 1 };
+
+        const sbList = statusBarVariants.instances || [];
+        for (let i = 0; i < sbList.length; i++) {
+            DebugLayoutModel.collectSurface("StatusBar", sbList[i], false, surfaceList, itemList, idCounter);
+        }
+        const dockList = dockVariants.instances || [];
+        for (let i = 0; i < dockList.length; i++) {
+            DebugLayoutModel.collectSurface("Dock", dockList[i], false, surfaceList, itemList, idCounter);
+        }
+        if (homeScreenLoader.item) {
+            DebugLayoutModel.collectSurface("HomeScreen", homeScreenLoader.item, root.isHomeVisible, surfaceList, itemList, idCounter);
+        }
+        DebugLayoutModel.collectSurface("Launcher", launcher, launcher.active, surfaceList, itemList, idCounter);
+        if (controlCenterLoader.item) {
+            DebugLayoutModel.collectSurface("ControlCenter", controlCenterLoader.item, controlCenter.active, surfaceList, itemList, idCounter);
+        }
+        if (quickSettingsShadeLoader.item) {
+            DebugLayoutModel.collectSurface("QuickSettingsShade", quickSettingsShadeLoader.item, quickSettingsShade.active, surfaceList, itemList, idCounter);
+        }
+        if (notificationShadeLoader.item) {
+            DebugLayoutModel.collectSurface("NotificationShade", notificationShadeLoader.item, notificationShade.active, surfaceList, itemList, idCounter);
+        }
+        if (recentsOverviewLoader.item) {
+            DebugLayoutModel.collectSurface("RecentsOverview", recentsOverviewLoader.item, recentsOverview.active, surfaceList, itemList, idCounter);
+        }
+        DebugLayoutModel.collectSurface("SessionMenu", sessionMenu, sessionMenu.active, surfaceList, itemList, idCounter);
+        if (clipboardPanelLoader.item) {
+            DebugLayoutModel.collectSurface("ClipboardPanel", clipboardPanelLoader.item, clipboardPanel.active, surfaceList, itemList, idCounter);
+        }
+        if (quickNotePanelLoader.item) {
+            DebugLayoutModel.collectSurface("QuickNotePanel", quickNotePanelLoader.item, quickNotePanel.active, surfaceList, itemList, idCounter);
+        }
+        if (windowSwitcherLoader.item) {
+            DebugLayoutModel.collectSurface("WindowSwitcher", windowSwitcherLoader.item, windowSwitcher.active, surfaceList, itemList, idCounter);
+        }
+        if (attosJobsPanelLoader.item) {
+            DebugLayoutModel.collectSurface("AttosJobsPanel", attosJobsPanelLoader.item, attosJobsPanel.active, surfaceList, itemList, idCounter);
+        }
+        if (tailscalePopupLoader.item) {
+            DebugLayoutModel.collectSurface("TailscalePopup", tailscalePopupLoader.item, tailscalePopup.active, surfaceList, itemList, idCounter);
+        }
+        if (cheatSheetOverlayLoader.item) {
+            DebugLayoutModel.collectSurface("CheatSheetOverlay", cheatSheetOverlayLoader.item, cheatSheetOverlay.active, surfaceList, itemList, idCounter);
+        }
+        DebugLayoutModel.collectSurface("MultitaskMenu", multitaskMenu, multitaskMenu.active, surfaceList, itemList, idCounter);
+        DebugLayoutModel.collectSurface("SettingsWindow", settingsWindow, settingsWindow.active, surfaceList, itemList, idCounter);
+
+        return {
+            profile: String(Profile.activeProfile || ""),
+            theme: String(Theme.mode || ""),
+            monitors: root._debugMonitors(),
+            surfaces: surfaceList,
+            items: itemList
+        };
+    }
+
     // ==================== IPC ROUTER ====================
     IpcRouter {
         id: ipcRouter
+        debugStateProvider: ipcRouter.testIpcEnabled ? function() { return root._buildDebugState(); } : null
+        debugLayoutProvider: ipcRouter.testIpcEnabled ? function() { return root._buildDebugLayout(); } : null
 
         onPanelToggleRequested: function(name) {
             root.performPanelToggle(name, ipcRouter.skipGameModeGuard);

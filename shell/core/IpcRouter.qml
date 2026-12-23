@@ -12,6 +12,9 @@ Scope {
     readonly property string _envSocketPath: String(Quickshell.env("PALE_FLINT_SOCK") || "").trim()
     readonly property string _runtimeDir: String(Quickshell.env("XDG_RUNTIME_DIR") || "").trim()
     readonly property bool _isMockCompositor: String(Quickshell.env("PALE_FLINT_COMPOSITOR") || "").trim().toLowerCase() === "mock"
+    readonly property bool testIpcEnabled: String(Quickshell.env("PALE_FLINT_TEST_IPC") || "").trim() === "1"
+    property var debugStateProvider: null
+    property var debugLayoutProvider: null
     property string socketPath: _envSocketPath.length > 0
         ? _envSocketPath
         : (_runtimeDir.length > 0 ? (_runtimeDir + "/pale-flint.sock") : "")
@@ -535,6 +538,38 @@ Scope {
         const args = (req.args && typeof req.args !== "string" && typeof req.args.length === "number")
             ? req.args
             : [];
+        if (target.toLowerCase() === "debug") {
+            if (!root.testIpcEnabled) {
+                return "{\"ok\":false,\"error\":\"debug ipc disabled\"}";
+            }
+            const debugAct = root.normalizeAction(action);
+            if (debugAct === "state" && typeof root.debugStateProvider === "function") {
+                try {
+                    const st = root.debugStateProvider();
+                    if (st && typeof st === "object") {
+                        st.ok = true;
+                        return JSON.stringify(st);
+                    }
+                } catch (e) {
+                    return JSON.stringify({ ok: false, error: "debug state failed: " + String(e) });
+                }
+            }
+            if (debugAct === "layout" && typeof root.debugLayoutProvider === "function") {
+                try {
+                    const ly = root.debugLayoutProvider();
+                    if (ly && typeof ly === "object") {
+                        ly.ok = true;
+                        return JSON.stringify(ly);
+                    }
+                } catch (e2) {
+                    return JSON.stringify({ ok: false, error: "debug layout failed: " + String(e2) });
+                }
+            }
+            return JSON.stringify({
+                ok: false,
+                error: "unknown debug action: " + action
+            });
+        }
         const ok = root.dispatch(target, action, args);
         if (ok) {
             return "{\"ok\":true}";

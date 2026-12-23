@@ -90,6 +90,14 @@ def main() -> int:
         def shell_handler(req: dict) -> dict:
             if req.get("target") == "bad":
                 return {"ok": False, "error": "unknown target: bad"}
+            if req.get("target") == "debug":
+                if req.get("action") == "state":
+                    return {"ok": True, "compositor": "mock", "monitorCount": 1}
+                if req.get("action") == "layout":
+                    # Exercise dynamic response buffer (> 16 KiB)
+                    items = [{"id": i, "surface": "StatusBar", "text": "x" * 32} for i in range(400)]
+                    return {"ok": True, "surfaces": [], "items": items}
+                return {"ok": False, "error": "debug ipc disabled"}
             return {"ok": True}
 
         shell_srv = MockUnixServer(shell_sock, shell_handler)
@@ -156,6 +164,21 @@ def main() -> int:
             # 4. Error propagation
             rc, _, err, _ = run_ctl(ctl_bin, ["bad", "action"], env)
             assert rc == 1 and "unknown target: bad" in err, f"expected error propagation, got rc={rc} err={err}"
+
+            # 4b. Opt-in debug state & large debug layout JSON stdout output
+            rc, out, err, _ = run_ctl(ctl_bin, ["debug", "state"], env)
+            assert rc == 0, f"debug state failed: rc={rc} err={err}"
+            st = json.loads(out)
+            assert st["ok"] is True and st["compositor"] == "mock" and st["monitorCount"] == 1
+
+            rc, out, err, _ = run_ctl(ctl_bin, ["debug", "layout"], env)
+            assert rc == 0, f"debug layout failed: rc={rc} err={err}"
+            assert len(out) > 16384, f"expected large layout payload, got {len(out)} bytes"
+            ly = json.loads(out)
+            assert ly["ok"] is True and len(ly["items"]) == 400
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["debug", "disabled-test"], env)
+            assert rc == 1 and "debug ipc disabled" in err, f"expected debug error, got rc={rc} err={err}"
 
             # 5. App routing over Unix sockets (sysmon & files)
             rc, _, err, _ = run_ctl(ctl_bin, ["sysmon", "open", "cleanup"], env)

@@ -18,6 +18,7 @@ QtObject {
     readonly property var focusedMonitor: impl ? impl.focusedMonitor : null
     readonly property var activeWorkspace: impl ? impl.activeWorkspace : null
     readonly property var activeToplevel: impl ? impl.activeToplevel : null
+    readonly property bool hyprlandReady: !!(impl && impl.hyprlandReady)
     readonly property bool futabaLoaded: !!(impl && impl.futabaLoaded)
     readonly property bool futabaProbed: !!(impl && impl.futabaProbed)
 

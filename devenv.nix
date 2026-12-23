@@ -69,5 +69,15 @@
       set -euo pipefail
       exec bash tests/headless/capture.sh "$@"
     '';
+
+    test-hyprland.exec = ''
+      set -euo pipefail
+      exec bash tests/headless/run-hyprland-suite.sh "$@"
+    '';
+
+    test-visual.exec = ''
+      set -euo pipefail
+      exec bash tests/headless/visual-diff.sh "$@"
+    '';
   };
 }

@@ -82,6 +82,7 @@ Scope {
     property var _pendingGapless: null
     property int _snapshotGen: 0
 
+    readonly property bool hyprlandReady: _hyprlandReady
     readonly property string ipcMode: _ipcMode
     readonly property bool ipcProbed: _ipcProbed
     readonly property string hyprlandVersion: _hyprlandVersion

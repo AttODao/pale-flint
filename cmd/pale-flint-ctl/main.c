@@ -16,7 +16,8 @@
 #include <unistd.h>
 
 #define MAX_PAYLOAD 65536
-#define MAX_RESP 8192
+#define INITIAL_RESP_CAP 8192
+#define MAX_RESP_CAP (4 * 1024 * 1024)
 #define MAX_ARGS 64
 
 static void usage(FILE *out) {
@@ -57,6 +58,7 @@ static void usage(FILE *out) {
         "  pale-flint-ctl tablet mode <fullscreen|windowed|toggle>\n"
         "  pale-flint-ctl tablet game-mode <on|off|toggle>\n"
         "  pale-flint-ctl workspace <focus <id>|next|prev>\n"
+        "  pale-flint-ctl debug <state|layout>      (requires PALE_FLINT_TEST_IPC=1)\n"
         "\n"
         "Environment:\n"
         "  PALE_FLINT_SOCK         Override shell Unix socket path (default $XDG_RUNTIME_DIR/pale-flint.sock)\n"
@@ -171,7 +173,8 @@ static bool response_is_ok(const char *resp) {
  *  1  -> connected and server replied ok:false (or protocol error)
  * -1  -> socket unavailable (ENOENT / ECONNREFUSED / etc.); caller may fallback
  */
-static int send_unix_command(const char *sock_path, const char *payload, size_t payload_len) {
+static int send_unix_command(const char *sock_path, const char *payload, size_t payload_len,
+                             bool print_stdout) {
     struct sockaddr_un addr;
     memset(&addr, 0, sizeof(addr));
     addr.sun_family = AF_UNIX;
@@ -186,7 +189,7 @@ static int send_unix_command(const char *sock_path, const char *payload, size_t 
     }
 
     struct timeval tv;
-    tv.tv_sec = 2;
+    tv.tv_sec = print_stdout ? 5 : 2;
     tv.tv_usec = 0;
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
@@ -208,36 +211,68 @@ static int send_unix_command(const char *sock_path, const char *payload, size_t 
         sent += (size_t)w;
     }
 
-    char resp[MAX_RESP];
+    size_t cap = INITIAL_RESP_CAP;
+    char *resp = (char *)malloc(cap);
+    if (!resp) {
+        close(fd);
+        fprintf(stderr, "pale-flint-ctl: out of memory\n");
+        return 1;
+    }
     size_t rlen = 0;
-    while (rlen + 1 < sizeof(resp)) {
-        ssize_t r = read(fd, resp + rlen, sizeof(resp) - 1 - rlen);
+    resp[0] = '\0';
+    for (;;) {
+        if (rlen + 1 >= cap) {
+            if (cap >= MAX_RESP_CAP) {
+                break;
+            }
+            size_t next_cap = cap * 2;
+            if (next_cap > MAX_RESP_CAP) next_cap = MAX_RESP_CAP;
+            char *grown = (char *)realloc(resp, next_cap);
+            if (!grown) {
+                free(resp);
+                close(fd);
+                fprintf(stderr, "pale-flint-ctl: out of memory\n");
+                return 1;
+            }
+            resp = grown;
+            cap = next_cap;
+        }
+        ssize_t r = read(fd, resp + rlen, cap - 1 - rlen);
         if (r < 0) {
             if (errno == EINTR) continue;
+            free(resp);
             close(fd);
             fprintf(stderr, "pale-flint-ctl: socket read failed: %s\n", strerror(errno));
             return 1;
         }
         if (r == 0) break;
+        char *nl = (char *)memchr(resp + rlen, '\n', (size_t)r);
         rlen += (size_t)r;
         resp[rlen] = '\0';
-        if (strchr(resp, '\n') != NULL) break;
+        if (nl != NULL) break;
     }
     resp[rlen] = '\0';
     close(fd);
 
+    while (rlen > 0 && (resp[rlen - 1] == '\n' || resp[rlen - 1] == '\r')) {
+        resp[--rlen] = '\0';
+    }
+
     if (response_is_ok(resp)) {
+        if (print_stdout && rlen > 0) {
+            fwrite(resp, 1, rlen, stdout);
+            fputc('\n', stdout);
+        }
+        free(resp);
         return 0;
     }
 
     if (rlen > 0) {
-        while (rlen > 0 && (resp[rlen - 1] == '\n' || resp[rlen - 1] == '\r')) {
-            resp[--rlen] = '\0';
-        }
         fprintf(stderr, "pale-flint-ctl: %s\n", resp);
     } else {
         fprintf(stderr, "pale-flint-ctl: empty response from server\n");
     }
+    free(resp);
     return 1;
 }
 
@@ -356,7 +391,7 @@ static int handle_app_command(const char *app, const char *sock_env, const char 
         const char *call_args[1] = { arg };
         int call_argc = strcmp(act, "close") == 0 ? 0 : 1;
         if (build_request_json(payload, sizeof(payload), &plen, app, act, call_args, call_argc)) {
-            int rc = send_unix_command(sock_path, payload, plen);
+            int rc = send_unix_command(sock_path, payload, plen, false);
             if (rc >= 0) {
                 return rc;
             }
@@ -523,12 +558,18 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    bool is_debug = (strcmp(target, "debug") == 0);
     char sock_path[512];
     if (resolve_socket_path(sock_path, sizeof(sock_path), "PALE_FLINT_SOCK", "pale-flint.sock")) {
-        int rc = send_unix_command(sock_path, payload, plen);
+        int rc = send_unix_command(sock_path, payload, plen, is_debug);
         if (rc >= 0) {
             return rc;
         }
+    }
+
+    if (is_debug) {
+        fprintf(stderr, "pale-flint-ctl: shell socket unavailable for debug command\n");
+        return 1;
     }
 
     const char *no_fb = getenv("PALE_FLINT_NO_FALLBACK");
