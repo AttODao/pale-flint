@@ -54,6 +54,7 @@ QtObject {
     readonly property var greeter: mergedData.greeter || _defaultConfigTemplate.greeter
     readonly property var wallpaper: mergedData.wallpaper || _defaultConfigTemplate.wallpaper
     readonly property var integrations: mergedData.integrations || _defaultConfigTemplate.integrations
+    readonly property var files: mergedData.files || _defaultConfigTemplate.files
     readonly property int settingOverrideCount: ConfigOverrideModel.listSettingOverrides(
         configData,
         _effectiveStateForOverrides()
@@ -364,6 +365,17 @@ QtObject {
                     enable: true,
                     filePath: "",
                     autoSaveMs: 800
+                }
+            },
+            files: {
+                opencloud: {
+                    serverUrl: "",
+                    syncMode: "ondemand",
+                    cacheLimitMiB: 8192
+                },
+                sync: {
+                    enable: false,
+                    intervalSec: 30
                 }
             }
         };

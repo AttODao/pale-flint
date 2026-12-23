@@ -14,6 +14,8 @@ DESKTOP_ID := cc.attodao.PaleFlint.Settings
 ICON_FILE := shell/assets/icons/$(DESKTOP_ID).svg
 SYSMON_DESKTOP_ID := cc.attodao.PaleFlint.SystemMonitor
 SYSMON_ICON_FILE := shell/assets/icons/$(SYSMON_DESKTOP_ID).svg
+FILES_DESKTOP_ID := cc.attodao.PaleFlint.Files
+FILES_ICON_FILE := shell/assets/icons/$(FILES_DESKTOP_ID).svg
 
 .PHONY: all install uninstall
 
@@ -36,8 +38,11 @@ install:
 	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-greeter-ui"
 	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexec quickshell -p "%s/shell/sysmon.qml" "$$@"\n' "$(PKGDATADIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-sysmon"
 	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-sysmon"
+	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexec quickshell -p "%s/shell/files.qml" "$$@"\n' "$(PKGDATADIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-files"
+	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-files"
 	install -m 0644 "$(ICON_FILE)" "$(DESTDIR)$(ICONDIR)/$(DESKTOP_ID).svg"
 	install -m 0644 "$(SYSMON_ICON_FILE)" "$(DESTDIR)$(ICONDIR)/$(SYSMON_DESKTOP_ID).svg"
+	install -m 0644 "$(FILES_ICON_FILE)" "$(DESTDIR)$(ICONDIR)/$(FILES_DESKTOP_ID).svg"
 	printf '%s\n' \
 		'[Desktop Entry]' \
 		'Type=Application' \
@@ -68,12 +73,29 @@ install:
 		'Keywords=system;monitor;cpu;memory;process;storage;cleanup;nix;システムモニタ;クリーンアップ;' \
 		> "$(DESTDIR)$(APPSDIR)/$(SYSMON_DESKTOP_ID).desktop"
 	chmod 0644 "$(DESTDIR)$(APPSDIR)/$(SYSMON_DESKTOP_ID).desktop"
+	printf '%s\n' \
+		'[Desktop Entry]' \
+		'Type=Application' \
+		'Name=Files' \
+		'Name[ja]=ファイル' \
+		'Comment=pale-flint File Browser, Archive Manager & OpenCloud Client' \
+		'Comment[ja]=pale-flint ファイルブラウザ・アーカイブ・OpenCloud クライアント' \
+		'Exec=pale-flint-ctl files open %U' \
+		'Icon=$(FILES_DESKTOP_ID)' \
+		'Terminal=false' \
+		'Categories=System;FileTools;FileManager;Utility;Archiving;' \
+		'MimeType=inode/directory;application/zip;application/x-tar;application/gzip;application/x-compressed-tar;application/x-xz-compressed-tar;application/x-bzip2-compressed-tar;application/zstd;application/x-zstd-compressed-tar;application/x-7z-compressed;application/vnd.rar;application/x-rar;' \
+		'StartupWMClass=$(FILES_DESKTOP_ID)' \
+		'Keywords=files;folders;browser;archive;zip;tar;7z;opencloud;sftp;smb;webdav;ファイル;圧縮;展開;共有;' \
+		> "$(DESTDIR)$(APPSDIR)/$(FILES_DESKTOP_ID).desktop"
+	chmod 0644 "$(DESTDIR)$(APPSDIR)/$(FILES_DESKTOP_ID).desktop"
 	install -m 0644 LICENSE README.md "$(DESTDIR)$(DOCDIR)/"
 
 uninstall:
 	rm -f "$(DESTDIR)$(BINDIR)/pale-flint" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-greeter-ui" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-sysmon" \
+		"$(DESTDIR)$(BINDIR)/pale-flint-files" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-ctl"
 	@for helper in $(HELPERS); do \
 		base="$$(basename "$$helper")"; \
@@ -82,5 +104,7 @@ uninstall:
 	rm -f "$(DESTDIR)$(APPSDIR)/$(DESKTOP_ID).desktop" \
 		"$(DESTDIR)$(ICONDIR)/$(DESKTOP_ID).svg" \
 		"$(DESTDIR)$(APPSDIR)/$(SYSMON_DESKTOP_ID).desktop" \
-		"$(DESTDIR)$(ICONDIR)/$(SYSMON_DESKTOP_ID).svg"
+		"$(DESTDIR)$(ICONDIR)/$(SYSMON_DESKTOP_ID).svg" \
+		"$(DESTDIR)$(APPSDIR)/$(FILES_DESKTOP_ID).desktop" \
+		"$(DESTDIR)$(ICONDIR)/$(FILES_DESKTOP_ID).svg"
 	rm -rf "$(DESTDIR)$(PKGDATADIR)" "$(DESTDIR)$(DOCDIR)"

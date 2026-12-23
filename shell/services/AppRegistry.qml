@@ -165,6 +165,9 @@ Scope {
         if (normId === "cc.attodao.paleflint.systemmonitor") {
             return String(Qt.resolvedUrl("../assets/icons/cc.attodao.PaleFlint.SystemMonitor.svg"));
         }
+        if (normId === "cc.attodao.paleflint.files") {
+            return String(Qt.resolvedUrl("../assets/icons/cc.attodao.PaleFlint.Files.svg"));
+        }
         return "";
     }
 
@@ -431,7 +434,8 @@ Scope {
 
         const forceNew = !!(options && options.forceNewWindow);
         const normalizedLaunchId = AppIdentity.stripDesktop(appId);
-        const isSingleInstanceApp = normalizedLaunchId === "cc.attodao.paleflint.systemmonitor";
+        const isSingleInstanceApp = normalizedLaunchId === "cc.attodao.paleflint.systemmonitor"
+            || normalizedLaunchId === "cc.attodao.paleflint.files";
         const pendingForMatch = root._pendingLaunchIntent;
         const hasMatchingIntent = !!(pendingForMatch && (!pendingForMatch.appId
             || AppIdentity.stripDesktop(pendingForMatch.appId) === normalizedLaunchId));

@@ -16,6 +16,7 @@ discover_instance_id() {
         | (.config_path // .configPath // .path // "") as $p
         | select(($p | endswith("/greeter.qml")) | not)
         | select(($p | endswith("/sysmon.qml")) | not)
+        | select(($p | endswith("/files.qml")) | not)
         | select((.id // "") != "")
         | . + { _p: $p }
       ] as $all
@@ -89,6 +90,62 @@ handle_sysmon() {
   esac
 }
 
+discover_files_instance_id() {
+  local json=""
+  json="$(qs list -a -j 2>/dev/null || true)"
+  [[ -n "$json" ]] || return 1
+  command -v jq >/dev/null 2>&1 || return 1
+  jq -r '
+    if type != "array" then empty else
+      [ .[] | select(type == "object")
+        | select((.alive // true) != false)
+        | select((.dead // false) != true)
+        | (.config_path // .configPath // .path // "") as $p
+        | select($p | endswith("/files.qml"))
+        | select((.id // "") != "")
+      ]
+      | if length > 0 then last.id else empty end
+    end
+  ' <<<"$json" 2>/dev/null
+}
+
+handle_files() {
+  local act="${1:-open}"
+  local target_path="${2:-}"
+  local files_id=""
+  files_id="$(discover_files_instance_id || true)"
+
+  case "$act" in
+    open|toggle)
+      if [[ -n "$files_id" ]]; then
+        exec qs ipc -i "$files_id" call -- files "$act" "$target_path"
+      fi
+      local bin_dir=""
+      bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+      if [[ -n "${PALE_FLINT_FILES_BIN:-}" ]]; then
+        nohup env PALE_FLINT_FILES_INITIAL_PATH="$target_path" "$PALE_FLINT_FILES_BIN" </dev/null >/dev/null 2>&1 &
+      elif command -v pale-flint-files >/dev/null 2>&1; then
+        nohup env PALE_FLINT_FILES_INITIAL_PATH="$target_path" pale-flint-files </dev/null >/dev/null 2>&1 &
+      elif [[ -x "$bin_dir/pale-flint-files" ]]; then
+        nohup env PALE_FLINT_FILES_INITIAL_PATH="$target_path" "$bin_dir/pale-flint-files" </dev/null >/dev/null 2>&1 &
+      else
+        nohup env PALE_FLINT_FILES_INITIAL_PATH="$target_path" quickshell -p "$bin_dir/../shell/files.qml" </dev/null >/dev/null 2>&1 &
+      fi
+      exit 0
+      ;;
+    close)
+      if [[ -n "$files_id" ]]; then
+        exec qs ipc -i "$files_id" call -- files close
+      fi
+      exit 0
+      ;;
+    *)
+      echo "pale-flint-ctl: unknown files action '$act' (expected open|toggle|close)" >&2
+      exit 2
+      ;;
+  esac
+}
+
 qs_call() {
   if [[ -n "${PALE_FLINT_QS_CONFIG:-}" ]]; then
     exec qs -c "$PALE_FLINT_QS_CONFIG" ipc call -- "$@"
@@ -132,6 +189,7 @@ Usage:
   pale-flint-ctl panel close <name>
   pale-flint-ctl settings <open [page]|close|toggle [page]>
   pale-flint-ctl sysmon <open [tab]|toggle [tab]|close>
+  pale-flint-ctl files <open [path]|toggle [path]|close>
   pale-flint-ctl launcher open [apps|emoji|svc|calc]
   pale-flint-ctl dock <peek|show|hide|toggle>
   pale-flint-ctl bar <peek|hide|toggle>
@@ -185,6 +243,10 @@ shift
 
 if [[ "$target" == "sysmon" ]]; then
   handle_sysmon "$action" "${1:-}"
+fi
+
+if [[ "$target" == "files" ]]; then
+  handle_files "$action" "${1:-}"
 fi
 
 # Normalize hyphenated CLI actions to QML function names.

@@ -352,6 +352,17 @@ let
       ]
       ++ lib.optional (procps != null) procps;
     }
+    {
+      name = "pale-flint-files";
+      entry = "files.qml";
+      path = [
+        quickshell
+        coreutils
+        findutils
+        wl-clipboard
+        xdg-utils
+      ];
+    }
   ];
 in
 assert lib.assertMsg qsVersionOk
@@ -385,6 +396,7 @@ stdenvNoCC.mkDerivation {
     cp -r shell "$out/share/pale-flint/shell"
     install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.Settings.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Settings.svg"
     install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.SystemMonitor.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.SystemMonitor.svg"
+    install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.Files.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Files.svg"
     install -m 0644 "${fontconfigFile}" "$out/share/pale-flint/fonts.conf"
     cat > "$out/share/applications/cc.attodao.PaleFlint.Settings.desktop" <<'EOF'
     [Desktop Entry]
@@ -413,6 +425,21 @@ stdenvNoCC.mkDerivation {
     Categories=System;Monitor;
     StartupWMClass=cc.attodao.PaleFlint.SystemMonitor
     Keywords=system;monitor;cpu;memory;process;storage;cleanup;nix;システムモニタ;クリーンアップ;
+    EOF
+    cat > "$out/share/applications/cc.attodao.PaleFlint.Files.desktop" <<'EOF'
+    [Desktop Entry]
+    Type=Application
+    Name=Files
+    Name[ja]=ファイル
+    Comment=pale-flint File Browser, Archive Manager & OpenCloud Client
+    Comment[ja]=pale-flint ファイルブラウザ・アーカイブ・OpenCloud クライアント
+    Exec=pale-flint-ctl files open %U
+    Icon=cc.attodao.PaleFlint.Files
+    Terminal=false
+    Categories=System;FileTools;FileManager;Utility;Archiving;
+    MimeType=inode/directory;application/zip;application/x-tar;application/gzip;application/x-compressed-tar;application/x-xz-compressed-tar;application/x-bzip2-compressed-tar;application/zstd;application/x-zstd-compressed-tar;application/x-7z-compressed;application/vnd.rar;application/x-rar;
+    StartupWMClass=cc.attodao.PaleFlint.Files
+    Keywords=files;folders;browser;archive;zip;tar;7z;opencloud;sftp;smb;webdav;ファイル;圧縮;展開;共有;
     EOF
 
     "${python3}/bin/python3" - "$out/share/pale-flint/notify-chime.wav" <<'PY'

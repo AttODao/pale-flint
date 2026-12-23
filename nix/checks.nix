@@ -3794,4 +3794,98 @@ in
 
         touch "$out"
       '';
+
+  wave-f3-files-packaging =
+    pkgs.runCommand "pale-flint-wave-f3-files-packaging"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.jq
+          pkgs.gnumake
+          pkgs.coreutils
+          pkgs.gnugrep
+        ];
+      }
+      ''
+        set -euo pipefail
+
+        pkg="${self.packages.${system}.default}"
+
+        # 1. Packaged derivation ships pale-flint-files, all 5 helpers, .desktop with MimeType=, and .svg.
+        test -x "$pkg/bin/pale-flint-files"
+        for bin in pale-flint-files-fs pale-flint-files-archive pale-flint-files-remote pale-flint-files-opencloud pale-flint-files-sync; do
+          test -x "$pkg/bin/$bin"
+        done
+        test -f "$pkg/share/pale-flint/shell/files.qml"
+        test -f "$pkg/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Files.svg"
+        desktop="$pkg/share/applications/cc.attodao.PaleFlint.Files.desktop"
+        test -f "$desktop"
+        grep -q '^Exec=pale-flint-ctl files open %U$' "$desktop"
+        grep -q '^MimeType=inode/directory;' "$desktop"
+        grep -q '^StartupWMClass=cc.attodao.PaleFlint.Files$' "$desktop"
+
+        # 2. pale-flint-ctl excludes /files.qml from shell.qml discovery and routes files IPC cleanly.
+        mkdir -p "$TMPDIR/mockbin"
+        cat > "$TMPDIR/mockbin/qs" <<'MOCK'
+        #!${pkgs.bash}/bin/bash
+        set -euo pipefail
+        if [[ "$1" == "list" && "$2" == "-p" ]]; then printf '%s\n' "''${MOCK_QS_EXACT:-[]}"; exit 0; fi
+        if [[ "$1" == "list" && "$2" == "-a" ]]; then printf '%s\n' "''${MOCK_QS_ALL:-[]}"; exit 0; fi
+        if [[ "$1" == "list" && "$2" == "-c" ]]; then printf '%s\n' "[]"; exit 0; fi
+        printf 'QS_ARGS:%s\n' "$*"
+        MOCK
+        chmod +x "$TMPDIR/mockbin/qs"
+
+        ctl="${self}/bin/pale-flint-ctl"
+        mixed_json='[{"id":"greeter99","config_path":"/nix/store/old/share/pale-flint/shell/greeter.qml"},{"id":"sysmon77","config_path":"/nix/store/old/share/pale-flint/shell/sysmon.qml"},{"id":"files88","config_path":"/nix/store/old/share/pale-flint/shell/files.qml"},{"id":"shell123","config_path":"/nix/store/old/share/pale-flint/shell/shell.qml"}]'
+
+        # 2a. Normal shell target ignores /files.qml, /sysmon.qml, and /greeter.qml.
+        res="$(PATH="$TMPDIR/mockbin:$PATH" MOCK_QS_EXACT='[]' MOCK_QS_ALL="$mixed_json" PALE_FLINT_QS_PATH=/nix/store/new/share/pale-flint/shell/shell.qml bash "$ctl" panel toggle help)"
+        [[ "$res" == "QS_ARGS:ipc -i shell123 call -- panel toggle help" ]]
+
+        # 2b. files target routes open/toggle/close to running /files.qml instance.
+        res="$(PATH="$TMPDIR/mockbin:$PATH" MOCK_QS_ALL="$mixed_json" bash "$ctl" files open /tmp)"
+        [[ "$res" == "QS_ARGS:ipc -i files88 call -- files open /tmp" ]]
+
+        res="$(PATH="$TMPDIR/mockbin:$PATH" MOCK_QS_ALL="$mixed_json" bash "$ctl" files close)"
+        [[ "$res" == "QS_ARGS:ipc -i files88 call -- files close" ]]
+
+        # 2c. files open spawns pale-flint-files with PALE_FLINT_FILES_INITIAL_PATH when not running.
+        marker="$TMPDIR/spawned-files.txt"
+        cat > "$TMPDIR/mock-files" <<EOF
+        #!${pkgs.bash}/bin/bash
+        printf '%s' "\''${PALE_FLINT_FILES_INITIAL_PATH:-}" > "$marker"
+        EOF
+        chmod +x "$TMPDIR/mock-files"
+        PATH="$TMPDIR/mockbin:$PATH" MOCK_QS_ALL='[]' PALE_FLINT_FILES_BIN="$TMPDIR/mock-files" bash "$ctl" files open /tmp
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+          [[ -f "$marker" ]] && break
+          sleep 0.1
+        done
+        test -f "$marker"
+        [[ "$(cat "$marker")" == "/tmp" ]]
+
+        # 2d. files close exits 0 when not running.
+        PATH="$TMPDIR/mockbin:$PATH" MOCK_QS_ALL='[]' bash "$ctl" files close
+
+        # 3. Makefile install & uninstall ship and remove all Files artifacts.
+        stage="$TMPDIR/stage-f3"
+        make -C "${self}" install PREFIX=/usr/local DESTDIR="$stage"
+        test -x "$stage/usr/local/bin/pale-flint-files"
+        for bin in pale-flint-files-fs pale-flint-files-archive pale-flint-files-remote pale-flint-files-opencloud pale-flint-files-sync; do
+          test -x "$stage/usr/local/bin/$bin"
+        done
+        test -f "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Files.desktop"
+        grep -q '^MimeType=inode/directory;' "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Files.desktop"
+        test -f "$stage/usr/local/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Files.svg"
+        make -C "${self}" uninstall PREFIX=/usr/local DESTDIR="$stage"
+        test ! -e "$stage/usr/local/bin/pale-flint-files"
+        for bin in pale-flint-files-fs pale-flint-files-archive pale-flint-files-remote pale-flint-files-opencloud pale-flint-files-sync; do
+          test ! -e "$stage/usr/local/bin/$bin"
+        done
+        test ! -e "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Files.desktop"
+        test ! -e "$stage/usr/local/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Files.svg"
+
+        touch "$out"
+      '';
 }

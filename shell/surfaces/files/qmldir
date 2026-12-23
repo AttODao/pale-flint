@@ -1,0 +1,8 @@
+FilesAppView 1.0 FilesAppView.qml
+FilesSidebar 1.0 FilesSidebar.qml
+FilesPane 1.0 FilesPane.qml
+FilesInspector 1.0 FilesInspector.qml
+FilesArchiveModals 1.0 FilesArchiveModals.qml
+FilesConnectModal 1.0 FilesConnectModal.qml
+FilesShareModal 1.0 FilesShareModal.qml
+FilesJobsPopover 1.0 FilesJobsPopover.qml

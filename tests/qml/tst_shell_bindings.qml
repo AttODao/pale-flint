@@ -1531,4 +1531,42 @@ TestCase {
                && shellSrc.indexOf("loginctl terminate-session") >= 0,
                "shell.qml must execute uwsm stop with hyprctl and loginctl fallbacks on session logout");
     }
+
+    function test_filesStandaloneEntrypointAndInvariants() {
+        const filesQml = _readRelativeFile("../../shell/files.qml");
+        verify(filesQml.length > 0, "Failed to read shell/files.qml");
+        verify(filesQml.indexOf("//@ pragma AppId cc.attodao.PaleFlint.Files") === 0,
+               "shell/files.qml line 1 must declare //@ pragma AppId cc.attodao.PaleFlint.Files");
+        verify(filesQml.indexOf("Config.configurePaths(cfgPath, stPath);") >= 0,
+               "shell/files.qml must call Config.configurePaths(cfgPath, stPath) on startup");
+        verify(filesQml.indexOf("path: Config.configPath") >= 0 && filesQml.indexOf("path: Config.statePath") >= 0,
+               "shell/files.qml must attach FileView watchers for Config.configPath and Config.statePath");
+        verify(filesQml.indexOf("FloatingWindow {") >= 0,
+               "shell/files.qml must host a FloatingWindow");
+        verify(filesQml.indexOf("onClosed: Qt.quit()") >= 0,
+               "shell/files.qml must exit cleanly via Qt.quit() on close");
+
+        const qmlFiles = [
+            "../../shell/files.qml",
+            "../../shell/services/FilesAppService.qml",
+            "../../shell/surfaces/files/FilesAppView.qml",
+            "../../shell/surfaces/files/FilesSidebar.qml",
+            "../../shell/surfaces/files/FilesPane.qml",
+            "../../shell/surfaces/files/FilesInspector.qml",
+            "../../shell/surfaces/files/FilesArchiveModals.qml",
+            "../../shell/surfaces/files/FilesConnectModal.qml",
+            "../../shell/surfaces/files/FilesShareModal.qml",
+            "../../shell/surfaces/files/FilesJobsPopover.qml"
+        ];
+        for (let i = 0; i < qmlFiles.length; i++) {
+            const src = _readRelativeFile(qmlFiles[i]);
+            verify(src.length > 0, "Failed to read " + qmlFiles[i]);
+            verify(src.indexOf("Array.isArray") < 0,
+                   qmlFiles[i] + " must never use Array.isArray (use ListUtil)");
+            verify(!/boundsBehavior:\s*Flickable\.StopAtBounds\b/.test(src),
+                   qmlFiles[i] + " must not use unconditional Flickable.StopAtBounds");
+            verify(!/font\.pixelSize:\s*[0-9]+\.[0-9]+/.test(src),
+                   qmlFiles[i] + " must not use fractional font.pixelSize");
+        }
+    }
 }

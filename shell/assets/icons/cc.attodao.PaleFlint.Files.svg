@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>pale-flint Files</title>
+  <!-- Chamfered dark flint chassis -->
+  <path d="M 24 6 L 104 6 L 122 24 L 122 104 L 104 122 L 24 122 L 6 104 L 6 24 Z"
+        fill="#1E2125" stroke="#383E47" stroke-width="3" stroke-linejoin="miter"/>
+  <!-- Inner recessed bevel hairline -->
+  <path d="M 27 12 L 101 12 L 116 27 L 116 101 L 101 116 L 27 116 L 12 101 L 12 27 Z"
+        fill="none" stroke="#2D323A" stroke-width="1.5" stroke-linejoin="miter"/>
+  <!-- Top-right Spark Amber precision notch -->
+  <path d="M 109 6 L 122 6 L 122 19 Z" fill="#E0A35C"/>
+  <!-- Recessed folder back tab -->
+  <path d="M 22 30 L 56 30 L 64 38 L 106 38 L 106 98 L 22 98 Z"
+        fill="#141619" stroke="#383E47" stroke-width="2" stroke-linejoin="miter"/>
+  <!-- Pale Chalk document plate inside folder -->
+  <path d="M 32 42 L 88 42 L 96 50 L 96 76 L 32 76 Z"
+        fill="#E6E5E0" stroke="#181A1D" stroke-width="1.5" stroke-linejoin="miter"/>
+  <rect x="40" y="50" width="36" height="4" fill="#181A1D"/>
+  <rect x="40" y="58" width="24" height="3" fill="#6B7380"/>
+  <!-- Front chamfered flint folder plate -->
+  <path d="M 22 56 L 98 56 L 106 64 L 106 98 L 22 98 Z"
+        fill="#25292E" stroke="#383E47" stroke-width="2" stroke-linejoin="miter"/>
+  <!-- Spark Amber accent bar on front plate -->
+  <rect x="30" y="66" width="24" height="4" fill="#E0A35C"/>
+  <!-- Steel Blue OpenCloud indicator square -->
+  <rect x="86" y="82" width="10" height="8" fill="#8FB1D4"/>
+</svg>
