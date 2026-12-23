@@ -26,6 +26,8 @@ Scope {
     property bool suppressed: false
     property bool dpmsOff: false
     property bool lockActive: false
+    property var daemonClient: null
+    readonly property bool _daemonConnected: !!(daemonClient && daemonClient.connected)
     property bool _lastEffectiveFocused: false
     property var _lastSyncedFutabaAutoShow: null
     property bool _lastNativeFutabaAutoShowDesired: false
@@ -392,9 +394,20 @@ Scope {
         id: externalOskProc
     }
 
+    Connections {
+        target: root.daemonClient
+        enabled: root.daemonClient !== null
+        function onEventReceived(topic, data) {
+            if (topic === "osk" && root.watcherActive && data && typeof data.focused === "boolean") {
+                root._externalFocused = data.focused;
+                root._syncFocus(Date.now());
+            }
+        }
+    }
+
     DaemonProcess {
         id: daemon
-        active: root.watcherActive
+        active: root.watcherActive && !root._daemonConnected
         serviceName: "OskAutoService"
         binName: "pale-flint-osk-focus-watch"
         fallbackPath: "./helpers/osk-focus-watch"

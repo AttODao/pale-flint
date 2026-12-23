@@ -29,6 +29,8 @@ QtObject {
         : "attos-jobs"
 
     property bool dpmsOff: false
+    property var daemonClient: null
+    readonly property bool _daemonConnected: !!(daemonClient && daemonClient.connected)
     property bool available: false
     property bool usingInhibitors: false
     property bool _inhibitorUnavailable: false
@@ -65,6 +67,14 @@ QtObject {
             return;
         }
         if (inhibitorFallbackEnabled && !_inhibitorUnavailable) {
+            if (_daemonConnected) {
+                daemonClient.call("inhibitors.list", {}, function(ok, data) {
+                    if (ok && data) {
+                        root.applyInhibitorsJson(JSON.stringify(data.inhibitors || []), !!data.preparingForShutdown, Date.now());
+                    }
+                });
+                return;
+            }
             _pollInhibitors();
         } else {
             available = false;
@@ -185,10 +195,20 @@ QtObject {
         }
     }
 
+    property Connections _daemonConn: Connections {
+        target: root.daemonClient
+        enabled: root.daemonClient !== null
+        function onEventReceived(topic, data) {
+            if (topic === "inhibitors" && !root.enabled && root.inhibitorFallbackEnabled && !root.dpmsOff && data) {
+                root.applyInhibitorsJson(JSON.stringify(data.inhibitors || []), !!data.preparingForShutdown, Date.now());
+            }
+        }
+    }
+
     property Timer _pollTimer: Timer {
         interval: root.inhibitorPollIntervalMs
         repeat: true
-        running: !root.dpmsOff && !root.enabled && root.inhibitorFallbackEnabled && !root._inhibitorUnavailable
+        running: !root.dpmsOff && !root.enabled && root.inhibitorFallbackEnabled && !root._inhibitorUnavailable && !root._daemonConnected
         onTriggered: root.pollNow()
     }
 

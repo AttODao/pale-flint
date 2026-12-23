@@ -12,6 +12,9 @@ Scope {
 
     property bool active: false
     property bool dpmsOff: false
+    property var daemonClient: null
+    readonly property bool daemonConnected: !!(daemonClient && daemonClient.connected)
+    property bool _daemonSubscribed: false
 
     readonly property int intervalMs: {
         const raw = (Config.bar && Config.bar.sysmon && typeof Config.bar.sysmon.intervalMs === "number")
@@ -101,9 +104,60 @@ Scope {
         root.tempCelsius = SysmonModel.parseThermalMillicelsius(tempRaw);
     }
 
+    function applyDaemonSnapshot(data) {
+        if (!data || typeof data !== "object") return;
+        if (typeof data.cpuPercent === "number") {
+            const c = Math.max(0, Math.min(100, Math.round(data.cpuPercent)));
+            root.cpuPercent = c;
+            root.cpuHistory = SysmonModel.appendHistorySample(root.cpuHistory, c, root.historyMaxSamples);
+        }
+        if (typeof data.memPercent === "number") {
+            const m = Math.max(0, Math.min(100, Math.round(data.memPercent)));
+            root.memPercent = m;
+            root.memHistory = SysmonModel.appendHistorySample(root.memHistory, m, root.historyMaxSamples);
+        }
+        if (typeof data.memUsedGiB === "number") root.memUsedGiB = data.memUsedGiB;
+        if (typeof data.memTotalGiB === "number") root.memTotalGiB = data.memTotalGiB;
+        if (typeof data.tempCelsius === "number") root.tempCelsius = Math.round(data.tempCelsius);
+    }
+
+    function _syncDaemonSubscription() {
+        if (!root.daemonConnected) {
+            root._daemonSubscribed = false;
+            return;
+        }
+        const want = root.active && !root.dpmsOff;
+        if (want && !root._daemonSubscribed) {
+            root._daemonSubscribed = true;
+            root.daemonClient.call("sysmon.subscribe", {
+                intervalMs: root.intervalMs,
+                includeProcesses: false
+            }, function(ok, data) {
+                if (ok && data) root.applyDaemonSnapshot(data);
+            });
+        } else if (!want && root._daemonSubscribed) {
+            root._daemonSubscribed = false;
+            root.daemonClient.call("sysmon.unsubscribe", {}, null);
+        }
+    }
+
     onActiveChanged: {
         if (!active) {
             pollTimer.stop();
+        }
+        _syncDaemonSubscription();
+    }
+
+    onDpmsOffChanged: _syncDaemonSubscription()
+    onDaemonConnectedChanged: _syncDaemonSubscription()
+
+    Connections {
+        target: root.daemonClient
+        enabled: root.daemonClient !== null
+        function onEventReceived(topic, data) {
+            if (topic === "sysmon" && root.active && !root.dpmsOff) {
+                root.applyDaemonSnapshot(data);
+            }
         }
     }
 
@@ -111,7 +165,7 @@ Scope {
         id: pollTimer
         interval: root.intervalMs
         repeat: true
-        running: root.active && !root.dpmsOff
+        running: root.active && !root.dpmsOff && !root.daemonConnected
         triggeredOnStart: true
         onTriggered: root.poll()
     }

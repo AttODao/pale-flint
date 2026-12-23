@@ -34,6 +34,7 @@ CustomBarModuleService 1.0 CustomBarModuleService.qml
 CustomTileService 1.0 CustomTileService.qml
 PeriodicCommandPool 1.0 PeriodicCommandPool.qml
 DaemonProcess 1.0 DaemonProcess.qml
+DaemonClient 1.0 DaemonClient.qml
 SysmonService 1.0 SysmonService.qml
 SysmonAppService 1.0 SysmonAppService.qml
 FilesAppService 1.0 FilesAppService.qml

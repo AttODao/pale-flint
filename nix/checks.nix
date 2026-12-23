@@ -3888,4 +3888,31 @@ in
 
         touch "$out"
       '';
+
+  wave-p2-daemon-ctl =
+    let
+      pfPkg = self.packages.${system}.default;
+      daemonSvc = tabletHm.config.systemd.user.services.pale-flintd;
+    in
+    assert tabletHm.config.systemd.user.services ? pale-flintd;
+    assert lib.elem "graphical-session.target" daemonSvc.Unit.PartOf;
+    assert lib.elem "pale-flint.service" daemonSvc.Unit.Before;
+    assert lib.elem "GOMEMLIMIT=32MiB" daemonSvc.Service.Environment;
+    assert lib.elem "GOGC=150" daemonSvc.Service.Environment;
+    assert daemonSvc.Service.Restart == "on-failure";
+    pkgs.runCommand "pale-flint-wave-p2-daemon-ctl"
+      {
+        nativeBuildInputs = [
+          pkgs.python3
+          pkgs.file
+        ];
+      }
+      ''
+        set -euo pipefail
+        test -x "${pfPkg}/bin/pale-flint-ctl"
+        test -x "${pfPkg}/bin/pale-flintd"
+        file "${pfPkg}/bin/pale-flint-ctl" | grep -qi 'ELF'
+        python3 "${self}/tests/test_pale_flint_ctl.py" "${pfPkg}/bin/pale-flint-ctl"
+        touch "$out"
+      '';
 }

@@ -24,8 +24,10 @@ QtObject {
     property bool busy: false
     property bool suspended: false
     property bool _binaryAbsent: false
+    property var daemonClient: null
+    readonly property bool _daemonConnected: !!(daemonClient && daemonClient.connected)
 
-    readonly property bool shouldPoll: enabled && !_binaryAbsent && !suspended
+    readonly property bool shouldPoll: enabled && !_binaryAbsent && !suspended && !_daemonConnected
 
     onSuspendedChanged: {
         if (!suspended && enabled) {
@@ -37,8 +39,26 @@ QtObject {
         if (enabled && !suspended) refresh();
     }
 
+    function applyDaemonStatus(data) {
+        if (!data || typeof data !== "object") return;
+        _binaryAbsent = false;
+        available = !!data.available;
+        backendState = String(data.backendState || "");
+        connected = !!data.connected;
+        selfNode = (data.selfNode && typeof data.selfNode === "object") ? data.selfNode : null;
+        peers = ListUtil.isListLike(data.peers) ? ListUtil.toArray(data.peers) : [];
+        activeExitNodeId = String(data.activeExitNodeId || "");
+        activeExitNodeName = String(data.activeExitNodeName || "");
+    }
+
     function refresh(force) {
         if (!enabled || (!force && _binaryAbsent)) return;
+        if (_daemonConnected) {
+            daemonClient.call("tailscale.status", {}, function(ok, data) {
+                if (ok && data) root.applyDaemonStatus(data);
+            });
+            return;
+        }
         statusRunner.coalesce([
             "sh", "-c",
             "if command -v tailscale >/dev/null 2>&1; then exec tailscale status --json; else exit 127; fi"
@@ -158,6 +178,16 @@ QtObject {
             }
         } catch (e) {
             // Optional prefs inspection
+        }
+    }
+
+    property Connections _daemonConn: Connections {
+        target: root.daemonClient
+        enabled: root.daemonClient !== null
+        function onEventReceived(topic, data) {
+            if (topic === "tailscale" && root.enabled && !root.suspended) {
+                root.applyDaemonStatus(data);
+            }
         }
     }
 

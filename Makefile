@@ -37,7 +37,16 @@ install: shaders
 	rm -rf "$(DESTDIR)$(PKGDATADIR)/shell"
 	cp -r shell "$(DESTDIR)$(PKGDATADIR)/shell"
 	chmod -R u+w "$(DESTDIR)$(PKGDATADIR)/shell"
-	install -m 0755 bin/pale-flint-ctl "$(DESTDIR)$(BINDIR)/pale-flint-ctl"
+	@if command -v $(CC) >/dev/null 2>&1; then \
+		$(CC) -O2 -Wall -Wextra -Werror \
+			-DPALE_FLINT_DEFAULT_QS_PATH="\"$(PKGDATADIR)/shell/shell.qml\"" \
+			-o "$(DESTDIR)$(BINDIR)/pale-flint-ctl" cmd/pale-flint-ctl/main.c; \
+	else \
+		install -m 0755 bin/pale-flint-ctl "$(DESTDIR)$(BINDIR)/pale-flint-ctl"; \
+	fi
+	@if command -v go >/dev/null 2>&1 && [ -d daemon/vendor ]; then \
+		(cd daemon && CGO_ENABLED=0 go build -mod=vendor -ldflags='-s -w' -o "$(DESTDIR)$(BINDIR)/pale-flintd" ./cmd/pale-flintd); \
+	fi
 	@for helper in $(HELPERS); do \
 		base="$$(basename "$$helper")"; \
 		install -m 0755 "$$helper" "$(DESTDIR)$(BINDIR)/pale-flint-$$base"; \
@@ -109,7 +118,8 @@ uninstall:
 		"$(DESTDIR)$(BINDIR)/pale-flint-sysmon" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-files" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-lock" \
-		"$(DESTDIR)$(BINDIR)/pale-flint-ctl"
+		"$(DESTDIR)$(BINDIR)/pale-flint-ctl" \
+		"$(DESTDIR)$(BINDIR)/pale-flintd"
 	@for helper in $(HELPERS); do \
 		base="$$(basename "$$helper")"; \
 		rm -f "$(DESTDIR)$(BINDIR)/pale-flint-$$base"; \

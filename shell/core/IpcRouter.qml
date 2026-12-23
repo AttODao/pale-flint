@@ -9,6 +9,15 @@ Scope {
     property bool _dispatchSkipGameModeGuard: false
     readonly property bool skipGameModeGuard: _dispatchSkipGameModeGuard
 
+    readonly property string _envSocketPath: String(Quickshell.env("PALE_FLINT_SOCK") || "").trim()
+    readonly property string _runtimeDir: String(Quickshell.env("XDG_RUNTIME_DIR") || "").trim()
+    readonly property bool _isMockCompositor: String(Quickshell.env("PALE_FLINT_COMPOSITOR") || "").trim().toLowerCase() === "mock"
+    property string socketPath: _envSocketPath.length > 0
+        ? _envSocketPath
+        : (_runtimeDir.length > 0 ? (_runtimeDir + "/pale-flint.sock") : "")
+    property bool socketEnabled: (!_isMockCompositor || _envSocketPath.length > 0) && socketPath.length > 0
+    readonly property bool socketActive: ipcSocketServer.active
+
     signal panelToggleRequested(string name)
     signal panelOpenRequested(string name, string tab)
     signal panelCloseRequested(string name)
@@ -494,6 +503,56 @@ Scope {
     IpcHandler {
         target: "lock"
         function peek(seconds: string): void { root.dispatch("lock", "peek", [seconds || ""]); }
+    }
+
+    function handleSocketMessage(rawLine) {
+        const line = String(rawLine === undefined || rawLine === null ? "" : rawLine).trim();
+        if (line.length === 0) {
+            return "{\"ok\":false,\"error\":\"empty request\"}";
+        }
+        let req = null;
+        try {
+            req = JSON.parse(line);
+        } catch (e) {
+            return "{\"ok\":false,\"error\":\"invalid json\"}";
+        }
+        if (!req || typeof req !== "object") {
+            return "{\"ok\":false,\"error\":\"invalid request object\"}";
+        }
+        const target = String(req.target || "").trim();
+        const action = String(req.action || "").trim();
+        if (target.length === 0 || action.length === 0) {
+            return "{\"ok\":false,\"error\":\"missing target or action\"}";
+        }
+        const args = (req.args && typeof req.args !== "string" && typeof req.args.length === "number")
+            ? req.args
+            : [];
+        const ok = root.dispatch(target, action, args);
+        if (ok) {
+            return "{\"ok\":true}";
+        }
+        return JSON.stringify({
+            ok: false,
+            error: "unknown target or action: " + target + ":" + action
+        });
+    }
+
+    SocketServer {
+        id: ipcSocketServer
+        active: root.socketEnabled && root.socketPath.length > 0
+        path: root.socketPath
+        handler: Component {
+            Socket {
+                id: clientSocket
+                parser: SplitParser {
+                    onRead: function(line) {
+                        const resp = root.handleSocketMessage(line);
+                        clientSocket.write(resp + "\n");
+                        clientSocket.flush();
+                    }
+                }
+            }
+        }
     }
 
     IpcHandler {

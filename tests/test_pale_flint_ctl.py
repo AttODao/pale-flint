@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Automated test suite for compiled POSIX C pale-flint-ctl."""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+
+class MockUnixServer:
+    def __init__(self, sock_path: str, handler):
+        self.sock_path = sock_path
+        self.handler = handler
+        self.received: list[dict] = []
+        self._stop = threading.Event()
+        self._sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        if os.path.exists(sock_path):
+            os.unlink(sock_path)
+        self._sock.bind(sock_path)
+        self._sock.listen(16)
+        self._sock.settimeout(0.1)
+        self._thread = threading.Thread(target=self._serve, daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def _serve(self) -> None:
+        while not self._stop.is_set():
+            try:
+                conn, _ = self._sock.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            with conn:
+                data = b""
+                while b"\n" not in data:
+                    chunk = conn.recv(4096)
+                    if not chunk:
+                        break
+                    data += chunk
+                line = data.decode("utf-8").strip()
+                if not line:
+                    continue
+                req = json.loads(line)
+                self.received.append(req)
+                resp = self.handler(req)
+                conn.sendall((json.dumps(resp) + "\n").encode("utf-8"))
+
+    def close(self) -> None:
+        self._stop.set()
+        self._sock.close()
+        self._thread.join(timeout=2.0)
+        if os.path.exists(self.sock_path):
+            os.unlink(self.sock_path)
+
+
+def run_ctl(ctl_bin: str, args: list[str], env: dict[str, str]) -> tuple[int, str, str, float]:
+    t0 = time.perf_counter()
+    proc = subprocess.run(
+        [ctl_bin, *args],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    return proc.returncode, proc.stdout, proc.stderr, elapsed_ms
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("usage: test_pale_flint_ctl.py <path-to-pale-flint-ctl>", file=sys.stderr)
+        return 2
+    ctl_bin = sys.argv[1]
+
+    with tempfile.TemporaryDirectory() as tmp:
+        shell_sock = os.path.join(tmp, "pale-flint.sock")
+        sysmon_sock = os.path.join(tmp, "pale-flint-sysmon.sock")
+        files_sock = os.path.join(tmp, "pale-flint-files.sock")
+
+        def shell_handler(req: dict) -> dict:
+            if req.get("target") == "bad":
+                return {"ok": False, "error": "unknown target: bad"}
+            return {"ok": True}
+
+        shell_srv = MockUnixServer(shell_sock, shell_handler)
+        sysmon_srv = MockUnixServer(sysmon_sock, lambda _r: {"ok": True})
+        files_srv = MockUnixServer(files_sock, lambda _r: {"ok": True})
+        shell_srv.start()
+        sysmon_srv.start()
+        files_srv.start()
+
+        try:
+            env = {
+                "PATH": os.environ.get("PATH", ""),
+                "XDG_RUNTIME_DIR": tmp,
+                "PALE_FLINT_NO_FALLBACK": "1",
+            }
+
+            # 1. Help flag
+            rc, out, _, _ = run_ctl(ctl_bin, ["--help"], env)
+            assert rc == 0 and "pale-flint-ctl" in out, f"help failed: rc={rc}"
+
+            # 2. Hot-path shell dispatch + latency check (<5 ms; target <1 ms)
+            latencies = []
+            for _ in range(10):
+                rc, _, err, ms = run_ctl(ctl_bin, ["panel", "toggle", "help"], env)
+                assert rc == 0, f"panel toggle failed: rc={rc} err={err}"
+                latencies.append(ms)
+            median_ms = sorted(latencies)[len(latencies) // 2]
+            print(f"panel toggle median round-trip: {median_ms:.3f} ms (min={min(latencies):.3f} ms)")
+            assert median_ms < 5.0, f"round-trip too slow: {median_ms:.3f} ms"
+            assert shell_srv.received[-1] == {
+                "target": "panel",
+                "action": "toggle",
+                "args": ["help"],
+            }
+
+            # 3. JSON escaping + action normalization + note append join
+            tricky = 'quote "here" \\ slash\nnewline\ttab'
+            rc, _, err, _ = run_ctl(ctl_bin, ["note", "append", tricky, "extra"], env)
+            assert rc == 0, f"note append failed: {err}"
+            assert shell_srv.received[-1] == {
+                "target": "note",
+                "action": "append",
+                "args": [f"{tricky} extra"],
+            }
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["audio", "mic-mute"], env)
+            assert rc == 0, f"mic-mute failed: {err}"
+            assert shell_srv.received[-1] == {
+                "target": "audio",
+                "action": "micMute",
+                "args": [],
+            }
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["window", "split-ratio"], env)
+            assert rc == 0
+            assert shell_srv.received[-1] == {
+                "target": "window",
+                "action": "splitRatio",
+                "args": ["cycle"],
+            }
+
+            # 4. Error propagation
+            rc, _, err, _ = run_ctl(ctl_bin, ["bad", "action"], env)
+            assert rc == 1 and "unknown target: bad" in err, f"expected error propagation, got rc={rc} err={err}"
+
+            # 5. App routing over Unix sockets (sysmon & files)
+            rc, _, err, _ = run_ctl(ctl_bin, ["sysmon", "open", "cleanup"], env)
+            assert rc == 0, f"sysmon open failed: {err}"
+            assert sysmon_srv.received[-1] == {
+                "target": "sysmon",
+                "action": "open",
+                "args": ["cleanup"],
+            }
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["files", "open", "/home/alice/Docs"], env)
+            assert rc == 0, f"files open failed: {err}"
+            assert files_srv.received[-1] == {
+                "target": "files",
+                "action": "open",
+                "args": ["/home/alice/Docs"],
+            }
+
+            # 6. App spawn fallback when app socket is absent
+            files_srv.close()
+            marker = os.path.join(tmp, "files-spawned.txt")
+            mock_files = os.path.join(tmp, "mock-files")
+            with open(mock_files, "w", encoding="utf-8") as f:
+                f.write(
+                    "#!/bin/sh\n"
+                    f"printf '%s' \"${{PALE_FLINT_FILES_INITIAL_PATH:-}}\" > '{marker}'\n"
+                )
+            os.chmod(mock_files, 0o755)
+            env_spawn = dict(env)
+            env_spawn["PALE_FLINT_FILES_BIN"] = mock_files
+            rc, _, err, _ = run_ctl(ctl_bin, ["files", "open", "/tmp/test-dir"], env_spawn)
+            assert rc == 0, f"files spawn failed: {err}"
+            for _ in range(30):
+                if os.path.exists(marker):
+                    break
+                time.sleep(0.05)
+            assert os.path.exists(marker), "mock files binary was not spawned"
+            with open(marker, "r", encoding="utf-8") as f:
+                assert f.read() == "/tmp/test-dir"
+
+            print("ALL pale-flint-ctl tests PASSED")
+        finally:
+            shell_srv.close()
+            sysmon_srv.close()
+            files_srv.close()
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

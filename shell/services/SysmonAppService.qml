@@ -15,6 +15,9 @@ Scope {
     property bool paused: false
     property int intervalMs: SysmonAppModel.DEFAULT_INTERVAL_MS
     property string activeTab: SysmonAppModel.DEFAULT_TAB
+    property var daemonClient: null
+    readonly property bool daemonConnected: !!(daemonClient && daemonClient.connected)
+    property bool _daemonSubscribed: false
 
     // Live reactive telemetry from snapshot
     property var hostInfo: ({
@@ -569,9 +572,43 @@ Scope {
         }
     }
 
+    function _syncDaemonSubscription() {
+        if (!root.daemonConnected) {
+            root._daemonSubscribed = false;
+            return;
+        }
+        const want = root.active && !root.paused;
+        if (want) {
+            root._daemonSubscribed = true;
+            const wantProcs = (root.activeTab === "processes" || root.activeTab === "overview");
+            root.daemonClient.call("sysmon.subscribe", {
+                intervalMs: root.intervalMs,
+                includeProcesses: wantProcs
+            }, function(ok, data) {
+                if (ok && data) root._applyDaemonPayload(data);
+            });
+        } else if (root._daemonSubscribed) {
+            root._daemonSubscribed = false;
+            root.daemonClient.call("sysmon.unsubscribe", {}, null);
+        }
+    }
+
+    function _applyDaemonPayload(data) {
+        if (!data || typeof data !== "object") return;
+        root._applySnapshot(JSON.stringify(data));
+        if (ListUtil.isListLike(data.processes)) {
+            root._applyProcesses(JSON.stringify({
+                processes: data.processes,
+                totalThreads: data.totalThreads || 0,
+                selfPid: data.selfPid || 0
+            }));
+        }
+    }
+
     onActiveTabChanged: {
         if (!root.active) return;
-        if (root.activeTab === "processes") {
+        _syncDaemonSubscription();
+        if (root.activeTab === "processes" && !root.daemonConnected) {
             refreshProcesses();
         } else if (root.activeTab === "storage" && !root._storageScannedOnce) {
             scanStorage();
@@ -584,13 +621,28 @@ Scope {
         if (!active) {
             pollTimer.stop();
         }
+        _syncDaemonSubscription();
+    }
+
+    onPausedChanged: _syncDaemonSubscription()
+    onIntervalMsChanged: _syncDaemonSubscription()
+    onDaemonConnectedChanged: _syncDaemonSubscription()
+
+    Connections {
+        target: root.daemonClient
+        enabled: root.daemonClient !== null
+        function onEventReceived(topic, data) {
+            if (topic === "sysmon" && root.active && !root.paused) {
+                root._applyDaemonPayload(data);
+            }
+        }
     }
 
     Timer {
         id: pollTimer
         interval: root.intervalMs
         repeat: true
-        running: root.active && !root.paused
+        running: root.active && !root.paused && !root.daemonConnected
         triggeredOnStart: true
         onTriggered: root.pollTick()
     }

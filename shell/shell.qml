@@ -314,12 +314,18 @@ ShellRoot {
         }
     }
 
+    DaemonClient {
+        id: daemonClientSvc
+        dpmsOff: root.dpmsOff
+    }
+
     PowerService {
         id: powerSvc
     }
 
     SysmonService {
         id: sysmonSvc
+        daemonClient: daemonClientSvc
         dpmsOff: root.dpmsOff
         active: (!Profile.isTablet && SysmonModel.isSysmonEnabledInBar(Config.bar))
             || (controlCenter.active && controlCenter.activeTab === "system")
@@ -386,6 +392,7 @@ ShellRoot {
 
     ClipboardService {
         id: clipboardSvc
+        daemonClient: daemonClientSvc
     }
 
     TabletWindowService {
@@ -399,16 +406,19 @@ ShellRoot {
 
     SensorService {
         id: sensorSvc
+        daemonClient: daemonClientSvc
         suspended: lockScreen.locked || root.dpmsOff
     }
 
     ConvergenceService {
         id: convergenceSvc
+        daemonClient: daemonClientSvc
         suspended: root.dpmsOff
     }
 
     DroidloomService {
         id: droidloomSvc
+        daemonClient: daemonClientSvc
         suspended: root.dpmsOff
         appRegistry: appRegistrySvc
         notificationService: notificationSvc
@@ -424,6 +434,7 @@ ShellRoot {
 
     OskAutoService {
         id: oskAutoSvc
+        daemonClient: daemonClientSvc
         dpmsOff: root.dpmsOff
         lockActive: lockScreen.locked
         suppressed: lockScreen.locked
@@ -458,6 +469,7 @@ ShellRoot {
     // ==================== WAVE 5 SERVICES ====================
     IdleService {
         id: idleSvc
+        daemonClient: daemonClientSvc
         locked: lockScreen.locked
         isCharging: powerSvc.isCharging || powerSvc.isFullyCharged
         inhibitorWindow: statusBarVariants.instances.length > 0 ? statusBarVariants.instances[0] : null
@@ -488,6 +500,7 @@ ShellRoot {
 
     AttosJobsService {
         id: attosJobsSvc
+        daemonClient: daemonClientSvc
         dpmsOff: root.dpmsOff
         onAutoOpenRequested: {
             root.openOverlay("attos-jobs", "", true);
@@ -500,6 +513,7 @@ ShellRoot {
 
     TailscaleService {
         id: tailscaleSvc
+        daemonClient: daemonClientSvc
         suspended: root.dpmsOff
     }
 

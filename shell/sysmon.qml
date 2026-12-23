@@ -58,8 +58,14 @@ ShellRoot {
         }
     }
 
+    DaemonClient {
+        id: sysmonDaemonClient
+        subscribedTopics: []
+    }
+
     SysmonAppService {
         id: sysmonSvc
+        daemonClient: sysmonDaemonClient
         active: true
         activeTab: root.activeTab
     }

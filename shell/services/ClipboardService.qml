@@ -13,6 +13,8 @@ Scope {
 
     property var entries: []
     property bool daemonRunning: false
+    property var daemonClient: null
+    readonly property bool daemonConnected: !!(daemonClient && daemonClient.connected)
 
     readonly property var pinnedIds: (Config.stateData
         && Config.stateData.clipboard
@@ -30,6 +32,11 @@ Scope {
     }
 
     function startWatcher() {
+        if (daemonConnected) {
+            if (watchProc.running) watchProc.running = false;
+            root.daemonRunning = true;
+            return;
+        }
         if (!watchProc.running) {
             watchProc.command = [daemonBin, "watch"];
             watchProc.running = true;
@@ -37,6 +44,14 @@ Scope {
     }
 
     function refresh() {
+        if (daemonConnected) {
+            daemonClient.call("clipboard.list", {}, function(ok, data) {
+                if (ok && data && ListUtil.isListLike(data.entries)) {
+                    root.entries = ListUtil.toArray(data.entries);
+                }
+            });
+            return;
+        }
         listRunner.coalesce([daemonBin, "list"], function(code, out) {
             const raw = String(out || "").trim();
             if (code !== 0 || !raw) {
@@ -67,6 +82,9 @@ Scope {
         if (target.length === 0) return;
         const next = ClipboardModel.togglePin(pinnedIds, target);
         Config.setStateValue("clipboard.pinnedIds", next);
+        if (daemonConnected) {
+            daemonClient.call("clipboard.pin", { id: target }, null);
+        }
     }
 
     function search(query) {
@@ -88,9 +106,13 @@ Scope {
 
     function copyEntry(id) {
         if (!id) return;
-        actionRunner.enqueue([daemonBin, "copy", String(id)], function() {
-            root.refresh();
-        });
+        if (daemonConnected) {
+            daemonClient.call("clipboard.copy", { id: String(id) }, null);
+        } else {
+            actionRunner.enqueue([daemonBin, "copy", String(id)], function() {
+                root.refresh();
+            });
+        }
         for (let i = 0; i < entries.length; i++) {
             if (entries[i] && entries[i].id === id) {
                 copied(String(entries[i].preview || ""));
@@ -102,9 +124,13 @@ Scope {
     function copyText(text) {
         const value = String(text || "");
         if (value.length === 0) return;
-        actionRunner.enqueue(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", value], function() {
-            root.refresh();
-        });
+        if (daemonConnected) {
+            daemonClient.call("clipboard.copy", { text: value }, null);
+        } else {
+            actionRunner.enqueue(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", value], function() {
+                root.refresh();
+            });
+        }
         copied(value.slice(0, 64));
     }
 
@@ -113,12 +139,23 @@ Scope {
         if (isPinned(id)) {
             Config.setStateValue("clipboard.pinnedIds", ClipboardModel.togglePin(pinnedIds, id));
         }
+        if (daemonConnected) {
+            daemonClient.call("clipboard.delete", { id: String(id) }, null);
+            return;
+        }
         actionRunner.enqueue([daemonBin, "delete", String(id)], function() {
             root.refresh();
         });
     }
 
     function clearAll(includePinned) {
+        if (daemonConnected) {
+            if (includePinned === true && pinnedIds.length > 0) {
+                Config.setStateValue("clipboard.pinnedIds", []);
+            }
+            daemonClient.call("clipboard.clear", { includePinned: includePinned === true }, null);
+            return;
+        }
         if (includePinned === true || pinnedIds.length === 0) {
             if (includePinned === true && pinnedIds.length > 0) {
                 Config.setStateValue("clipboard.pinnedIds", []);
@@ -139,9 +176,29 @@ Scope {
         });
     }
 
+    onDaemonConnectedChanged: {
+        if (root.daemonConnected) {
+            if (watchProc.running) watchProc.running = false;
+            root.daemonRunning = true;
+            root.refresh();
+        } else {
+            root.startWatcher();
+        }
+    }
+
+    Connections {
+        target: root.daemonClient
+        enabled: root.daemonClient !== null
+        function onEventReceived(topic, data) {
+            if (topic === "clipboard" && data && ListUtil.isListLike(data.entries)) {
+                root.entries = ListUtil.toArray(data.entries);
+            }
+        }
+    }
+
     Process {
         id: watchProc
-        onRunningChanged: root.daemonRunning = running
+        onRunningChanged: root.daemonRunning = running || root.daemonConnected
     }
 
     CommandRunner {

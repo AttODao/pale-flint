@@ -16,6 +16,8 @@ Scope {
     readonly property alias available: daemon.available
     readonly property alias lastError: daemon.lastError
     property bool suspended: false
+    property var daemonClient: null
+    readonly property bool _daemonConnected: !!(daemonClient && daemonClient.connected)
     property string _deferredOrientation: ""
     property bool _monQueryInFlight: false
 
@@ -132,9 +134,19 @@ Scope {
         }
     }
 
+    Connections {
+        target: root.daemonClient
+        enabled: root.daemonClient !== null
+        function onEventReceived(topic, data) {
+            if (topic === "sensor" && root.enabled && data && data.orientation) {
+                root.applyOrientation(String(data.orientation));
+            }
+        }
+    }
+
     DaemonProcess {
         id: daemon
-        active: root.enabled && !root.suspended
+        active: root.enabled && !root.suspended && !root._daemonConnected
         serviceName: "SensorService"
         binName: "pale-flint-sensor-watch"
         fallbackPath: "./helpers/sensor-watch"

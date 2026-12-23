@@ -31,6 +31,8 @@ Scope {
     property string _uninstallStderr: ""
     property bool _unitConfirmedAbsent: false
     property bool suspended: false
+    property var daemonClient: null
+    readonly property bool _daemonConnected: !!(daemonClient && daemonClient.connected)
 
     readonly property bool _androidCfgEnabled: !!(Config.tablet && Config.tablet.android && Config.tablet.android.enable === true)
     readonly property bool _droidloomCfgEnabled: !!(Config.tablet && Config.tablet.droidloom && Config.tablet.droidloom.enabled === true)
@@ -49,7 +51,7 @@ Scope {
         return raw === "droidloom" ? "droidloom" : "waydroid";
     }
     readonly property bool enabled: _androidCfgEnabled || _droidloomCfgEnabled
-    readonly property bool shouldPoll: enabled && Profile.isTabletDevice && !_unitConfirmedAbsent && !suspended
+    readonly property bool shouldPoll: enabled && Profile.isTabletDevice && !_unitConfirmedAbsent && !suspended && !_daemonConnected
     readonly property string unitName: {
         if (_androidCfgEnabled && Config.tablet.android.unitName) {
             return String(Config.tablet.android.unitName);
@@ -326,6 +328,40 @@ Scope {
         _syncHooks();
         if (!suspended) {
             refreshStatus();
+        }
+    }
+
+    function applyDaemonUnitStatus(data) {
+        if (!data || typeof data !== "object") return;
+        if (String(data.unit || "") !== root.unitName) return;
+        root.available = !!data.available;
+        root._unitConfirmedAbsent = !root.available;
+        const active = !!data.running;
+        const changed = (root.running !== active);
+        root.running = active;
+        root.statusText = active ? "Running" : (root.available ? "Stopped" : "Not installed");
+        if (changed) {
+            root.statusChanged(active);
+        }
+    }
+
+    Connections {
+        target: root.daemonClient
+        enabled: root.daemonClient !== null
+        function onEventReceived(topic, data) {
+            if (topic === "systemd" && root.enabled) {
+                root.applyDaemonUnitStatus(data);
+            }
+        }
+        function onConnectedChangedTo(isConnected) {
+            if (isConnected && root.enabled && !root.suspended) {
+                root.daemonClient.call("systemd.watch", {
+                    unit: root.unitName,
+                    scope: root.provider === "waydroid" ? "system" : "user"
+                }, function(ok, data) {
+                    if (ok && data) root.applyDaemonUnitStatus(data);
+                });
+            }
         }
     }
 

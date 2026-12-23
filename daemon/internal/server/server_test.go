@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package server
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"net"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestServerProtocolAndPubSub(t *testing.T) {
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "pale-flintd.sock")
+
+	srv := New(sock)
+	var dpmsChanges atomic.Int32
+	srv.OnDpmsChange(func(off bool) {
+		if off {
+			dpmsChanges.Add(1)
+		}
+	})
+	var disconnected atomic.Uint64
+	srv.OnDisconnect(func(id uint64) {
+		disconnected.Store(id)
+	})
+
+	srv.Publish("sensor", map[string]any{"orientation": "normal"}, true)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- srv.Serve(ctx)
+	}()
+
+	var conn net.Conn
+	var err error
+	for i := 0; i < 50; i++ {
+		conn, err = net.Dial("unix", sock)
+		if err == nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("failed to dial server: %v", err)
+	}
+
+	st, err := os.Stat(sock)
+	if err != nil {
+		t.Fatalf("stat socket: %v", err)
+	}
+	if st.Mode().Perm() != 0o600 {
+		t.Fatalf("expected 0600 socket perms, got %o", st.Mode().Perm())
+	}
+
+	rd := bufio.NewReader(conn)
+
+	// 1. Ping RPC
+	if _, err := conn.Write([]byte(`{"id":1,"method":"ping"}` + "\n")); err != nil {
+		t.Fatalf("write ping: %v", err)
+	}
+	line, err := rd.ReadString('\n')
+	if err != nil {
+		t.Fatalf("read ping resp: %v", err)
+	}
+	var resp Response
+	if err := json.Unmarshal([]byte(line), &resp); err != nil || !resp.OK || resp.ID != 1 {
+		t.Fatalf("unexpected ping resp: %s", line)
+	}
+
+	// 2. Subscribe receives cached initial event + response
+	if _, err := conn.Write([]byte(`{"id":2,"method":"subscribe","params":{"topics":["sensor","sleep"]}}` + "\n")); err != nil {
+		t.Fatalf("write subscribe: %v", err)
+	}
+	var sawCached, sawSubResp bool
+	for i := 0; i < 2; i++ {
+		line, err = rd.ReadString('\n')
+		if err != nil {
+			t.Fatalf("read sub msg %d: %v", i, err)
+		}
+		var raw map[string]any
+		if err := json.Unmarshal([]byte(line), &raw); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if raw["event"] == "sensor" {
+			sawCached = true
+		} else if raw["id"] == float64(2) && raw["ok"] == true {
+			sawSubResp = true
+		}
+	}
+	if !sawCached || !sawSubResp {
+		t.Fatalf("expected cached sensor event and sub resp; cached=%v resp=%v", sawCached, sawSubResp)
+	}
+
+	// 3. Live publish
+	srv.Publish("sleep", map[string]any{"sleeping": true}, false)
+	line, err = rd.ReadString('\n')
+	if err != nil {
+		t.Fatalf("read sleep event: %v", err)
+	}
+	var ev Event
+	if err := json.Unmarshal([]byte(line), &ev); err != nil || ev.Event != "sleep" {
+		t.Fatalf("unexpected event: %s", line)
+	}
+
+	// 4. power.dpms
+	if _, err := conn.Write([]byte(`{"id":3,"method":"power.dpms","params":{"dpmsOff":true}}` + "\n")); err != nil {
+		t.Fatalf("write dpms: %v", err)
+	}
+	line, err = rd.ReadString('\n')
+	if err != nil {
+		t.Fatalf("read dpms resp: %v", err)
+	}
+	if err := json.Unmarshal([]byte(line), &resp); err != nil || !resp.OK || resp.ID != 3 {
+		t.Fatalf("unexpected dpms resp: %s", line)
+	}
+	if !srv.DpmsOff() || dpmsChanges.Load() != 1 {
+		t.Fatalf("expected dpmsOff=true and 1 callback, got off=%v count=%d", srv.DpmsOff(), dpmsChanges.Load())
+	}
+
+	_ = conn.Close()
+	for i := 0; i < 50 && disconnected.Load() == 0; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if disconnected.Load() == 0 {
+		t.Fatalf("expected disconnect callback")
+	}
+
+	cancel()
+	if err := <-errCh; err != nil {
+		t.Fatalf("serve returned error: %v", err)
+	}
+}

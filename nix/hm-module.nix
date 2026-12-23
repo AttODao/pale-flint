@@ -513,11 +513,39 @@ in
           "pale-flint/hyprland.conf".text = hyprlandFragments.conf;
         };
 
+        systemd.user.services.pale-flintd = lib.mkIf cfg.systemd.enable {
+          Unit = {
+            Description = "pale-flint unified Go companion daemon";
+            PartOf = [ "graphical-session.target" ];
+            Before = [ "pale-flint.service" ];
+            After = [ "graphical-session.target" ];
+            StartLimitIntervalSec = 30;
+            StartLimitBurst = 5;
+          };
+          Service = {
+            ExecStartPre = "${ensureStateDir}";
+            ExecStart = "${cfg.package}/bin/pale-flintd";
+            Environment = [
+              "GOMEMLIMIT=32MiB"
+              "GOGC=150"
+            ];
+            Restart = "on-failure";
+            RestartSec = 2;
+          };
+          Install = {
+            WantedBy = [ "graphical-session.target" ];
+          };
+        };
+
         systemd.user.services.pale-flint = lib.mkIf cfg.systemd.enable {
           Unit = {
             Description = "pale-flint Wayland desktop shell";
             PartOf = [ "graphical-session.target" ];
-            After = [ "graphical-session.target" ];
+            Wants = [ "pale-flintd.service" ];
+            After = [
+              "graphical-session.target"
+              "pale-flintd.service"
+            ];
             StartLimitIntervalSec = 30;
             StartLimitBurst = 5;
           };

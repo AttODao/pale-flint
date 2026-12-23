@@ -24,6 +24,8 @@ Scope {
     property bool _configReady: Config.loaded
     property bool _rearming: false
     property bool _darkResumeActive: false
+    property var daemonClient: null
+    readonly property bool _daemonConnected: !!(daemonClient && daemonClient.connected)
 
     readonly property int lockAfterSec: {
         if (!Config.idle) return 600;
@@ -281,10 +283,20 @@ Scope {
         }
     }
 
+    Connections {
+        target: root.daemonClient
+        enabled: root.daemonClient !== null
+        function onEventReceived(topic, data) {
+            if (topic === "sleep" && data) {
+                root._handleSleepWatchLine(JSON.stringify(data));
+            }
+        }
+    }
+
     DaemonProcess {
         id: sleepWatchDaemon
         objectName: "sleepWatchDaemon"
-        active: true
+        active: !root._daemonConnected
         serviceName: "SleepWatch"
         binName: "pale-flint-sleep-watch"
         fallbackPath: "./helpers/sleep-watch"

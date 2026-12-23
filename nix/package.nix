@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 {
   lib,
-  stdenvNoCC,
+  stdenv,
+  buildGoModule,
   makeWrapper,
   quickshell,
   coreutils,
@@ -108,19 +109,21 @@ let
         --prefix PATH : "$out/bin:${lib.makeBinPath path}"
     '';
 
+  paleFlintd = buildGoModule {
+    pname = "pale-flintd";
+    version = "0.0.1";
+    src = lib.cleanSource ../daemon;
+    vendorHash = null;
+    subPackages = [ "cmd/pale-flintd" ];
+    env.CGO_ENABLED = 0;
+    ldflags = [
+      "-s"
+      "-w"
+    ];
+    doCheck = false;
+  };
+
   helpers = [
-    {
-      name = "pale-flint-ctl";
-      src = "bin/pale-flint-ctl";
-      suffixOutBin = true;
-      extraWrapArgs = ''--set-default PALE_FLINT_QS_PATH "$out/share/pale-flint/shell/shell.qml"'';
-      path = [
-        quickshell
-        coreutils
-        findutils
-        jq
-      ];
-    }
     {
       name = "pale-flint-clipboard-daemon";
       src = "helpers/clipboard-daemon";
@@ -377,7 +380,7 @@ let
 in
 assert lib.assertMsg qsVersionOk
   "pale-flint requires quickshell >= ${minQsVersion} (found ${qsVersion}). Use the flake's nixpkgs input or overlay a newer quickshell package.";
-stdenvNoCC.mkDerivation {
+stdenv.mkDerivation {
   pname = "pale-flint";
   version = "0.0.1";
 
@@ -390,6 +393,7 @@ stdenvNoCC.mkDerivation {
       in
       lib.hasPrefix "shell" rel
       || lib.hasPrefix "bin" rel
+      || lib.hasPrefix "cmd" rel
       || lib.hasPrefix "helpers" rel
       || rel == "LICENSE"
       || rel == "README.md";
@@ -412,6 +416,18 @@ stdenvNoCC.mkDerivation {
     qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 \
       -o "$out/share/pale-flint/shell/components/shaders/chamfer.frag.qsb" \
       "$out/share/pale-flint/shell/components/shaders/chamfer.frag"
+    "$CC" -O2 -Wall -Wextra -Werror \
+      -DPALE_FLINT_DEFAULT_QS_PATH="\"$out/share/pale-flint/shell/shell.qml\"" \
+      -DPALE_FLINT_DEFAULT_QS_BIN="\"${quickshell}/bin/qs\"" \
+      -o "$out/bin/pale-flint-ctl" cmd/pale-flint-ctl/main.c
+    install -m 0755 "${paleFlintd}/bin/pale-flintd" "$out/bin/pale-flintd"
+    wrapProgram "$out/bin/pale-flintd" \
+      --prefix PATH : "${
+        lib.makeBinPath [
+          wl-clipboard
+          coreutils
+        ]
+      }"
     install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.Settings.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Settings.svg"
     install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.SystemMonitor.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.SystemMonitor.svg"
     install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.Files.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Files.svg"
