@@ -1,0 +1,1575 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Local filesystem, FreeDesktop Trash, udisks2 mounts, search, preview,
+checksum, and SSH-config discovery helper for pale-flint Files.
+
+Stdlib-only Python 3 helper. Emits single-document UTF-8 JSON on stdout
+(or NDJSON lines for streaming operations: copy, move, search).
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import glob
+import grp
+import hashlib
+import json
+import mimetypes
+import os
+import pwd
+import re
+import shlex
+import shutil
+import stat
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+from pathlib import Path
+from typing import Any
+
+PSEUDO_FS_TYPES = frozenset(
+    {
+        "proc",
+        "sysfs",
+        "tmpfs",
+        "devtmpfs",
+        "devpts",
+        "cgroup",
+        "cgroup2",
+        "overlay",
+        "squashfs",
+        "tracefs",
+        "securityfs",
+        "pstore",
+        "efivarfs",
+        "fuse.portal",
+        "fusectl",
+        "configfs",
+        "debugfs",
+        "hugetlbfs",
+        "mqueue",
+        "autofs",
+        "binfmt_misc",
+        "bpf",
+        "ramfs",
+        "rpc_pipefs",
+        "nfsd",
+        "fuse.gvfsd-fuse",
+        "nsfs",
+    }
+)
+
+IGNORED_MOUNT_PREFIXES = (
+    "/proc",
+    "/sys",
+    "/dev",
+    "/run/credentials",
+    "/run/user",
+    "/nix/store",
+    "/snap",
+)
+
+ARCHIVE_SUFFIXES: tuple[tuple[str, str], ...] = (
+    (".tar.zst", "tar.zst"),
+    (".tzst", "tar.zst"),
+    (".tar.gz", "tar.gz"),
+    (".tgz", "tar.gz"),
+    (".tar.xz", "tar.xz"),
+    (".txz", "tar.xz"),
+    (".tar.bz2", "tar.bz2"),
+    (".tbz2", "tar.bz2"),
+    (".tar", "tar"),
+    (".zip", "zip"),
+    (".cbz", "cbz"),
+    (".7z", "7z"),
+    (".rar", "rar"),
+)
+
+IMAGE_EXTS = frozenset({"png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "ico", "avif", "tiff", "tif", "heic"})
+VIDEO_EXTS = frozenset({"mp4", "mkv", "webm", "mov", "avi", "flv", "wmv", "m4v", "ts"})
+AUDIO_EXTS = frozenset({"mp3", "flac", "ogg", "opus", "wav", "m4a", "aac", "wma"})
+CODE_EXTS = frozenset(
+    {
+        "py", "js", "ts", "jsx", "tsx", "qml", "nix", "rs", "go", "c", "h", "cpp", "hpp",
+        "cc", "java", "kt", "swift", "rb", "sh", "bash", "zsh", "fish", "lua", "json",
+        "yaml", "yml", "toml", "xml", "html", "htm", "css", "scss", "sql", "ini", "conf",
+        "cfg", "makefile", "cmake", "dockerfile",
+    }
+)
+DOC_EXTS = frozenset(
+    {
+        "md", "txt", "rst", "pdf", "doc", "docx", "odt", "rtf", "xls", "xlsx", "ods",
+        "csv", "ppt", "pptx", "odp", "epub", "org", "tex", "log",
+    }
+)
+
+
+def emit_json(obj: Any) -> None:
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def resolve_home(args: argparse.Namespace) -> Path:
+    raw = getattr(args, "home", None) or os.environ.get("PALE_FLINT_FILES_HOME") or os.path.expanduser("~")
+    return Path(raw).expanduser()
+
+
+def resolve_trash_dir(args: argparse.Namespace, home: Path) -> Path:
+    raw = getattr(args, "trash_dir", None) or os.environ.get("PALE_FLINT_FILES_TRASH_DIR")
+    if raw:
+        return Path(raw).expanduser()
+    xdg_data = os.environ.get("XDG_DATA_HOME")
+    if xdg_data and not getattr(args, "home", None) and not os.environ.get("PALE_FLINT_FILES_HOME"):
+        return Path(xdg_data).expanduser() / "Trash"
+    return home / ".local" / "share" / "Trash"
+
+
+def resolve_ssh_config(args: argparse.Namespace, home: Path) -> Path:
+    raw = getattr(args, "ssh_config", None) or os.environ.get("PALE_FLINT_FILES_SSH_CONFIG")
+    if raw:
+        return Path(raw).expanduser()
+    return home / ".ssh" / "config"
+
+
+def resolve_udisks_cmd(args: argparse.Namespace) -> str:
+    return getattr(args, "udisks_cmd", None) or os.environ.get("PALE_FLINT_FILES_UDISKS_CMD") or "udisksctl"
+
+
+def detect_archive_format(name: str) -> str:
+    lower = name.lower()
+    for suffix, fmt in ARCHIVE_SUFFIXES:
+        if lower.endswith(suffix):
+            return fmt
+    return ""
+
+
+def extract_extension(name: str, is_dir: bool) -> str:
+    if is_dir:
+        return ""
+    arc_fmt = detect_archive_format(name)
+    if arc_fmt:
+        return arc_fmt
+    if "." not in name or name.startswith(".") and name.count(".") == 1:
+        return ""
+    return name.rsplit(".", 1)[1].lower()
+
+
+def classify_kind(name: str, is_dir: bool) -> tuple[str, str, str]:
+    if is_dir:
+        return "folder", "", ""
+    arc_fmt = detect_archive_format(name)
+    if arc_fmt:
+        return "archive", arc_fmt, arc_fmt
+    ext = extract_extension(name, False)
+    if ext in IMAGE_EXTS:
+        return "image", ext, ""
+    if ext in VIDEO_EXTS:
+        return "video", ext, ""
+    if ext in AUDIO_EXTS:
+        return "audio", ext, ""
+    if ext in CODE_EXTS or name.lower() in {"makefile", "dockerfile", "cmakelists.txt", "flake.lock"}:
+        return "code", ext, ""
+    if ext in DOC_EXTS:
+        return "doc", ext, ""
+    return "file", ext, ""
+
+
+def guess_mime(name: str, is_dir: bool) -> str:
+    if is_dir:
+        return "inode/directory"
+    arc_fmt = detect_archive_format(name)
+    arc_mimes = {
+        "zip": "application/zip",
+        "cbz": "application/vnd.comicbook+zip",
+        "7z": "application/x-7z-compressed",
+        "rar": "application/vnd.rar",
+        "tar": "application/x-tar",
+        "tar.zst": "application/zstd",
+        "tar.gz": "application/gzip",
+        "tar.xz": "application/x-xz",
+        "tar.bz2": "application/x-bzip2",
+    }
+    if arc_fmt in arc_mimes:
+        return arc_mimes[arc_fmt]
+    mime, _ = mimetypes.guess_type(name)
+    return mime or "application/octet-stream"
+
+
+def format_mtime(epoch: float) -> str:
+    try:
+        dt = datetime.datetime.fromtimestamp(epoch)
+        return dt.strftime("%Y-%m-%d %H:%M")
+    except (OSError, OverflowError, ValueError):
+        return ""
+
+
+def format_perms(mode: int) -> str:
+    try:
+        return stat.filemode(mode)
+    except Exception:
+        return "----------"
+
+
+def count_dir_items(path: str, limit: int = 5000) -> int | None:
+    count = 0
+    try:
+        with os.scandir(path) as it:
+            for _ in it:
+                count += 1
+                if count >= limit:
+                    break
+        return count
+    except OSError:
+        return None
+
+
+def build_entry(path: str, name: str | None = None, *, count_children: bool = True) -> dict[str, Any] | None:
+    entry_name = name if name is not None else os.path.basename(path)
+    try:
+        lst = os.lstat(path)
+    except OSError:
+        return None
+
+    is_symlink = stat.S_ISLNK(lst.st_mode)
+    symlink_target = ""
+    st = lst
+    if is_symlink:
+        try:
+            symlink_target = os.readlink(path)
+        except OSError:
+            symlink_target = ""
+        try:
+            st = os.stat(path)
+        except OSError:
+            st = lst
+
+    is_dir = stat.S_ISDIR(st.st_mode)
+    kind, ext, arc_fmt = classify_kind(entry_name, is_dir)
+    size_bytes = 0 if is_dir else int(st.st_size)
+    item_count = count_dir_items(path) if (is_dir and count_children) else None
+    mtime_epoch = float(st.st_mtime)
+
+    return {
+        "id": path,
+        "name": entry_name,
+        "path": path,
+        "kind": kind,
+        "ext": ext,
+        "mime": guess_mime(entry_name, is_dir),
+        "sizeBytes": size_bytes,
+        "itemCount": item_count,
+        "mtimeEpoch": mtime_epoch,
+        "mtimeText": format_mtime(mtime_epoch),
+        "perms": format_perms(lst.st_mode),
+        "isHidden": entry_name.startswith("."),
+        "isSymlink": is_symlink,
+        "symlinkTarget": symlink_target,
+        "isArchive": bool(arc_fmt),
+        "archiveFormat": arc_fmt,
+        "isEncrypted": False,
+        "readable": os.access(path, os.R_OK),
+        "writable": os.access(path, os.W_OK),
+    }
+
+
+def parse_xdg_user_dirs(home: Path) -> dict[str, str]:
+    defaults = {
+        "home": str(home),
+        "desktop": str(home / "Desktop"),
+        "downloads": str(home / "Downloads"),
+        "documents": str(home / "Documents"),
+        "pictures": str(home / "Pictures"),
+        "videos": str(home / "Videos"),
+    }
+    xdg_cfg = home / ".config" / "user-dirs.dirs"
+    if not xdg_cfg.is_file():
+        return defaults
+    key_map = {
+        "XDG_DESKTOP_DIR": "desktop",
+        "XDG_DOWNLOAD_DIR": "downloads",
+        "XDG_DOCUMENTS_DIR": "documents",
+        "XDG_PICTURES_DIR": "pictures",
+        "XDG_VIDEOS_DIR": "videos",
+    }
+    try:
+        text = xdg_cfg.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return defaults
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k = k.strip()
+        if k not in key_map:
+            continue
+        v = v.strip().strip('"').strip("'")
+        v = v.replace("$HOME", str(home))
+        if v:
+            defaults[key_map[k]] = os.path.normpath(v)
+    return defaults
+
+
+def dir_size_and_count(root: Path) -> tuple[int, int]:
+    if not root.is_dir():
+        return 0, 0
+    top_count = 0
+    total_bytes = 0
+    try:
+        with os.scandir(root) as it:
+            for entry in it:
+                top_count += 1
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        for dirpath, _, filenames in os.walk(entry.path, followlinks=False):
+                            for fn in filenames:
+                                try:
+                                    total_bytes += os.lstat(os.path.join(dirpath, fn)).st_size
+                                except OSError:
+                                    pass
+                    else:
+                        total_bytes += entry.stat(follow_symlinks=False).st_size
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    return top_count, total_bytes
+
+
+def decode_mount_escapes(s: str) -> str:
+    return (
+        s.replace("\\040", " ")
+        .replace("\\011", "\t")
+        .replace("\\012", "\n")
+        .replace("\\134", "\\")
+    )
+
+
+def detect_removable_block(device: str) -> bool:
+    if not device.startswith("/dev/"):
+        return False
+    base = os.path.basename(device)
+    # Strip partition suffix: sda1 -> sda, nvme0n1p1 -> nvme0n1, mmcblk0p1 -> mmcblk0
+    m = re.match(r"^(nvme\d+n\d+|mmcblk\d+)p\d+$", base)
+    if m:
+        parent = m.group(1)
+    else:
+        parent = re.sub(r"\d+$", "", base)
+    rem_path = f"/sys/block/{parent}/removable"
+    try:
+        with open(rem_path, "r", encoding="utf-8") as fh:
+            return fh.read().strip() == "1"
+    except OSError:
+        return False
+
+
+def list_mounts(mounts_file: str = "/proc/mounts") -> list[dict[str, Any]]:
+    mounts: list[dict[str, Any]] = []
+    seen_mp: set[str] = set()
+    try:
+        with open(mounts_file, "r", encoding="utf-8", errors="replace") as fh:
+            lines = fh.readlines()
+    except OSError:
+        return mounts
+
+    for line in lines:
+        parts = line.split()
+        if len(parts) < 3:
+            continue
+        device = decode_mount_escapes(parts[0])
+        mountpoint = decode_mount_escapes(parts[1])
+        fstype = parts[2]
+        if fstype in PSEUDO_FS_TYPES:
+            continue
+        if any(mountpoint == p or mountpoint.startswith(p + "/") for p in IGNORED_MOUNT_PREFIXES):
+            continue
+        if mountpoint in seen_mp:
+            continue
+        seen_mp.add(mountpoint)
+        try:
+            st = os.statvfs(mountpoint)
+            total = int(st.f_blocks * st.f_frsize)
+            avail = int(st.f_bavail * st.f_frsize)
+            used = max(0, total - int(st.f_bfree * st.f_frsize))
+            pct = int(round((used / total) * 100)) if total > 0 else 0
+        except OSError:
+            total = avail = used = pct = 0
+        if total == 0 and mountpoint != "/":
+            continue
+        removable = detect_removable_block(device) or mountpoint.startswith(("/media/", "/run/media/", "/mnt/"))
+        label = "/" if mountpoint == "/" else os.path.basename(mountpoint) or mountpoint
+        mounts.append(
+            {
+                "id": mountpoint,
+                "label": label,
+                "mountpoint": mountpoint,
+                "device": device,
+                "fstype": fstype,
+                "totalBytes": total,
+                "usedBytes": used,
+                "availableBytes": avail,
+                "percent": pct,
+                "removable": removable,
+                "ejectable": removable and device.startswith("/dev/"),
+            }
+        )
+    return mounts
+
+
+def cmd_places(args: argparse.Namespace) -> int:
+    home = resolve_home(args)
+    trash_dir = resolve_trash_dir(args, home)
+    xdg = parse_xdg_user_dirs(home)
+
+    places = [
+        {"id": "home", "name": "Home", "path": xdg["home"], "exists": os.path.isdir(xdg["home"])},
+        {"id": "downloads", "name": "Downloads", "path": xdg["downloads"], "exists": os.path.isdir(xdg["downloads"])},
+        {"id": "documents", "name": "Documents", "path": xdg["documents"], "exists": os.path.isdir(xdg["documents"])},
+        {"id": "pictures", "name": "Pictures", "path": xdg["pictures"], "exists": os.path.isdir(xdg["pictures"])},
+        {"id": "videos", "name": "Videos", "path": xdg["videos"], "exists": os.path.isdir(xdg["videos"])},
+        {"id": "desktop", "name": "Desktop", "path": xdg["desktop"], "exists": os.path.isdir(xdg["desktop"])},
+    ]
+
+    workspace_path = home / "workspace"
+    workspace_str: str | None = None
+    if workspace_path.is_dir():
+        workspace_str = str(workspace_path)
+        places.append({"id": "workspace", "name": "Workspace", "path": workspace_str, "exists": True})
+
+    droidloom_candidates = []
+    env_dl = os.environ.get("PALE_FLINT_FILES_DROIDLOOM_DIR")
+    if env_dl:
+        droidloom_candidates.append(Path(env_dl))
+    droidloom_candidates.extend([home / "DroidLoom", Path("/var/lib/droidloom/shared")])
+    droidloom_str: str | None = None
+    for cand in droidloom_candidates:
+        if cand.is_dir() and os.access(cand, os.R_OK):
+            droidloom_str = str(cand)
+            places.append({"id": "droidloom", "name": "DroidLoom", "path": droidloom_str, "exists": True})
+            break
+
+    trash_count, trash_bytes = dir_size_and_count(trash_dir / "files")
+    mounts_file = getattr(args, "mounts_file", None) or "/proc/mounts"
+
+    emit_json(
+        {
+            "ok": True,
+            "home": str(home),
+            "xdgDirs": xdg,
+            "workspace": workspace_str,
+            "droidloom": droidloom_str,
+            "places": places,
+            "trash": {
+                "uri": "trash:///",
+                "path": str(trash_dir),
+                "count": trash_count,
+                "bytes": trash_bytes,
+            },
+            "mounts": list_mounts(mounts_file),
+        }
+    )
+    return 0
+
+
+def parse_trashinfo(info_path: Path) -> tuple[str, str]:
+    orig_path = ""
+    deletion_date = ""
+    try:
+        text = info_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return orig_path, deletion_date
+    for line in text.splitlines():
+        if line.startswith("Path="):
+            orig_path = urllib.parse.unquote(line[5:].strip())
+        elif line.startswith("DeletionDate="):
+            deletion_date = line[13:].strip()
+    return orig_path, deletion_date
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    home = resolve_home(args)
+    trash_dir = resolve_trash_dir(args, home)
+    raw_path = args.path
+    show_hidden = bool(args.show_hidden)
+
+    if raw_path in ("trash:///", "trash://"):
+        files_dir = trash_dir / "files"
+        info_dir = trash_dir / "info"
+        entries: list[dict[str, Any]] = []
+        if files_dir.is_dir():
+            try:
+                with os.scandir(files_dir) as it:
+                    for dirent in it:
+                        entry = build_entry(dirent.path, dirent.name, count_children=False)
+                        if not entry:
+                            continue
+                        orig_path, del_date = parse_trashinfo(info_dir / f"{dirent.name}.trashinfo")
+                        entry["trashName"] = dirent.name
+                        entry["origPath"] = orig_path
+                        entry["deletionDate"] = del_date
+                        entries.append(entry)
+            except OSError:
+                pass
+        free_bytes = total_bytes = 0
+        stat_target = str(files_dir if files_dir.exists() else home)
+        try:
+            sv = os.statvfs(stat_target)
+            free_bytes = int(sv.f_bavail * sv.f_frsize)
+            total_bytes = int(sv.f_blocks * sv.f_frsize)
+        except OSError:
+            pass
+        emit_json(
+            {
+                "ok": True,
+                "path": "trash:///",
+                "parent": "",
+                "freeBytes": free_bytes,
+                "totalBytes": total_bytes,
+                "entries": entries,
+            }
+        )
+        return 0
+
+    target = os.path.normpath(os.path.expanduser(raw_path))
+    if not os.path.isdir(target):
+        emit_json(
+            {
+                "ok": False,
+                "error": f"Directory not found or not accessible: {target}",
+                "path": target,
+                "parent": os.path.dirname(target) if target != "/" else "",
+                "freeBytes": 0,
+                "totalBytes": 0,
+                "entries": [],
+            }
+        )
+        return 1
+
+    entries = []
+    try:
+        with os.scandir(target) as it:
+            for dirent in it:
+                if not show_hidden and dirent.name.startswith("."):
+                    continue
+                entry = build_entry(dirent.path, dirent.name, count_children=True)
+                if entry is not None:
+                    entries.append(entry)
+    except OSError as exc:
+        emit_json(
+            {
+                "ok": False,
+                "error": str(exc),
+                "path": target,
+                "parent": "" if target == "/" else os.path.dirname(target),
+                "freeBytes": 0,
+                "totalBytes": 0,
+                "entries": [],
+            }
+        )
+        return 1
+
+    free_bytes = total_bytes = 0
+    try:
+        sv = os.statvfs(target)
+        free_bytes = int(sv.f_bavail * sv.f_frsize)
+        total_bytes = int(sv.f_blocks * sv.f_frsize)
+    except OSError:
+        pass
+
+    parent = "" if target == "/" else os.path.dirname(target)
+    emit_json(
+        {
+            "ok": True,
+            "path": target,
+            "parent": parent,
+            "freeBytes": free_bytes,
+            "totalBytes": total_bytes,
+            "entries": entries,
+        }
+    )
+    return 0
+
+
+def parse_image_dimensions(path: str) -> tuple[int | None, int | None, str]:
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(65536)
+    except OSError:
+        return None, None, ""
+
+    if len(head) >= 24 and head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", head[16:24])
+        return int(w), int(h), "png"
+
+    if len(head) >= 10 and head[:6] in (b"GIF87a", b"GIF89a"):
+        w, h = struct.unpack("<HH", head[6:10])
+        return int(w), int(h), "gif"
+
+    if len(head) >= 30 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        chunk = head[12:16]
+        if chunk == b"VP8X" and len(head) >= 30:
+            w = 1 + int.from_bytes(head[24:27], "little")
+            h = 1 + int.from_bytes(head[27:30], "little")
+            return w, h, "webp"
+        if chunk == b"VP8 " and len(head) >= 30:
+            w, h = struct.unpack("<HH", head[26:30])
+            return int(w & 0x3FFF), int(h & 0x3FFF), "webp"
+        if chunk == b"VP8L" and len(head) >= 25:
+            bits = struct.unpack("<I", head[21:25])[0]
+            w = (bits & 0x3FFF) + 1
+            h = ((bits >> 14) & 0x3FFF) + 1
+            return int(w), int(h), "webp"
+
+    if len(head) >= 4 and head[:2] == b"\xff\xd8":
+        i = 2
+        n = len(head)
+        while i + 3 < n:
+            if head[i] != 0xFF:
+                i += 1
+                continue
+            while i < n and head[i] == 0xFF:
+                i += 1
+            if i >= n:
+                break
+            marker = head[i]
+            i += 1
+            if marker in (0xD8, 0xD9, 0x01) or (0xD0 <= marker <= 0xD7):
+                continue
+            if i + 2 > n:
+                break
+            seg_len = struct.unpack(">H", head[i : i + 2])[0]
+            if seg_len < 2:
+                break
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                if i + 7 <= n:
+                    h, w = struct.unpack(">HH", head[i + 3 : i + 7])
+                    return int(w), int(h), "jpeg"
+                break
+            i += seg_len
+    return None, None, ""
+
+
+def build_stat_dict(path: str) -> dict[str, Any] | None:
+    target = os.path.normpath(os.path.expanduser(path))
+    entry = build_entry(target, count_children=True)
+    if entry is None:
+        return None
+    try:
+        lst = os.lstat(target)
+        try:
+            owner = pwd.getpwuid(lst.st_uid).pw_name
+        except KeyError:
+            owner = str(lst.st_uid)
+        try:
+            group = grp.getgrgid(lst.st_gid).gr_name
+        except KeyError:
+            group = str(lst.st_gid)
+        mode_octal = oct(stat.S_IMODE(lst.st_mode))[2:].zfill(4)
+    except OSError:
+        owner = ""
+        group = ""
+        mode_octal = ""
+    entry["owner"] = owner
+    entry["group"] = group
+    entry["modeOctal"] = mode_octal
+    entry["isDir"] = entry["kind"] == "folder"
+    return entry
+
+
+def cmd_stat(args: argparse.Namespace) -> int:
+    info = build_stat_dict(args.path)
+    if info is None:
+        emit_json({"ok": False, "error": f"Path not found: {args.path}", "path": args.path})
+        return 1
+    info["ok"] = True
+    emit_json(info)
+    return 0
+
+
+def cmd_preview(args: argparse.Namespace) -> int:
+    info = build_stat_dict(args.path)
+    if info is None:
+        emit_json({"ok": False, "error": f"Path not found: {args.path}", "path": args.path})
+        return 1
+
+    target = info["path"]
+    max_bytes = max(256, min(int(args.max_bytes), 262144))
+    info["ok"] = True
+    info["previewKind"] = "binary"
+    info["text"] = ""
+    info["truncated"] = False
+    info["lineCount"] = 0
+    info["imageWidth"] = None
+    info["imageHeight"] = None
+    info["imageFormat"] = ""
+
+    if info["isDir"]:
+        info["previewKind"] = "directory"
+        emit_json(info)
+        return 0
+
+    if not info["readable"]:
+        info["previewKind"] = "unreadable"
+        emit_json(info)
+        return 0
+
+    img_w, img_h, img_fmt = parse_image_dimensions(target)
+    if img_w is not None and img_h is not None:
+        info["previewKind"] = "image"
+        info["imageWidth"] = img_w
+        info["imageHeight"] = img_h
+        info["imageFormat"] = img_fmt
+        emit_json(info)
+        return 0
+
+    try:
+        with open(target, "rb") as fh:
+            raw = fh.read(max_bytes + 1)
+    except OSError as exc:
+        info["previewKind"] = "unreadable"
+        info["error"] = str(exc)
+        emit_json(info)
+        return 0
+
+    truncated = len(raw) > max_bytes
+    chunk = raw[:max_bytes]
+    if b"\x00" in chunk:
+        info["previewKind"] = "binary"
+        emit_json(info)
+        return 0
+
+    # If truncated mid-UTF-8 multibyte sequence, trim up to 3 trailing continuation bytes.
+    decoded: str | None = None
+    for trim in range(4):
+        sample = chunk[: len(chunk) - trim] if trim else chunk
+        try:
+            decoded = sample.decode("utf-8", errors="strict")
+            break
+        except UnicodeDecodeError:
+            if not truncated:
+                decoded = None
+                break
+    if decoded is None:
+        info["previewKind"] = "binary"
+        emit_json(info)
+        return 0
+
+    info["previewKind"] = "text"
+    info["text"] = decoded
+    info["truncated"] = truncated
+    info["lineCount"] = decoded.count("\n") + (1 if decoded and not decoded.endswith("\n") else 0)
+    emit_json(info)
+    return 0
+
+
+def cmd_sha256(args: argparse.Namespace) -> int:
+    target = os.path.normpath(os.path.expanduser(args.path))
+    if not os.path.isfile(target):
+        emit_json({"ok": False, "error": f"File not found: {target}", "path": target})
+        return 1
+    h = hashlib.sha256()
+    total = 0
+    try:
+        with open(target, "rb") as fh:
+            while True:
+                buf = fh.read(1048576)
+                if not buf:
+                    break
+                h.update(buf)
+                total += len(buf)
+    except OSError as exc:
+        emit_json({"ok": False, "error": str(exc), "path": target})
+        return 1
+    emit_json({"ok": True, "path": target, "sha256": h.hexdigest(), "sizeBytes": total})
+    return 0
+
+
+def cmd_mkdir(args: argparse.Namespace) -> int:
+    target = os.path.normpath(os.path.expanduser(args.path))
+    try:
+        os.makedirs(target, exist_ok=bool(args.parents))
+    except OSError as exc:
+        emit_json({"ok": False, "error": str(exc), "path": target})
+        return 1
+    emit_json({"ok": True, "path": target})
+    return 0
+
+
+def cmd_touch(args: argparse.Namespace) -> int:
+    target = os.path.normpath(os.path.expanduser(args.path))
+    try:
+        Path(target).parent.mkdir(parents=True, exist_ok=True)
+        Path(target).touch(exist_ok=True)
+    except OSError as exc:
+        emit_json({"ok": False, "error": str(exc), "path": target})
+        return 1
+    emit_json({"ok": True, "path": target})
+    return 0
+
+
+def cmd_rename(args: argparse.Namespace) -> int:
+    src = os.path.normpath(os.path.expanduser(args.src))
+    new_name = args.name
+    if (
+        not new_name
+        or new_name in (".", "..")
+        or "/" in new_name
+        or "\\" in new_name
+        or "\x00" in new_name
+    ):
+        emit_json({"ok": False, "error": "Invalid target name (must not contain path separators or traversal)", "src": src, "name": new_name})
+        return 1
+    if not os.path.lexists(src):
+        emit_json({"ok": False, "error": f"Source not found: {src}", "src": src})
+        return 1
+    dst = os.path.join(os.path.dirname(src), new_name)
+    if os.path.lexists(dst):
+        emit_json({"ok": False, "error": f"Destination already exists: {dst}", "src": src, "dst": dst})
+        return 1
+    try:
+        os.rename(src, dst)
+    except OSError as exc:
+        emit_json({"ok": False, "error": str(exc), "src": src, "dst": dst})
+        return 1
+    emit_json({"ok": True, "src": src, "dst": dst, "name": new_name})
+    return 0
+
+
+def split_stem_ext(name: str, is_dir: bool) -> tuple[str, str]:
+    if is_dir:
+        return name, ""
+    lower = name.lower()
+    for suffix, _ in ARCHIVE_SUFFIXES:
+        if lower.endswith(suffix) and len(name) > len(suffix):
+            return name[: -len(suffix)], name[-len(suffix) :]
+    stem, ext = os.path.splitext(name)
+    if not stem:
+        return name, ""
+    return stem, ext
+
+
+def unique_rename_path(dst_dir: str, name: str, is_dir: bool) -> str:
+    stem, ext = split_stem_ext(name, is_dir)
+    n = 2
+    while True:
+        cand = os.path.join(dst_dir, f"{stem} ({n}){ext}")
+        if not os.path.lexists(cand):
+            return cand
+        n += 1
+
+
+def is_same_or_inside(src: str, dst: str) -> bool:
+    real_src = os.path.realpath(src)
+    real_dst = os.path.realpath(dst)
+    if real_src == real_dst:
+        return True
+    try:
+        return os.path.commonpath([real_src, real_dst]) == real_src
+    except ValueError:
+        return False
+
+
+def measure_tree_bytes(paths: list[str]) -> int:
+    total = 0
+    for p in paths:
+        try:
+            if os.path.isdir(p) and not os.path.islink(p):
+                for dp, _, fns in os.walk(p, followlinks=False):
+                    for fn in fns:
+                        try:
+                            total += os.lstat(os.path.join(dp, fn)).st_size
+                        except OSError:
+                            pass
+            else:
+                total += os.lstat(p).st_size
+        except OSError:
+            pass
+    return total
+
+
+def copy_file_streamed(
+    src: str,
+    dst: str,
+    state: dict[str, Any],
+    op: str,
+) -> None:
+    if os.path.islink(src):
+        if os.path.lexists(dst):
+            os.unlink(dst)
+        os.symlink(os.readlink(src), dst)
+        return
+    with open(src, "rb") as rfh, open(dst, "wb") as wfh:
+        while True:
+            buf = rfh.read(262144)
+            if not buf:
+                break
+            wfh.write(buf)
+            state["bytesDone"] += len(buf)
+            elapsed = max(0.001, time.monotonic() - state["t0"])
+            pct = int(round((state["bytesDone"] / state["bytesTotal"]) * 100)) if state["bytesTotal"] > 0 else 100
+            emit_json(
+                {
+                    "event": "progress",
+                    "op": op,
+                    "bytesDone": state["bytesDone"],
+                    "bytesTotal": state["bytesTotal"],
+                    "currentFile": src,
+                    "percent": min(100, pct),
+                    "rateBytesPerSec": int(state["bytesDone"] / elapsed),
+                }
+            )
+    try:
+        shutil.copystat(src, dst, follow_symlinks=False)
+    except OSError:
+        pass
+
+
+def copy_entry_recursive(src: str, dst: str, state: dict[str, Any], op: str) -> None:
+    if os.path.isdir(src) and not os.path.islink(src):
+        os.makedirs(dst, exist_ok=True)
+        for name in os.listdir(src):
+            copy_entry_recursive(os.path.join(src, name), os.path.join(dst, name), state, op)
+        try:
+            shutil.copystat(src, dst, follow_symlinks=False)
+        except OSError:
+            pass
+    else:
+        copy_file_streamed(src, dst, state, op)
+
+
+def cmd_copy_or_move(args: argparse.Namespace, op: str) -> int:
+    srcs = [os.path.normpath(os.path.expanduser(p)) for p in args.src]
+    dst_dir = os.path.normpath(os.path.expanduser(args.dst))
+    conflict = args.conflict
+
+    if not os.path.isdir(dst_dir):
+        emit_json({"event": "error", "op": op, "error": f"Destination directory not found: {dst_dir}"})
+        return 1
+
+    bytes_total = measure_tree_bytes(srcs)
+    state = {"bytesDone": 0, "bytesTotal": bytes_total, "t0": time.monotonic()}
+    emit_json({"event": "start", "op": op, "totalItems": len(srcs), "bytesTotal": bytes_total, "dst": dst_dir})
+
+    completed: list[dict[str, str]] = []
+    skipped: list[str] = []
+    conflicts: list[dict[str, str]] = []
+    errors: list[dict[str, str]] = []
+
+    for src in srcs:
+        if not os.path.lexists(src):
+            errors.append({"src": src, "error": "Source not found"})
+            continue
+
+        is_dir = os.path.isdir(src) and not os.path.islink(src)
+        base = os.path.basename(src.rstrip("/"))
+        target = os.path.join(dst_dir, base)
+
+        if is_dir and is_same_or_inside(src, dst_dir):
+            errors.append({"src": src, "error": "Cannot copy or move a directory into itself"})
+            continue
+
+        if os.path.realpath(src) == os.path.realpath(target) and conflict != "rename":
+            if conflict == "ask":
+                emit_json({"event": "conflict", "op": op, "src": src, "dst": target})
+                conflicts.append({"src": src, "dst": target})
+                skipped.append(src)
+            elif conflict == "skip":
+                skipped.append(src)
+            else:
+                errors.append({"src": src, "error": "Source and destination are identical"})
+            continue
+
+        if os.path.lexists(target):
+            if conflict == "ask":
+                emit_json({"event": "conflict", "op": op, "src": src, "dst": target})
+                conflicts.append({"src": src, "dst": target})
+                skipped.append(src)
+                continue
+            if conflict == "skip":
+                skipped.append(src)
+                continue
+            if conflict == "rename":
+                target = unique_rename_path(dst_dir, base, is_dir)
+            elif conflict == "overwrite":
+                try:
+                    if os.path.isdir(target) and not os.path.islink(target):
+                        shutil.rmtree(target)
+                    else:
+                        os.unlink(target)
+                except OSError as exc:
+                    errors.append({"src": src, "error": str(exc)})
+                    continue
+
+        try:
+            if op == "move":
+                try:
+                    os.rename(src, target)
+                    if bytes_total > 0:
+                        state["bytesDone"] = min(bytes_total, state["bytesDone"] + measure_tree_bytes([target]))
+                    emit_json(
+                        {
+                            "event": "progress",
+                            "op": op,
+                            "bytesDone": state["bytesDone"],
+                            "bytesTotal": bytes_total,
+                            "currentFile": src,
+                            "percent": 100 if bytes_total == 0 else min(100, int(round(state["bytesDone"] / bytes_total * 100))),
+                            "rateBytesPerSec": int(state["bytesDone"] / max(0.001, time.monotonic() - state["t0"])),
+                        }
+                    )
+                except OSError:
+                    copy_entry_recursive(src, target, state, op)
+                    if is_dir:
+                        shutil.rmtree(src)
+                    else:
+                        os.unlink(src)
+            else:
+                copy_entry_recursive(src, target, state, op)
+            completed.append({"src": src, "dst": target})
+        except OSError as exc:
+            errors.append({"src": src, "error": str(exc)})
+
+    done_key = "moved" if op == "move" else "copied"
+    emit_json(
+        {
+            "event": "done",
+            "op": op,
+            done_key: completed,
+            "skipped": skipped,
+            "conflicts": conflicts,
+            "errors": errors,
+        }
+    )
+    return 0 if not errors else 1
+
+
+def is_protected_path(path: str, home: Path, trash_dir: Path) -> bool:
+    if not path or not path.strip():
+        return True
+    norm = os.path.normpath(os.path.abspath(path))
+    real = os.path.realpath(norm)
+    protected = {
+        "/",
+        os.path.normpath(str(home)),
+        os.path.realpath(str(home)),
+        os.path.normpath(str(trash_dir)),
+        os.path.realpath(str(trash_dir)),
+    }
+    return norm in protected or real in protected
+
+
+def cmd_trash(args: argparse.Namespace) -> int:
+    home = resolve_home(args)
+    trash_dir = resolve_trash_dir(args, home)
+    files_dir = trash_dir / "files"
+    info_dir = trash_dir / "info"
+    files_dir.mkdir(parents=True, exist_ok=True)
+    info_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(trash_dir, 0o700)
+    except OSError:
+        pass
+
+    trashed: list[dict[str, str]] = []
+    errors: list[dict[str, str]] = []
+
+    for raw in args.path:
+        src = os.path.normpath(os.path.abspath(os.path.expanduser(raw)))
+        if is_protected_path(src, home, trash_dir):
+            errors.append({"path": src, "error": "Refusing to trash protected path"})
+            continue
+        if not os.path.lexists(src):
+            errors.append({"path": src, "error": "Path not found"})
+            continue
+
+        base = os.path.basename(src.rstrip("/"))
+        trash_name = base
+        idx = 2
+        while (files_dir / trash_name).exists() or (info_dir / f"{trash_name}.trashinfo").exists():
+            trash_name = f"{base}.{idx}"
+            idx += 1
+
+        deletion_date = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+        encoded_path = urllib.parse.quote(src, safe="/")
+        info_content = f"[Trash Info]\nPath={encoded_path}\nDeletionDate={deletion_date}\n"
+        info_path = info_dir / f"{trash_name}.trashinfo"
+        dst_path = files_dir / trash_name
+
+        try:
+            fd, tmp_name = tempfile.mkstemp(prefix=".trashinfo-", dir=str(info_dir))
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    fh.write(info_content)
+                os.replace(tmp_name, info_path)
+            except Exception:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+                raise
+            shutil.move(src, str(dst_path))
+            trashed.append({"src": src, "trashName": trash_name, "deletionDate": deletion_date})
+        except OSError as exc:
+            try:
+                info_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            errors.append({"path": src, "error": str(exc)})
+
+    emit_json({"ok": len(errors) == 0, "trashed": trashed, "errors": errors})
+    return 0 if not errors else 1
+
+
+def cmd_restore(args: argparse.Namespace) -> int:
+    home = resolve_home(args)
+    trash_dir = resolve_trash_dir(args, home)
+    files_dir = trash_dir / "files"
+    info_dir = trash_dir / "info"
+
+    restored: list[dict[str, str]] = []
+    errors: list[dict[str, str]] = []
+
+    for name in args.name:
+        if not name or "/" in name or "\\" in name or name in (".", ".."):
+            errors.append({"name": name, "error": "Invalid trash entry name"})
+            continue
+        src = files_dir / name
+        info_path = info_dir / f"{name}.trashinfo"
+        if not src.exists() and not src.is_symlink():
+            errors.append({"name": name, "error": "Trash entry not found"})
+            continue
+        orig_path, _ = parse_trashinfo(info_path)
+        if not orig_path:
+            orig_path = str(home / name)
+        dst = orig_path
+        parent = os.path.dirname(dst)
+        os.makedirs(parent, exist_ok=True)
+        if os.path.lexists(dst):
+            is_dir = src.is_dir() and not src.is_symlink()
+            dst = unique_rename_path(parent, os.path.basename(dst), is_dir)
+        try:
+            shutil.move(str(src), dst)
+            info_path.unlink(missing_ok=True)
+            restored.append({"trashName": name, "restoredPath": dst})
+        except OSError as exc:
+            errors.append({"name": name, "error": str(exc)})
+
+    emit_json({"ok": len(errors) == 0, "restored": restored, "errors": errors})
+    return 0 if not errors else 1
+
+
+def cmd_empty_trash(args: argparse.Namespace) -> int:
+    home = resolve_home(args)
+    trash_dir = resolve_trash_dir(args, home)
+    removed = 0
+    errors: list[str] = []
+    for sub in ("files", "info"):
+        d = trash_dir / sub
+        if not d.is_dir():
+            continue
+        try:
+            with os.scandir(d) as it:
+                for entry in it:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            shutil.rmtree(entry.path)
+                        else:
+                            os.unlink(entry.path)
+                        if sub == "files":
+                            removed += 1
+                    except OSError as exc:
+                        errors.append(f"{entry.path}: {exc}")
+        except OSError as exc:
+            errors.append(str(exc))
+    emit_json({"ok": len(errors) == 0, "removedCount": removed, "errors": errors})
+    return 0 if not errors else 1
+
+
+def cmd_delete_permanent(args: argparse.Namespace) -> int:
+    home = resolve_home(args)
+    trash_dir = resolve_trash_dir(args, home)
+    token = (args.confirm_token or "").strip()
+    if not token:
+        emit_json({"ok": False, "error": "Missing non-empty --confirm-token", "deleted": [], "errors": ["missing confirm token"]})
+        return 1
+
+    deleted: list[str] = []
+    errors: list[dict[str, str]] = []
+    for raw in args.path:
+        if not raw or not raw.strip():
+            errors.append({"path": raw, "error": "Refusing to delete empty path"})
+            continue
+        target = os.path.normpath(os.path.abspath(os.path.expanduser(raw)))
+        if is_protected_path(target, home, trash_dir):
+            errors.append({"path": target, "error": "Refusing to permanently delete protected path"})
+            continue
+        if not os.path.lexists(target):
+            errors.append({"path": target, "error": "Path not found"})
+            continue
+        try:
+            if os.path.isdir(target) and not os.path.islink(target):
+                shutil.rmtree(target)
+            else:
+                os.unlink(target)
+            deleted.append(target)
+        except OSError as exc:
+            errors.append({"path": target, "error": str(exc)})
+
+    emit_json({"ok": len(errors) == 0, "deleted": deleted, "errors": errors})
+    return 0 if not errors else 1
+
+
+def cmd_search(args: argparse.Namespace) -> int:
+    root = os.path.normpath(os.path.expanduser(args.root))
+    query = (args.query or "").strip().lower()
+    kind_filter = (args.kind or "all").strip().lower()
+    recursive = bool(args.recursive)
+    show_hidden = bool(args.show_hidden)
+    max_results = max(1, int(args.max_results))
+    max_depth = max(1, int(args.max_depth))
+
+    if not os.path.isdir(root):
+        emit_json({"event": "error", "error": f"Search root not found: {root}"})
+        return 1
+
+    try:
+        root_dev = os.stat(root).st_dev
+    except OSError as exc:
+        emit_json({"event": "error", "error": str(exc)})
+        return 1
+
+    count = 0
+    truncated = False
+    stack: list[tuple[str, int]] = [(root, 0)]
+
+    while stack and not truncated:
+        cur_dir, depth = stack.pop()
+        try:
+            with os.scandir(cur_dir) as it:
+                dirents = list(it)
+        except OSError:
+            continue
+
+        for dirent in dirents:
+            name = dirent.name
+            if not show_hidden and name.startswith("."):
+                continue
+            if not show_hidden and name == ".git":
+                continue
+            try:
+                lst = dirent.stat(follow_symlinks=False)
+            except OSError:
+                continue
+
+            is_dir = stat.S_ISDIR(lst.st_mode)
+            if is_dir and recursive and depth + 1 < max_depth and lst.st_dev == root_dev:
+                stack.append((dirent.path, depth + 1))
+
+            if query and query not in name.lower():
+                continue
+
+            entry = build_entry(dirent.path, name, count_children=False)
+            if entry is None:
+                continue
+            if kind_filter != "all" and entry["kind"] != kind_filter:
+                continue
+
+            emit_json({"event": "match", "entry": entry})
+            count += 1
+            if count >= max_results:
+                truncated = True
+                break
+
+    emit_json({"event": "done", "root": root, "query": args.query, "count": count, "truncated": truncated})
+    return 0
+
+
+def resolve_device_for_eject(dev_or_mount: str, mounts_file: str = "/proc/mounts") -> str:
+    if dev_or_mount.startswith("/dev/"):
+        return dev_or_mount
+    norm = os.path.normpath(dev_or_mount)
+    try:
+        with open(mounts_file, "r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) >= 2 and decode_mount_escapes(parts[1]) == norm:
+                    return decode_mount_escapes(parts[0])
+    except OSError:
+        pass
+    return dev_or_mount
+
+
+def cmd_eject(args: argparse.Namespace) -> int:
+    udisks = resolve_udisks_cmd(args)
+    mounts_file = getattr(args, "mounts_file", None) or "/proc/mounts"
+    dev = resolve_device_for_eject(args.device, mounts_file)
+    try:
+        unmount = subprocess.run([udisks, "unmount", "-b", dev], capture_output=True, text=True, timeout=30, check=False)
+        if unmount.returncode != 0:
+            emit_json(
+                {
+                    "ok": False,
+                    "device": dev,
+                    "error": (unmount.stderr or unmount.stdout or "udisksctl unmount failed").strip(),
+                }
+            )
+            return 1
+        poweroff = subprocess.run([udisks, "power-off", "-b", dev], capture_output=True, text=True, timeout=30, check=False)
+        emit_json(
+            {
+                "ok": poweroff.returncode == 0,
+                "device": dev,
+                "unmountOutput": unmount.stdout.strip(),
+                "powerOffOutput": poweroff.stdout.strip(),
+                "error": (poweroff.stderr or "").strip() if poweroff.returncode != 0 else "",
+            }
+        )
+        return 0 if poweroff.returncode == 0 else 1
+    except (OSError, subprocess.SubprocessError) as exc:
+        emit_json({"ok": False, "device": dev, "error": str(exc)})
+        return 1
+
+
+def parse_ssh_config_file(
+    cfg_path: Path,
+    ssh_dir: Path,
+    visited: set[Path],
+    hosts_order: list[str],
+    hosts_map: dict[str, dict[str, Any]],
+) -> None:
+    try:
+        resolved = cfg_path.resolve()
+    except OSError:
+        return
+    if resolved in visited or not resolved.is_file():
+        return
+    visited.add(resolved)
+
+    current_aliases: list[str] = []
+    try:
+        lines = resolved.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return
+
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        # Strip inline comment only when not quoted
+        try:
+            tokens = shlex.split(line, comments=True)
+        except ValueError:
+            tokens = line.split()
+        if len(tokens) < 2:
+            continue
+        key = tokens[0].lower()
+        values = tokens[1:]
+
+        if key == "include":
+            for pattern in values:
+                expanded = os.path.expanduser(pattern)
+                if not os.path.isabs(expanded):
+                    expanded = str(ssh_dir / expanded)
+                for match in sorted(glob.glob(expanded)):
+                    parse_ssh_config_file(Path(match), ssh_dir, visited, hosts_order, hosts_map)
+            continue
+
+        if key == "match":
+            current_aliases = []
+            continue
+
+        if key == "host":
+            current_aliases = []
+            for pat in values:
+                if any(ch in pat for ch in ("*", "?", "!")):
+                    continue
+                current_aliases.append(pat)
+                if pat not in hosts_map:
+                    hosts_order.append(pat)
+                    hosts_map[pat] = {"alias": pat, "hostName": pat, "user": "", "port": 22}
+            continue
+
+        if not current_aliases:
+            continue
+
+        val = values[0]
+        for alias in current_aliases:
+            entry = hosts_map[alias]
+            if key == "hostname" and entry["hostName"] == alias:
+                entry["hostName"] = val
+            elif key == "user" and not entry["user"]:
+                entry["user"] = val
+            elif key == "port" and entry["port"] == 22:
+                try:
+                    entry["port"] = int(val)
+                except ValueError:
+                    pass
+
+
+def cmd_ssh_hosts(args: argparse.Namespace) -> int:
+    home = resolve_home(args)
+    cfg = resolve_ssh_config(args, home)
+    hosts_order: list[str] = []
+    hosts_map: dict[str, dict[str, Any]] = {}
+    parse_ssh_config_file(cfg, cfg.parent, set(), hosts_order, hosts_map)
+    emit_json({"ok": True, "configPath": str(cfg), "hosts": [hosts_map[a] for a in hosts_order]})
+    return 0
+
+
+def spawn_detached(cmd: list[str]) -> tuple[bool, int | None, str]:
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            close_fds=True,
+        )
+        return True, proc.pid, ""
+    except OSError as exc:
+        return False, None, str(exc)
+
+
+def cmd_open_xdg(args: argparse.Namespace) -> int:
+    target = os.path.normpath(os.path.expanduser(args.path))
+    opener = os.environ.get("PALE_FLINT_FILES_XDG_OPEN_CMD") or shutil.which("xdg-open") or "xdg-open"
+    ok, pid, err = spawn_detached([opener, target])
+    emit_json({"ok": ok, "path": target, "command": opener, "pid": pid, "error": err})
+    return 0 if ok else 1
+
+
+def cmd_open_terminal(args: argparse.Namespace) -> int:
+    target = os.path.normpath(os.path.expanduser(args.path))
+    if os.path.isfile(target):
+        target = os.path.dirname(target)
+    override = os.environ.get("PALE_FLINT_FILES_TERMINAL_CMD")
+    if override:
+        cmd = [override, "-D", target]
+    elif shutil.which("footclient"):
+        cmd = ["footclient", "-D", target]
+    elif shutil.which("foot"):
+        cmd = ["foot", "-D", target]
+    else:
+        cmd = ["foot", "-D", target]
+    ok, pid, err = spawn_detached(cmd)
+    emit_json({"ok": ok, "path": target, "command": cmd[0], "pid": pid, "error": err})
+    return 0 if ok else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--home", default=argparse.SUPPRESS, help="Override home directory")
+    common.add_argument("--trash-dir", default=argparse.SUPPRESS, help="Override FreeDesktop Trash directory")
+    common.add_argument("--ssh-config", default=argparse.SUPPRESS, help="Override ~/.ssh/config path")
+    common.add_argument("--udisks-cmd", default=argparse.SUPPRESS, help="Override udisksctl command")
+    common.add_argument("--mounts-file", default=argparse.SUPPRESS, help="Override /proc/mounts path")
+
+    parser = argparse.ArgumentParser(
+        prog="files-fs",
+        description="Local filesystem, Trash, mounts, search, preview, checksum & SSH host helper",
+        parents=[common],
+    )
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("places", parents=[common], help="List XDG places, Trash summary, and mounts")
+
+    p_list = sub.add_parser("list", parents=[common], help="List directory or trash:///")
+    p_list.add_argument("--path", required=True)
+    p_list.add_argument("--show-hidden", action="store_true")
+
+    p_stat = sub.add_parser("stat", parents=[common], help="Detailed stat for a path")
+    p_stat.add_argument("--path", required=True)
+
+    p_prev = sub.add_parser("preview", parents=[common], help="Safe text/image preview")
+    p_prev.add_argument("--path", required=True)
+    p_prev.add_argument("--max-bytes", type=int, default=16384)
+
+    p_sha = sub.add_parser("sha256", parents=[common], help="Stream SHA-256 of a file")
+    p_sha.add_argument("--path", required=True)
+
+    p_mkdir = sub.add_parser("mkdir", parents=[common], help="Create directory")
+    p_mkdir.add_argument("--path", required=True)
+    p_mkdir.add_argument("--parents", action="store_true")
+
+    p_touch = sub.add_parser("touch", parents=[common], help="Create empty file or update mtime")
+    p_touch.add_argument("--path", required=True)
+
+    p_ren = sub.add_parser("rename", parents=[common], help="Rename file or directory safely")
+    p_ren.add_argument("--src", required=True)
+    p_ren.add_argument("--name", required=True)
+
+    for op_name in ("copy", "move"):
+        p_op = sub.add_parser(op_name, parents=[common], help=f"{op_name.capitalize()} files/directories")
+        p_op.add_argument("--src", action="append", required=True)
+        p_op.add_argument("--dst", required=True)
+        p_op.add_argument("--conflict", choices=("ask", "overwrite", "skip", "rename"), default="ask")
+
+    p_trash = sub.add_parser("trash", parents=[common], help="Move paths to FreeDesktop Trash")
+    p_trash.add_argument("--path", action="append", required=True)
+
+    p_rest = sub.add_parser("restore", parents=[common], help="Restore entries from Trash")
+    p_rest.add_argument("--name", action="append", required=True)
+
+    sub.add_parser("empty-trash", parents=[common], help="Empty FreeDesktop Trash")
+
+    p_del = sub.add_parser("delete-permanent", parents=[common], help="Permanently delete paths")
+    p_del.add_argument("--path", action="append", required=True)
+    p_del.add_argument("--confirm-token", required=True)
+
+    p_search = sub.add_parser("search", parents=[common], help="Bounded fast search")
+    p_search.add_argument("--root", required=True)
+    p_search.add_argument("--query", default="")
+    p_search.add_argument("--recursive", action="store_true")
+    p_search.add_argument("--kind", choices=("all", "folder", "archive", "image", "video", "audio", "code", "doc", "file"), default="all")
+    p_search.add_argument("--show-hidden", action="store_true")
+    p_search.add_argument("--max-results", type=int, default=200)
+    p_search.add_argument("--max-depth", type=int, default=12)
+
+    p_eject = sub.add_parser("eject", parents=[common], help="Unmount and power off removable device")
+    p_eject.add_argument("--device", required=True)
+
+    sub.add_parser("ssh-hosts", parents=[common], help="Discover non-wildcard hosts from ~/.ssh/config")
+
+    p_xdg = sub.add_parser("open-xdg", parents=[common], help="Open path with xdg-open")
+    p_xdg.add_argument("--path", required=True)
+
+    p_term = sub.add_parser("open-terminal", parents=[common], help="Open terminal in directory")
+    p_term.add_argument("--path", required=True)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    dispatch = {
+        "places": cmd_places,
+        "list": cmd_list,
+        "stat": cmd_stat,
+        "preview": cmd_preview,
+        "sha256": cmd_sha256,
+        "mkdir": cmd_mkdir,
+        "touch": cmd_touch,
+        "rename": cmd_rename,
+        "copy": lambda a: cmd_copy_or_move(a, "copy"),
+        "move": lambda a: cmd_copy_or_move(a, "move"),
+        "trash": cmd_trash,
+        "restore": cmd_restore,
+        "empty-trash": cmd_empty_trash,
+        "delete-permanent": cmd_delete_permanent,
+        "search": cmd_search,
+        "eject": cmd_eject,
+        "ssh-hosts": cmd_ssh_hosts,
+        "open-xdg": cmd_open_xdg,
+        "open-terminal": cmd_open_terminal,
+    }
+    return dispatch[args.cmd](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

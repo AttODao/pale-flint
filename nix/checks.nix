@@ -3677,4 +3677,47 @@ in
 
         touch "$out"
       '';
+
+  wave-f1-files-core =
+    pkgs.runCommand "pale-flint-wave-f1-files-core"
+      {
+        nativeBuildInputs = [
+          pkgs.python3
+          pkgs._7zz
+          pkgs.libarchive
+          pkgs.zstd
+          pkgs.gnutar
+          pkgs.gzip
+          pkgs.xz
+          pkgs.bzip2
+          pkgs.gnugrep
+          pkgs.coreutils
+        ];
+      }
+      ''
+        set -euo pipefail
+
+        # 1. Helpers are executable and pass py_compile.
+        test -x "${self}/helpers/files-fs"
+        test -x "${self}/helpers/files-archive"
+        python3 - "${self}/helpers/files-fs" "$TMPDIR/files-fs.pyc" "${self}/helpers/files-archive" "$TMPDIR/files-archive.pyc" <<'PY'
+        import py_compile, sys
+        py_compile.compile(sys.argv[1], cfile=sys.argv[2], doraise=True)
+        py_compile.compile(sys.argv[3], cfile=sys.argv[4], doraise=True)
+        PY
+
+        # 2. Pure JS model is registered in qmldir and has zero Quickshell/QtQuick imports or Array.isArray.
+        grep -q '^FilesAppModel 1\.0 FilesAppModel\.js$' "${self}/shell/core/qmldir"
+        if grep -qE 'import Quickshell|import QtQuick|Array\.isArray\(' "${self}/shell/core/FilesAppModel.js"; then
+          echo "ERROR: FilesAppModel.js must remain pure JS without Quickshell/QtQuick imports or Array.isArray" >&2
+          exit 1
+        fi
+
+        # 3. Run Python sandbox unit & adversarial security test suite (with 7zz required).
+        export PYTHONDONTWRITEBYTECODE=1
+        export PALE_FLINT_REQUIRE_7ZZ=1
+        python3 "${self}/tests/python/test_files_fs_archive.py" -v
+
+        touch "$out"
+      '';
 }
