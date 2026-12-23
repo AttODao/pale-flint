@@ -136,7 +136,7 @@ Usage:
   pale-flint-ctl dock <peek|show|hide|toggle>
   pale-flint-ctl bar <peek|hide|toggle>
   pale-flint-ctl home show
-  pale-flint-ctl session <lock|menu>
+  pale-flint-ctl session <lock|logout|menu>
   pale-flint-ctl monitors <on|off|toggle>
   pale-flint-ctl audio <up|down|mute|mic-mute>
   pale-flint-ctl brightness <up|down>

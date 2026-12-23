@@ -182,7 +182,7 @@ TestCase {
         const hyprSrc = _readRelativeFile("../../shell/compositor/HyprlandAdapter.qml");
         const refreshIdx = hyprSrc.indexOf("function _refreshToplevels()");
         verify(refreshIdx >= 0, "HyprlandAdapter must define _refreshToplevels()");
-        const refreshBlock = hyprSrc.slice(refreshIdx, refreshIdx + 400);
+        const refreshBlock = hyprSrc.slice(refreshIdx, refreshIdx + 700);
         verify(refreshBlock.indexOf("Hyprland.refreshMonitors") >= 0,
                "HyprlandAdapter._refreshToplevels must refresh monitors when available");
         verify(refreshBlock.indexOf("Hyprland.refreshWorkspaces") >= 0,
@@ -1417,5 +1417,97 @@ TestCase {
         const ccSrc = _readRelativeFile("../../shell/surfaces/ControlCenter.qml");
         verify(ccSrc.indexOf("objectName: \"ccOpenSysmonBtn\"") >= 0 && ccSrc.indexOf("signal sysmonRequested()") >= 0,
                "ControlCenter.qml must expose System Monitor launch button in system tab");
+    }
+
+    function test_hyprlandStartupJStatusRaceAndUnlockRefresh() {
+        const hyprSrc = _readRelativeFile("../../shell/compositor/HyprlandAdapter.qml");
+        verify(hyprSrc.length > 0, "Failed to read shell/compositor/HyprlandAdapter.qml");
+
+        const onCompMatch = hyprSrc.match(/Component\.onCompleted:\s*\{([^}]*)\}/);
+        verify(onCompMatch !== null, "HyprlandAdapter.qml must define Component.onCompleted");
+        verify(onCompMatch[1].indexOf("_refreshToplevels") < 0,
+               "HyprlandAdapter.qml must NOT call _refreshToplevels() synchronously in Component.onCompleted (races Quickshell 0.3.2 j/status)");
+        verify(onCompMatch[1].indexOf("_probeCompositorCapabilities()") >= 0,
+               "HyprlandAdapter.qml Component.onCompleted must preserve _probeCompositorCapabilities()");
+        verify(onCompMatch[1].indexOf("_diffToplevels()") >= 0,
+               "HyprlandAdapter.qml Component.onCompleted must preserve _diffToplevels()");
+
+        verify(hyprSrc.indexOf("property bool _hyprlandReady: false") >= 0,
+               "HyprlandAdapter.qml must track _hyprlandReady");
+        verify(hyprSrc.indexOf("property bool _pendingRefresh: false") >= 0,
+               "HyprlandAdapter.qml must track _pendingRefresh");
+        verify(hyprSrc.indexOf("id: _startupReadyTimer") >= 0,
+               "HyprlandAdapter.qml must define _startupReadyTimer fallback");
+        verify(hyprSrc.indexOf("function _markHyprlandReady()") >= 0,
+               "HyprlandAdapter.qml must define _markHyprlandReady()");
+        verify(hyprSrc.indexOf("function onFocusedWorkspaceChanged()") >= 0,
+               "HyprlandAdapter.qml must react to onFocusedWorkspaceChanged");
+        verify(hyprSrc.indexOf("function onFocusedMonitorChanged()") >= 0,
+               "HyprlandAdapter.qml must react to onFocusedMonitorChanged");
+        verify(hyprSrc.indexOf("function refreshState()") >= 0,
+               "HyprlandAdapter.qml must expose public refreshState()");
+
+        const refStart = hyprSrc.indexOf("function _refreshToplevels()");
+        const refEnd = hyprSrc.indexOf("function refreshState()", refStart);
+        verify(refStart >= 0 && refEnd > refStart, "HyprlandAdapter.qml must define _refreshToplevels()");
+        const refBlock = hyprSrc.slice(refStart, refEnd);
+        verify(refBlock.indexOf("if (!root._hyprlandReady)") >= 0
+               && refBlock.indexOf("root._pendingRefresh = true;") >= 0,
+               "HyprlandAdapter.qml _refreshToplevels() must defer refresh when !_hyprlandReady");
+        verify(refBlock.indexOf("if (!root._hyprlandReady)") < refBlock.indexOf("Hyprland.refreshToplevels()"),
+               "HyprlandAdapter.qml must guard Hyprland.refresh*() with _hyprlandReady");
+
+        const compSrc = _readRelativeFile("../../shell/compositor/CompositorAdapter.qml");
+        verify(compSrc.indexOf("function refreshState()") >= 0 && compSrc.indexOf("impl.refreshState()") >= 0,
+               "CompositorAdapter.qml must forward refreshState()");
+
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        const lockRelMatch = shellSrc.match(/onLockReleased:\s*\{([^}]*)\}/);
+        verify(lockRelMatch !== null, "shell.qml must define LockScreen.onLockReleased");
+        verify(lockRelMatch[1].indexOf("CompositorAdapter.refreshState()") >= 0,
+               "shell.qml LockScreen.onLockReleased must call CompositorAdapter.refreshState()");
+    }
+
+    function test_sessionMenuLogoutAndIpcWiring() {
+        const sessionSrc = _readRelativeFile("../../shell/surfaces/SessionMenu.qml");
+        verify(sessionSrc.length > 0, "Failed to read shell/surfaces/SessionMenu.qml");
+        verify(sessionSrc.indexOf("signal sessionLogoutRequested()") >= 0,
+               "SessionMenu.qml must declare sessionLogoutRequested()");
+        verify(sessionSrc.indexOf("objectName: \"sessionLogoutBtn\"") >= 0,
+               "SessionMenu.qml must define sessionLogoutBtn");
+        verify(sessionSrc.indexOf("confirmAction === \"logout\" ? \"dangerConfirm\" : \"danger\"") >= 0,
+               "SessionMenu.qml logoutBtn must use 2-step dangerConfirm variant");
+        verify(sessionSrc.indexOf("function _requestConfirmedLogout()") >= 0
+               && sessionSrc.indexOf("root.sessionLogoutRequested()") >= 0,
+               "SessionMenu.qml must confirm logout before emitting sessionLogoutRequested()");
+        verify(sessionSrc.indexOf("KeyNavigation.right: logoutBtn") >= 0
+               && sessionSrc.indexOf("KeyNavigation.left: suspendBtn") >= 0
+               && sessionSrc.indexOf("KeyNavigation.right: rebootBtn") >= 0
+               && sessionSrc.indexOf("KeyNavigation.left: logoutBtn") >= 0,
+               "SessionMenu.qml must wire circular KeyNavigation across all 5 buttons");
+
+        const ipcSrc = _readRelativeFile("../../shell/core/IpcRouter.qml");
+        verify(ipcSrc.indexOf("act === \"logout\"") >= 0
+               && ipcSrc.indexOf("root.sessionActionRequested(\"logout\")") >= 0,
+               "IpcRouter.qml must dispatch session logout");
+        verify(ipcSrc.indexOf("function sessionLogout()") >= 0,
+               "IpcRouter.qml must expose sessionLogout()");
+        verify(ipcSrc.indexOf("function logout(): void") >= 0,
+               "IpcRouter.qml session IpcHandler must expose logout()");
+
+        const ctlSrc = _readRelativeFile("../../bin/pale-flint-ctl");
+        verify(ctlSrc.indexOf("pale-flint-ctl session <lock|logout|menu>") >= 0,
+               "bin/pale-flint-ctl usage must document session logout");
+
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        verify(shellSrc.indexOf("id: sessionLogoutProc") >= 0,
+               "shell.qml must define sessionLogoutProc");
+        verify(shellSrc.indexOf("onSessionLogoutRequested: ipcRouter.sessionLogout()") >= 0,
+               "shell.qml must wire SessionMenu.onSessionLogoutRequested to ipcRouter.sessionLogout()");
+        verify(shellSrc.indexOf("action === \"logout\"") >= 0
+               && shellSrc.indexOf("exec uwsm stop") >= 0
+               && shellSrc.indexOf("hl.dsp.exit()") >= 0
+               && shellSrc.indexOf("loginctl terminate-session") >= 0,
+               "shell.qml must execute uwsm stop with hyprctl and loginctl fallbacks on session logout");
     }
 }

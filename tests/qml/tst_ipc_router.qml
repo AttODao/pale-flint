@@ -137,11 +137,15 @@ Item {
             compare(noteSpy.signalArguments[0][1], "hello world");
 
             verify(router.dispatch("session", "lock", []));
+            verify(router.dispatch("session", "logout", []));
             verify(router.dispatch("session", "menu", []));
             verify(router.dispatch("session", "other", []));
-            compare(sessionActionSpy.count, 2);
+            router.sessionLogout();
+            compare(sessionActionSpy.count, 4);
             compare(sessionActionSpy.signalArguments[0][0], "lock");
-            compare(sessionActionSpy.signalArguments[1][0], "menu");
+            compare(sessionActionSpy.signalArguments[1][0], "logout");
+            compare(sessionActionSpy.signalArguments[2][0], "menu");
+            compare(sessionActionSpy.signalArguments[3][0], "logout");
             compare(panelToggleSpy.count, 1);
             compare(panelToggleSpy.signalArguments[0][0], "session");
 

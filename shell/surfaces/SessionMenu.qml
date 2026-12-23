@@ -5,12 +5,13 @@ import "../core"
 import "../core/Strings.js" as Strings
 import "../components"
 
-// Centered Architectural Mineral 4-action power/session modal: Lock / Suspend / Reboot / Poweroff.
-// dangerOxide is reserved for destructive/power actions (Reboot, Poweroff).
+// Centered Architectural Mineral 5-action power/session modal: Lock / Suspend / Logout / Reboot / Poweroff.
+// dangerOxide is reserved for destructive/power actions (Logout, Reboot, Poweroff).
 OverlayPanelWindow {
     id: root
 
     signal sessionLockRequested()
+    signal sessionLogoutRequested()
 
     property string confirmAction: ""
 
@@ -30,6 +31,18 @@ OverlayPanelWindow {
         } else {
             confirmAction = "";
             confirmTimer.stop();
+        }
+    }
+
+    function _requestConfirmedLogout() {
+        if (confirmAction === "logout") {
+            confirmAction = "";
+            confirmTimer.stop();
+            root.close();
+            root.sessionLogoutRequested();
+        } else {
+            confirmAction = "logout";
+            confirmTimer.restart();
         }
     }
 
@@ -122,13 +135,39 @@ OverlayPanelWindow {
                     buttonSize: Profile.isTablet ? 64 : 56
                     accessibleLabel: Strings.t("powerSuspend", Config.locale)
                     KeyNavigation.left: lockBtn
-                    KeyNavigation.right: rebootBtn
+                    KeyNavigation.right: logoutBtn
                     onClicked: root._runSystemctl("suspend")
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: Strings.t("powerSuspend", Config.locale)
                     color: Theme.chalkText
+                    font.family: Theme.fontSans
+                    font.pixelSize: Theme.px(10)
+                    font.weight: Font.Medium
+                }
+            }
+
+            Column {
+                spacing: 4
+                IconButton {
+                    id: logoutBtn
+                    objectName: "sessionLogoutBtn"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    iconText: "󰍃"
+                    variant: root.confirmAction === "logout" ? "dangerConfirm" : "danger"
+                    confirmLabel: Strings.t("sessionLogout", Config.locale)
+                    radius: Theme.chamferSm
+                    buttonSize: Profile.isTablet ? 64 : 56
+                    accessibleLabel: root.confirmAction === "logout" ? Strings.t("sessionLogoutConfirm", Config.locale) : Strings.t("sessionLogout", Config.locale)
+                    KeyNavigation.left: suspendBtn
+                    KeyNavigation.right: rebootBtn
+                    onClicked: root._requestConfirmedLogout()
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: Strings.t("sessionLogout", Config.locale)
+                    color: Theme.dangerOxide
                     font.family: Theme.fontSans
                     font.pixelSize: Theme.px(10)
                     font.weight: Font.Medium
@@ -147,7 +186,7 @@ OverlayPanelWindow {
                     radius: Theme.chamferSm
                     buttonSize: Profile.isTablet ? 64 : 56
                     accessibleLabel: root.confirmAction === "reboot" ? Strings.t("powerRebootConfirm", Config.locale) : Strings.t("powerReboot", Config.locale)
-                    KeyNavigation.left: suspendBtn
+                    KeyNavigation.left: logoutBtn
                     KeyNavigation.right: poweroffBtn
                     onClicked: root._requestConfirmedSystemctl("reboot")
                 }

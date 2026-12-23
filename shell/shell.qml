@@ -269,6 +269,10 @@ ShellRoot {
         id: notifyChimeProc
     }
 
+    Process {
+        id: sessionLogoutProc
+    }
+
     FutabaSync {
         id: futabaSync
         futabaDetected: CompositorAdapter.futabaLoaded
@@ -847,6 +851,19 @@ ShellRoot {
             if (action === "lock") {
                 root.closeAllOverlays("");
                 lockScreen.lock();
+            } else if (action === "logout") {
+                root.closeAllOverlays("");
+                sessionLogoutProc.command = [
+                    "sh", "-c",
+                    "if command -v uwsm >/dev/null 2>&1 && uwsm check is-active >/dev/null 2>&1; then " +
+                    "exec uwsm stop; " +
+                    "elif [ -n \"${HYPRLAND_INSTANCE_SIGNATURE:-}\" ] && command -v hyprctl >/dev/null 2>&1; then " +
+                    "hyprctl eval 'hl.dsp.exit()' >/dev/null 2>&1 || hyprctl dispatch exit >/dev/null 2>&1 || true; " +
+                    "elif [ -n \"${XDG_SESSION_ID:-}\" ] && command -v loginctl >/dev/null 2>&1; then " +
+                    "exec loginctl terminate-session \"$XDG_SESSION_ID\"; " +
+                    "fi"
+                ];
+                sessionLogoutProc.running = true;
             } else if (action === "menu") {
                 if (lockScreen.locked) {
                     lockScreen.togglePowerMenu();
@@ -1499,6 +1516,7 @@ ShellRoot {
     SessionMenu {
         id: sessionMenu
         onSessionLockRequested: ipcRouter.sessionLock()
+        onSessionLogoutRequested: ipcRouter.sessionLogout()
     }
 
     // ==================== WAVE 3 PANELS & SWITCHERS ====================
@@ -1691,6 +1709,7 @@ ShellRoot {
         onLockReleased: {
             root.dpmsOff = false;
             idleSvc.cancelDarkResumeSafety();
+            CompositorAdapter.refreshState();
         }
         onUserInteracted: {
             if (idleSvc.notificationPeekActive) {

@@ -56,6 +56,10 @@ TestCase {
         compare(Strings.t("cancel", "en"), "Cancel");
         compare(Strings.t("cancel", "ja"), "キャンセル");
         compare(Strings.t("cancel", "fr"), "Cancel");
+        compare(Strings.t("sessionLogout", "en"), "Log Out");
+        compare(Strings.t("sessionLogoutConfirm", "en"), "Confirm log out");
+        compare(Strings.t("sessionLogout", "ja"), "ログアウト");
+        compare(Strings.t("sessionLogoutConfirm", "ja"), "ログアウトを確定");
         compare(Strings.t("nonexistent.key.xyz", "ja"), "nonexistent.key.xyz");
         compare(Strings.t("settingsOverridesOnlyLabel", "en", { count: 3 }), "Overrides only (3)");
         compare(Strings.t("settingsOverridesOnlyLabel", "ja", { count: 3 }), "変更済みのみ (3)");

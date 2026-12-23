@@ -118,6 +118,8 @@ Scope {
             if (t === "session") {
                 if (act === "lock") {
                     root.sessionActionRequested("lock");
+                } else if (act === "logout") {
+                    root.sessionActionRequested("logout");
                 } else if (act === "menu") {
                     root.sessionActionRequested("menu");
                 } else {
@@ -289,6 +291,7 @@ Scope {
     // Convenience methods so internal surfaces can invoke the same IPC contract.
     function homeShow() { root.dispatch("home", "show", []); }
     function sessionLock() { root.dispatch("session", "lock", []); }
+    function sessionLogout() { root.dispatch("session", "logout", []); }
     function dockAction(action) { root.dispatch("dock", action, []); }
     function barAction(action) { root.dispatch("bar", action, []); }
     function panelToggle(name) { root.dispatch("panel", "toggle", [name]); }
@@ -349,6 +352,7 @@ Scope {
     IpcHandler {
         target: "session"
         function lock(): void { root.dispatch("session", "lock", []); }
+        function logout(): void { root.dispatch("session", "logout", []); }
         function menu(): void { root.dispatch("session", "menu", []); }
     }
 

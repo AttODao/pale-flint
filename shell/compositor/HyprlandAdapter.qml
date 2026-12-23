@@ -58,6 +58,8 @@ Scope {
     signal futabaSplitChanged(bool split)
 
     property int _revision: 0
+    property bool _hyprlandReady: false
+    property bool _pendingRefresh: false
     property bool _hasFocusedWindow: true
     property var _knownAddresses: ({})
     property var _closedAddresses: ({})
@@ -100,16 +102,36 @@ Scope {
         onTriggered: root._refreshToplevels()
     }
 
+    Timer {
+        id: _startupReadyTimer
+        interval: 800
+        running: !root._hyprlandReady
+        repeat: false
+        onTriggered: root._markHyprlandReady()
+    }
+
     onToplevelsChanged: _diffToplevels()
 
     Component.onCompleted: {
         _probeCompositorCapabilities();
-        _refreshToplevels();
         _diffToplevels();
     }
 
     Connections {
         target: Hyprland
+        ignoreUnknownSignals: true
+        function onFocusedWorkspaceChanged() {
+            if (Hyprland.focusedWorkspace || Hyprland.focusedMonitor) {
+                root._markHyprlandReady();
+            }
+            root._revision++;
+        }
+        function onFocusedMonitorChanged() {
+            if (Hyprland.focusedWorkspace || Hyprland.focusedMonitor) {
+                root._markHyprlandReady();
+            }
+            root._revision++;
+        }
         function onRawEvent(event) {
             const evName = (event && event.name) ? String(event.name) : "";
             if (evName === "activewindowv2") {
@@ -252,7 +274,36 @@ Scope {
         }
     }
 
+    function _markHyprlandReady() {
+        if (root._hyprlandReady) return;
+        root._hyprlandReady = true;
+        _startupReadyTimer.stop();
+        root._revision++;
+        if (root._pendingRefresh) {
+            root._pendingRefresh = false;
+            root._refreshToplevels();
+        }
+    }
+
+    function _hasInitialHyprlandState() {
+        return !!(
+            Hyprland.focusedWorkspace
+            || Hyprland.focusedMonitor
+            || (Hyprland.monitors && Hyprland.monitors.values && Hyprland.monitors.values.length > 0)
+            || (Hyprland.workspaces && Hyprland.workspaces.values && Hyprland.workspaces.values.length > 0)
+        );
+    }
+
     function _refreshToplevels() {
+        if (!root._hyprlandReady) {
+            if (_hasInitialHyprlandState()) {
+                root._hyprlandReady = true;
+                _startupReadyTimer.stop();
+            } else {
+                root._pendingRefresh = true;
+                return;
+            }
+        }
         if (typeof Hyprland.refreshToplevels === "function") {
             Hyprland.refreshToplevels();
         }
@@ -263,6 +314,10 @@ Scope {
             Hyprland.refreshWorkspaces();
         }
         _refreshBumpTimer.restart();
+    }
+
+    function refreshState() {
+        _refreshToplevels();
     }
 
     function _diffToplevels() {

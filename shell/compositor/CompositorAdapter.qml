@@ -177,5 +177,6 @@ QtObject {
     function oskCommand(action) { if (impl) impl.oskCommand(action); }
     function setFutabaAutoShow(enabled) { if (impl && impl.setFutabaAutoShow) impl.setFutabaAutoShow(!!enabled); }
     function setTabletGaplessStyle(gapless) { if (impl && impl.setTabletGaplessStyle) impl.setTabletGaplessStyle(!!gapless); }
+    function refreshState() { if (impl && impl.refreshState) impl.refreshState(); }
     function execApp(command) { if (impl) impl.execApp(command); }
 }
