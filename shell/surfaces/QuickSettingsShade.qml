@@ -37,6 +37,32 @@ OverlayPanelWindow {
     property bool mixerExpanded: false
     property string activeSubView: "" // "" | "wifi" | "bluetooth" | "audio" | "tailscale"
     property real _swipeStartX: 0
+    readonly property bool wifiDrawerScanning: root.active && root.activeSubView === "wifi"
+    property var _trackedNetworkService: null
+
+    function _syncWifiScanning() {
+        if (root._trackedNetworkService && root._trackedNetworkService !== root.networkService
+                && typeof root._trackedNetworkService.stopScan === "function") {
+            root._trackedNetworkService.stopScan();
+        }
+        root._trackedNetworkService = root.networkService;
+        if (root.networkService && typeof root.networkService.setScanning === "function") {
+            root.networkService.setScanning(root.wifiDrawerScanning);
+        }
+    }
+
+    onWifiDrawerScanningChanged: _syncWifiScanning()
+    onNetworkServiceChanged: _syncWifiScanning()
+    Component.onCompleted: _syncWifiScanning()
+    Component.onDestruction: {
+        if (root._trackedNetworkService && typeof root._trackedNetworkService.stopScan === "function") {
+            root._trackedNetworkService.stopScan();
+        }
+        if (root.networkService && root.networkService !== root._trackedNetworkService
+                && typeof root.networkService.stopScan === "function") {
+            root.networkService.stopScan();
+        }
+    }
 
     signal switchToNotifications()
     signal tailscaleRequested()
@@ -72,7 +98,7 @@ OverlayPanelWindow {
             bluetoothService.stopDiscovery();
         }
         activeSubView = next;
-        if (next === "wifi" && networkService) {
+        if (next === "wifi" && root.active && networkService) {
             networkService.scan();
         } else if (next === "bluetooth" && bluetoothService) {
             bluetoothService.startDiscovery();

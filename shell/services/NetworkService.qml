@@ -17,21 +17,49 @@ Scope {
 
     property string connectingSsid: ""
     property bool scanning: false
+    property int scanLeaseMs: 25000
     property string lastError: ""
+    property var _trackedWifiDevice: null
     property var _nmcliWifiList: []
     property var _savedMap: ({})
     property bool _actionInFlight: false
     property string _lastAttemptSsid: ""
     property bool _lastAttemptHadPassword: false
 
+    Timer {
+        id: scanLeaseTimer
+        objectName: "scanLeaseTimer"
+        interval: Math.max(1, root.scanLeaseMs)
+        repeat: false
+        onTriggered: root.stopScan()
+    }
+
     Component.onCompleted: {
+        _trackedWifiDevice = wifiDevice;
+        if (wifiDevice) {
+            wifiDevice.scannerEnabled = false;
+        }
         refreshWifiList();
+    }
+
+    Component.onDestruction: {
+        stopScan();
     }
 
     onWifiEnabledChanged: {
         if (wifiEnabled) {
             refreshWifiList();
+        } else {
+            stopScan();
         }
+    }
+
+    onWifiDeviceChanged: {
+        if (_trackedWifiDevice && _trackedWifiDevice !== wifiDevice) {
+            _trackedWifiDevice.scannerEnabled = false;
+        }
+        _trackedWifiDevice = wifiDevice;
+        stopScan();
     }
 
     readonly property var devices: (Networking.devices && Networking.devices.values)
@@ -139,12 +167,36 @@ Scope {
         }
     }
 
+    function setScanning(active) {
+        if (active && wifiDevice && wifiEnabled) {
+            _trackedWifiDevice = wifiDevice;
+            wifiDevice.scannerEnabled = true;
+            scanLeaseTimer.restart();
+        } else {
+            stopScan();
+        }
+    }
+
+    function stopScan() {
+        scanLeaseTimer.stop();
+        if (wifiDevice) {
+            wifiDevice.scannerEnabled = false;
+        }
+        if (_trackedWifiDevice && _trackedWifiDevice !== wifiDevice) {
+            _trackedWifiDevice.scannerEnabled = false;
+        }
+        _trackedWifiDevice = wifiDevice;
+        scanning = false;
+    }
+
     function scan() {
         lastError = "";
-        scanning = true;
-        if (wifiDevice) {
-            wifiDevice.scannerEnabled = true;
+        if (!wifiEnabled) {
+            stopScan();
+            return;
         }
+        setScanning(true);
+        scanning = true;
         if (!_rescanProc.running) {
             _rescanProc.command = ["nmcli", "device", "wifi", "rescan"];
             _rescanProc.running = true;
