@@ -43,7 +43,7 @@ Item {
             anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
             compact: true; primary: true; glyphName: "plus"
             text: root._isSlide ? "" : Strings.t("clockCal.timers.newTimer", Config.locale)
-            onClicked: if (root.service && root.service.createTimer) root.service.createTimer("Timer", 300000, true)
+            onClicked: if (root.service && root.service.createTimer) root.service.createTimer(Strings.t("clockCal.timers.defaultLabel", Config.locale), 300000, true)
         }
     }
 
@@ -72,8 +72,8 @@ Item {
                         delegate: MineralButton {
                             required property int modelData
                             compact: true; mono: true
-                            text: "+" + String(modelData) + (Config.locale === "ja" ? "分" : "m")
-                            onClicked: if (root.service && root.service.createTimer) root.service.createTimer(modelData + "m", modelData * 60000, true)
+                            text: "+" + Strings.t("clockCal.timers.minutesShort", Config.locale, { min: modelData })
+                            onClicked: if (root.service && root.service.createTimer) root.service.createTimer(Strings.t("clockCal.timers.minutesShort", Config.locale, { min: modelData }), modelData * 60000, true)
                         }
                     }
                 }
@@ -86,7 +86,7 @@ Item {
                         readonly property bool isRinging: modelData.state === "ringing"
                         readonly property bool isRunning: modelData.state === "running"
                         readonly property real pct: Number(modelData.durationMs) > 0
-                            ? Math.max(0, Math.min(1, 1.0 - (Number(modelData.remainingMs) || 0) / Number(modelData.durationMs)))
+                            ? Math.max(0, Math.min(1, (Number(modelData.remainingMs) || 0) / Number(modelData.durationMs)))
                             : 0
 
                         width: mainCol.width
@@ -102,7 +102,7 @@ Item {
                                 width: parent.width
                                 Text {
                                     width: Math.max(60, parent.width - 110)
-                                    text: String(modelData.label || "Timer")
+                                    text: String(modelData.label || Strings.t("clockCal.timers.defaultLabel", Config.locale))
                                     color: isRinging ? Theme.dangerOxide : Theme.chalkText
                                     font.pixelSize: Theme.px(13); font.weight: Font.DemiBold; elide: Text.ElideRight; anchors.verticalCenter: parent.verticalCenter
                                 }
@@ -123,21 +123,30 @@ Item {
                             Row {
                                 width: parent.width; spacing: 6
                                 MineralButton {
+                                    objectName: "timerDismissBtn"
+                                    visible: isRinging
+                                    compact: true; danger: true
+                                    text: Strings.t("clockCal.alarms.dismiss", Config.locale)
+                                    onClicked: if (root.service && root.service.controlTimer) root.service.controlTimer(modelData.id, "dismiss")
+                                }
+                                MineralButton {
                                     compact: true; mono: true
                                     text: Strings.t("clockCal.timers.add60s", Config.locale)
                                     onClicked: if (root.service && root.service.controlTimer) root.service.controlTimer(modelData.id, "add60s")
                                 }
                                 MineralButton {
+                                    visible: !isRinging
                                     compact: true
                                     text: isRunning ? Strings.t("clockCal.timers.pause", Config.locale) : Strings.t("clockCal.timers.start", Config.locale)
                                     onClicked: if (root.service && root.service.controlTimer) root.service.controlTimer(modelData.id, isRunning ? "pause" : "start")
                                 }
                                 MineralButton {
+                                    visible: !isRinging
                                     compact: true
                                     text: Strings.t("clockCal.timers.reset", Config.locale)
                                     onClicked: if (root.service && root.service.controlTimer) root.service.controlTimer(modelData.id, "reset")
                                 }
-                                Item { width: Math.max(0, parent.width - 240); height: 1 }
+                                Item { width: Math.max(0, parent.width - 260); height: 1 }
                                 MineralButton {
                                     compact: true; glyphName: "trash"
                                     onClicked: if (root.service && root.service.deleteTimer) root.service.deleteTimer(modelData.id)
@@ -216,10 +225,23 @@ Item {
             }
 
             TextField {
+                id: taskField
+                objectName: "focusTaskField"
                 width: parent.width; height: 34
                 placeholderText: Strings.t("clockCal.focus.taskPlaceholder", Config.locale)
-                text: String(root._focus.taskLabel || "")
+                placeholderTextColor: Qt.rgba(0.60, 0.64, 0.68, 0.78)
+                Component.onCompleted: text = String(root._focus.taskLabel || "")
+                Connections {
+                    target: root
+                    function on_FocusChanged() {
+                        if (!taskField.activeFocus) {
+                            const nextLabel = String(root._focus.taskLabel || "");
+                            if (taskField.text !== nextLabel) taskField.text = nextLabel;
+                        }
+                    }
+                }
                 onAccepted: if (root.service && root.service.configureFocus) root.service.configureFocus({ taskLabel: text })
+                onEditingFinished: if (root.service && root.service.configureFocus) root.service.configureFocus({ taskLabel: text })
                 color: Theme.chalkText; font.pixelSize: Theme.px(12)
                 background: Rectangle { color: Theme.flintWell; border.color: Theme.hairlineOuter; border.width: 1 }
             }
@@ -227,18 +249,26 @@ Item {
             Row {
                 width: parent.width; spacing: 6
                 MineralButton {
-                    width: Math.max(44, (parent.width - 12) / 2); compact: true
+                    width: Math.max(44, (parent.width - 6) / 2); compact: true
                     primary: root._focus.phase === "idle" || !!root._focus.paused
                     text: (root._focus.phase === "idle" || !!root._focus.paused)
                         ? Strings.t("clockCal.timers.start", Config.locale)
                         : Strings.t("clockCal.timers.pause", Config.locale)
-                    onClicked: if (root.service && root.service.controlFocus) root.service.controlFocus((root._focus.phase === "idle" || !!root._focus.paused) ? "start" : "pause", String(root._focus.taskLabel || ""))
+                    onClicked: if (root.service && root.service.controlFocus) root.service.controlFocus((root._focus.phase === "idle" || !!root._focus.paused) ? "start" : "pause", String(taskField.text || ""))
                 }
                 MineralButton {
-                    width: Math.max(44, (parent.width - 12) / 2); compact: true
+                    width: Math.max(44, (parent.width - 6) / 2); compact: true
                     text: Strings.t("clockCal.focus.skipPhase", Config.locale)
-                    onClicked: if (root.service && root.service.controlFocus) root.service.controlFocus("skipPhase", String(root._focus.taskLabel || ""))
+                    onClicked: if (root.service && root.service.controlFocus) root.service.controlFocus("skipPhase", String(taskField.text || ""))
                 }
+            }
+
+            MineralButton {
+                objectName: "focusStopBtn"
+                visible: root._focus.phase !== "idle"
+                width: parent.width; compact: true; danger: true
+                text: Strings.t("clockCal.focus.stop", Config.locale)
+                onClicked: if (root.service && root.service.controlFocus) root.service.controlFocus("stop", String(taskField.text || ""))
             }
 
             MineralButton {

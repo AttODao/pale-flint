@@ -421,15 +421,18 @@ function formatOffsetLabel(offsetMin) {
 
 // Computes live or scrubbed times across world cities relative to localTz (default Asia/Tokyo).
 // scrubOffsetMin shifts baseUtcMs in 15-minute increments (0 when live).
-function computeCityTimes(cities, baseUtcMs, localTz, scrubOffsetMin) {
+// Optional localOffsetMinOverride honors daemon-supplied local offset when live.
+function computeCityTimes(cities, baseUtcMs, localTz, scrubOffsetMin, localOffsetMinOverride) {
     var list = ListUtil.toArray(cities);
     var baseMs = Number(baseUtcMs);
     if (!isFinite(baseMs)) baseMs = Date.now();
-    var refTz = String(localTz || "Asia/Tokyo");
+    var refTz = String(localTz || "Etc/UTC");
     var shiftMin = Math.round((Number(scrubOffsetMin) || 0) / 15) * 15;
     var effectiveMs = baseMs + shiftMin * 60000;
 
-    var localOff = tzOffsetMinutes(refTz, effectiveMs);
+    var localOff = (shiftMin === 0 && typeof localOffsetMinOverride === "number" && isFinite(localOffsetMinOverride))
+        ? localOffsetMinOverride
+        : tzOffsetMinutes(refTz, effectiveMs);
     var localShifted = new Date(effectiveMs + localOff * 60000);
     var localDayKey = formatDateKey(localShifted.getUTCFullYear(), localShifted.getUTCMonth() + 1, localShifted.getUTCDate());
     var localDayOrdinal = Math.floor(Date.UTC(localShifted.getUTCFullYear(), localShifted.getUTCMonth(), localShifted.getUTCDate()) / 86400000);
@@ -441,7 +444,7 @@ function computeCityTimes(cities, baseUtcMs, localTz, scrubOffsetMin) {
     for (var i = 0; i < list.length; i++) {
         var c = list[i] || {};
         var tz = String(c.tzid || "Etc/UTC");
-        var off = (typeof c.offsetMin === "number" && isFinite(c.offsetMin))
+        var off = (shiftMin === 0 && typeof c.offsetMin === "number" && isFinite(c.offsetMin))
             ? c.offsetMin
             : tzOffsetMinutes(tz, effectiveMs);
         var shifted = new Date(effectiveMs + off * 60000);
@@ -468,6 +471,8 @@ function computeCityTimes(cities, baseUtcMs, localTz, scrubOffsetMin) {
         out.push({
             id: String(c.id || tz),
             tzid: tz,
+            tzAbbr: String(c.tzAbbr || ""),
+            isDst: !!c.isDst,
             labelJa: String(c.labelJa || c.label || tz),
             labelEn: String(c.labelEn || c.label || tz),
             timeText: pad2(hh) + ":" + pad2(mm),

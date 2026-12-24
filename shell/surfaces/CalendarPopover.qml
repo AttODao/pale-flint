@@ -159,7 +159,7 @@ Item {
         }
         root.quickAddIsError = false;
         root.quickAddStatus = "";
-        const ok = root.clockCalendarService.quickAddEvent(raw, function(success, _data, err) {
+        root.clockCalendarService.quickAddEvent(raw, function(success, _data, err) {
             if (success) {
                 quickAddInput.text = "";
                 root.quickAddIsError = false;
@@ -169,9 +169,6 @@ Item {
                 root.quickAddStatus = String(err || "error");
             }
         });
-        if (ok) {
-            quickAddInput.text = "";
-        }
     }
 
     Keys.onLeftPressed: function(event) {

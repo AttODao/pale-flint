@@ -871,9 +871,14 @@ Scope {
                             Text {
                                 id: lockAlarmHudText
                                 anchors.centerIn: parent
-                                text: root.nextAlarm
-                                    ? ("󰀠 " + String(root.nextAlarm.time || "") + (root.nextAlarm.label ? (" " + String(root.nextAlarm.label)) : ""))
-                                    : ""
+                                text: {
+                                    if (!root.nextAlarm) return "";
+                                    const tStr = String(root.nextAlarm.time || "");
+                                    if (root.hideNotificationContent) {
+                                        return "󰀠 " + tStr + " " + Strings.t("clockCal.alarms.maskedLabel", Config.locale);
+                                    }
+                                    return "󰀠 " + tStr + (root.nextAlarm.label ? (" " + String(root.nextAlarm.label)) : "");
+                                }
                                 color: (root.nextAlarm && (root.nextAlarm.within30m || root.nextAlarm.snoozed))
                                     ? Theme.sparkAmber
                                     : Theme.chalkText
@@ -902,7 +907,7 @@ Scope {
                                 anchors.centerIn: parent
                                 text: {
                                     if (root.shortestTimer) {
-                                        return "TMR " + ClockCal.formatMMSS(Number(root.shortestTimer.remainingSec || 0) * 1000);
+                                        return Strings.t("clockCal.timers.shortBadge", Config.locale) + " " + ClockCal.formatMMSS(Number(root.shortestTimer.remainingSec || 0) * 1000);
                                     }
                                     if (root.focusActive && root.clockCalendarService) {
                                         return Strings.t("clockCal.focus.phaseWork", Config.locale) + " "
@@ -955,7 +960,7 @@ Scope {
                                         if (!root.nextCalendarEvent) return "";
                                         const tm = String(root.nextCalendarEvent.startTime || "");
                                         if (root.hideNotificationContent) {
-                                            return tm + (tm.length > 0 ? " " : "") + "予定あり";
+                                            return tm + (tm.length > 0 ? " " : "") + Strings.t("clockCal.cal.hasEventMasked", Config.locale);
                                         }
                                         return tm + (tm.length > 0 ? " " : "") + String(root.nextCalendarEvent.title || root.nextCalendarEvent.summary || "");
                                     }
@@ -1382,10 +1387,19 @@ Scope {
 
                                 Text {
                                     width: parent.width
-                                    text: lockPreAuthRingingBanner.isAlarm
-                                        ? (String(root.ringingAlarm.time || "")
-                                            + (root.ringingAlarm.label ? (" · " + String(root.ringingAlarm.label)) : ""))
-                                        : String((root.expiredTimer && root.expiredTimer.label) || Strings.t("clockCal.timers.title", Config.locale))
+                                    text: {
+                                        if (lockPreAuthRingingBanner.isAlarm) {
+                                            const tm = String(root.ringingAlarm.time || "");
+                                            if (root.hideNotificationContent) {
+                                                return tm + " · " + Strings.t("clockCal.alarms.maskedLabel", Config.locale);
+                                            }
+                                            return tm + (root.ringingAlarm.label ? (" · " + String(root.ringingAlarm.label)) : "");
+                                        }
+                                        if (root.hideNotificationContent) {
+                                            return Strings.t("clockCal.timers.maskedLabel", Config.locale);
+                                        }
+                                        return String((root.expiredTimer && root.expiredTimer.label) || Strings.t("clockCal.timers.title", Config.locale));
+                                    }
                                     color: Theme.chalkText
                                     font.family: Theme.fontMono
                                     font.pixelSize: Theme.px(18)

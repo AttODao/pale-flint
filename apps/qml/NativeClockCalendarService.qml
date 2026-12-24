@@ -5,20 +5,26 @@ import PaleFlint.Native 1.0
 import core 1.0
 
 // Out-of-process NDJSON bridge to pale-flintd clock.* & calendar.* RPCs.
-// Provides deterministic offline preview state when pale-flintd is unavailable (e.g. offscreen tests).
+// Offline preview fixtures are seeded ONLY when allowOfflinePreview is true
+// or PALE_FLINT_CLOCK_OFFLINE_PREVIEW=1 is set explicitly.
 QtObject {
     id: root
 
     property var daemonBridge: null
     property bool connected: !!(daemonBridge && daemonBridge.connected)
-    property bool offlinePreview: true
+    property bool allowOfflinePreview: false
+    property bool offlinePreview: false
+
+    property string localTz: ""
+    property bool hasLocalOffsetMin: false
+    property int localOffsetMin: 0
 
     property var capabilities: ({
         wakeFromSuspendSupported: false,
-        deviceProfile: "attopad",
-        onExternalPower: true,
-        chargingWakeLockEnabled: true,
-        sleepInhibitorActive: true
+        deviceProfile: "",
+        onExternalPower: false,
+        chargingWakeLockEnabled: false,
+        sleepInhibitorActive: false
     })
     property var alarms: []
     property var nextAlarm: null
@@ -54,19 +60,51 @@ QtObject {
     property var sources: []
     property var events: []
     property var conflicts: []
-    property string syncSummary: Strings.t("clockCal.sync.ok", Config.locale)
+    property string syncSummary: Strings.t("clockCal.sync.idle", Config.locale)
     property string lastError: ""
 
     property var _pendingCallbacks: ({})
     property var _pendingKinds: ({})
-    property real _rangeStartUtc: Math.floor(Date.UTC(2026, 11, 1, 0, 0, 0) / 1000) - 86400 * 7
-    property real _rangeEndUtc: Math.floor(Date.UTC(2027, 0, 31, 0, 0, 0) / 1000)
+    property real _lastTickUtcMs: 0
+    property real _rangeStartUtc: {
+        const now = new Date();
+        return Math.floor(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0) / 1000) - 86400 * 7;
+    }
+    property real _rangeEndUtc: {
+        const now = new Date();
+        return Math.floor(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0, 23, 59, 59) / 1000) + 86400 * 7;
+    }
+
+    function _shouldSeedPreview() {
+        if (allowOfflinePreview) return true;
+        if (typeof AppHost !== "undefined" && AppHost && typeof AppHost.env === "function") {
+            return AppHost.env("PALE_FLINT_CLOCK_OFFLINE_PREVIEW") === "1";
+        }
+        return false;
+    }
 
     Component.onCompleted: {
-        _seedOfflineDefaults();
+        if (!connected && _shouldSeedPreview()) {
+            _seedOfflineDefaults();
+        }
+    }
+
+    onAllowOfflinePreviewChanged: {
+        if (allowOfflinePreview && !connected && !offlinePreview && sources.length === 0 && alarms.length === 0 && events.length === 0) {
+            _seedOfflineDefaults();
+        }
     }
 
     function _seedOfflineDefaults() {
+        offlinePreview = true;
+        capabilities = {
+            wakeFromSuspendSupported: false,
+            deviceProfile: "attopad",
+            onExternalPower: true,
+            chargingWakeLockEnabled: true,
+            sleepInhibitorActive: true
+        };
+        syncSummary = Strings.t("clockCal.sync.ok", Config.locale);
         sources = [
             { id: "local-personal", kind: "local", name: "個人", colorToken: "sparkAmber", visible: true, readOnly: false },
             { id: "local-focus", kind: "local", name: "Focus", colorToken: "safeChalk", visible: true, readOnly: false },
@@ -105,7 +143,13 @@ QtObject {
         if (!data || typeof data !== "object") return;
         offlinePreview = false;
         if (data.capabilities) capabilities = data.capabilities;
-        if (data.nextAlarm !== undefined) nextAlarm = data.nextAlarm;
+        nextAlarm = (data.nextAlarm !== undefined && data.nextAlarm !== null) ? data.nextAlarm : null;
+        if (typeof data.localTz === "string" && data.localTz.length > 0) localTz = data.localTz;
+        if (typeof data.localOffsetMin === "number" && isFinite(data.localOffsetMin)) {
+            localOffsetMin = Math.round(data.localOffsetMin);
+            hasLocalOffsetMin = true;
+        }
+        if (data.worldCities) cities = data.worldCities;
         ringingAlarmId = String(data.ringingAlarmId || "");
         if (data.activeTimers) timers = data.activeTimers;
         if (data.focus) focus = data.focus;
@@ -153,8 +197,12 @@ QtObject {
         } else if (kind === "stopwatch" && data && data.stopwatch) {
             stopwatch = data.stopwatch;
         } else if (kind === "sync") {
-            syncSummary = Strings.t("clockCal.sync.ok", Config.locale);
-            fetchRange(_rangeStartUtc, _rangeEndUtc);
+            if (data && data.started === false) {
+                syncSummary = Strings.t("clockCal.sync.ok", Config.locale);
+                fetchRange(_rangeStartUtc, _rangeEndUtc);
+            } else {
+                syncSummary = Strings.t("clockCal.sync.syncing", Config.locale);
+            }
         } else if (kind === "refreshAfterMutation") {
             refreshAll();
         }
@@ -166,10 +214,18 @@ QtObject {
         if (evName === "clock.statusChanged") {
             _applyStatusSnapshot(data);
         } else if (evName === "clock.tick" && data) {
+            const tickNow = (typeof data.serverNowUtcMs === "number" && data.serverNowUtcMs > 0)
+                ? Number(data.serverNowUtcMs)
+                : Date.now();
+            const deltaMs = (_lastTickUtcMs > 0 && tickNow > _lastTickUtcMs)
+                ? Math.min(5000, tickNow - _lastTickUtcMs)
+                : 1000;
+            _lastTickUtcMs = tickNow;
             if (data.stopwatchElapsedMs !== undefined) {
                 stopwatch = Object.assign({}, stopwatch, {
                     elapsedMs: data.stopwatchElapsedMs,
-                    running: !!data.stopwatchRunning
+                    running: !!data.stopwatchRunning,
+                    startedWallMs: data.stopwatchStartedWallMs !== undefined ? data.stopwatchStartedWallMs : stopwatch.startedWallMs
                 });
             }
             if (data.focusRemainingMs !== undefined && data.focusRemainingMs >= 0) {
@@ -180,7 +236,29 @@ QtObject {
                 });
             }
             if (data.shortestTimerRemainingMs !== undefined && data.shortestTimerRemainingMs >= 0) {
-                _call("clock.getStatus", ({}), "status", null);
+                const shortestMs = Math.max(0, Number(data.shortestTimerRemainingMs));
+                const list = timers || [];
+                let shortestIdx = -1;
+                let shortestCur = 0;
+                const nextList = [];
+                for (let i = 0; i < list.length; i++) {
+                    const item = list[i] ? Object.assign({}, list[i]) : list[i];
+                    if (item && item.state === "running") {
+                        const rem = Math.max(0, Number(item.remainingMs || 0) - deltaMs);
+                        item.remainingMs = rem;
+                        if (shortestIdx < 0 || rem < shortestCur) {
+                            shortestIdx = i;
+                            shortestCur = rem;
+                        }
+                    }
+                    nextList.push(item);
+                }
+                if (shortestIdx >= 0) {
+                    nextList[shortestIdx].remainingMs = shortestMs;
+                    timers = nextList;
+                } else {
+                    _call("clock.getStatus", ({}), "status", null);
+                }
             }
         } else if (evName === "clock.focusPhaseChanged" && data) {
             focus = data;
@@ -195,8 +273,13 @@ QtObject {
             const st = String(data.state || "ok");
             if (st === "syncing") syncSummary = Strings.t("clockCal.sync.syncing", Config.locale);
             else if (st === "error") syncSummary = Strings.t("clockCal.sync.error", Config.locale);
-            else if (st === "conflict") syncSummary = Strings.t("clockCal.sync.conflict", Config.locale, { count: data.conflictCount || 1 });
-            else syncSummary = Strings.t("clockCal.sync.ok", Config.locale);
+            else if (st === "conflict") {
+                syncSummary = Strings.t("clockCal.sync.conflict", Config.locale, { count: data.conflictCount || 1 });
+                fetchRange(_rangeStartUtc, _rangeEndUtc);
+            } else {
+                syncSummary = Strings.t("clockCal.sync.ok", Config.locale);
+                fetchRange(_rangeStartUtc, _rangeEndUtc);
+            }
         }
     }
 
@@ -205,7 +288,10 @@ QtObject {
         function onConnectedChanged() {
             root.connected = !!(root.daemonBridge && root.daemonBridge.connected);
             if (root.connected) {
+                root.syncSummary = Strings.t("clockCal.sync.ok", Config.locale);
                 root.refreshAll();
+            } else {
+                root.syncSummary = Strings.t("clockCal.sync.idle", Config.locale);
             }
         }
         function onResponseReceived(id, ok, data, err) {
@@ -234,8 +320,8 @@ QtObject {
         _call("calendar.event.quickAdd", { input: String(input || ""), commit: false }, "", cb);
     }
 
-    function quickAddCommit(input) {
-        _call("calendar.event.quickAdd", { input: String(input || ""), commit: true }, "refreshAfterMutation", null);
+    function quickAddCommit(input, cb) {
+        _call("calendar.event.quickAdd", { input: String(input || ""), commit: true }, "refreshAfterMutation", cb || null);
     }
 
     function upsertEvent(ev, scope) {
@@ -259,16 +345,25 @@ QtObject {
         _call("calendar.source.setVisible", { id: String(id), visible: !!visible }, "refreshAfterMutation", null);
     }
 
-    function importIcs(path, targetSourceId) {
-        _call("calendar.ics.import", { path: String(path), targetSourceId: targetSourceId || "local-personal" }, "refreshAfterMutation", null);
+    function importIcs(path, targetSourceId, cb) {
+        _call("calendar.ics.import", { path: String(path), targetSourceId: targetSourceId || "local-personal" }, "refreshAfterMutation", cb || null);
     }
 
     function exportIcs(path, sourceId) {
         _call("calendar.ics.export", { path: String(path), sourceId: sourceId || "" }, "", null);
     }
 
-    function upsertAlarm(alarm) {
-        _call("clock.alarm.upsert", alarm, "refreshAfterMutation", null);
+    function upsertAlarm(alarm, cb) {
+        _call("clock.alarm.upsert", alarm, "refreshAfterMutation", cb || null);
+    }
+
+    function deleteAlarm(id, cb) {
+        _call("clock.alarm.delete", { id: String(id || "") }, "refreshAfterMutation", cb || null);
+    }
+
+    function fetchWorldOffsets(utcMs, cb) {
+        const params = (typeof utcMs === "number" && utcMs > 0) ? { utcMs: Math.floor(utcMs) } : ({});
+        _call("clock.world.offsets", params, "", cb || null);
     }
 
     function toggleAlarm(id, enabled) {

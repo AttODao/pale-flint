@@ -175,6 +175,20 @@ install: shaders
 		'Keywords=clock;world;alarm;timer;focus;pomodoro;stopwatch;standby;時計;アラーム;タイマー;集中;' \
 		> "$(DESTDIR)$(APPSDIR)/$(CLOCK_DESKTOP_ID).desktop"
 	chmod 0644 "$(DESTDIR)$(APPSDIR)/$(CLOCK_DESKTOP_ID).desktop"
+	printf '%s\n' \
+		'[Desktop Entry]' \
+		'Type=Application' \
+		'Name=Clock & Calendar' \
+		'Name[ja]=時計・カレンダー' \
+		'Comment=pale-flint Clock & Calendar' \
+		'Comment[ja]=pale-flint 時計・カレンダー' \
+		'Exec=pale-flint-ctl clock open' \
+		'Icon=cc.attodao.PaleFlint.ClockCalendar' \
+		'Terminal=false' \
+		'NoDisplay=true' \
+		'StartupWMClass=cc.attodao.PaleFlint.ClockCalendar' \
+		> "$(DESTDIR)$(APPSDIR)/cc.attodao.PaleFlint.ClockCalendar.desktop"
+	chmod 0644 "$(DESTDIR)$(APPSDIR)/cc.attodao.PaleFlint.ClockCalendar.desktop"
 	install -m 0644 LICENSE README.md "$(DESTDIR)$(DOCDIR)/"
 
 uninstall:
@@ -202,6 +216,7 @@ uninstall:
 		"$(DESTDIR)$(APPSDIR)/$(CALENDAR_DESKTOP_ID).desktop" \
 		"$(DESTDIR)$(ICONDIR)/$(CALENDAR_DESKTOP_ID).svg" \
 		"$(DESTDIR)$(APPSDIR)/$(CLOCK_DESKTOP_ID).desktop" \
+		"$(DESTDIR)$(APPSDIR)/cc.attodao.PaleFlint.ClockCalendar.desktop" \
 		"$(DESTDIR)$(ICONDIR)/$(CLOCK_DESKTOP_ID).svg" \
 		"$(DESTDIR)$(ICONDIR)/cc.attodao.PaleFlint.ClockCalendar.svg"
 	rm -rf "$(DESTDIR)$(PKGDATADIR)" "$(DESTDIR)$(DOCDIR)"

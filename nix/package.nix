@@ -584,6 +584,20 @@ stdenv.mkDerivation {
     Keywords=clock;world;alarm;timer;focus;pomodoro;stopwatch;standby;時計;アラーム;タイマー;集中;
     EOF
 
+    cat > "$out/share/applications/cc.attodao.PaleFlint.ClockCalendar.desktop" <<'EOF'
+    [Desktop Entry]
+    Type=Application
+    Name=Clock & Calendar
+    Name[ja]=時計・カレンダー
+    Comment=pale-flint Clock & Calendar
+    Comment[ja]=pale-flint 時計・カレンダー
+    Exec=pale-flint-ctl clock open
+    Icon=cc.attodao.PaleFlint.ClockCalendar
+    Terminal=false
+    NoDisplay=true
+    StartupWMClass=cc.attodao.PaleFlint.ClockCalendar
+    EOF
+
     "${python3}/bin/python3" - "$out/share/pale-flint/notify-chime.wav" <<'PY'
     import math
     import struct

@@ -119,6 +119,7 @@ QtObject {
         }
 
         const urgency = String((entry && entry.urgency) || "normal").toLowerCase();
+        const isPersistent = !!(entry && entry.expireTimeoutMs === 0 && urgency === "critical");
         const timeoutMs = (entry && typeof entry.expireTimeoutMs === "number" && entry.expireTimeoutMs > 0)
             ? entry.expireTimeoutMs
             : (urgency === "critical" ? 10000 : defaultTimeoutMs);
@@ -136,9 +137,10 @@ QtObject {
             urgency: urgency,
             actions: (entry && Array.isArray(entry.actions)) ? entry.actions : [],
             transient: !!(entry && entry.transient),
+            persistent: isPersistent,
             isAndroid: isAndroid,
             timestampMs: ts,
-            expiresAtMs: ts + timeoutMs,
+            expiresAtMs: isPersistent ? 0 : (ts + timeoutMs),
             read: false
         };
 
@@ -223,6 +225,7 @@ QtObject {
                 urgency: item.urgency,
                 actions: item.actions,
                 transient: item.transient,
+                persistent: !!item.persistent,
                 isAndroid: !!item.isAndroid,
                 timestampMs: item.timestampMs,
                 expiresAtMs: item.expiresAtMs,
@@ -242,7 +245,9 @@ QtObject {
                 const extended = [];
                 for (let k = 0; k < toasts.length; k++) {
                     const copy = Object.assign({}, toasts[k]);
-                    copy.expiresAtMs = copy.expiresAtMs + delta;
+                    if (!copy.persistent) {
+                        copy.expiresAtMs = copy.expiresAtMs + delta;
+                    }
                     extended.push(copy);
                 }
                 toasts = extended;
@@ -254,7 +259,7 @@ QtObject {
         const next = [];
         let changed = false;
         for (let i = 0; i < toasts.length; i++) {
-            if (toasts[i].expiresAtMs > ts) {
+            if (toasts[i].persistent || toasts[i].expiresAtMs > ts) {
                 next.push(toasts[i]);
             } else {
                 changed = true;

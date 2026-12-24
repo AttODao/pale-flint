@@ -16,8 +16,14 @@ Item {
 
     property var service: null
     property string layoutMode: "desktop"
-    property real baseUtcMs: Date.UTC(2026, 11, 24, 5, 35, 0)
+    property real baseUtcMs: Date.now()
+    property string localTz: ""
+    property bool hasLocalOffsetMin: false
+    property int localOffsetMin: -new Date().getTimezoneOffset()
     property int scrubOffsetMin: 0
+    property var _scrubCitiesOverride: null
+    property int _scrubLocalOffsetOverride: 0
+    property bool _hasScrubOverride: false
 
     signal scheduleAtTimeRequested(string startTime, string endTime)
 
@@ -28,12 +34,76 @@ Item {
     readonly property int _rightPaneW: root._isDesktop ? 320 : 0
     readonly property int _mainW: Math.max(120, root.width - root._rightPaneW)
 
-    readonly property var _rawCities: root.service ? ListUtil.toArray(root.service.cities) : []
-    readonly property var _cityTimes: ClockCal.computeCityTimes(root._rawCities, root.baseUtcMs, "Asia/Tokyo", root.scrubOffsetMin)
-    readonly property var _heroCity: root._cityTimes.length > 0
-        ? root._cityTimes[0]
-        : ({ labelJa: "東京", labelEn: "Tokyo", timeText: "14:35", hour: 14, minute: 35, offsetLabel: "UTC+9", dateKey: "2026-12-24", tone: "day", isWorkHours: true })
+    readonly property string _refTz: {
+        if (root.localTz && root.localTz.length > 0) return root.localTz;
+        if (root.service && root.service.localTz && String(root.service.localTz).length > 0) return String(root.service.localTz);
+        try {
+            const z = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            if (z) return String(z);
+        } catch (e) {
+            // Fallback below
+        }
+        return "Etc/UTC";
+    }
+    readonly property bool _useDaemonLocalOff: root._hasScrubOverride || root.hasLocalOffsetMin || !!(root.service && root.service.hasLocalOffsetMin)
+    readonly property int _effectiveLocalOffMin: {
+        if (root._hasScrubOverride) return root._scrubLocalOffsetOverride;
+        if (root.hasLocalOffsetMin) return root.localOffsetMin;
+        if (root.service && root.service.hasLocalOffsetMin) return Number(root.service.localOffsetMin);
+        return -new Date(root.baseUtcMs).getTimezoneOffset();
+    }
+    readonly property var _rawCities: (root.scrubOffsetMin !== 0 && root._scrubCitiesOverride)
+        ? ListUtil.toArray(root._scrubCitiesOverride)
+        : (root.service ? ListUtil.toArray(root.service.cities) : [])
+    readonly property var _cityTimes: ClockCal.computeCityTimes(
+        root._rawCities,
+        root.baseUtcMs,
+        root._refTz,
+        root.scrubOffsetMin,
+        root._useDaemonLocalOff ? root._effectiveLocalOffMin : undefined
+    )
+    readonly property var _heroCity: {
+        if (root._cityTimes.length > 0) return root._cityTimes[0];
+        const effMs = root.baseUtcMs + root.scrubOffsetMin * 60000;
+        const locOff = root._effectiveLocalOffMin;
+        const shifted = new Date(effMs + locOff * 60000);
+        const hh = shifted.getUTCHours();
+        const mm = shifted.getUTCMinutes();
+        const tone = (hh >= 8 && hh < 18) ? "day" : (((hh >= 6 && hh < 8) || (hh >= 18 && hh < 20)) ? "twilight" : "night");
+        return {
+            labelJa: Strings.t("clockCal.world.heroLocal", Config.locale),
+            labelEn: Strings.t("clockCal.world.heroLocal", Config.locale),
+            timeText: ClockCal.pad2(hh) + ":" + ClockCal.pad2(mm),
+            hour: hh,
+            minute: mm,
+            tzAbbr: "",
+            offsetLabel: ClockCal.formatOffsetLabel(locOff),
+            dateKey: ClockCal.formatDateKey(shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, shifted.getUTCDate()),
+            tone: tone,
+            isWorkHours: (hh >= 9 && hh < 18)
+        };
+    }
     readonly property int _secNow: Math.floor(root.baseUtcMs / 1000) % 60
+
+    onScrubOffsetMinChanged: {
+        if (root.scrubOffsetMin === 0) {
+            root._scrubCitiesOverride = null;
+            root._hasScrubOverride = false;
+            return;
+        }
+        if (root.service && root.service.connected && typeof root.service.fetchWorldOffsets === "function") {
+            const targetShift = root.scrubOffsetMin;
+            root.service.fetchWorldOffsets(root.baseUtcMs + targetShift * 60000, function(data, ok) {
+                if (ok && data && root.scrubOffsetMin === targetShift) {
+                    if (data.cities) root._scrubCitiesOverride = data.cities;
+                    if (typeof data.localOffsetMin === "number") {
+                        root._scrubLocalOffsetOverride = Math.round(data.localOffsetMin);
+                        root._hasScrubOverride = true;
+                    }
+                }
+            });
+        }
+    }
 
     // 44px Unified Workspace Toolbar
     Rectangle {
@@ -112,7 +182,7 @@ Item {
                             spacing: 4
                             width: Math.max(80, parent.width - (root._isSlide ? 96 : 132))
                             Text {
-                                text: (Config.locale === "ja" ? root._heroCity.labelJa : root._heroCity.labelEn) + " · " + root._heroCity.offsetLabel
+                                text: (Config.locale === "ja" ? root._heroCity.labelJa : root._heroCity.labelEn) + " · " + (root._heroCity.tzAbbr ? (root._heroCity.tzAbbr + " ") : "") + root._heroCity.offsetLabel
                                 color: Theme.flintTextMuted; font.family: Theme.fontMono; font.pixelSize: Theme.px(11); elide: Text.ElideRight; width: parent.width
                             }
                             Text {
@@ -169,7 +239,7 @@ Item {
                                             color: Theme.chalkText; font.pixelSize: Theme.px(13); font.weight: Font.DemiBold; elide: Text.ElideRight; width: parent.width
                                         }
                                         Text {
-                                            text: modelData.offsetLabel + (modelData.dayDiff < 0 ? (" · " + Strings.t("clockCal.world.prevDay", Config.locale)) : (modelData.dayDiff > 0 ? (" · " + Strings.t("clockCal.world.nextDay", Config.locale)) : ""))
+                                            text: (modelData.tzAbbr ? (modelData.tzAbbr + " ") : "") + modelData.offsetLabel + (modelData.dayDiff < 0 ? (" · " + Strings.t("clockCal.world.prevDay", Config.locale)) : (modelData.dayDiff > 0 ? (" · " + Strings.t("clockCal.world.nextDay", Config.locale)) : ""))
                                             color: Theme.flintTextMuted; font.family: Theme.fontMono; font.pixelSize: Theme.px(10); elide: Text.ElideRight; width: parent.width
                                         }
                                     }
@@ -228,12 +298,65 @@ Item {
 
                 Slider {
                     id: scrubSlider
+                    objectName: "worldScrubSlider"
                     width: parent.width
+                    height: 28
+                    padding: 0
                     from: -720
                     to: 720
                     stepSize: 15
                     value: root.scrubOffsetMin
                     onMoved: root.scrubOffsetMin = Math.round(value)
+
+                    background: Item {
+                        x: scrubSlider.leftPadding
+                        y: scrubSlider.topPadding + (scrubSlider.availableHeight - 8) / 2
+                        implicitWidth: 200
+                        implicitHeight: 8
+                        width: scrubSlider.availableWidth
+                        height: 8
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 0
+                            color: Theme.flintWell
+                            border.color: Theme.hairlineOuter
+                            border.width: 1
+
+                            Rectangle {
+                                x: Math.min(parent.width * 0.5, parent.width * scrubSlider.visualPosition)
+                                width: Math.abs(parent.width * scrubSlider.visualPosition - parent.width * 0.5)
+                                height: parent.height
+                                radius: 0
+                                color: Theme.sparkDim
+                            }
+                            Rectangle {
+                                x: Math.round(parent.width * 0.5)
+                                width: 1
+                                height: parent.height
+                                radius: 0
+                                color: Theme.chalkText
+                                opacity: 0.45
+                            }
+                        }
+                    }
+
+                    handle: ChamferSurface {
+                        x: scrubSlider.leftPadding + scrubSlider.visualPosition * (scrubSlider.availableWidth - width)
+                        y: scrubSlider.topPadding + (scrubSlider.availableHeight - height) / 2
+                        implicitWidth: 14
+                        implicitHeight: 22
+                        width: 14
+                        height: 22
+                        chamferTL: false
+                        chamferBL: false
+                        chamferBR: false
+                        chamferTR: true
+                        chamferSize: 4
+                        fillColor: Theme.sparkAmber
+                        borderColor: Theme.chalkSurface
+                        borderWidth: 1
+                    }
                 }
 
                 Rectangle { width: parent.width; height: 1; color: Theme.hairlineInner }
@@ -248,7 +371,7 @@ Item {
                             Text { width: Math.max(60, parent.width - 100); text: Config.locale === "ja" ? modelData.labelJa : modelData.labelEn; color: Theme.chalkText; font.pixelSize: Theme.px(12); elide: Text.ElideRight; anchors.verticalCenter: parent.verticalCenter }
                             Text { width: 52; text: modelData.timeText; color: modelData.isWorkHours ? ClockCal.mineralColor("safeChalk") : Theme.flintTextMuted; font.family: Theme.fontMono; font.pixelSize: Theme.px(12); font.features: ({ "tnum": 1 }); anchors.verticalCenter: parent.verticalCenter }
                             Rectangle { width: 40; height: 16; color: modelData.isWorkHours ? ClockCal.mineralDimColor("safeChalk") : "transparent"; anchors.verticalCenter: parent.verticalCenter
-                                Text { anchors.centerIn: parent; visible: !!modelData.isWorkHours; text: "OK"; color: ClockCal.mineralColor("safeChalk"); font.family: Theme.fontMono; font.pixelSize: Theme.px(9); font.weight: Font.Bold }
+                                Text { anchors.centerIn: parent; visible: !!modelData.isWorkHours; text: Strings.t("clockCal.world.confirmOk", Config.locale); color: ClockCal.mineralColor("safeChalk"); font.family: Theme.fontMono; font.pixelSize: Theme.px(9); font.weight: Font.Bold }
                             }
                         }
                     }

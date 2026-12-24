@@ -1062,16 +1062,22 @@ private slots:
         qputenv("PALE_FLINTD_SOCK", sockPath.toUtf8());
         qputenv("PALE_FLINT_CHAMFER_FALLBACK", "1");
 
+        QStringList rpcMethods;
+        QList<bool> standByStates;
         QLocalServer server;
         QVERIFY(server.listen(sockPath));
         connect(&server, &QLocalServer::newConnection, &server, [&]() {
             QLocalSocket *client = server.nextPendingConnection();
             QVERIFY(client != nullptr);
-            connect(client, &QLocalSocket::readyRead, client, [client]() {
+            connect(client, &QLocalSocket::readyRead, client, [client, &rpcMethods, &standByStates]() {
                 while (client->canReadLine()) {
                     const QJsonObject req = QJsonDocument::fromJson(client->readLine().trimmed()).object();
                     const int id = req.value(QStringLiteral("id")).toInt();
                     const QString method = req.value(QStringLiteral("method")).toString();
+                    rpcMethods.append(method);
+                    if (method == QStringLiteral("clock.standby.setActive")) {
+                        standByStates.append(req.value(QStringLiteral("params")).toObject().value(QStringLiteral("active")).toBool());
+                    }
                     QJsonObject data;
                     if (method == QStringLiteral("clock.getStatus")) {
                         data.insert(QStringLiteral("capabilities"), QJsonObject{
@@ -1177,10 +1183,57 @@ private slots:
         host.dispatchCommand(QStringLiteral("open"), QStringLiteral("clock/alarms"));
         QCOMPARE(view->property("standByActive").toBool(), false);
         QCOMPARE(view->property("activeTab").toString(), QStringLiteral("alarms"));
+        QTRY_VERIFY_WITH_TIMEOUT(rpcMethods.contains(QStringLiteral("clock.standby.setActive")), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(standByStates.contains(true), 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(standByStates.last(), false, 3000);
+
+        // .ics launch arg opens confirmation dialog instead of silently importing
+        host.dispatchCommand(QStringLiteral("open"), QStringLiteral("ics:/tmp/test.ics"));
+        QCOMPARE(view->property("activeDialog").toString(), QStringLiteral("ics"));
+        QVERIFY(!rpcMethods.contains(QStringLiteral("calendar.ics.import")));
+
+        // deleteAlarm sends clock.alarm.delete
+        QVERIFY(QMetaObject::invokeMethod(svc, "deleteAlarm", Q_ARG(QVariant, QVariant(QStringLiteral("alm_1"))), Q_ARG(QVariant, QVariant())));
+        QTRY_VERIFY_WITH_TIMEOUT(rpcMethods.contains(QStringLiteral("clock.alarm.delete")), 3000);
 
         win->close();
         QVERIFY2(qmlWarnings.isEmpty(),
                  qPrintable(QStringLiteral("Unexpected QML/JS warnings:\n") + qmlWarnings.join(QStringLiteral("\n"))));
+    }
+
+    void testClockCalendarOfflineHasNoFakeFixtures() {
+        const QString shellDir = resolveTestShellDir();
+        QVERIFY2(!shellDir.isEmpty(), "PALE_FLINT_SHELL_DIR must point to shell/ directory");
+
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString cfgDir = tmp.filePath(QStringLiteral("cfg"));
+        const QString stateDir = tmp.filePath(QStringLiteral("state"));
+        QDir().mkpath(cfgDir + QStringLiteral("/pale-flint"));
+        QDir().mkpath(stateDir + QStringLiteral("/pale-flint"));
+        qputenv("HOME", tmp.path().toUtf8());
+        qputenv("XDG_CONFIG_HOME", cfgDir.toUtf8());
+        qputenv("XDG_STATE_HOME", stateDir.toUtf8());
+        qputenv("PALE_FLINTD_SOCK", tmp.filePath(QStringLiteral("nonexistent.sock")).toUtf8());
+        qunsetenv("PALE_FLINT_CLOCK_OFFLINE_PREVIEW");
+        qputenv("PALE_FLINT_CHAMFER_FALLBACK", "1");
+
+        AppHost host(QStringLiteral("clockcalendar"), QString(), shellDir);
+        QQmlApplicationEngine engine;
+        engine.addImportPath(shellDir);
+        engine.rootContext()->setContextProperty(QStringLiteral("AppHost"), &host);
+        engine.loadFromModule(QStringLiteral("PaleFlint.Native"), QStringLiteral("ClockCalendarMain"));
+        QVERIFY2(!engine.rootObjects().isEmpty(), "Failed to load ClockCalendarMain.qml offline");
+
+        QQuickWindow *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(win != nullptr);
+        QObject *svc = win->findChild<QObject *>(QStringLiteral("nativeClockCalendarService"));
+        QVERIFY(svc != nullptr);
+        QCOMPARE(svc->property("offlinePreview").toBool(), false);
+        QCOMPARE(svc->property("alarms").toList().size(), 0);
+        QCOMPARE(svc->property("events").toList().size(), 0);
+        QVERIFY(svc->property("nextAlarm").isNull() || !svc->property("nextAlarm").isValid());
+        win->close();
     }
 };
 

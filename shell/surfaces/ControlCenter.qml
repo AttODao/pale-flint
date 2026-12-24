@@ -930,7 +930,7 @@ OverlayPanelWindow {
                             ChamferSurface {
                                 objectName: "ccQuickTimersBtn"
                                 width: Math.floor((parent.width - 8) / 2)
-                                height: 38
+                                height: Profile.isTablet ? 44 : 38
                                 chamferTL: false
                                 chamferTR: true
                                 chamferBL: false
@@ -962,7 +962,7 @@ OverlayPanelWindow {
                             ChamferSurface {
                                 objectName: "ccQuickStandbyBtn"
                                 width: Math.floor((parent.width - 8) / 2)
-                                height: 38
+                                height: Profile.isTablet ? 44 : 38
                                 chamferTL: false
                                 chamferTR: true
                                 chamferBL: false

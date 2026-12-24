@@ -153,6 +153,25 @@ Scope {
         };
     }
 
+    function _recomputeNextAlarmProximity(nowMs) {
+        const cur = root.nextAlarm;
+        if (!cur || typeof cur !== "object" || !cur.id) return;
+        const targetUtcSec = (cur.snoozed && Number(cur.snoozedUntilUtc || 0) > 0)
+            ? Number(cur.snoozedUntilUtc)
+            : Number(cur.nextOccurrenceUtc || 0);
+        const curMs = (typeof nowMs === "number" && nowMs > 0) ? nowMs : root._nowMs();
+        let within30m = false;
+        if (targetUtcSec > 0) {
+            const diffMs = targetUtcSec * 1000 - curMs;
+            within30m = diffMs >= -60000 && diffMs <= 30 * 60000;
+        }
+        if (!!cur.within30m !== within30m) {
+            const next = Object.assign({}, cur);
+            next.within30m = within30m;
+            root.nextAlarm = next;
+        }
+    }
+
     function _lookupAlarmMeta(id) {
         const list = ListUtil.toArray(root.alarms);
         for (let i = 0; i < list.length; i++) {
@@ -297,6 +316,7 @@ Scope {
             if (curMin !== root._lastImminentCheckMin) {
                 root._lastImminentCheckMin = curMin;
                 root._recomputeImminentEvent(root._nowMs());
+                root._recomputeNextAlarmProximity(root._nowMs());
             }
             return;
         }

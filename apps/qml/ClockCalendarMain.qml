@@ -53,9 +53,7 @@ ApplicationWindow {
         if (s.indexOf("ics:") === 0) {
             const p = s.slice(4).trim();
             if (p.length > 0) {
-                clockSvc.importIcs(p, "local-personal");
-                clockView.activeTab = "calendar";
-                clockView.openSyncDialog();
+                clockView.openIcsImportDialog(p);
             }
             return;
         }
@@ -63,6 +61,7 @@ ApplicationWindow {
     }
 
     onClosing: function() {
+        clockView.setStandBy(false);
         AppHost.quit();
     }
 
@@ -115,15 +114,17 @@ ApplicationWindow {
                 win.requestActivate();
                 return;
             }
-            if (!win.visible || !win.active) {
+            if (win.visible) {
+                clockView.setStandBy(false);
+                AppHost.quit();
+            } else {
                 win.visible = true;
                 win.raise();
                 win.requestActivate();
-            } else {
-                AppHost.quit();
             }
         }
         function onCloseRequested() {
+            clockView.setStandBy(false);
             AppHost.quit();
         }
     }
@@ -141,8 +142,8 @@ ApplicationWindow {
     Shortcut { sequence: "A"; enabled: clockView.activeDialog.length === 0; onActivated: if (clockView.activeTab === "calendar") clockView.calendarSubView = "agenda" }
     Shortcut { sequence: "T"; enabled: clockView.activeDialog.length === 0; onActivated: if (clockView.activeTab === "calendar") clockView.applyRoute("calendar/month?date=" + clockView.todayKey) }
     Shortcut { sequence: "I"; enabled: clockView.activeDialog.length === 0; onActivated: if (clockView.activeTab === "calendar") clockView.showInspector = !clockView.showInspector }
-    Shortcut { sequence: "F11"; onActivated: clockView.standByActive = !clockView.standByActive }
-    Shortcut { sequence: "Esc"; onActivated: { if (clockView.activeDialog.length > 0) clockView.activeDialog = ""; else if (clockView.standByActive) clockView.standByActive = false; } }
+    Shortcut { sequence: "F11"; onActivated: clockView.setStandBy(!clockView.standByActive) }
+    Shortcut { sequence: "Esc"; onActivated: { if (clockView.activeDialog.length > 0) clockView.activeDialog = ""; else if (clockView.standByActive) clockView.setStandBy(false); } }
     Shortcut { sequence: "Space"; enabled: clockView.activeDialog.length === 0; onActivated: if (clockView.activeTab === "stopwatch") clockSvc.controlStopwatch(clockSvc.stopwatch.running ? "stop" : "start") }
     Shortcut { sequence: "L"; enabled: clockView.activeDialog.length === 0; onActivated: if (clockView.activeTab === "stopwatch") clockSvc.controlStopwatch("lap") }
     Shortcut { sequence: "R"; enabled: clockView.activeDialog.length === 0; onActivated: if (clockView.activeTab === "stopwatch") clockSvc.controlStopwatch("reset") }
@@ -153,6 +154,9 @@ ApplicationWindow {
         objectName: "clockCalendarView"
         anchors.fill: parent
         service: clockSvc
-        onCloseRequested: AppHost.quit()
+        onCloseRequested: {
+            clockView.setStandBy(false);
+            AppHost.quit();
+        }
     }
 }

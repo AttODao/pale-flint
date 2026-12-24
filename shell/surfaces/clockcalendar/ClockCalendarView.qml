@@ -18,20 +18,45 @@ Rectangle {
     property var service: null
     property string activeTab: "calendar"      // "calendar" | "world" | "alarms" | "timers" | "stopwatch"
     property string calendarSubView: "month"   // "month" | "week" | "day" | "agenda"
-    property string selectedDateKey: "2026-12-24"
-    property string todayKey: "2026-12-24"
-    property int currentYear: 2026
-    property int currentMonth: 12
+    property string selectedDateKey: ""
+    property string todayKey: ""
+    property int currentYear: 0
+    property int currentMonth: 0
     property bool showInspector: true
     property bool standByActive: false
     property bool nightDim: true
-    property string activeDialog: ""           // "" | "event" | "sync"
+    property string activeDialog: ""           // "" | "event" | "sync" | "ics"
+    property string pendingIcsPath: ""
     property var dialogDraftEvent: null
     property string dialogPrefillStart: "14:00"
     property string dialogPrefillEnd: "15:00"
-    property real nowUtcMs: Date.UTC(2026, 11, 24, 5, 35, 0)
+    property real nowUtcMs: Date.now()
+    property bool liveClock: true
 
     signal closeRequested()
+
+    Component.onCompleted: {
+        const d = new Date(root.nowUtcMs > 0 ? root.nowUtcMs : Date.now());
+        const liveKey = ClockCal.formatDateKey(d.getFullYear(), d.getMonth() + 1, d.getDate());
+        if (root.todayKey.length === 0) root.todayKey = liveKey;
+        if (root.selectedDateKey.length === 0) root.selectedDateKey = root.todayKey;
+        const p = ClockCal.parseDateKey(root.selectedDateKey);
+        if (root.currentYear <= 0) root.currentYear = p ? p.year : d.getFullYear();
+        if (root.currentMonth <= 0) root.currentMonth = p ? p.month : (d.getMonth() + 1);
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.visible && root.liveClock
+        onTriggered: {
+            root.nowUtcMs = Date.now();
+            const cur = root._nowLocal.dateKey;
+            if (cur && cur !== root.todayKey && root.todayKey.length > 0) {
+                root.todayKey = cur;
+            }
+        }
+    }
 
     color: Theme.flintBase
     focus: true
@@ -52,12 +77,27 @@ Rectangle {
         }
         return null;
     }
-    readonly property string _syncSummary: (root.service && root.service.syncSummary) ? String(root.service.syncSummary) : Strings.t("clockCal.sync.ok", Config.locale)
+    readonly property string _syncSummary: (root.service && root.service.syncSummary) ? String(root.service.syncSummary) : Strings.t("clockCal.sync.idle", Config.locale)
     readonly property int _conflictCount: (root.service && root.service.conflicts) ? ListUtil.toArray(root.service.conflicts).length : 0
+    readonly property bool _isOffline: !!(root.service && !root.service.connected)
+    readonly property string _lastError: (root.service && root.service.lastError) ? String(root.service.lastError) : ""
+    readonly property bool _showStatusBanner: _isOffline || _lastError.length > 0
+
+    readonly property int _localOffsetMin: {
+        if (root.service && root.service.hasLocalOffsetMin) {
+            return Number(root.service.localOffsetMin);
+        }
+        return -new Date(root.nowUtcMs).getTimezoneOffset();
+    }
+    readonly property string _localTzLabel: {
+        if (root.service && root.service.localTz && String(root.service.localTz).length > 0) {
+            return String(root.service.localTz);
+        }
+        return Strings.t("clockCal.cal.localTzFallback", Config.locale);
+    }
 
     readonly property var _nowLocal: {
-        const offMin = ClockCal.tzOffsetMinutes("Asia/Tokyo", root.nowUtcMs);
-        const d = new Date(root.nowUtcMs + offMin * 60000);
+        const d = new Date(root.nowUtcMs + root._localOffsetMin * 60000);
         return {
             hour: d.getUTCHours(),
             minute: d.getUTCMinutes(),
@@ -71,9 +111,24 @@ Rectangle {
         { id: "calendar", glyph: "calendar", label: Strings.t("clockCal.nav.calendar", Config.locale), shortLabel: Config.locale === "ja" ? "予定" : "Cal" },
         { id: "world", glyph: "world", label: Strings.t("clockCal.nav.world", Config.locale), shortLabel: Config.locale === "ja" ? "世界" : "World" },
         { id: "alarms", glyph: "alarm", label: Strings.t("clockCal.nav.alarms", Config.locale), shortLabel: Config.locale === "ja" ? "アラ" : "Alarm" },
-        { id: "timers", glyph: "timer", label: Strings.t("clockCal.nav.timers", Config.locale), shortLabel: Config.locale === "ja" ? "タイ" : "Timer" },
-        { id: "stopwatch", glyph: "stopwatch", label: Strings.t("clockCal.nav.stopwatch", Config.locale), shortLabel: Config.locale === "ja" ? "計測" : "Lap" }
+        { id: "timers", glyph: "timer", label: Strings.t("clockCal.nav.timers", Config.locale), shortLabel: Config.locale === "ja" ? "タイ" : Strings.t("clockCal.timers.shortBadge", Config.locale) },
+        { id: "stopwatch", glyph: "stopwatch", label: Strings.t("clockCal.nav.stopwatch", Config.locale), shortLabel: Config.locale === "ja" ? "計測" : Strings.t("clockCal.stopwatch.lap", Config.locale) }
     ]
+
+    function _rangeForMonth(year, month) {
+        const startUtc = Math.floor(Date.UTC(year, month - 1, 1, 0, 0, 0) / 1000) - 86400 * 7;
+        const endUtc = Math.floor(Date.UTC(year, month, 0, 23, 59, 59) / 1000) + 86400 * 7;
+        return { startUtc: startUtc, endUtc: endUtc };
+    }
+
+    function setStandBy(active, nextNightDim) {
+        const nextAct = !!active;
+        if (nextNightDim !== undefined) root.nightDim = !!nextNightDim;
+        root.standByActive = nextAct;
+        if (root.service && root.service.setStandBy) {
+            root.service.setStandBy(nextAct, root.nightDim);
+        }
+    }
 
     function openNewEvent(prefillStart, prefillEnd) {
         root.activeTab = "calendar";
@@ -87,15 +142,21 @@ Rectangle {
         root.activeDialog = "sync";
     }
 
+    function openIcsImportDialog(path) {
+        root.activeTab = "calendar";
+        root.pendingIcsPath = String(path || "");
+        root.activeDialog = "ics";
+    }
+
     function applyRoute(routeStr) {
         const raw = String(routeStr || "").trim();
         if (!raw) return;
         const low = raw.toLowerCase();
         if (low.indexOf("standby") >= 0) {
-            root.standByActive = true;
+            root.setStandBy(true);
             return;
         }
-        root.standByActive = false;
+        root.setStandBy(false);
         if (low.indexOf("clock/world") === 0 || low === "world") {
             root.activeTab = "world";
         } else if (low.indexOf("clock/alarms") === 0 || low === "alarms") {
@@ -114,7 +175,14 @@ Rectangle {
             if (dm && dm[1]) {
                 root.selectedDateKey = dm[1];
                 const p = ClockCal.parseDateKey(dm[1]);
-                if (p) { root.currentYear = p.year; root.currentMonth = p.month; }
+                if (p) {
+                    root.currentYear = p.year;
+                    root.currentMonth = p.month;
+                    if (root.service && root.service.fetchRange) {
+                        const r = root._rangeForMonth(p.year, p.month);
+                        root.service.fetchRange(r.startUtc, r.endUtc);
+                    }
+                }
             }
             if (low.indexOf("--new") >= 0 || low.indexOf("new=1") >= 0) {
                 root.openNewEvent("14:00", "15:00");
@@ -219,10 +287,7 @@ Rectangle {
                 minHeightPx: 44
                 glyphName: "standby"
                 text: root._isDesktop ? Strings.t("clockCal.nav.standby", Config.locale) : ""
-                onClicked: {
-                    root.standByActive = true;
-                    if (root.service && root.service.setStandBy) root.service.setStandBy(true, root.nightDim);
-                }
+                onClicked: root.setStandBy(true)
             }
 
             MineralButton {
@@ -265,7 +330,47 @@ Rectangle {
             }
             MineralButton {
                 compact: true; minHeightPx: 34; glyphName: "standby"
-                onClicked: root.standByActive = true
+                onClicked: root.setStandBy(true)
+            }
+        }
+    }
+
+    // ---------- SLIM OFFLINE / ERROR BANNER ----------
+    Rectangle {
+        id: statusBanner
+        objectName: "clockCalOfflineBanner"
+        visible: root._showStatusBanner && !root.standByActive
+        anchors.top: root._isSlide ? slideHeader.bottom : parent.top
+        anchors.left: root._railW > 0 ? leftRail.right : parent.left
+        anchors.right: parent.right
+        height: 28
+        color: Theme.dangerFill
+
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.dangerOxide }
+
+        Row {
+            anchors.fill: parent
+            anchors.leftMargin: 12
+            anchors.rightMargin: 12
+            spacing: 8
+
+            MineralGlyph {
+                name: "alert"
+                glyphSize: 13
+                strokeColor: Theme.dangerOxide
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Text {
+                width: Math.max(40, parent.width - 24)
+                text: root._isOffline
+                    ? Strings.t("clockCal.offline.banner", Config.locale)
+                    : Strings.t("clockCal.error.prefix", Config.locale, { msg: root._lastError })
+                color: Theme.dangerFg
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.px(11)
+                font.weight: Font.Medium
+                elide: Text.ElideRight
+                anchors.verticalCenter: parent.verticalCenter
             }
         }
     }
@@ -274,7 +379,7 @@ Rectangle {
     Item {
         id: workspaceHost
         visible: !root.standByActive
-        anchors.top: root._isSlide ? slideHeader.bottom : parent.top
+        anchors.top: statusBanner.visible ? statusBanner.bottom : (root._isSlide ? slideHeader.bottom : parent.top)
         anchors.left: root._railW > 0 ? leftRail.right : parent.left
         anchors.right: parent.right
         anchors.bottom: root._isSlide ? bottomBar.top : parent.bottom
@@ -290,8 +395,31 @@ Rectangle {
             todayKey: root.todayKey
             currentYear: root.currentYear
             currentMonth: root.currentMonth
+            nowMinutes: root._nowLocal.hour * 60 + root._nowLocal.minute
+            localOffsetMin: root._localOffsetMin
+            localTzLabel: root._localTzLabel
             showInspector: root.showInspector
             onSubViewRequested: function(v) { root.calendarSubView = v; }
+            onDateSelected: function(dateKey) {
+                const p = ClockCal.parseDateKey(dateKey);
+                if (!p) return;
+                const changedMonth = (p.year !== root.currentYear || p.month !== root.currentMonth);
+                root.selectedDateKey = dateKey;
+                root.currentYear = p.year;
+                root.currentMonth = p.month;
+                if (changedMonth && root.service && root.service.fetchRange) {
+                    const r = root._rangeForMonth(p.year, p.month);
+                    root.service.fetchRange(r.startUtc, r.endUtc);
+                }
+            }
+            onPeriodChanged: function(year, month, dateKey, startUtc, endUtc) {
+                root.currentYear = year;
+                root.currentMonth = month;
+                if (dateKey && dateKey.length > 0) root.selectedDateKey = dateKey;
+                if (root.service && root.service.fetchRange) {
+                    root.service.fetchRange(startUtc, endUtc);
+                }
+            }
             onOpenEventEditor: function(ev, s, e) {
                 root.dialogDraftEvent = ev;
                 root.dialogPrefillStart = s;
@@ -307,6 +435,9 @@ Rectangle {
             service: root.service
             layoutMode: root.layoutMode
             baseUtcMs: root.nowUtcMs
+            localTz: root._localTzLabel
+            hasLocalOffsetMin: root.service ? !!root.service.hasLocalOffsetMin : false
+            localOffsetMin: root._localOffsetMin
             onScheduleAtTimeRequested: function(s, e) {
                 root.openNewEvent(s, e);
             }
@@ -320,10 +451,7 @@ Rectangle {
             nowHour: root._nowLocal.hour
             nowMinute: root._nowLocal.minute
             nowSecond: root._nowLocal.second
-            onEnterStandByRequested: {
-                root.standByActive = true;
-                if (root.service && root.service.setStandBy) root.service.setStandBy(true, root.nightDim);
-            }
+            onEnterStandByRequested: root.setStandBy(true)
         }
 
         TimersFocusWorkspace {
@@ -394,12 +522,17 @@ Rectangle {
         visible: root.activeDialog.length > 0 && !root.standByActive
         anchors.fill: parent
         service: root.service
-        mode: root.activeDialog === "sync" ? "sync" : "event"
+        mode: root.activeDialog === "sync" ? "sync" : (root.activeDialog === "ics" ? "ics" : "event")
+        pendingIcsPath: root.pendingIcsPath
         draftEvent: root.dialogDraftEvent
         selectedDateKey: root.selectedDateKey
         prefillStartTime: root.dialogPrefillStart
         prefillEndTime: root.dialogPrefillEnd
-        onCloseRequested: root.activeDialog = ""
+        onModeRequested: function(nextMode) { root.activeDialog = nextMode; }
+        onCloseRequested: {
+            root.activeDialog = "";
+            root.pendingIcsPath = "";
+        }
     }
 
     // ---------- FULL-FRAME BEDSIDE / STANDBY OVERLAY ----------
@@ -411,13 +544,7 @@ Rectangle {
         nowTimeText: root._nowLocal.timeText
         nowDateText: root._nowLocal.dateKey
         nightDim: root.nightDim
-        onToggleNightDim: {
-            root.nightDim = !root.nightDim;
-            if (root.service && root.service.setStandBy) root.service.setStandBy(true, root.nightDim);
-        }
-        onExitRequested: {
-            root.standByActive = false;
-            if (root.service && root.service.setStandBy) root.service.setStandBy(false, root.nightDim);
-        }
+        onToggleNightDim: root.setStandBy(true, !root.nightDim)
+        onExitRequested: root.setStandBy(false)
     }
 }

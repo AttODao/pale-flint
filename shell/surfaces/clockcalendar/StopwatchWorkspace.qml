@@ -17,6 +17,9 @@ Item {
     property var service: null
     property string layoutMode: "desktop"
     property bool copiedFlag: false
+    property real _liveNowMs: Date.now()
+    property real _anchorWallMs: 0
+    property real _anchorElapsedMs: 0
 
     clip: true
 
@@ -25,8 +28,34 @@ Item {
     readonly property int _rightPaneW: root._isDesktop ? 320 : 0
     readonly property int _mainW: Math.max(120, root.width - root._rightPaneW)
 
-    readonly property var _sw: (root.service && root.service.stopwatch) ? root.service.stopwatch : ({ running: false, elapsedMs: 0, activeLapMs: 0, laps: [] })
+    readonly property var _sw: (root.service && root.service.stopwatch) ? root.service.stopwatch : ({ running: false, elapsedMs: 0, activeLapMs: 0, startedWallMs: 0, laps: [] })
     readonly property var _laps: ClockCal.annotateLaps(root._sw.laps || [])
+    readonly property real _lastLapTotalMs: root._laps.length > 0 ? Number(root._laps[root._laps.length - 1].totalMs || 0) : 0
+    readonly property real _displayElapsedMs: {
+        if (!root._sw.running) return Math.max(0, Number(root._sw.elapsedMs || 0));
+        const startedWall = Number(root._sw.startedWallMs || 0);
+        if (startedWall > 0) {
+            return Math.max(Number(root._sw.elapsedMs || 0), root._liveNowMs - startedWall);
+        }
+        return Math.max(0, root._anchorElapsedMs + Math.max(0, root._liveNowMs - root._anchorWallMs));
+    }
+    readonly property real _displayActiveLapMs: {
+        if (!root._sw.running) return Math.max(0, Number(root._sw.activeLapMs || 0));
+        return Math.max(0, root._displayElapsedMs - root._lastLapTotalMs);
+    }
+
+    on_SwChanged: {
+        root._anchorWallMs = Date.now();
+        root._anchorElapsedMs = Number(root._sw.elapsedMs || 0);
+        root._liveNowMs = root._anchorWallMs;
+    }
+
+    Timer {
+        interval: 33
+        repeat: true
+        running: root.visible && !!root._sw.running
+        onTriggered: root._liveNowMs = Date.now()
+    }
     readonly property var _stats: {
         let minMs = 0, maxMs = 0, sumMs = 0;
         for (let i = 0; i < root._laps.length; i++) {
@@ -81,12 +110,12 @@ Item {
                         width: parent.width
                         Text {
                             width: Math.max(100, parent.width - 100)
-                            text: ClockCal.formatCentis(root._sw.elapsedMs)
+                            text: ClockCal.formatCentis(root._displayElapsedMs)
                             color: Theme.chalkText; font.family: Theme.fontMono; font.pixelSize: Theme.px(root._isSlide ? 28 : 42); font.weight: Font.Medium; font.features: ({ "tnum": 1 }); elide: Text.ElideRight
                         }
                         Text {
                             width: 100
-                            text: "Lap " + ClockCal.pad2(root._laps.length + 1) + "\n" + ClockCal.formatCentis(root._sw.activeLapMs)
+                            text: Strings.t("clockCal.stopwatch.lapItem", Config.locale, { num: ClockCal.pad2(root._laps.length + 1) }) + "\n" + ClockCal.formatCentis(root._displayActiveLapMs)
                             color: Theme.sparkAmber; font.family: Theme.fontMono; font.pixelSize: Theme.px(11); font.features: ({ "tnum": 1 }); horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter
                         }
                     }
@@ -188,7 +217,7 @@ Item {
                     model: [
                         { label: Strings.t("clockCal.stopwatch.fastest", Config.locale), val: ClockCal.formatCentis(root._stats.minMs), col: ClockCal.mineralColor("safeChalk") },
                         { label: Strings.t("clockCal.stopwatch.slowest", Config.locale), val: ClockCal.formatCentis(root._stats.maxMs), col: Theme.dangerOxide },
-                        { label: "AVG", val: ClockCal.formatCentis(root._stats.avgMs), col: Theme.chalkText }
+                        { label: Strings.t("clockCal.stopwatch.avg", Config.locale), val: ClockCal.formatCentis(root._stats.avgMs), col: Theme.chalkText }
                     ]
                     delegate: ChamferSurface {
                         required property var modelData

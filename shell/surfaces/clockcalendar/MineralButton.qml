@@ -19,7 +19,6 @@ Item {
     property bool compact: false
     property bool primary: false
     property bool danger: false
-    property bool enabled: true
     property real chamferSize: 6
     property int minHeightPx: (Profile.isTablet || Profile.isTabletDevice) ? 44 : 32
     property int fontSizePx: Theme.px(compact ? 11 : 12)
@@ -27,10 +26,14 @@ Item {
 
     signal clicked()
 
-    implicitHeight: Math.max(minHeightPx, compact ? 28 : 34)
+    readonly property real _padX: compact ? 14 : 20
+    readonly property real _glyphW: glyphName.length > 0 ? (compact ? 13 : 15) : 0
+    readonly property real _gap: (glyphName.length > 0 && text.length > 0) ? 6 : 0
+
+    implicitHeight: Math.max((Profile.isTablet || Profile.isTabletDevice) ? 44 : 0, Math.max(minHeightPx, compact ? 28 : 34))
     implicitWidth: Math.max(
         glyphName.length > 0 && text.length === 0 ? implicitHeight : 44,
-        contentRow.implicitWidth + (compact ? 14 : 20)
+        _glyphW + _gap + (text.length > 0 ? btnLabel.implicitWidth : 0) + _padX
     )
     opacity: enabled ? (mouse.pressed ? 0.85 : 1.0) : 0.45
 
@@ -69,7 +72,7 @@ Item {
     Row {
         id: contentRow
         anchors.centerIn: parent
-        spacing: (root.glyphName.length > 0 && root.text.length > 0) ? 6 : 0
+        spacing: root._gap
 
         MineralGlyph {
             visible: root.glyphName.length > 0
@@ -80,7 +83,9 @@ Item {
         }
 
         Text {
+            id: btnLabel
             visible: root.text.length > 0
+            width: Math.min(implicitWidth, Math.max(0, root.width - root._padX - root._glyphW - root._gap))
             text: root.text
             color: root._fg
             font.family: root.mono ? Theme.fontMono : Theme.fontSans

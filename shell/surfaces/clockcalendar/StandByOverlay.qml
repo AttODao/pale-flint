@@ -10,8 +10,8 @@ Rectangle {
     id: root
 
     property var service: null
-    property string nowTimeText: "00:50"
-    property string nowDateText: "2026-12-24"
+    property string nowTimeText: ""
+    property string nowDateText: ""
     property bool nightDim: true
     property real driftX: 0
     property real driftY: 0

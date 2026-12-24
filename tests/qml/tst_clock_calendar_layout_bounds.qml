@@ -14,6 +14,20 @@ Item {
         id: mockService
         property bool connected: true
         property bool offlinePreview: false
+        property string lastError: ""
+        property string localTz: "Asia/Tokyo"
+        property bool hasLocalOffsetMin: true
+        property int localOffsetMin: 540
+        property var recordedUpsertedAlarms: []
+        property var recordedDeletedAlarmIds: []
+        property var recordedUpsertedEvents: []
+        property var recordedDeletedEvents: []
+        property var recordedImportedIcs: []
+        property var recordedFetchRanges: []
+        property var recordedStandBy: []
+        property var recordedTimerActions: []
+        property var recordedFocusActions: []
+        property bool quickAddShouldSucceed: true
         property var capabilities: ({
             wakeFromSuspendSupported: false,
             deviceProfile: "attopad",
@@ -86,24 +100,28 @@ Item {
         property bool standByActive: false
         property bool nightDim: true
 
+        function fetchRange(startUtc, endUtc) { recordedFetchRanges = recordedFetchRanges.concat([{ startUtc: startUtc, endUtc: endUtc }]); }
         function toggleSource(id, vis) {}
         function syncNow(id) {}
         function quickAddPreview(txt, cb) { if (cb) cb({ tokens: [{ label: "12/25" }, { label: "14:00-15:00" }] }); }
-        function quickAddCommit(txt) {}
-        function upsertEvent(ev, sc) {}
-        function deleteEvent(s, u, r, sc) {}
+        function quickAddCommit(txt, cb) { if (cb) cb(null, quickAddShouldSucceed, quickAddShouldSucceed ? "" : "offline"); }
+        function upsertEvent(ev, sc) { recordedUpsertedEvents = recordedUpsertedEvents.concat([{ event: ev, scope: sc }]); }
+        function deleteEvent(s, u, r, sc) { recordedDeletedEvents = recordedDeletedEvents.concat([{ sourceId: s, uid: u, recurrenceId: r, scope: sc }]); }
+        function importIcs(p, src) { recordedImportedIcs = recordedImportedIcs.concat([{ path: p, sourceId: src }]); }
         function resolveConflict(s, u, r, res) {}
+        function upsertAlarm(a) { recordedUpsertedAlarms = recordedUpsertedAlarms.concat([a]); }
+        function deleteAlarm(id) { recordedDeletedAlarmIds = recordedDeletedAlarmIds.concat([id]); }
         function toggleAlarm(id, en) {}
         function skipNextAlarm(id, sk) {}
         function respondAlarm(id, a) {}
         function setChargingWakeLock(en) {}
         function createTimer(l, d, a) {}
-        function controlTimer(id, a) {}
+        function controlTimer(id, a) { recordedTimerActions = recordedTimerActions.concat([{ id: id, action: a }]); }
         function deleteTimer(id) {}
         function configureFocus(p) {}
-        function controlFocus(a, t) {}
+        function controlFocus(a, t) { recordedFocusActions = recordedFocusActions.concat([{ action: a, taskLabel: t }]); }
         function controlStopwatch(a) {}
-        function setStandBy(a, n) { standByActive = a; }
+        function setStandBy(a, n) { standByActive = a; recordedStandBy = recordedStandBy.concat([{ active: a, nightDim: n }]); }
         function copyToClipboard(t) {}
     }
 
@@ -112,6 +130,12 @@ Item {
         width: 1184
         height: 760
         service: mockService
+        selectedDateKey: "2026-12-24"
+        todayKey: "2026-12-24"
+        currentYear: 2026
+        currentMonth: 12
+        nowUtcMs: Date.UTC(2026, 11, 24, 5, 35, 0)
+        liveClock: false
     }
 
     TestCase {
@@ -257,6 +281,250 @@ Item {
             if (violations.length > 0) {
                 fail("ClockCalendar layout bounds violations:\n" + violations.slice(0, 15).join("\n"));
             }
+        }
+
+        function test_alarmEditorEmptyStateAndDeleteConfirm() {
+            view.width = 1184;
+            view.height = 760;
+            view.standByActive = false;
+            view.activeTab = "alarms";
+            mockService.recordedUpsertedAlarms = [];
+            mockService.recordedDeletedAlarmIds = [];
+            wait(15);
+
+            // Empty state when alarms array is empty (no fake 07:00 alarm)
+            const origAlarms = mockService.alarms;
+            mockService.alarms = [];
+            mockService.nextAlarm = null;
+            wait(10);
+            const emptyCards = [];
+            _findAll(view, "alarmsEmptyStateCard", emptyCards);
+            verify(emptyCards.length === 1 && emptyCards[0].visible, "Empty state card must show when alarms is empty");
+
+            // Open New Alarm editor and save
+            const newBtns = [];
+            _findAll(view, "alarmsNewAlarmBtn", newBtns);
+            compare(newBtns.length, 1);
+            mouseClick(newBtns[0]);
+            wait(10);
+
+            const editors = [];
+            _findAll(view, "alarmEditorDialog", editors);
+            verify(editors.length === 1 && editors[0].visible, "Alarm editor dialog must open on New Alarm");
+
+            const hourFields = [];
+            const minFields = [];
+            const labelFields = [];
+            const saveBtns = [];
+            _findAll(view, "alarmEditorHourField", hourFields);
+            _findAll(view, "alarmEditorMinuteField", minFields);
+            _findAll(view, "alarmEditorLabelField", labelFields);
+            _findAll(view, "alarmEditorSaveBtn", saveBtns);
+            hourFields[0].text = "06";
+            minFields[0].text = "45";
+            labelFields[0].text = "Morning Run";
+            mouseClick(saveBtns[0]);
+            wait(10);
+            compare(mockService.recordedUpsertedAlarms.length, 1);
+            compare(mockService.recordedUpsertedAlarms[0].hour, 6);
+            compare(mockService.recordedUpsertedAlarms[0].minute, 45);
+            compare(mockService.recordedUpsertedAlarms[0].label, "Morning Run");
+            compare(editors[0].visible, false);
+
+            // Restore alarms, open edit via workspace method, test 2-step delete confirm
+            mockService.alarms = origAlarms;
+            mockService.nextAlarm = origAlarms[0];
+            wait(10);
+            const ws = editors[0].parent;
+            ws.openEditAlarmEditor(origAlarms[0]);
+            wait(10);
+            verify(editors[0].visible);
+            const delBtns = [];
+            _findAll(view, "alarmEditorDeleteBtn", delBtns);
+            compare(delBtns.length, 1);
+            mouseClick(delBtns[0]);
+            compare(mockService.recordedDeletedAlarmIds.length, 0);
+            mouseClick(delBtns[0]);
+            compare(mockService.recordedDeletedAlarmIds.length, 1);
+            compare(mockService.recordedDeletedAlarmIds[0], "a1");
+        }
+
+        function test_eventEditorRecurrenceScopeValidationAndIcsConfirm() {
+            view.width = 1184;
+            view.height = 760;
+            view.standByActive = false;
+            view.activeTab = "calendar";
+            mockService.recordedUpsertedEvents = [];
+            mockService.recordedDeletedEvents = [];
+            mockService.recordedImportedIcs = [];
+
+            const recurringDraft = {
+                uid: "rec-1",
+                recurrenceId: "2026-12-24",
+                sourceId: "cal-work",
+                summary: "Weekly Standup",
+                date: "2026-12-24",
+                startTime: "10:00",
+                endTime: "10:30",
+                tzid: "Asia/Tokyo",
+                rrule: "FREQ=WEEKLY",
+                exdates: ["2026-12-31"],
+                valarms: [-1800]
+            };
+            view.dialogDraftEvent = recurringDraft;
+            view.activeDialog = "event";
+            wait(15);
+
+            const scopeRows = [];
+            const dateFields = [];
+            const saveBtns = [];
+            const delBtns = [];
+            const errTexts = [];
+            _findAll(view, "eventEditorScopeRow", scopeRows);
+            _findAll(view, "eventEditorDateField", dateFields);
+            _findAll(view, "eventEditorSaveBtn", saveBtns);
+            _findAll(view, "eventEditorDeleteBtn", delBtns);
+            _findAll(view, "eventEditorValidationError", errTexts);
+            verify(scopeRows.length === 1 && scopeRows[0].visible, "Recurring event must show scope selector");
+
+            // Invalid date blocks save with visible validation error
+            dateFields[0].text = "2026-02-31";
+            mouseClick(saveBtns[0]);
+            compare(mockService.recordedUpsertedEvents.length, 0);
+            verify(errTexts[0].visible);
+
+            // Fix date -> preserves recurrenceId, exdates, valarms
+            dateFields[0].text = "2026-12-24";
+            mouseClick(saveBtns[0]);
+            compare(mockService.recordedUpsertedEvents.length, 1);
+            const savedEv = mockService.recordedUpsertedEvents[0].event;
+            compare(savedEv.recurrenceId, "2026-12-24");
+            compare(savedEv.exdates, ["2026-12-31"]);
+            compare(savedEv.valarms, [-1800]);
+
+            // 2-step delete confirmation
+            view.dialogDraftEvent = recurringDraft;
+            view.activeDialog = "event";
+            wait(10);
+            mouseClick(delBtns[0]);
+            compare(mockService.recordedDeletedEvents.length, 0);
+            mouseClick(delBtns[0]);
+            compare(mockService.recordedDeletedEvents.length, 1);
+
+            // .ics import confirmation dialog
+            view.openIcsImportDialog("/tmp/sample.ics");
+            wait(15);
+            const icsPanels = [];
+            const icsBtns = [];
+            _findAll(view, "icsImportConfirmPanel", icsPanels);
+            _findAll(view, "icsImportConfirmBtn", icsBtns);
+            verify(icsPanels.length === 1 && icsPanels[0].visible);
+            verify(icsBtns.length === 1 && icsBtns[0].visible);
+            waitForItemPolished(icsBtns[0]);
+            const dlg = icsPanels[0].parent.parent.parent.parent.parent;
+            compare(mockService.recordedImportedIcs.length, 0);
+            mouseClick(icsBtns[0]);
+            verify(
+                mockService.recordedImportedIcs.length === 1,
+                "ics import did not fire: btn=(" + icsBtns[0].x + "," + icsBtns[0].y + "," + icsBtns[0].width + "x" + icsBtns[0].height
+                + ") enabled=" + icsBtns[0].enabled
+                + " pending=" + view.pendingIcsPath
+                + " mode=" + dlg.mode
+                + " draft=" + dlg._icsPathDraft
+                + " target=" + dlg._icsTargetSourceId
+                + " err=" + dlg._validationError
+                + " mapped=" + JSON.stringify(icsBtns[0].mapToItem(view, 0, 0))
+            );
+            compare(mockService.recordedImportedIcs[0].path, "/tmp/sample.ics");
+            compare(mockService.recordedImportedIcs[0].sourceId, "cal-work");
+        }
+
+        function test_slideOverBannersOfflineSliderAndStandBy() {
+            // Slide Over Calendar Sources/Sync button
+            view.width = 340;
+            view.height = 760;
+            view.activeTab = "calendar";
+            view.calendarSubView = "agenda";
+            view.standByActive = false;
+            wait(15);
+            const slideSyncBtns = [];
+            _findAll(view, "calSlideSourcesSyncBtn", slideSyncBtns);
+            verify(slideSyncBtns.length === 1 && slideSyncBtns[0].visible);
+            mouseClick(slideSyncBtns[0]);
+            compare(view.activeDialog, "sync");
+            view.activeDialog = "";
+
+            // Slide Over Alarms inline ringing banner + wake-lock strip
+            view.activeTab = "alarms";
+            mockService.ringingAlarmId = "a1";
+            wait(15);
+            const ringBanners = [];
+            const wakeStrips = [];
+            _findAll(view, "alarmsInlineRingingBanner", ringBanners);
+            _findAll(view, "alarmsInlineWakeLockStrip", wakeStrips);
+            verify(ringBanners.length === 1 && ringBanners[0].visible);
+            verify(wakeStrips.length === 1 && wakeStrips[0].visible);
+            mockService.ringingAlarmId = "";
+
+            // Offline banner when disconnected
+            mockService.connected = false;
+            wait(10);
+            const offBanners = [];
+            _findAll(view, "clockCalOfflineBanner", offBanners);
+            verify(offBanners.length === 1 && offBanners[0].visible);
+            mockService.connected = true;
+
+            // StandBy single source of truth
+            mockService.recordedStandBy = [];
+            view.setStandBy(true);
+            compare(view.standByActive, true);
+            view.setStandBy(false);
+            compare(view.standByActive, false);
+            compare(mockService.recordedStandBy.length, 2);
+            compare(mockService.recordedStandBy[0].active, true);
+            compare(mockService.recordedStandBy[1].active, false);
+
+            // World Clock rectilinear chamfered Slider
+            view.width = 1184;
+            view.activeTab = "world";
+            wait(15);
+            const sliders = [];
+            _findAll(view, "worldScrubSlider", sliders);
+            compare(sliders.length, 1);
+            compare(sliders[0].handle.width, 14);
+            compare(sliders[0].handle.height, 22);
+            compare(sliders[0].handle.chamferTR, true);
+
+            // Timers ringing Dismiss + Focus Stop
+            view.activeTab = "timers";
+            mockService.timers = [{ id: "t-ring", label: "Pasta", durationMs: 60000, remainingMs: 0, state: "ringing" }];
+            mockService.recordedTimerActions = [];
+            mockService.recordedFocusActions = [];
+            wait(15);
+            const dismissBtns = [];
+            const stopBtns = [];
+            _findAll(view, "timerDismissBtn", dismissBtns);
+            _findAll(view, "focusStopBtn", stopBtns);
+            verify(dismissBtns.length === 1 && dismissBtns[0].visible);
+            verify(stopBtns.length === 1 && stopBtns[0].visible);
+            mouseClick(dismissBtns[0]);
+            mouseClick(stopBtns[0]);
+            compare(mockService.recordedTimerActions.length, 1);
+            compare(mockService.recordedTimerActions[0].action, "dismiss");
+            compare(mockService.recordedFocusActions.length, 1);
+            compare(mockService.recordedFocusActions[0].action, "stop");
+
+            // Dynamic period navigation invokes fetchRange without breaking bindings
+            view.activeTab = "calendar";
+            view.calendarSubView = "month";
+            mockService.recordedFetchRanges = [];
+            wait(15);
+            const calWs = view.children[0];
+            view.applyRoute("calendar/month?date=2027-02-10");
+            compare(view.currentYear, 2027);
+            compare(view.currentMonth, 2);
+            verify(mockService.recordedFetchRanges.length >= 1);
+            verify(calWs !== null);
         }
     }
 }

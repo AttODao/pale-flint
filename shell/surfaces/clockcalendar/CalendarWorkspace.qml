@@ -16,19 +16,33 @@ Item {
     property var service: null
     property string layoutMode: "desktop" // "desktop" | "split" | "slideover"
     property string subView: "month"      // "month" | "week" | "day" | "agenda"
-    property string selectedDateKey: "2026-12-24"
-    property string todayKey: "2026-12-24"
-    property int currentYear: 2026
-    property int currentMonth: 12
+    property string selectedDateKey: ""
+    property string todayKey: ""
+    property int currentYear: 0
+    property int currentMonth: 0
     property bool showInspector: true
     property bool showMiniMonth: true
-    property int nowMinutes: 14 * 60 + 35
+    property int nowMinutes: 0
+    property int localOffsetMin: -new Date().getTimezoneOffset()
+    property string localTzLabel: ""
     property string quickAddText: ""
     property var quickAddTokens: []
 
     signal openEventEditor(var eventObj, string prefillStart, string prefillEnd)
     signal openSyncDialog()
     signal subViewRequested(string view)
+    signal dateSelected(string dateKey)
+    signal periodChanged(int year, int month, string dateKey, real startUtc, real endUtc)
+
+    Component.onCompleted: {
+        const d = new Date();
+        const liveKey = ClockCal.formatDateKey(d.getFullYear(), d.getMonth() + 1, d.getDate());
+        if (root.todayKey.length === 0) root.todayKey = liveKey;
+        if (root.selectedDateKey.length === 0) root.selectedDateKey = root.todayKey;
+        const p = ClockCal.parseDateKey(root.selectedDateKey);
+        if (root.currentYear <= 0) root.currentYear = p ? p.year : d.getFullYear();
+        if (root.currentMonth <= 0) root.currentMonth = p ? p.month : (d.getMonth() + 1);
+    }
 
     clip: true
 
@@ -102,26 +116,31 @@ Item {
         return "";
     }
 
+    function _emitPeriod(year, month, dateKey) {
+        const startUtc = Math.floor(Date.UTC(year, month - 1, 1, 0, 0, 0) / 1000) - 86400 * 7;
+        const endUtc = Math.floor(Date.UTC(year, month, 0, 23, 59, 59) / 1000) + 86400 * 7;
+        root.periodChanged(year, month, dateKey, startUtc, endUtc);
+    }
+
     function _stepPeriod(delta) {
-        if (root.subView === "month") {
+        if (root.subView === "month" || root._isSlide) {
             const nxt = CalendarModel.stepMonth(root.currentYear, root.currentMonth, delta);
-            root.currentYear = nxt.year;
-            root.currentMonth = nxt.month;
+            root._emitPeriod(nxt.year, nxt.month, root.selectedDateKey);
         } else {
             const p = ClockCal.parseDateKey(root.selectedDateKey) || { year: root.currentYear, month: root.currentMonth, day: 1 };
             const step = root.subView === "week" ? delta * root._dayColsCount : delta;
             const nxtD = CalendarModel.stepDay(p.year, p.month, p.day, step);
-            root.selectedDateKey = ClockCal.formatDateKey(nxtD.year, nxtD.month, nxtD.day);
-            root.currentYear = nxtD.year;
-            root.currentMonth = nxtD.month;
+            const nextKey = ClockCal.formatDateKey(nxtD.year, nxtD.month, nxtD.day);
+            root._emitPeriod(nxtD.year, nxtD.month, nextKey);
         }
     }
 
     function jumpToday() {
-        const p = ClockCal.parseDateKey(root.todayKey) || { year: 2026, month: 12, day: 24 };
-        root.selectedDateKey = root.todayKey;
-        root.currentYear = p.year;
-        root.currentMonth = p.month;
+        const d = new Date();
+        const fallbackKey = ClockCal.formatDateKey(d.getFullYear(), d.getMonth() + 1, d.getDate());
+        const targetKey = root.todayKey.length > 0 ? root.todayKey : fallbackKey;
+        const p = ClockCal.parseDateKey(targetKey) || { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() };
+        root._emitPeriod(p.year, p.month, targetKey);
     }
 
     function _eventsForDate(dateKey) {
@@ -152,10 +171,13 @@ Item {
         const txt = root.quickAddText.trim();
         if (!txt || !root.service) return;
         if (typeof root.service.quickAddCommit === "function") {
-            root.service.quickAddCommit(txt);
+            root.service.quickAddCommit(txt, function(_data, ok, _err) {
+                if (ok) {
+                    root.quickAddText = "";
+                    root.quickAddTokens = [];
+                }
+            });
         }
-        root.quickAddText = "";
-        root.quickAddTokens = [];
     }
 
     function _updateQuickPreview(txt) {
@@ -222,7 +244,7 @@ Item {
                 font.weight: Font.DemiBold
                 font.features: ({ "tnum": 1 })
                 elide: Text.ElideRight
-                width: Math.min(110, Math.max(54, toolbar.width - (root._isSlide ? 220 : 410)))
+                width: Math.min(root._isSlide ? 76 : 110, Math.max(54, toolbar.width - (root._isSlide ? 250 : 410)))
                 anchors.verticalCenter: parent.verticalCenter
             }
         }
@@ -233,11 +255,20 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 4
 
+            MineralButton {
+                objectName: "calSlideSourcesSyncBtn"
+                visible: root._isSlide
+                compact: true
+                glyphName: "sync"
+                text: Strings.t("clockCal.cal.sourcesSync", Config.locale)
+                width: Math.min(118, implicitWidth)
+                minHeightPx: (Profile.isTablet || Profile.isTabletDevice) ? 44 : 30
+                onClicked: root.openSyncDialog()
+            }
+
             Repeater {
                 model: root._isSlide
-                    ? [
-                        { k: "agenda", l: Strings.t("clockCal.cal.viewAgenda", Config.locale) }
-                      ]
+                    ? []
                     : [
                         { k: "month", l: Strings.t("clockCal.cal.viewMonth", Config.locale) },
                         { k: "week", l: root._isSplit ? Strings.t("clockCal.cal.view3Day", Config.locale) : Strings.t("clockCal.cal.viewWeek", Config.locale) },
@@ -275,7 +306,7 @@ Item {
         anchors.top: toolbar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        height: visible ? 32 : 0
+        height: visible ? ((Profile.isTablet || Profile.isTabletDevice) ? 48 : 32) : 0
         color: Theme.flintWell
         clip: true
 
@@ -524,7 +555,7 @@ Item {
 
                             MouseArea {
                                 anchors.fill: parent
-                                onClicked: root.selectedDateKey = modelData.dateKey
+                                onClicked: root.dateSelected(modelData.dateKey)
                             }
                         }
                     }
@@ -589,7 +620,14 @@ Item {
                     Text {
                         visible: root._isDesktop && root.subView === "week"
                         x: 6; anchors.verticalCenter: parent.verticalCenter
-                        text: "JST/UTC"
+                        width: weekView.gutterW - 10
+                        text: {
+                            const raw = String(root.localTzLabel || "");
+                            const shortTz = raw.indexOf("/") >= 0 ? raw.slice(raw.lastIndexOf("/") + 1) : raw;
+                            const label = shortTz.length > 0 ? shortTz.slice(0, 6) : Strings.t("clockCal.cal.localTzFallback", Config.locale);
+                            return label + "/" + Strings.t("clockCal.cal.utcAxis", Config.locale);
+                        }
+                        elide: Text.ElideRight
                         color: Theme.flintTextMuted; font.family: Theme.fontMono; font.pixelSize: Theme.px(9)
                     }
 
@@ -639,7 +677,14 @@ Item {
                                 Rectangle { width: parent ? parent.width : 0; height: 1; color: Theme.hairlineInner }
                                 Text {
                                     x: 6; y: 2
-                                    text: ClockCal.pad2(index) + ":00" + ((root._isDesktop && root.subView === "week") ? (" " + ClockCal.pad2((index + 15) % 24)) : "")
+                                    text: {
+                                        const base = ClockCal.pad2(index) + ":00";
+                                        if (!(root._isDesktop && root.subView === "week")) return base;
+                                        const utcTotalMin = ((index * 60 - root.localOffsetMin) % 1440 + 1440) % 1440;
+                                        const uh = Math.floor(utcTotalMin / 60);
+                                        const um = utcTotalMin % 60;
+                                        return base + " " + ClockCal.pad2(uh) + (um !== 0 ? (":" + ClockCal.pad2(um)) : "");
+                                    }
                                     color: Theme.flintTextMuted
                                     font.family: Theme.fontMono
                                     font.pixelSize: Theme.px(9)
@@ -782,7 +827,7 @@ Item {
                                             }
                                         }
                                     }
-                                    MouseArea { anchors.fill: parent; onClicked: root.selectedDateKey = modelData.dateKey }
+                                    MouseArea { anchors.fill: parent; onClicked: root.dateSelected(modelData.dateKey) }
                                 }
                             }
                         }
@@ -889,6 +934,7 @@ Item {
                     width: parent.width
                     height: 36
                     placeholderText: Strings.t("clockCal.cal.quickAddPlaceholder", Config.locale)
+                    placeholderTextColor: Qt.rgba(0.60, 0.64, 0.68, 0.78)
                     text: root.quickAddText
                     onTextChanged: root._updateQuickPreview(text)
                     onAccepted: root._commitQuickAdd()

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
+import QtQuick.Controls
 import "../../core"
 import "../../core/ListUtil.js" as ListUtil
 import "../../core/ClockCalendarModel.js" as ClockCal
@@ -17,9 +18,22 @@ Item {
 
     property var service: null
     property string layoutMode: "desktop"
-    property int nowHour: 14
-    property int nowMinute: 35
+    property int nowHour: 0
+    property int nowMinute: 0
     property int nowSecond: 0
+
+    property bool _editorOpen: false
+    property string _editId: ""
+    property int _editHour: 7
+    property int _editMinute: 0
+    property string _editLabel: ""
+    property int _editDaysMask: 0x3e
+    property int _editSnoozeMin: 9
+    property int _editFadeSec: 30
+    property bool _editSkipJpHolidays: true
+    property bool _editEnabled: true
+    property bool _confirmDelete: false
+    property string _editError: ""
 
     signal enterStandByRequested()
 
@@ -27,6 +41,7 @@ Item {
 
     readonly property bool _isDesktop: root.layoutMode === "desktop"
     readonly property bool _isSlide: root.layoutMode === "slideover"
+    readonly property bool _isTabletLayout: Profile.isTablet || Profile.isTabletDevice
     readonly property int _rightPaneW: root._isDesktop ? 320 : 0
     readonly property int _mainW: Math.max(120, root.width - root._rightPaneW)
 
@@ -34,17 +49,121 @@ Item {
     readonly property var _caps: (root.service && root.service.capabilities) ? root.service.capabilities : ({})
     readonly property var _nextAlarm: (root.service && root.service.nextAlarm) ? root.service.nextAlarm : null
     readonly property string _ringingId: (root.service && root.service.ringingAlarmId) ? String(root.service.ringingAlarmId) : ""
+    readonly property var _ringingAlarm: {
+        if (!root._ringingId) return null;
+        for (let i = 0; i < root._alarms.length; i++) {
+            if (root._alarms[i] && String(root._alarms[i].id) === root._ringingId) return root._alarms[i];
+        }
+        return null;
+    }
+    readonly property int _ringingSnoozeMin: (root._ringingAlarm && Number(root._ringingAlarm.snoozeMin) > 0) ? Number(root._ringingAlarm.snoozeMin) : 9
 
     function _daysLabel(mask) {
         const m = Number(mask) || 0;
-        if (m === 0) return Config.locale === "ja" ? "1回のみ" : "Once";
-        if (m === 0x7f) return Config.locale === "ja" ? "毎日" : "Every day";
+        if (m === 0) return Strings.t("clockCal.alarms.once", Config.locale);
+        if (m === 0x7f) return Strings.t("clockCal.alarms.everyDay", Config.locale);
         const labels = Config.locale === "ja" ? ["日", "月", "火", "水", "木", "金", "土"] : ["S", "M", "T", "W", "T", "F", "S"];
         let out = [];
         for (let i = 0; i < 7; i++) {
             if ((m & (1 << i)) !== 0) out.push(labels[i]);
         }
         return out.join(" ");
+    }
+
+    function openNewAlarmEditor() {
+        root._editId = "";
+        root._editHour = 7;
+        root._editMinute = 0;
+        root._editLabel = "";
+        root._editDaysMask = 0x3e;
+        root._editSnoozeMin = 9;
+        root._editFadeSec = 30;
+        root._editSkipJpHolidays = true;
+        root._editEnabled = true;
+        root._confirmDelete = false;
+        root._editError = "";
+        hourField.text = "07";
+        minField.text = "00";
+        labelField.text = "";
+        root._editorOpen = true;
+    }
+
+    function openEditAlarmEditor(alarmObj) {
+        if (!alarmObj) {
+            root.openNewAlarmEditor();
+            return;
+        }
+        root._editId = String(alarmObj.id || "");
+        root._editHour = Math.max(0, Math.min(23, Number(alarmObj.hour) || 0));
+        root._editMinute = Math.max(0, Math.min(59, Number(alarmObj.minute) || 0));
+        root._editLabel = String(alarmObj.label || "");
+        root._editDaysMask = Number(alarmObj.daysBitmask) || 0;
+        root._editSnoozeMin = alarmObj.snoozeMin !== undefined ? Number(alarmObj.snoozeMin) : 9;
+        root._editFadeSec = alarmObj.fadeSec !== undefined ? Number(alarmObj.fadeSec) : 30;
+        root._editSkipJpHolidays = alarmObj.skipJpHolidays !== undefined ? !!alarmObj.skipJpHolidays : true;
+        root._editEnabled = alarmObj.enabled !== undefined ? !!alarmObj.enabled : true;
+        root._confirmDelete = false;
+        root._editError = "";
+        hourField.text = ClockCal.pad2(root._editHour);
+        minField.text = ClockCal.pad2(root._editMinute);
+        labelField.text = root._editLabel;
+        root._editorOpen = true;
+    }
+
+    function _stepHour(delta) {
+        root._editHour = (root._editHour + delta + 24) % 24;
+        hourField.text = ClockCal.pad2(root._editHour);
+        root._editError = "";
+    }
+
+    function _stepMinute(delta) {
+        root._editMinute = (root._editMinute + delta + 60) % 60;
+        minField.text = ClockCal.pad2(root._editMinute);
+        root._editError = "";
+    }
+
+    function _commitAlarmEditor() {
+        const hhRaw = String(hourField.text || "").trim();
+        const mmRaw = String(minField.text || "").trim();
+        const hhOk = /^\d{1,2}$/.test(hhRaw);
+        const mmOk = /^\d{1,2}$/.test(mmRaw);
+        const hh = hhOk ? parseInt(hhRaw, 10) : -1;
+        const mm = mmOk ? parseInt(mmRaw, 10) : -1;
+        if (!hhOk || !mmOk || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+            root._editError = Strings.t("clockCal.alarms.invalidTime", Config.locale);
+            return;
+        }
+        root._editHour = hh;
+        root._editMinute = mm;
+        root._editError = "";
+        const payload = {
+            enabled: root._editEnabled,
+            hour: hh,
+            minute: mm,
+            daysBitmask: root._editDaysMask,
+            label: String(labelField.text || "").trim() || Strings.t("clockCal.alarms.defaultNewLabel", Config.locale),
+            snoozeMin: root._editSnoozeMin,
+            fadeSec: root._editFadeSec,
+            skipJpHolidays: root._editSkipJpHolidays
+        };
+        if (root._editId.length > 0) payload.id = root._editId;
+        if (root.service && root.service.upsertAlarm) {
+            root.service.upsertAlarm(payload);
+        }
+        root._editorOpen = false;
+    }
+
+    function _requestDeleteAlarm() {
+        if (!root._editId) return;
+        if (!root._confirmDelete) {
+            root._confirmDelete = true;
+            return;
+        }
+        if (root.service && root.service.deleteAlarm) {
+            root.service.deleteAlarm(root._editId);
+        }
+        root._confirmDelete = false;
+        root._editorOpen = false;
     }
 
     // 44px Unified Workspace Toolbar
@@ -60,14 +179,11 @@ Item {
             color: Theme.chalkText; font.pixelSize: Theme.px(14); font.weight: Font.DemiBold
         }
         MineralButton {
+            objectName: "alarmsNewAlarmBtn"
             anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
             compact: true; primary: true; glyphName: "plus"
             text: root._isSlide ? "" : Strings.t("clockCal.alarms.newAlarm", Config.locale)
-            onClicked: {
-                if (root.service && root.service.upsertAlarm) {
-                    root.service.upsertAlarm({ enabled: true, hour: 7, minute: 30, daysBitmask: 0x3e, label: "New Alarm", snoozeMin: 9, fadeSec: 30, skipJpHolidays: true });
-                }
-            }
+            onClicked: root.openNewAlarmEditor()
         }
     }
 
@@ -132,28 +248,121 @@ Item {
                     }
                 }
 
-                // Inline attopad hardware notice when right pane is hidden (Split / Slide Over)
+                // Inline Active Ringing / Snooze Banner on Split / Slide Over
                 ChamferSurface {
+                    objectName: "alarmsInlineRingingBanner"
+                    visible: !root._isDesktop && (root._ringingId.length > 0 || !!(root._nextAlarm && root._nextAlarm.snoozed))
+                    width: parent.width
+                    height: inlineRingCol.implicitHeight + 20
+                    chamferTL: false; chamferBL: false; chamferBR: false; chamferTR: true; chamferSize: 8
+                    fillColor: "#299E3B2E"; borderColor: Theme.dangerOxide
+
+                    Column {
+                        id: inlineRingCol
+                        anchors.fill: parent; anchors.margins: 10; spacing: 8
+                        Text {
+                            width: parent.width
+                            text: root._ringingId.length > 0
+                                ? (Strings.t("clockCal.alarms.ringingTitle", Config.locale) + (root._ringingAlarm ? (" · " + ClockCal.pad2(root._ringingAlarm.hour) + ":" + ClockCal.pad2(root._ringingAlarm.minute)) : ""))
+                                : Strings.t("clockCal.alarms.snoozedStatus", Config.locale, { rem: "" })
+                            color: Theme.dangerOxide; font.pixelSize: Theme.px(12); font.weight: Font.Bold; elide: Text.ElideRight
+                        }
+                        Row {
+                            width: parent.width; spacing: 8
+                            MineralButton {
+                                visible: root._ringingId.length > 0
+                                width: (parent.width - 8) / 2; compact: true
+                                text: Strings.t("clockCal.alarms.snooze", Config.locale, { min: root._ringingSnoozeMin })
+                                onClicked: if (root.service && root.service.respondAlarm) root.service.respondAlarm(root._ringingId, "snooze")
+                            }
+                            MineralButton {
+                                width: root._ringingId.length > 0 ? (parent.width - 8) / 2 : parent.width
+                                compact: true; danger: true
+                                text: root._ringingId.length > 0 ? Strings.t("clockCal.alarms.dismiss", Config.locale) : Strings.t("clockCal.alarms.cancelSnooze", Config.locale)
+                                onClicked: {
+                                    const tid = root._ringingId.length > 0 ? root._ringingId : (root._nextAlarm ? String(root._nextAlarm.id || "") : "");
+                                    if (root.service && root.service.respondAlarm && tid) root.service.respondAlarm(tid, "dismiss");
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Inline attopad hardware notice + compact wake-lock strip when right pane is hidden
+                ChamferSurface {
+                    objectName: "alarmsInlineWakeLockStrip"
                     visible: !root._isDesktop && !root._caps.wakeFromSuspendSupported
                     width: parent.width
-                    height: hwNoticeTxt.implicitHeight + 14
+                    height: hwNoticeCol.implicitHeight + 14
                     chamferTL: false; chamferBL: false; chamferBR: false; chamferTR: true; chamferSize: 6
-                    fillColor: Theme.flintWell; borderColor: Theme.sparkDim
+                    fillColor: Theme.flintWell; borderColor: root._caps.sleepInhibitorActive ? Theme.sparkAmber : Theme.sparkDim
 
-                    Row {
+                    Column {
+                        id: hwNoticeCol
                         anchors.fill: parent; anchors.margins: 7; spacing: 6
-                        MineralGlyph { name: "boltOff"; glyphSize: 13; strokeColor: Theme.sparkAmber; anchors.verticalCenter: parent.verticalCenter }
+                        Row {
+                            width: parent.width; spacing: 6
+                            MineralGlyph { name: root._caps.sleepInhibitorActive ? "bolt" : "boltOff"; glyphSize: 13; strokeColor: Theme.sparkAmber; anchors.verticalCenter: parent.verticalCenter }
+                            Text {
+                                id: hwNoticeTxt
+                                width: Math.max(80, parent.width - 20)
+                                text: Strings.t("clockCal.power.attopadNotice", Config.locale)
+                                color: Theme.chalkText; font.pixelSize: Theme.px(10); wrapMode: Text.Wrap
+                            }
+                        }
+                        MineralButton {
+                            width: parent.width; compact: true
+                            minHeightPx: root._isTabletLayout ? 44 : 28
+                            active: !!root._caps.chargingWakeLockEnabled
+                            activeFillColor: Theme.sparkDim
+                            activeTextColor: Theme.sparkAmber
+                            text: root._isSlide
+                                ? Strings.t("clockCal.alarms.wakeLockCompact", Config.locale)
+                                : Strings.t("clockCal.power.chargingWakeLock", Config.locale)
+                            onClicked: if (root.service && root.service.setChargingWakeLock) root.service.setChargingWakeLock(!root._caps.chargingWakeLockEnabled)
+                        }
+                    }
+                }
+
+                // Clean Empty State Card when alarms.length === 0
+                ChamferSurface {
+                    objectName: "alarmsEmptyStateCard"
+                    visible: root._alarms.length === 0
+                    width: parent.width
+                    height: emptyCol.implicitHeight + 28
+                    chamferTL: false; chamferBL: false; chamferBR: false; chamferTR: true; chamferSize: 10
+                    fillColor: Theme.flintPlate
+                    borderColor: Theme.hairlineOuter
+
+                    Column {
+                        id: emptyCol
+                        anchors.centerIn: parent
+                        width: Math.max(120, parent.width - 32)
+                        spacing: 8
                         Text {
-                            id: hwNoticeTxt
-                            width: Math.max(80, parent.width - 20)
-                            text: Strings.t("clockCal.power.attopadNotice", Config.locale)
-                            color: Theme.chalkText; font.pixelSize: Theme.px(10); wrapMode: Text.Wrap
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            text: Strings.t("clockCal.alarms.emptyTitle", Config.locale)
+                            color: Theme.chalkText; font.pixelSize: Theme.px(14); font.weight: Font.DemiBold
+                        }
+                        Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            text: Strings.t("clockCal.alarms.emptyHint", Config.locale)
+                            color: Theme.flintTextMuted; font.pixelSize: Theme.px(11); wrapMode: Text.Wrap
+                        }
+                        MineralButton {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            primary: true; glyphName: "plus"
+                            text: Strings.t("clockCal.alarms.newAlarm", Config.locale)
+                            onClicked: root.openNewAlarmEditor()
                         }
                     }
                 }
 
                 // Alarm Cards (strictly digital-focused, NO mini analog clocks!)
                 Grid {
+                    visible: root._alarms.length > 0
                     width: parent.width
                     columns: root._isSlide ? 1 : 2
                     spacing: 10
@@ -161,14 +370,21 @@ Item {
                     Repeater {
                         model: root._alarms
                         delegate: ChamferSurface {
+                            id: alarmCard
                             required property var modelData
                             readonly property bool isRinging: root._ringingId.length > 0 && root._ringingId === String(modelData.id)
                             width: root._isSlide ? mainCol.width : Math.max(120, (mainCol.width - 10) / 2)
-                            height: 124
+                            height: root._isTabletLayout ? 148 : 128
                             chamferTL: false; chamferBL: false; chamferBR: false; chamferTR: true; chamferSize: 10
                             fillColor: isRinging ? "#299E3B2E" : Theme.flintPlate
                             borderColor: isRinging ? Theme.dangerOxide : (modelData.enabled ? Theme.hairlineOuter : Theme.hairlineInner)
                             opacity: modelData.enabled || isRinging ? 1.0 : 0.65
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.openEditAlarmEditor(alarmCard.modelData)
+                            }
 
                             Column {
                                 anchors.fill: parent; anchors.margins: 12; spacing: 6
@@ -183,17 +399,17 @@ Item {
                                     }
                                     // Rectilinear Mineral ON/OFF switch
                                     Rectangle {
-                                        width: 46; height: 26; anchors.verticalCenter: parent.verticalCenter
+                                        width: 46; height: root._isTabletLayout ? 36 : 26; anchors.verticalCenter: parent.verticalCenter
                                         color: modelData.enabled ? Theme.sparkAmber : Theme.flintWell
                                         border.width: 1; border.color: modelData.enabled ? Theme.sparkAmber : Theme.hairlineOuter
                                         Rectangle {
-                                            width: 18; height: 18; y: 4
+                                            width: 18; height: parent.height - 8; y: 4
                                             x: modelData.enabled ? 24 : 4
                                             color: modelData.enabled ? Theme.inkOnChalk : Theme.flintTextMuted
                                         }
                                         MouseArea {
                                             anchors.fill: parent
-                                            onClicked: if (root.service && root.service.toggleAlarm) root.service.toggleAlarm(modelData.id, !modelData.enabled)
+                                            onClicked: if (root.service && root.service.toggleAlarm) root.service.toggleAlarm(alarmCard.modelData.id, !alarmCard.modelData.enabled)
                                         }
                                     }
                                 }
@@ -214,11 +430,11 @@ Item {
                                     }
                                     MineralButton {
                                         visible: !!modelData.enabled && Number(modelData.daysBitmask) !== 0
-                                        compact: true; minHeightPx: 20
+                                        compact: true; minHeightPx: root._isTabletLayout ? 44 : 22
                                         text: modelData.skipOnceDate
                                             ? Strings.t("clockCal.alarms.clearSkip", Config.locale)
                                             : Strings.t("clockCal.alarms.skipNext", Config.locale)
-                                        onClicked: if (root.service && root.service.skipNextAlarm) root.service.skipNextAlarm(modelData.id, !modelData.skipOnceDate)
+                                        onClicked: if (root.service && root.service.skipNextAlarm) root.service.skipNextAlarm(alarmCard.modelData.id, !modelData.skipOnceDate)
                                     }
                                 }
                             }
@@ -251,7 +467,7 @@ Item {
                             width: parent.width; spacing: 8
                             MineralButton {
                                 width: (parent.width - 8) / 2; compact: true
-                                text: Strings.t("clockCal.alarms.snooze", Config.locale, { min: 9 })
+                                text: Strings.t("clockCal.alarms.snooze", Config.locale, { min: root._ringingSnoozeMin })
                                 onClicked: if (root.service && root.service.respondAlarm) root.service.respondAlarm(root._ringingId, "snooze")
                             }
                             MineralButton {
@@ -323,6 +539,228 @@ Item {
                     width: parent.width; primary: true; glyphName: "standby"
                     text: Strings.t("clockCal.nav.standby", Config.locale)
                     onClicked: root.enterStandByRequested()
+                }
+            }
+        }
+    }
+
+    // Inline Architectural Mineral v2 Alarm Editor Dialog
+    Rectangle {
+        id: alarmEditorOverlay
+        objectName: "alarmEditorDialog"
+        visible: root._editorOpen
+        anchors.fill: parent
+        color: "#88101214"
+        z: 30
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: root._editorOpen = false
+        }
+
+        ChamferSurface {
+            width: root._isSlide ? root.width : Math.min(540, root.width - 32)
+            height: Math.min(root.height - 24, editorCol.implicitHeight + 36)
+            anchors.centerIn: parent
+            chamferTL: false; chamferBL: false; chamferBR: false; chamferTR: true; chamferSize: 12
+            fillColor: Theme.flintPlate
+            borderColor: Theme.hairlineOuter
+            clip: true
+
+            MouseArea { anchors.fill: parent }
+
+            Flickable {
+                anchors.fill: parent
+                anchors.margins: 16
+                contentWidth: width
+                contentHeight: editorCol.implicitHeight
+                clip: true
+
+                Column {
+                    id: editorCol
+                    width: parent.width
+                    spacing: 10
+
+                    Row {
+                        width: parent.width
+                        Text {
+                            width: Math.max(80, parent.width - 48)
+                            text: root._editId.length > 0
+                                ? Strings.t("clockCal.alarms.editTitle", Config.locale)
+                                : Strings.t("clockCal.alarms.newAlarm", Config.locale)
+                            color: Theme.chalkText; font.pixelSize: Theme.px(15); font.weight: Font.DemiBold
+                            anchors.verticalCenter: parent.verticalCenter
+                            elide: Text.ElideRight
+                        }
+                        MineralButton {
+                            compact: true; glyphName: "close"
+                            onClicked: root._editorOpen = false
+                        }
+                    }
+
+                    Rectangle { width: parent.width; height: 1; color: Theme.hairlineInner }
+
+                    Text { text: Strings.t("clockCal.alarms.time", Config.locale); color: Theme.flintTextMuted; font.pixelSize: Theme.px(11) }
+                    Row {
+                        spacing: 6
+                        MineralButton { compact: true; text: "-"; minHeightPx: 36; onClicked: root._stepHour(-1) }
+                        TextField {
+                            id: hourField
+                            objectName: "alarmEditorHourField"
+                            width: 60; height: 36
+                            horizontalAlignment: Text.AlignHCenter
+                            placeholderText: "07"
+                            placeholderTextColor: Qt.rgba(0.60, 0.64, 0.68, 0.78)
+                            color: Theme.chalkText; font.family: Theme.fontMono; font.pixelSize: Theme.px(18)
+                            font.features: ({ "tnum": 1 })
+                            background: Rectangle { color: Theme.flintWell; border.color: Theme.hairlineOuter; border.width: 1 }
+                        }
+                        MineralButton { compact: true; text: "+"; minHeightPx: 36; onClicked: root._stepHour(1) }
+                        Text { text: ":"; color: Theme.chalkText; font.family: Theme.fontMono; font.pixelSize: Theme.px(20); anchors.verticalCenter: parent.verticalCenter }
+                        MineralButton { compact: true; text: "-"; minHeightPx: 36; onClicked: root._stepMinute(-1) }
+                        TextField {
+                            id: minField
+                            objectName: "alarmEditorMinuteField"
+                            width: 60; height: 36
+                            horizontalAlignment: Text.AlignHCenter
+                            placeholderText: "00"
+                            placeholderTextColor: Qt.rgba(0.60, 0.64, 0.68, 0.78)
+                            color: Theme.chalkText; font.family: Theme.fontMono; font.pixelSize: Theme.px(18)
+                            font.features: ({ "tnum": 1 })
+                            background: Rectangle { color: Theme.flintWell; border.color: Theme.hairlineOuter; border.width: 1 }
+                        }
+                        MineralButton { compact: true; text: "+"; minHeightPx: 36; onClicked: root._stepMinute(1) }
+                    }
+
+                    Text { text: Strings.t("clockCal.alarms.label", Config.locale); color: Theme.flintTextMuted; font.pixelSize: Theme.px(11) }
+                    TextField {
+                        id: labelField
+                        objectName: "alarmEditorLabelField"
+                        width: parent.width; height: 36
+                        placeholderText: Strings.t("clockCal.alarms.labelPlaceholder", Config.locale)
+                        placeholderTextColor: Qt.rgba(0.60, 0.64, 0.68, 0.78)
+                        color: Theme.chalkText; font.pixelSize: Theme.px(12)
+                        background: Rectangle { color: Theme.flintWell; border.color: Theme.hairlineOuter; border.width: 1 }
+                    }
+
+                    Text { text: Strings.t("clockCal.alarms.repeat", Config.locale); color: Theme.flintTextMuted; font.pixelSize: Theme.px(11) }
+                    Flow {
+                        width: parent.width; spacing: 4
+                        Repeater {
+                            model: Config.locale === "ja" ? ["日", "月", "火", "水", "木", "金", "土"] : ["S", "M", "T", "W", "T", "F", "S"]
+                            delegate: MineralButton {
+                                required property string modelData
+                                required property int index
+                                compact: true; text: modelData
+                                active: (root._editDaysMask & (1 << index)) !== 0
+                                activeFillColor: Theme.sparkAmber
+                                activeTextColor: Theme.inkOnChalk
+                                onClicked: root._editDaysMask = root._editDaysMask ^ (1 << index)
+                            }
+                        }
+                    }
+                    Flow {
+                        width: parent.width; spacing: 4
+                        Repeater {
+                            model: [
+                                { m: 0x7f, l: Strings.t("clockCal.alarms.everyDay", Config.locale) },
+                                { m: 0x3e, l: Strings.t("clockCal.alarms.weekdays", Config.locale) },
+                                { m: 0x41, l: Strings.t("clockCal.alarms.weekends", Config.locale) },
+                                { m: 0, l: Strings.t("clockCal.alarms.once", Config.locale) }
+                            ]
+                            delegate: MineralButton {
+                                required property var modelData
+                                compact: true; text: modelData.l
+                                active: root._editDaysMask === modelData.m
+                                onClicked: root._editDaysMask = modelData.m
+                            }
+                        }
+                    }
+
+                    Text { text: Strings.t("clockCal.alarms.snoozeLabel", Config.locale); color: Theme.flintTextMuted; font.pixelSize: Theme.px(11) }
+                    Flow {
+                        width: parent.width; spacing: 4
+                        Repeater {
+                            model: [0, 5, 9, 10, 15]
+                            delegate: MineralButton {
+                                required property int modelData
+                                compact: true
+                                text: modelData === 0
+                                    ? Strings.t("clockCal.alarms.snoozeNone", Config.locale)
+                                    : Strings.t("clockCal.alarms.snoozeMinutes", Config.locale, { min: modelData })
+                                active: root._editSnoozeMin === modelData
+                                onClicked: root._editSnoozeMin = modelData
+                            }
+                        }
+                    }
+
+                    Text { text: Strings.t("clockCal.alarms.fadeInLabel", Config.locale); color: Theme.flintTextMuted; font.pixelSize: Theme.px(11) }
+                    Flow {
+                        width: parent.width; spacing: 4
+                        Repeater {
+                            model: [0, 15, 30]
+                            delegate: MineralButton {
+                                required property int modelData
+                                compact: true
+                                text: Strings.t("clockCal.alarms.fadeSec", Config.locale, { sec: modelData })
+                                active: root._editFadeSec === modelData
+                                onClicked: root._editFadeSec = modelData
+                            }
+                        }
+                    }
+
+                    MineralButton {
+                        width: parent.width; compact: true
+                        active: root._editSkipJpHolidays
+                        activeFillColor: ClockCal.mineralDimColor("dangerOxide")
+                        activeTextColor: Theme.dangerOxide
+                        text: Strings.t("clockCal.alarms.skipJpHolidays", Config.locale)
+                        onClicked: root._editSkipJpHolidays = !root._editSkipJpHolidays
+                    }
+
+                    Text {
+                        visible: root._editError.length > 0
+                        width: parent.width
+                        text: root._editError
+                        color: Theme.dangerOxide; font.pixelSize: Theme.px(11); wrapMode: Text.Wrap
+                    }
+
+                    Item {
+                        width: parent.width
+                        height: root._isTabletLayout ? 44 : 38
+
+                        MineralButton {
+                            objectName: "alarmEditorDeleteBtn"
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: root._editId.length > 0
+                            danger: true
+                            text: root._confirmDelete
+                                ? Strings.t("clockCal.alarms.deleteConfirm", Config.locale)
+                                : Strings.t("clockCal.editor.delete", Config.locale)
+                            onClicked: root._requestDeleteAlarm()
+                        }
+
+                        Row {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 8
+
+                            MineralButton {
+                                text: Strings.t("clockCal.editor.cancel", Config.locale)
+                                onClicked: {
+                                    root._confirmDelete = false;
+                                    root._editorOpen = false;
+                                }
+                            }
+                            MineralButton {
+                                objectName: "alarmEditorSaveBtn"
+                                primary: true
+                                text: Strings.t("clockCal.editor.save", Config.locale)
+                                onClicked: root._commitAlarmEditor()
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -514,6 +514,8 @@ ShellRoot {
         id: calDavSvc
     }
 
+    property int _clockCalAlarmToastId: -1
+
     ClockCalendarService {
         id: clockCalSvc
         daemonClient: daemonClientSvc
@@ -529,26 +531,39 @@ ShellRoot {
                 notificationSvc.focusDndRemainingSec = clockCalSvc.focusRemainingSec;
             }
         }
+        function onRingingAlarmChanged() {
+            if (!clockCalSvc.ringingAlarm && root._clockCalAlarmToastId > 0) {
+                notificationSvc.dismissToast(root._clockCalAlarmToastId);
+                root._clockCalAlarmToastId = -1;
+            }
+        }
         function onAlarmRingingAlert(info) {
             if (lockScreen.locked || !info) return;
+            if (root._clockCalAlarmToastId > 0) {
+                notificationSvc.dismissToast(root._clockCalAlarmToastId);
+                root._clockCalAlarmToastId = -1;
+            }
             const snoozeMin = (info.snoozeMin && Number(info.snoozeMin) > 0) ? Number(info.snoozeMin) : 9;
-            notificationSvc.pushNotification({
+            const rec = notificationSvc.pushNotification({
                 appName: Strings.t("clockCal.alarms.title", Config.locale),
                 desktopEntry: "cc.attodao.PaleFlint.Clock",
                 summary: Strings.t("clockCal.alarms.ringingTitle", Config.locale) + " · " + String(info.time || ""),
                 body: String(info.label || ""),
                 urgency: "critical",
-                expireTimeoutMs: 30000,
+                expireTimeoutMs: 0,
                 actions: [
                     { identifier: "clock:alarm:snooze:" + String(info.id || ""), text: Strings.t("clockCal.alarms.snooze", Config.locale, { min: snoozeMin }) },
                     { identifier: "clock:alarm:dismiss:" + String(info.id || ""), text: Strings.t("clockCal.alarms.dismiss", Config.locale) }
                 ]
             });
+            if (rec && typeof rec.id === "number") {
+                root._clockCalAlarmToastId = rec.id;
+            }
         }
         function onAlarmMissedAlert(info) {
             if (!info) return;
             const dt = info.scheduledUtc > 0 ? new Date(Number(info.scheduledUtc) * 1000) : null;
-            const timeStr = dt ? (ClockCalPad2(dt.getHours()) + ":" + ClockCalPad2(dt.getMinutes())) : "";
+            const timeStr = dt ? (clockCalPad2(dt.getHours()) + ":" + clockCalPad2(dt.getMinutes())) : "";
             notificationSvc.pushNotification({
                 appName: Strings.t("clockCal.alarms.title", Config.locale),
                 desktopEntry: "cc.attodao.PaleFlint.Clock",
@@ -594,7 +609,7 @@ ShellRoot {
         }
     }
 
-    function ClockCalPad2(n) {
+    function clockCalPad2(n) {
         const v = Math.floor(Math.max(0, Number(n) || 0));
         return v < 10 ? ("0" + v) : String(v);
     }

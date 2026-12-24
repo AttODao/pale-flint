@@ -79,6 +79,7 @@ Item {
         property var dismissedAlarmIds: []
         property var addedTimerIds: []
         property var dismissedTimerIds: []
+        property bool quickAddShouldSucceed: true
 
         function openApp(route) {
             const next = openedRoutes.slice();
@@ -90,8 +91,10 @@ Item {
             const next = quickAddedTexts.slice();
             next.push(String(text));
             quickAddedTexts = next;
-            if (typeof cb === "function") cb(true, { committed: true }, "");
-            return true;
+            if (typeof cb === "function") {
+                cb(quickAddShouldSucceed, quickAddShouldSucceed ? { committed: true } : null, quickAddShouldSucceed ? "" : "offline");
+            }
+            return quickAddShouldSucceed;
         }
         function snoozeAlarm(id) {
             const next = snoozedIds.slice();
@@ -316,6 +319,22 @@ Item {
 
             mockDaemon.eventReceived("calendar.reminderFired", { sourceId: "local", uid: "u1", summary: "Standup", startUtc: 1735000600 });
             compare(reminderAlertCount, 1);
+
+            // M15: minute-boundary clock.tick recomputes nextAlarm.within30m
+            const baseMs = Date.UTC(2026, 11, 24, 6, 20, 0);
+            clockCalSvc.applyStatusSnapshot({
+                serverNowUtcMs: baseMs,
+                nextAlarm: {
+                    id: "alm-prox",
+                    label: "Train",
+                    hour: 7,
+                    minute: 0,
+                    nextOccurrenceUtc: Math.floor(Date.UTC(2026, 11, 24, 7, 0, 0) / 1000)
+                }
+            });
+            compare(clockCalSvc.nextAlarm.within30m, false);
+            mockDaemon.eventReceived("clock.tick", { serverNowUtcMs: Date.UTC(2026, 11, 24, 6, 35, 0) });
+            compare(clockCalSvc.nextAlarm.within30m, true);
         }
 
         function test_statusBarLiveChipsVisibilityAndRouting() {
@@ -393,10 +412,18 @@ Item {
             verify(quickInput && quickBtn && openBtn);
             waitForItemPolished(calPopover);
 
+            // Failure preserves typed text; success clears it.
+            mockClockCalForUi.quickAddShouldSucceed = false;
             quickInput.text = "明日 14:00 歯医者";
             mouseClick(quickBtn);
             compare(mockClockCalForUi.quickAddedTexts.length, 1);
             compare(mockClockCalForUi.quickAddedTexts[0], "明日 14:00 歯医者");
+            compare(quickInput.text, "明日 14:00 歯医者");
+
+            mockClockCalForUi.quickAddShouldSucceed = true;
+            mouseClick(quickBtn);
+            compare(mockClockCalForUi.quickAddedTexts.length, 2);
+            compare(quickInput.text, "");
 
             mouseClick(openBtn);
             compare(mockClockCalForUi.openedRoutes.length, 1);
@@ -461,6 +488,53 @@ Item {
             mouseClick(dismissBtn);
             compare(mockClockCalForUi.dismissedTimerIds.length, 1);
             compare(mockClockCalForUi.dismissedTimerIds[0], "tmr-8");
+
+            // M16: hideNotificationContent masks alarm and timer labels on LockScreen
+            Config.loadConfigObject({
+                profile: "tablet",
+                locale: "ja",
+                theme: { reducedMotion: true },
+                lockScreen: { twoStage: true, hideNotificationContent: true }
+            });
+            mockClockCalForUi.nextAlarm = { id: "a1", time: "06:30", label: "SecretAlarm", within30m: true, snoozed: false };
+            mockClockCalForUi.ringingAlarm = { id: "alm-mask", time: "06:30", label: "SecretAlarm", snoozeMin: 9 };
+            wait(20);
+            waitForItemPolished(activeLockSurface);
+            function _hasText(node, needle) {
+                if (!node) return false;
+                if (typeof node.text === "string" && node.text.indexOf(needle) >= 0) return true;
+                if (!node.children) return false;
+                for (let i = 0; i < node.children.length; i++) {
+                    if (_hasText(node.children[i], needle)) return true;
+                }
+                return false;
+            }
+            verify(!_hasText(activeLockSurface, "SecretAlarm"), "Alarm label must be masked when hideNotificationContent is true");
+            mockClockCalForUi.ringingAlarm = null;
+            mockClockCalForUi.expiredTimer = { id: "tmr-mask", label: "SecretTimer" };
+            wait(20);
+            waitForItemPolished(activeLockSurface);
+            verify(!_hasText(activeLockSurface, "SecretTimer"), "Timer label must be masked when hideNotificationContent is true");
+            mockClockCalForUi.expiredTimer = null;
+            Config.resetToDefaults();
+        }
+
+        function test_persistentCriticalAlarmToastNeverAutoExpires() {
+            notifStore.clearAll();
+            const rec = notifStore.pushNotification({
+                id: 777,
+                appName: "Alarms",
+                summary: "Alarm Ringing · 07:00",
+                body: "Wake up",
+                urgency: "critical",
+                expireTimeoutMs: 0
+            }, 10000);
+            compare(rec.persistent, true);
+            compare(notifStore.toasts.length, 1);
+            compare(notifStore.expireToasts(10000 + 600000), false);
+            compare(notifStore.toasts.length, 1);
+            notifStore.dismissToast(777);
+            compare(notifStore.toasts.length, 0);
         }
 
         function test_focusAutoDndLeaseNeverClobbersManualDnd() {

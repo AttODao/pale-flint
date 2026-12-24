@@ -122,6 +122,23 @@ TestCase {
         compare(scrubbed[1].tone, "day");
         compare(scrubbed[2].timeText, "04:05");
         compare(scrubbed[2].dayDiff, 0);
+
+        // Daemon-supplied DST summer offsets + localOffsetMin override
+        const dstCities = [
+            { id: "lon", tzid: "Europe/London", offsetMin: 60, tzAbbr: "BST", isDst: true, labelJa: "ロンドン", labelEn: "London" },
+            { id: "nyc", tzid: "America/New_York", offsetMin: -240, tzAbbr: "EDT", isDst: true, labelJa: "ニューヨーク", labelEn: "New York" },
+            { id: "sfo", tzid: "America/Los_Angeles", offsetMin: -420, tzAbbr: "PDT", isDst: true, labelJa: "サンフランシスコ", labelEn: "San Francisco" }
+        ];
+        const summerMs = Date.UTC(2026, 6, 15, 12, 0, 0); // 2026-07-15 12:00 UTC
+        const dstLive = ClockCal.computeCityTimes(dstCities, summerMs, "Asia/Tokyo", 0, 540);
+        compare(dstLive[0].timeText, "13:00");
+        compare(dstLive[0].tzAbbr, "BST");
+        verify(dstLive[0].isDst);
+        compare(dstLive[0].deltaHours, -8);
+        compare(dstLive[1].timeText, "08:00");
+        compare(dstLive[1].tzAbbr, "EDT");
+        compare(dstLive[2].timeText, "05:00");
+        compare(dstLive[2].tzAbbr, "PDT");
     }
 
     function test_formattersAndLapExtrema() {
