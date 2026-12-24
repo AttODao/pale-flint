@@ -25,18 +25,48 @@ QtObject {
     property var badgeKeyResolver: null
     property var isAndroidResolver: null
 
-    // DND persisted in runtime state.json via Config.setStateValue("notifications.dnd", ...).
-    readonly property bool dnd: !!(Config.mergedData && Config.mergedData.notifications && Config.mergedData.notifications.dnd)
+    // Manual DND persisted in runtime state.json via Config.setStateValue("notifications.dnd", ...).
+    readonly property bool manualDnd: !!(Config.mergedData && Config.mergedData.notifications && Config.mergedData.notifications.dnd)
+    // Transient Focus Auto-DND lease (never persisted to state.json or config.json, never clobbers manualDnd).
+    property bool focusDndLease: false
+    property int focusDndRemainingSec: 0
+    readonly property bool dnd: manualDnd || focusDndLease
 
     signal notificationAdded(var item)
     signal toastAdded(var item)
     signal notificationDismissed(int id)
+
+    function _dropNonCriticalToasts() {
+        const kept = [];
+        for (let i = 0; i < toasts.length; i++) {
+            const u = toasts[i] && toasts[i].urgency;
+            if (u === 2 || u === "critical") {
+                kept.push(toasts[i]);
+            }
+        }
+        if (kept.length !== toasts.length) {
+            toasts = kept;
+        }
+    }
 
     function setDnd(enabled) {
         const next = !!enabled;
         Config.setStateValue("notifications.dnd", next);
         if (next) {
             toasts = [];
+        } else {
+            focusDndLease = false;
+            focusDndRemainingSec = 0;
+        }
+    }
+
+    function setFocusDndLease(active, remainingSec) {
+        const next = !!active;
+        const rem = Math.max(0, Math.round(Number(remainingSec) || 0));
+        focusDndLease = next;
+        focusDndRemainingSec = next ? rem : 0;
+        if (next) {
+            _dropNonCriticalToasts();
         }
     }
 

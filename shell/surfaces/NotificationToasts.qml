@@ -19,11 +19,21 @@ PanelWindow {
     readonly property var toastList: (notificationService && ListUtil.isListLike(notificationService.toasts))
         ? ListUtil.toArray(notificationService.toasts)
         : []
-    readonly property bool suppressed: !!(notificationService && (notificationService.dnd || notificationService.fullscreenSuppress))
+    readonly property bool dndOrFullscreen: !!(notificationService && (notificationService.dnd || notificationService.fullscreenSuppress))
+    readonly property var visibleToastList: {
+        if (!dndOrFullscreen) return toastList;
+        const crit = [];
+        for (let i = 0; i < toastList.length; i++) {
+            const u = toastList[i] && toastList[i].urgency;
+            if (u === 2 || u === "critical") crit.push(toastList[i]);
+        }
+        return crit;
+    }
+    readonly property bool suppressed: dndOrFullscreen && visibleToastList.length === 0
 
     property var _hoveredIds: ({})
 
-    visible: toastList.length > 0 && !suppressed
+    visible: visibleToastList.length > 0 && !suppressed
 
     onToastListChanged: _syncHoverPause()
     onVisibleChanged: _syncHoverPause()
@@ -124,7 +134,7 @@ PanelWindow {
 
         Repeater {
             id: toastRepeater
-            model: root.toastList
+            model: root.visibleToastList
             delegate: ChamferSurface {
                 id: toastCard
                 required property var modelData
@@ -372,7 +382,7 @@ PanelWindow {
                                 chamferBR: false
                                 chamferSize: Theme.chamferSm
                                 fillColor: actArea.pressed ? Theme.surfacePress : Theme.flintPlate
-                                borderColor: Theme.hairlineOuter
+                                borderColor: toastCard.isCritical ? Theme.dangerOxide : Theme.hairlineOuter
                                 borderWidth: Theme.borderWidth
 
                                 Text {

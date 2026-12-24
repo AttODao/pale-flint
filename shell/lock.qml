@@ -87,6 +87,15 @@ ShellRoot {
         id: mprisSvc
     }
 
+    DaemonClient {
+        id: daemonClientSvc
+    }
+
+    ClockCalendarService {
+        id: clockCalSvc
+        daemonClient: daemonClientSvc
+    }
+
     Timer {
         id: peekTimer
         repeat: false
@@ -128,6 +137,7 @@ ShellRoot {
         id: lockScreen
         mprisService: mprisSvc
         notificationService: snapshotNotificationProxy
+        clockCalendarService: clockCalSvc
         onUserInteracted: {
             peekTimer.stop();
             lockScreen.dpmsOff = false;

@@ -5,6 +5,8 @@ import QtQuick
 import "../core"
 import "../core/ListUtil.js" as ListUtil
 import "../core/QuickSettingsLayoutModel.js" as QuickSettingsLayoutModel
+import "../core/ClockCalendarModel.js" as ClockCal
+import "../core/Strings.js" as Strings
 import "../components"
 
 // Desktop / Laptop anchored top-right Control Center (Architectural Mineral).
@@ -34,6 +36,7 @@ OverlayPanelWindow {
     property var customTileService: null
     property var oskAutoService: null
     property var caldavService: null
+    property var clockCalendarService: null
     property var calendarEvents: []
     property bool tailscaleConnected: false
     property bool recordingActive: false
@@ -591,6 +594,8 @@ OverlayPanelWindow {
                         width: parent.width
                         events: root.calendarEvents
                         caldavService: root.caldavService
+                        clockCalendarService: root.clockCalendarService
+                        onCloseRequested: root.close()
                     }
 
                     // ==================== SYSTEM TAB ====================
@@ -889,7 +894,7 @@ OverlayPanelWindow {
                             }
                         }
 
-                        // Do Not Disturb toggle
+                        // Do Not Disturb toggle (reflects transient Focus Auto-DND lease without clobbering manual DND).
                         ToggleTile {
                             id: sysDndTile
                             objectName: "ccSystemDndTile"
@@ -898,7 +903,14 @@ OverlayPanelWindow {
                             activeFocusOnTab: root.activeTab === "system" && root.activeSubView.length === 0
                             iconText: (root.notificationService && root.notificationService.dnd) ? "󰂛" : "󰂚"
                             title: "おやすみモード"
-                            subtitle: (root.notificationService && root.notificationService.dnd) ? "通知をミュート中" : "通知を許可"
+                            subtitle: {
+                                if (root.notificationService && root.notificationService.focusDndLease) {
+                                    return Strings.t("clockCal.focus.dndActiveLabel", Config.locale, {
+                                        rem: ClockCal.formatMMSS(Number(root.notificationService.focusDndRemainingSec || 0) * 1000)
+                                    });
+                                }
+                                return (root.notificationService && root.notificationService.dnd) ? "通知をミュート中" : "通知を許可";
+                            }
                             checked: !!(root.notificationService && root.notificationService.dnd)
                             onToggled: function(next) {
                                 if (root.notificationService) root.notificationService.setDnd(next);
@@ -906,6 +918,77 @@ OverlayPanelWindow {
                             onLongPressed: {
                                 root.close();
                                 root.openSettingsPageRequested("audio");
+                            }
+                        }
+
+                        // Quick Clock & Bedside StandBy action hooks.
+                        Row {
+                            visible: root.clockCalendarService !== null
+                            width: parent.width
+                            spacing: 8
+
+                            ChamferSurface {
+                                objectName: "ccQuickTimersBtn"
+                                width: Math.floor((parent.width - 8) / 2)
+                                height: 38
+                                chamferTL: false
+                                chamferTR: true
+                                chamferBL: false
+                                chamferBR: false
+                                chamferSize: Theme.chamferSm
+                                fillColor: ccTimerTap.pressed ? Theme.surfacePress : Theme.flintPlate
+                                borderColor: Theme.hairlineOuter
+                                borderWidth: Theme.borderWidth
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: Strings.t("clockCal.nav.timers", Config.locale)
+                                    color: Theme.chalkText
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: Theme.px(11)
+                                    font.weight: Font.DemiBold
+                                }
+
+                                TapHandler {
+                                    id: ccTimerTap
+                                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                                    onTapped: {
+                                        if (root.clockCalendarService) root.clockCalendarService.openApp("clock/timers");
+                                        root.close();
+                                    }
+                                }
+                            }
+
+                            ChamferSurface {
+                                objectName: "ccQuickStandbyBtn"
+                                width: Math.floor((parent.width - 8) / 2)
+                                height: 38
+                                chamferTL: false
+                                chamferTR: true
+                                chamferBL: false
+                                chamferBR: false
+                                chamferSize: Theme.chamferSm
+                                fillColor: ccStandbyTap.pressed ? Theme.surfacePress : Theme.flintPlate
+                                borderColor: Theme.hairlineOuter
+                                borderWidth: Theme.borderWidth
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: Strings.t("clockCal.standby.title", Config.locale)
+                                    color: Theme.chalkText
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: Theme.px(11)
+                                    font.weight: Font.DemiBold
+                                }
+
+                                TapHandler {
+                                    id: ccStandbyTap
+                                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                                    onTapped: {
+                                        if (root.clockCalendarService) root.clockCalendarService.openApp("clock/standby");
+                                        root.close();
+                                    }
+                                }
                             }
                         }
 

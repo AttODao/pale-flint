@@ -3975,4 +3975,94 @@ in
       touch "$out"
     '';
   };
+
+  wave-c1-clock-calendar-daemon =
+    pkgs.runCommand "pale-flint-wave-c1-clock-calendar-daemon"
+      {
+        nativeBuildInputs = [
+          pkgs.go
+          pkgs.coreutils
+          pkgs.gnugrep
+        ];
+      }
+      ''
+        set -euo pipefail
+        export HOME="$TMPDIR/home"
+        export GOCACHE="$TMPDIR/go-cache"
+        export GOPATH="$TMPDIR/go"
+        export CGO_ENABLED=0
+        mkdir -p "$HOME" "$GOCACHE" "$GOPATH"
+
+        # 1. Pure Go stdlib/vendored daemon tests and vet for clock & calendar packages.
+        cp -r "${self}/daemon/." "$TMPDIR/daemon/"
+        chmod -R u+w "$TMPDIR/daemon"
+        cd "$TMPDIR/daemon"
+        go test -mod=vendor ./internal/clock/... ./internal/calendar/...
+        go vet -mod=vendor ./...
+
+        # 2. Pure JS model is registered in qmldir and has zero Quickshell/QtQuick imports or Array.isArray.
+        grep -q '^ClockCalendarModel 1.0 ClockCalendarModel.js$' "${self}/shell/core/qmldir"
+        if grep -qE 'import Quickshell|import QtQuick|Array\.isArray\(' "${self}/shell/core/ClockCalendarModel.js"; then
+          echo "ERROR: ClockCalendarModel.js must remain pure JS without Quickshell/QtQuick imports or Array.isArray" >&2
+          exit 1
+        fi
+
+        touch "$out"
+      '';
+
+  wave-c2-clock-calendar-packaging =
+    pkgs.runCommand "pale-flint-wave-c2-clock-calendar-packaging"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.gnumake
+          pkgs.coreutils
+          pkgs.gnugrep
+        ];
+      }
+      ''
+        set -euo pipefail
+
+        pkg="${self.packages.${system}.default}"
+
+        # 1. Packaged derivation ships wrappers, dual .desktop files, MimeType=text/calendar;, and .svg icons.
+        test -x "$pkg/bin/pale-flint-clock"
+        test -x "$pkg/bin/pale-flint-calendar"
+        test -f "$pkg/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.ClockCalendar.svg"
+        test -f "$pkg/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Clock.svg"
+        test -f "$pkg/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Calendar.svg"
+
+        cal_desktop="$pkg/share/applications/cc.attodao.PaleFlint.Calendar.desktop"
+        clk_desktop="$pkg/share/applications/cc.attodao.PaleFlint.Clock.desktop"
+        test -f "$cal_desktop"
+        test -f "$clk_desktop"
+        grep -q '^Exec=pale-flint-ctl calendar open %U$' "$cal_desktop"
+        grep -q '^MimeType=text/calendar;$' "$cal_desktop"
+        grep -q '^StartupWMClass=cc.attodao.PaleFlint.ClockCalendar$' "$cal_desktop"
+        grep -q '^Exec=pale-flint-ctl clock open$' "$clk_desktop"
+        grep -q '^StartupWMClass=cc.attodao.PaleFlint.ClockCalendar$' "$clk_desktop"
+
+        # 2. Makefile install & uninstall ship and cleanly remove all Clock & Calendar artifacts.
+        stage="$TMPDIR/stage-c2"
+        make -C "${self}" install PREFIX=/usr/local DESTDIR="$stage"
+        test -x "$stage/usr/local/bin/pale-flint-clock"
+        test -x "$stage/usr/local/bin/pale-flint-calendar"
+        test -f "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Calendar.desktop"
+        grep -q '^MimeType=text/calendar;$' "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Calendar.desktop"
+        test -f "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Clock.desktop"
+        test -f "$stage/usr/local/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.ClockCalendar.svg"
+        test -f "$stage/usr/local/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Clock.svg"
+        test -f "$stage/usr/local/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Calendar.svg"
+
+        make -C "${self}" uninstall PREFIX=/usr/local DESTDIR="$stage"
+        test ! -e "$stage/usr/local/bin/pale-flint-clock"
+        test ! -e "$stage/usr/local/bin/pale-flint-calendar"
+        test ! -e "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Calendar.desktop"
+        test ! -e "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Clock.desktop"
+        test ! -e "$stage/usr/local/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.ClockCalendar.svg"
+        test ! -e "$stage/usr/local/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Clock.svg"
+        test ! -e "$stage/usr/local/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Calendar.svg"
+
+        touch "$out"
+      '';
 }

@@ -19,6 +19,7 @@ PanelWindow {
     property var notificationService: null
     property var dockController: null
     property var droidloomService: null
+    property var clockCalendarService: null
     property var calendarEvents: []
     property bool isHomeVisible: true
     property bool tailscaleConnected: false
@@ -85,6 +86,7 @@ PanelWindow {
         notificationService: root.notificationService
         dockController: root.dockController
         droidloomService: root.droidloomService
+        clockCalendarService: root.clockCalendarService
         calendarEvents: root.calendarEvents
         isHomeVisible: root.isHomeVisible
         tailscaleConnected: root.tailscaleConnected

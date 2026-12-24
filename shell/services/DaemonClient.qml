@@ -21,7 +21,10 @@ Scope {
     property bool dpmsOff: false
     property var subscribedTopics: [
         "sleep", "osk", "sensor", "convergence",
-        "tailscale", "systemd", "clipboard", "inhibitors"
+        "tailscale", "systemd", "clipboard", "inhibitors",
+        "clock.tick", "clock.statusChanged", "clock.alarmRinging",
+        "clock.alarmMissed", "clock.timerExpired", "clock.focusPhaseChanged",
+        "calendar.eventsChanged", "calendar.syncStateChanged", "calendar.reminderFired"
     ]
 
     readonly property bool connected: _connected

@@ -5,22 +5,35 @@ import QtQuick
 import "../core"
 import "../components"
 import "../core/CalendarModel.js" as CalendarModel
+import "../core/ClockCalendarModel.js" as ClockCal
+import "../core/Strings.js" as Strings
 
 // Architectural Mineral Calendar date picker view:
 // - Chamfered 40x40 day cells (chalkSurface + inkOnChalk active, sparkAmber today frame)
 // - Square 4x4 sparkAmber event dots below tabular mono day numerals
-// - Hairline separator + chronological agenda list (ready for CalDavService)
+// - Hairline separator + chronological agenda list (prefers ClockCalendarService with CalDavService fallback)
+// - Active timer/Focus strip, inline Quick-Add input, and "Open in App" button
 Item {
     id: root
 
     property var events: []
     property var caldavService: null
+    property var clockCalendarService: null
     property int weekStartsOn: 0 // 0 = Sunday, 1 = Monday
     property bool dpmsOff: false
-    readonly property bool syncing: !!(caldavService && (caldavService.refreshing || caldavService.loading))
-    readonly property string syncError: (caldavService && caldavService.lastError)
-        ? String(caldavService.lastError)
-        : ""
+    property string quickAddStatus: ""
+    property bool quickAddIsError: false
+
+    readonly property bool usingUnifiedService: !!(clockCalendarService && clockCalendarService.connected)
+    readonly property var effectiveEvents: usingUnifiedService
+        ? (clockCalendarService.events || [])
+        : (events || [])
+    readonly property bool syncing: usingUnifiedService
+        ? !!(clockCalendarService.lastSyncSummary && clockCalendarService.lastSyncSummary.state === "syncing")
+        : !!(caldavService && (caldavService.refreshing || caldavService.loading))
+    readonly property string syncError: usingUnifiedService
+        ? String((clockCalendarService.lastSyncSummary && clockCalendarService.lastSyncSummary.lastError) || "")
+        : ((caldavService && caldavService.lastError) ? String(caldavService.lastError) : "")
 
     property int displayYear: (new Date()).getFullYear()
     property int displayMonth: (new Date()).getMonth() + 1
@@ -29,18 +42,22 @@ Item {
         return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() };
     }
     property var selectedDate: todayDate
+    readonly property string selectedDateKey: selectedDate
+        ? CalendarModel.dateKey(selectedDate.year, selectedDate.month, selectedDate.day)
+        : ""
 
     signal daySelected(int year, int month, int day)
+    signal closeRequested()
 
     readonly property var headers: CalendarModel.weekdayHeaders(weekStartsOn)
     readonly property var gridCells: CalendarModel.buildMonthGrid(displayYear, displayMonth, {
         weekStartsOn: weekStartsOn,
         today: todayDate,
         selected: selectedDate,
-        events: events
+        events: effectiveEvents
     })
     readonly property var selectedEvents: selectedDate
-        ? CalendarModel.eventsForDay(events, selectedDate.year, selectedDate.month, selectedDate.day)
+        ? CalendarModel.eventsForDay(effectiveEvents, selectedDate.year, selectedDate.month, selectedDate.day)
         : []
 
     implicitWidth: 356
@@ -132,23 +149,53 @@ Item {
         onTriggered: root.refreshToday()
     }
 
+    function submitQuickAdd() {
+        const raw = String(quickAddInput.text || "").trim();
+        if (raw.length === 0) return;
+        if (!root.clockCalendarService) {
+            root.quickAddIsError = true;
+            root.quickAddStatus = Strings.t("clockCal.sync.idle", Config.locale);
+            return;
+        }
+        root.quickAddIsError = false;
+        root.quickAddStatus = "";
+        const ok = root.clockCalendarService.quickAddEvent(raw, function(success, _data, err) {
+            if (success) {
+                quickAddInput.text = "";
+                root.quickAddIsError = false;
+                root.quickAddStatus = "";
+            } else {
+                root.quickAddIsError = true;
+                root.quickAddStatus = String(err || "error");
+            }
+        });
+        if (ok) {
+            quickAddInput.text = "";
+        }
+    }
+
     Keys.onLeftPressed: function(event) {
+        if (quickAddInput.activeFocus) return;
         root.stepDay(-1);
         event.accepted = true;
     }
     Keys.onRightPressed: function(event) {
+        if (quickAddInput.activeFocus) return;
         root.stepDay(1);
         event.accepted = true;
     }
     Keys.onUpPressed: function(event) {
+        if (quickAddInput.activeFocus) return;
         root.stepDay(-7);
         event.accepted = true;
     }
     Keys.onDownPressed: function(event) {
+        if (quickAddInput.activeFocus) return;
         root.stepDay(7);
         event.accepted = true;
     }
     Keys.onPressed: function(event) {
+        if (quickAddInput.activeFocus) return;
         if (event.key === Qt.Key_PageUp) {
             root.stepMonth(-1);
             event.accepted = true;
@@ -486,6 +533,203 @@ Item {
                 color: Theme.flintTextMuted
                 font.family: Theme.fontSans
                 font.pixelSize: Theme.px(12)
+            }
+        }
+
+        // Compact active timer / Focus strip (shown only when running).
+        ChamferSurface {
+            id: activeTimerStrip
+            objectName: "calPopoverTimerStrip"
+            readonly property bool hasTimer: !!(root.clockCalendarService && root.clockCalendarService.shortestActiveTimer)
+            readonly property bool hasFocus: !!(root.clockCalendarService && root.clockCalendarService.focusActive)
+            visible: hasTimer || hasFocus
+            width: parent.width
+            height: Profile.isTablet ? 40 : 32
+            chamferTL: false
+            chamferTR: true
+            chamferBL: false
+            chamferBR: false
+            chamferSize: Theme.chamferSm
+            fillColor: timerStripTap.pressed ? Theme.surfacePress : Theme.flintPlate
+            borderColor: hasTimer ? Theme.sparkAmber : ClockCal.mineralColor("safeChalk")
+            borderWidth: Theme.borderWidth
+
+            Row {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 8
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: activeTimerStrip.hasTimer
+                        ? String((root.clockCalendarService.shortestActiveTimer && root.clockCalendarService.shortestActiveTimer.label) || Strings.t("clockCal.timers.title", Config.locale))
+                        : Strings.t("clockCal.focus.phaseWork", Config.locale)
+                    color: Theme.chalkText
+                    font.family: Theme.fontSans
+                    font.pixelSize: Theme.px(11)
+                    font.weight: Font.Medium
+                    width: Math.max(40, parent.width - stripCountdown.implicitWidth - 12)
+                    elide: Text.ElideRight
+                }
+
+                Text {
+                    id: stripCountdown
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: activeTimerStrip.hasTimer
+                        ? ClockCal.formatMMSS(Number((root.clockCalendarService.shortestActiveTimer && root.clockCalendarService.shortestActiveTimer.remainingSec) || 0) * 1000)
+                        : ClockCal.formatMMSS(Number((root.clockCalendarService && root.clockCalendarService.focusRemainingSec) || 0) * 1000)
+                    color: activeTimerStrip.hasTimer ? Theme.sparkAmber : ClockCal.mineralColor("safeChalk")
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.px(12)
+                    font.weight: Font.Bold
+                    font.features: ({ "tnum": 1 })
+                }
+            }
+
+            TapHandler {
+                id: timerStripTap
+                gesturePolicy: TapHandler.ReleaseWithinBounds
+                onTapped: {
+                    if (root.clockCalendarService) {
+                        root.clockCalendarService.openApp("clock/timers");
+                    }
+                    root.closeRequested();
+                }
+            }
+        }
+
+        // Inline bilingual quick-add input.
+        Column {
+            visible: root.clockCalendarService !== null
+            width: parent.width
+            spacing: 4
+
+            Row {
+                width: parent.width
+                spacing: 6
+
+                ChamferSurface {
+                    width: Math.max(120, parent.width - quickAddCommitBtn.width - 6)
+                    height: Profile.isTablet ? 40 : 32
+                    chamferTL: false
+                    chamferTR: true
+                    chamferBL: false
+                    chamferBR: false
+                    chamferSize: Theme.chamferSm
+                    fillColor: Theme.flintWell
+                    borderColor: quickAddInput.activeFocus ? Theme.sparkAmber : Theme.hairlineOuter
+                    borderWidth: Theme.borderWidth
+
+                    TextInput {
+                        id: quickAddInput
+                        objectName: "calPopoverQuickAddInput"
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        verticalAlignment: TextInput.AlignVCenter
+                        color: Theme.chalkText
+                        selectionColor: Theme.sparkAmber
+                        font.family: Theme.fontSans
+                        font.pixelSize: Theme.px(11)
+                        clip: true
+                        onAccepted: root.submitQuickAdd()
+
+                        Text {
+                            anchors.fill: parent
+                            verticalAlignment: Text.AlignVCenter
+                            visible: quickAddInput.text.length === 0
+                            text: "+ " + Strings.t("clockCal.cal.quickAddPlaceholder", Config.locale)
+                            color: Theme.flintTextMuted
+                            font.family: Theme.fontSans
+                            font.pixelSize: Theme.px(11)
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+
+                ChamferSurface {
+                    id: quickAddCommitBtn
+                    objectName: "calPopoverQuickAddBtn"
+                    height: Profile.isTablet ? 40 : 32
+                    width: quickAddLbl.implicitWidth + 20
+                    chamferTL: false
+                    chamferTR: true
+                    chamferBL: false
+                    chamferBR: false
+                    chamferSize: Theme.chamferSm
+                    fillColor: quickAddTap.pressed ? Theme.surfacePress : Theme.flintPlate
+                    borderColor: Theme.hairlineOuter
+                    borderWidth: Theme.borderWidth
+
+                    Text {
+                        id: quickAddLbl
+                        anchors.centerIn: parent
+                        text: Strings.t("clockCal.cal.quickAddCommit", Config.locale)
+                        color: Theme.chalkText
+                        font.family: Theme.fontSans
+                        font.pixelSize: Theme.px(11)
+                        font.weight: Font.DemiBold
+                    }
+
+                    TapHandler {
+                        id: quickAddTap
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: root.submitQuickAdd()
+                    }
+                }
+            }
+
+            Text {
+                visible: root.quickAddStatus.length > 0
+                width: parent.width
+                text: root.quickAddStatus
+                color: root.quickAddIsError ? Theme.dangerOxide : Theme.flintTextMuted
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.px(10)
+                elide: Text.ElideRight
+            }
+        }
+
+        // Chamfered footer button: Open in App
+        ChamferSurface {
+            id: openAppBtn
+            objectName: "calPopoverOpenAppBtn"
+            visible: root.clockCalendarService !== null
+            width: parent.width
+            height: Profile.isTablet ? 44 : 34
+            chamferTL: false
+            chamferTR: true
+            chamferBL: false
+            chamferBR: false
+            chamferSize: Theme.chamferSm
+            fillColor: openAppTap.pressed ? Theme.surfacePress : Theme.chalkSurface
+            borderColor: Theme.chalkSurface
+            borderWidth: Theme.borderWidth
+            cornerNotch: true
+            sparkColor: Theme.sparkAmber
+
+            Text {
+                anchors.centerIn: parent
+                text: Strings.t("clockCal.cal.openInApp", Config.locale)
+                color: Theme.inkOnChalk
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.px(12)
+                font.weight: Font.Bold
+            }
+
+            TapHandler {
+                id: openAppTap
+                gesturePolicy: TapHandler.ReleaseWithinBounds
+                onTapped: {
+                    const route = root.selectedDateKey.length > 0
+                        ? ("calendar/month?date=" + root.selectedDateKey)
+                        : "calendar/month";
+                    if (root.clockCalendarService) {
+                        root.clockCalendarService.openApp(route);
+                    }
+                    root.closeRequested();
+                }
             }
         }
     }

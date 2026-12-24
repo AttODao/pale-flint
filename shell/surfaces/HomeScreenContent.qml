@@ -10,6 +10,7 @@ import "../core/ListUtil.js" as ListUtil
 import "../core/HomeLayoutModel.js" as HomeLayoutModel
 import "../core/HomeDrawerModel.js" as HomeDrawerModel
 import "../core/DateFormat.js" as DateFormat
+import "../core/ClockCalendarModel.js" as ClockCal
 import "../core/ChamferGeometry.js" as ChamferGeometry
 
 // Architectural Mineral Home Screen content, decoupled from PanelWindow/WlrLayershell
@@ -24,7 +25,32 @@ Item {
     property var notificationService: null
     property var dockController: null
     property var droidloomService: null
+    property var clockCalendarService: null
     property var calendarEvents: []
+    readonly property bool _useUnifiedCal: !!(clockCalendarService && clockCalendarService.connected)
+    readonly property var effectiveCalendarEvents: {
+        if (!_useUnifiedCal) return ListUtil.toArray(root.calendarEvents);
+        const raw = ListUtil.toArray(clockCalendarService.events);
+        const nowSec = Math.floor(Date.now() / 1000);
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        const minSec = Math.floor(todayStart.getTime() / 1000);
+        const upcoming = [];
+        for (let i = 0; i < raw.length; i++) {
+            const ev = raw[i];
+            if (!ev) continue;
+            const endUtc = Number(ev.endUtc || ev.startUtc || 0);
+            if (endUtc > 0 && endUtc < Math.min(nowSec, minSec)) continue;
+            upcoming.push({
+                time: ev.allDay ? "終日" : String(ev.startTime || ev.time || ""),
+                title: String(ev.title || ev.summary || ""),
+                color: ev.color ? String(ev.color) : ClockCal.mineralColor(ev.colorToken),
+                startUtc: Number(ev.startUtc || 0)
+            });
+        }
+        upcoming.sort(function(a, b) { return a.startUtc - b.startUtc; });
+        return upcoming;
+    }
     property bool isHomeVisible: true
     property bool tailscaleConnected: false
     property string weatherSummary: ""
@@ -632,7 +658,13 @@ Item {
 
                         MouseArea {
                             anchors.fill: parent
-                            onClicked: root.calendarRequested()
+                            onClicked: {
+                                if (root.clockCalendarService) {
+                                    root.clockCalendarService.openApp("clock/alarms");
+                                } else {
+                                    root.calendarRequested();
+                                }
+                            }
                         }
 
                         Item {
@@ -642,16 +674,65 @@ Item {
                             anchors.topMargin: 16
                             anchors.bottomMargin: 16
 
-                            Text {
-                                id: clockKicker
+                            Column {
                                 anchors.top: parent.top
                                 anchors.left: parent.left
-                                text: "SYS // LOCAL TIME"
-                                color: Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.68)
-                                font.family: Theme.fontMono
-                                font.pixelSize: Theme.px(10)
-                                font.weight: Font.Bold
-                                font.letterSpacing: 0.8
+                                spacing: 4
+
+                                Text {
+                                    id: clockKicker
+                                    text: "SYS // LOCAL TIME"
+                                    color: Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.68)
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.px(10)
+                                    font.weight: Font.Bold
+                                    font.letterSpacing: 0.8
+                                }
+
+                                Row {
+                                    id: homeClockLiveStrip
+                                    objectName: "homeClockLiveStrip"
+                                    visible: !!(root.clockCalendarService && (root.clockCalendarService.nextAlarm || root.clockCalendarService.shortestActiveTimer || root.clockCalendarService.focusActive))
+                                    spacing: 8
+
+                                    Text {
+                                        visible: !!(root.clockCalendarService && root.clockCalendarService.nextAlarm)
+                                        text: (root.clockCalendarService && root.clockCalendarService.nextAlarm)
+                                            ? ("󰀠 " + String(root.clockCalendarService.nextAlarm.time || ""))
+                                            : ""
+                                        color: (root.clockCalendarService && root.clockCalendarService.nextAlarm && (root.clockCalendarService.nextAlarm.within30m || root.clockCalendarService.nextAlarm.snoozed))
+                                            ? "#7A4A12"
+                                            : Qt.rgba(Theme.inkOnChalk.r, Theme.inkOnChalk.g, Theme.inkOnChalk.b, 0.78)
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: Theme.px(11)
+                                        font.weight: Font.Bold
+                                        font.features: ({ "tnum": 1 })
+                                    }
+
+                                    Text {
+                                        visible: !!(root.clockCalendarService && root.clockCalendarService.shortestActiveTimer)
+                                        text: (root.clockCalendarService && root.clockCalendarService.shortestActiveTimer)
+                                            ? ("TMR " + ClockCal.formatMMSS(Number(root.clockCalendarService.shortestActiveTimer.remainingSec || 0) * 1000))
+                                            : ""
+                                        color: "#7A4A12"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: Theme.px(11)
+                                        font.weight: Font.Bold
+                                        font.features: ({ "tnum": 1 })
+                                    }
+
+                                    Text {
+                                        visible: !!(root.clockCalendarService && root.clockCalendarService.focusActive && !root.clockCalendarService.shortestActiveTimer)
+                                        text: root.clockCalendarService
+                                            ? ("FOCUS " + ClockCal.formatMMSS(Number(root.clockCalendarService.focusRemainingSec || 0) * 1000))
+                                            : ""
+                                        color: "#2E4635"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: Theme.px(11)
+                                        font.weight: Font.Bold
+                                        font.features: ({ "tnum": 1 })
+                                    }
+                                }
                             }
 
                             Column {
@@ -818,7 +899,13 @@ Item {
 
                         MouseArea {
                             anchors.fill: parent
-                            onClicked: root.calendarRequested()
+                            onClicked: {
+                                if (root.clockCalendarService) {
+                                    root.clockCalendarService.openApp("calendar/month");
+                                } else {
+                                    root.calendarRequested();
+                                }
+                            }
                         }
 
                         Column {
@@ -828,7 +915,7 @@ Item {
 
                             Item {
                                 width: parent.width
-                                height: 16
+                                height: 28
 
                                 Text {
                                     anchors.left: parent.left
@@ -841,13 +928,53 @@ Item {
                                     font.letterSpacing: 0.8
                                 }
 
-                                Text {
+                                Row {
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "󰃭"
-                                    color: Theme.sparkAmber
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 14
+                                    spacing: 8
+
+                                    ChamferSurface {
+                                        objectName: "homeCalendarQuickAddBtn"
+                                        width: 28
+                                        height: 28
+                                        chamferTL: false
+                                        chamferTR: true
+                                        chamferBL: false
+                                        chamferBR: false
+                                        chamferSize: Theme.chamferSm
+                                        fillColor: homeCalAddTap.pressed ? Theme.surfacePress : Theme.flintPlate
+                                        borderColor: Theme.hairlineOuter
+                                        borderWidth: Theme.borderWidth
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "+"
+                                            color: Theme.sparkAmber
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: Theme.px(15)
+                                            font.weight: Font.Bold
+                                        }
+
+                                        TapHandler {
+                                            id: homeCalAddTap
+                                            gesturePolicy: TapHandler.ReleaseWithinBounds
+                                            onTapped: {
+                                                if (root.clockCalendarService) {
+                                                    root.clockCalendarService.openApp("calendar/month?new=1");
+                                                } else {
+                                                    root.calendarRequested();
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "󰃭"
+                                        color: Theme.sparkAmber
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 14
+                                    }
                                 }
                             }
 
@@ -856,7 +983,7 @@ Item {
                                 spacing: 8
 
                                 Repeater {
-                                    model: ListUtil.toArray(root.calendarEvents).slice(0, 3)
+                                    model: ListUtil.toArray(root.effectiveCalendarEvents).slice(0, 3)
 
                                     delegate: Row {
                                         id: agRow
@@ -867,9 +994,11 @@ Item {
 
                                         Rectangle {
                                             anchors.verticalCenter: parent.verticalCenter
-                                            width: 2
+                                            width: 3
                                             height: 14
-                                            color: agRow.index === 0 ? Theme.sparkAmber : Theme.hairlineOuter
+                                            color: (agRow.modelData && agRow.modelData.color)
+                                                ? String(agRow.modelData.color)
+                                                : (agRow.index === 0 ? Theme.sparkAmber : Theme.hairlineOuter)
                                         }
 
                                         Text {
@@ -896,7 +1025,7 @@ Item {
                                 }
 
                                 Text {
-                                    visible: ListUtil.toArray(root.calendarEvents).length === 0
+                                    visible: ListUtil.toArray(root.effectiveCalendarEvents).length === 0
                                     text: "予定はありません"
                                     color: Theme.flintTextMuted
                                     font.family: Theme.fontSans

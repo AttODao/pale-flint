@@ -8,6 +8,7 @@ import Quickshell.Wayland
 import "../core"
 import "../core/ListUtil.js" as ListUtil
 import "../core/LockScreenModel.js" as LockScreenModel
+import "../core/ClockCalendarModel.js" as ClockCal
 import "../core/Strings.js" as Strings
 import "../core/WallpaperModel.js" as WallpaperModel
 import "../components"
@@ -20,6 +21,7 @@ Scope {
 
     property var mprisService: null
     property var notificationService: null
+    property var clockCalendarService: null
     property bool locked: false
     property bool dpmsOff: false
     property bool powerMenuOpen: false
@@ -56,6 +58,31 @@ Scope {
         })
         : ({ totalCount: 0, overflowCount: 0, items: [] })
     readonly property bool hasNotificationCard: notificationSummary.totalCount > 0
+    readonly property var ringingAlarm: root.clockCalendarService ? root.clockCalendarService.ringingAlarm : null
+    readonly property var expiredTimer: root.clockCalendarService ? root.clockCalendarService.expiredTimer : null
+    readonly property bool hasRingingAlert: !!(root.ringingAlarm || root.expiredTimer)
+    readonly property var nextAlarm: root.clockCalendarService ? root.clockCalendarService.nextAlarm : null
+    readonly property var shortestTimer: root.clockCalendarService ? root.clockCalendarService.shortestActiveTimer : null
+    readonly property bool focusActive: !!(root.clockCalendarService && root.clockCalendarService.focusActive)
+    readonly property var nextCalendarEvent: {
+        if (!root.clockCalendarService) return null;
+        if (root.clockCalendarService.imminentEvent) return root.clockCalendarService.imminentEvent;
+        const list = ListUtil.toArray(root.clockCalendarService.events);
+        const nowSec = Math.floor(Date.now() / 1000);
+        let best = null;
+        for (let i = 0; i < list.length; i++) {
+            const ev = list[i];
+            if (!ev || ev.isHoliday || ev.allDay) continue;
+            const sUtc = Number(ev.startUtc || 0);
+            if (sUtc > nowSec - 60 && sUtc <= nowSec + 86400) {
+                if (!best || sUtc < Number(best.startUtc || 0)) {
+                    best = ev;
+                }
+            }
+        }
+        return best;
+    }
+    readonly property bool hasClockHud: !!(root.nextAlarm || root.shortestTimer || root.focusActive || root.nextCalendarEvent)
 
     signal lockEngaged()
     signal lockReleased()
@@ -807,11 +834,139 @@ Scope {
                         dpmsOff: root.dpmsOff
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.top: parent.top
-                        anchors.topMargin: Math.round(parent.height * 0.12)
+                        anchors.topMargin: root.hasRingingAlert
+                            ? Math.max(180, Math.round(parent.height * 0.24))
+                            : Math.round(parent.height * 0.12)
                         dateAbove: true
                         timePixelSize: lockSurface.height >= 900 ? 112 : 96
                         timeColor: Theme.chalkText
                         dateColor: Theme.chalkText
+                    }
+
+                    // Idle Clock / Timer / Calendar HUD below lockscreen time.
+                    Row {
+                        id: lockCoverClockHud
+                        objectName: "lockCoverClockHud"
+                        visible: root.hasClockHud
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: lockCoverClockHero.bottom
+                        anchors.topMargin: 12
+                        spacing: 8
+
+                        ChamferSurface {
+                            visible: !!root.nextAlarm
+                            height: 28
+                            width: lockAlarmHudText.implicitWidth + 18
+                            chamferTL: false
+                            chamferTR: true
+                            chamferBL: false
+                            chamferBR: false
+                            chamferSize: Theme.chamferSm
+                            fillColor: Theme.flintBase
+                            borderColor: (root.nextAlarm && (root.nextAlarm.within30m || root.nextAlarm.snoozed))
+                                ? Theme.sparkAmber
+                                : Theme.hairlineOuter
+                            borderWidth: Theme.borderWidth
+
+                            Text {
+                                id: lockAlarmHudText
+                                anchors.centerIn: parent
+                                text: root.nextAlarm
+                                    ? ("󰀠 " + String(root.nextAlarm.time || "") + (root.nextAlarm.label ? (" " + String(root.nextAlarm.label)) : ""))
+                                    : ""
+                                color: (root.nextAlarm && (root.nextAlarm.within30m || root.nextAlarm.snoozed))
+                                    ? Theme.sparkAmber
+                                    : Theme.chalkText
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.px(11)
+                                font.weight: Font.DemiBold
+                                font.features: ({ "tnum": 1 })
+                            }
+                        }
+
+                        ChamferSurface {
+                            visible: !!(root.shortestTimer || root.focusActive)
+                            height: 28
+                            width: lockTimerHudText.implicitWidth + 18
+                            chamferTL: false
+                            chamferTR: true
+                            chamferBL: false
+                            chamferBR: false
+                            chamferSize: Theme.chamferSm
+                            fillColor: Theme.flintBase
+                            borderColor: root.shortestTimer ? Theme.sparkAmber : ClockCal.mineralColor("safeChalk")
+                            borderWidth: Theme.borderWidth
+
+                            Text {
+                                id: lockTimerHudText
+                                anchors.centerIn: parent
+                                text: {
+                                    if (root.shortestTimer) {
+                                        return "TMR " + ClockCal.formatMMSS(Number(root.shortestTimer.remainingSec || 0) * 1000);
+                                    }
+                                    if (root.focusActive && root.clockCalendarService) {
+                                        return Strings.t("clockCal.focus.phaseWork", Config.locale) + " "
+                                            + ClockCal.formatMMSS(Number(root.clockCalendarService.focusRemainingSec || 0) * 1000);
+                                    }
+                                    return "";
+                                }
+                                color: root.shortestTimer ? Theme.sparkAmber : ClockCal.mineralColor("safeChalk")
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.px(11)
+                                font.weight: Font.Bold
+                                font.features: ({ "tnum": 1 })
+                            }
+                        }
+
+                        ChamferSurface {
+                            visible: !!root.nextCalendarEvent
+                            height: 28
+                            width: Math.min(220, lockEventHudRow.implicitWidth + 18)
+                            chamferTL: false
+                            chamferTR: true
+                            chamferBL: false
+                            chamferBR: false
+                            chamferSize: Theme.chamferSm
+                            fillColor: Theme.flintBase
+                            borderColor: Theme.hairlineOuter
+                            borderWidth: Theme.borderWidth
+
+                            Row {
+                                id: lockEventHudRow
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: 8
+                                spacing: 6
+
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 3
+                                    height: 14
+                                    radius: 0
+                                    color: (root.nextCalendarEvent && root.nextCalendarEvent.color)
+                                        ? String(root.nextCalendarEvent.color)
+                                        : (root.nextCalendarEvent ? ClockCal.mineralColor(root.nextCalendarEvent.colorToken) : Theme.sparkAmber)
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.min(implicitWidth, 186)
+                                    text: {
+                                        if (!root.nextCalendarEvent) return "";
+                                        const tm = String(root.nextCalendarEvent.startTime || "");
+                                        if (root.hideNotificationContent) {
+                                            return tm + (tm.length > 0 ? " " : "") + "予定あり";
+                                        }
+                                        return tm + (tm.length > 0 ? " " : "") + String(root.nextCalendarEvent.title || root.nextCalendarEvent.summary || "");
+                                    }
+                                    color: Theme.chalkText
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: Theme.px(11)
+                                    font.weight: Font.Medium
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
                     }
 
                     Flickable {
@@ -819,7 +974,7 @@ Scope {
                         objectName: "lockCoverCardsFlick"
                         visible: root.hasMediaCard || root.hasNotificationCard
                         anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.top: lockCoverClockHero.bottom
+                        anchors.top: lockCoverClockHud.visible ? lockCoverClockHud.bottom : lockCoverClockHero.bottom
                         anchors.topMargin: 16
                         anchors.bottom: lockCoverHintCol.top
                         anchors.bottomMargin: 16
@@ -1155,6 +1310,177 @@ Scope {
                             radius: 0
                             color: Theme.chalkSurface
                             opacity: 0.72
+                        }
+                    }
+                }
+
+                // Pre-auth Actionable Ringing Overlay (alarm / expired timer, zero blur, >= 56px touch targets).
+                ChamferSurface {
+                    id: lockPreAuthRingingBanner
+                    objectName: "lockPreAuthRingingBanner"
+                    readonly property bool isAlarm: !!root.ringingAlarm
+                    readonly property string accentHex: isAlarm ? Theme.dangerOxide : Theme.sparkAmber
+                    visible: root.hasRingingAlert
+                    z: 8
+                    anchors.top: parent.top
+                    anchors.topMargin: 28
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(480, Math.max(300, parent.width - 32))
+                    implicitHeight: ringingCol.implicitHeight + 32
+                    height: implicitHeight
+                    chamferTL: false
+                    chamferTR: true
+                    chamferBL: false
+                    chamferBR: false
+                    chamferSize: Theme.chamferLg
+                    fillColor: Theme.flintBase
+                    borderColor: accentHex
+                    borderWidth: 2
+                    topSparkActive: true
+                    sparkColor: accentHex
+
+                    // Block taps from dismissing into auth / cover tap handler.
+                    MouseArea {
+                        anchors.fill: parent
+                    }
+
+                    Column {
+                        id: ringingCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 16
+                        spacing: 12
+
+                        Row {
+                            width: parent.width
+                            spacing: 10
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: lockPreAuthRingingBanner.isAlarm ? "󰀠" : "󰔟"
+                                color: lockPreAuthRingingBanner.accentHex
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.px(22)
+                            }
+
+                            Column {
+                                width: Math.max(80, parent.width - 36)
+                                spacing: 2
+
+                                Text {
+                                    width: parent.width
+                                    text: lockPreAuthRingingBanner.isAlarm
+                                        ? Strings.t("clockCal.alarms.ringingTitle", Config.locale)
+                                        : Strings.t("clockCal.timers.ringing", Config.locale)
+                                    color: lockPreAuthRingingBanner.accentHex
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.px(11)
+                                    font.weight: Font.Bold
+                                    font.letterSpacing: 0.8
+                                }
+
+                                Text {
+                                    width: parent.width
+                                    text: lockPreAuthRingingBanner.isAlarm
+                                        ? (String(root.ringingAlarm.time || "")
+                                            + (root.ringingAlarm.label ? (" · " + String(root.ringingAlarm.label)) : ""))
+                                        : String((root.expiredTimer && root.expiredTimer.label) || Strings.t("clockCal.timers.title", Config.locale))
+                                    color: Theme.chalkText
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.px(18)
+                                    font.weight: Font.Bold
+                                    font.features: ({ "tnum": 1 })
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
+
+                        Row {
+                            width: parent.width
+                            spacing: 10
+
+                            // Primary pre-auth action: Snooze (alarm) or +1:00 (timer).
+                            ChamferSurface {
+                                id: lockRingingPrimaryBtn
+                                objectName: lockPreAuthRingingBanner.isAlarm ? "lockRingingSnoozeBtn" : "lockRingingAdd60sBtn"
+                                width: Math.floor((parent.width - 10) / 2)
+                                height: 56
+                                chamferTL: false
+                                chamferTR: true
+                                chamferBL: false
+                                chamferBR: false
+                                chamferSize: Theme.chamferSm
+                                fillColor: primaryRingTap.pressed ? Theme.surfacePress : Theme.flintPlate
+                                borderColor: Theme.hairlineOuter
+                                borderWidth: Theme.borderWidth
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: lockPreAuthRingingBanner.isAlarm
+                                        ? Strings.t("clockCal.alarms.snooze", Config.locale, { min: (root.ringingAlarm && root.ringingAlarm.snoozeMin) ? root.ringingAlarm.snoozeMin : 9 })
+                                        : Strings.t("clockCal.timers.add60s", Config.locale)
+                                    color: Theme.chalkText
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: Theme.px(14)
+                                    font.weight: Font.Bold
+                                }
+
+                                TapHandler {
+                                    id: primaryRingTap
+                                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                                    onTapped: {
+                                        root.userInteracted();
+                                        if (!root.clockCalendarService) return;
+                                        if (lockPreAuthRingingBanner.isAlarm && root.ringingAlarm) {
+                                            root.clockCalendarService.snoozeAlarm(root.ringingAlarm.id);
+                                        } else if (root.expiredTimer) {
+                                            root.clockCalendarService.addTimerMinute(root.expiredTimer.id);
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Dismiss pre-auth action.
+                            ChamferSurface {
+                                id: lockRingingDismissBtn
+                                objectName: "lockRingingDismissBtn"
+                                width: Math.floor((parent.width - 10) / 2)
+                                height: 56
+                                chamferTL: false
+                                chamferTR: true
+                                chamferBL: false
+                                chamferBR: false
+                                chamferSize: Theme.chamferSm
+                                fillColor: dismissRingTap.pressed
+                                    ? Theme.surfacePress
+                                    : (lockPreAuthRingingBanner.isAlarm ? Theme.dangerFill : Theme.chalkSurface)
+                                borderColor: lockPreAuthRingingBanner.isAlarm ? Theme.dangerOxide : Theme.chalkSurface
+                                borderWidth: Theme.borderWidth
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: Strings.t("clockCal.alarms.dismiss", Config.locale)
+                                    color: lockPreAuthRingingBanner.isAlarm ? Theme.dangerFg : Theme.inkOnChalk
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: Theme.px(14)
+                                    font.weight: Font.Bold
+                                }
+
+                                TapHandler {
+                                    id: dismissRingTap
+                                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                                    onTapped: {
+                                        root.userInteracted();
+                                        if (!root.clockCalendarService) return;
+                                        if (lockPreAuthRingingBanner.isAlarm && root.ringingAlarm) {
+                                            root.clockCalendarService.dismissAlarm(root.ringingAlarm.id);
+                                        } else if (root.expiredTimer) {
+                                            root.clockCalendarService.dismissTimer(root.expiredTimer.id);
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -9,6 +9,9 @@ Scope {
 
     // Delegate pure history, DND, toast queue, and app-badge state to NotificationStore.
     property alias dnd: store.dnd
+    property alias manualDnd: store.manualDnd
+    property alias focusDndLease: store.focusDndLease
+    property alias focusDndRemainingSec: store.focusDndRemainingSec
     property alias history: store.history
     property alias toasts: store.toasts
     property alias unreadCount: store.unreadCount
@@ -22,6 +25,7 @@ Scope {
     property var _liveObjects: ({})
 
     signal notificationArrived(var record)
+    signal actionInvoked(int notifId, string actionIdentifier)
 
     NotificationStore {
         id: store
@@ -94,7 +98,13 @@ Scope {
     }
 
     function setDnd(enabled) { store.setDnd(enabled); }
+    function setFocusDndLease(active, remainingSec) { store.setFocusDndLease(active, remainingSec); }
     function toggleDnd() { store.toggleDnd(); }
+    function pushNotification(entry, nowMs) {
+        const rec = store.pushNotification(entry, nowMs);
+        root.notificationArrived(rec);
+        return rec;
+    }
     function badgeCountFor(appId) { return store.badgeCountFor(appId); }
     function markAllRead() { store.markAllRead(); }
 
@@ -131,6 +141,7 @@ Scope {
                 }
             }
         }
+        root.actionInvoked(notifId, String(actionIdentifier || ""));
         store.dismissToast(notifId);
     }
 }

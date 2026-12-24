@@ -40,3 +40,4 @@ SysmonAppService 1.0 SysmonAppService.qml
 FilesAppService 1.0 FilesAppService.qml
 BackgroundAudioService 1.0 BackgroundAudioService.qml
 WallpaperService 1.0 WallpaperService.qml
+ClockCalendarService 1.0 ClockCalendarService.qml

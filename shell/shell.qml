@@ -12,6 +12,7 @@ import "core/DisplayModeModel.js" as DisplayModeModel
 import "core/HomeWorkspaceModel.js" as HomeWorkspaceModel
 import "core/NotificationWakeModel.js" as NotificationWakeModel
 import "core/DebugLayoutModel.js" as DebugLayoutModel
+import "core/Strings.js" as Strings
 import "compositor"
 import "components"
 import "services"
@@ -511,6 +512,112 @@ ShellRoot {
 
     CalDavService {
         id: calDavSvc
+    }
+
+    ClockCalendarService {
+        id: clockCalSvc
+        daemonClient: daemonClientSvc
+    }
+
+    Connections {
+        target: clockCalSvc
+        function onFocusDndActiveChanged() {
+            notificationSvc.setFocusDndLease(clockCalSvc.focusDndActive, clockCalSvc.focusRemainingSec);
+        }
+        function onFocusRemainingSecChanged() {
+            if (notificationSvc.focusDndLease) {
+                notificationSvc.focusDndRemainingSec = clockCalSvc.focusRemainingSec;
+            }
+        }
+        function onAlarmRingingAlert(info) {
+            if (lockScreen.locked || !info) return;
+            const snoozeMin = (info.snoozeMin && Number(info.snoozeMin) > 0) ? Number(info.snoozeMin) : 9;
+            notificationSvc.pushNotification({
+                appName: Strings.t("clockCal.alarms.title", Config.locale),
+                desktopEntry: "cc.attodao.PaleFlint.Clock",
+                summary: Strings.t("clockCal.alarms.ringingTitle", Config.locale) + " · " + String(info.time || ""),
+                body: String(info.label || ""),
+                urgency: "critical",
+                expireTimeoutMs: 30000,
+                actions: [
+                    { identifier: "clock:alarm:snooze:" + String(info.id || ""), text: Strings.t("clockCal.alarms.snooze", Config.locale, { min: snoozeMin }) },
+                    { identifier: "clock:alarm:dismiss:" + String(info.id || ""), text: Strings.t("clockCal.alarms.dismiss", Config.locale) }
+                ]
+            });
+        }
+        function onAlarmMissedAlert(info) {
+            if (!info) return;
+            const dt = info.scheduledUtc > 0 ? new Date(Number(info.scheduledUtc) * 1000) : null;
+            const timeStr = dt ? (ClockCalPad2(dt.getHours()) + ":" + ClockCalPad2(dt.getMinutes())) : "";
+            notificationSvc.pushNotification({
+                appName: Strings.t("clockCal.alarms.title", Config.locale),
+                desktopEntry: "cc.attodao.PaleFlint.Clock",
+                summary: Strings.t("clockCal.alarms.missedTitle", Config.locale, { time: timeStr }),
+                body: String(info.label || Strings.t("clockCal.alarms.missedReasonSuspend", Config.locale)),
+                urgency: "normal",
+                actions: [
+                    { identifier: "clock:open:alarms", text: Strings.t("clockCal.cal.openInApp", Config.locale) }
+                ]
+            });
+        }
+        function onTimerExpiredAlert(info) {
+            if (!info) return;
+            notificationSvc.pushNotification({
+                appName: Strings.t("clockCal.timers.title", Config.locale),
+                desktopEntry: "cc.attodao.PaleFlint.Clock",
+                summary: Strings.t("clockCal.timers.ringing", Config.locale),
+                body: String(info.label || ""),
+                urgency: "critical",
+                expireTimeoutMs: 30000,
+                actions: [
+                    { identifier: "clock:timer:add60s:" + String(info.id || ""), text: Strings.t("clockCal.timers.add60s", Config.locale) },
+                    { identifier: "clock:timer:dismiss:" + String(info.id || ""), text: Strings.t("clockCal.alarms.dismiss", Config.locale) }
+                ]
+            });
+        }
+        function onReminderFiredAlert(info) {
+            if (!info) return;
+            const datePart = String(info.date || "");
+            const bodyParts = [];
+            if (info.startTime) bodyParts.push(String(info.startTime));
+            if (info.location) bodyParts.push("@" + String(info.location));
+            notificationSvc.pushNotification({
+                appName: Strings.t("clockCal.nav.calendar", Config.locale),
+                desktopEntry: "cc.attodao.PaleFlint.Calendar",
+                summary: String(info.summary || ""),
+                body: bodyParts.join(" · "),
+                urgency: "normal",
+                actions: [
+                    { identifier: "calendar:open:" + datePart, text: Strings.t("clockCal.cal.openInApp", Config.locale) }
+                ]
+            });
+        }
+    }
+
+    function ClockCalPad2(n) {
+        const v = Math.floor(Math.max(0, Number(n) || 0));
+        return v < 10 ? ("0" + v) : String(v);
+    }
+
+    Connections {
+        target: notificationSvc
+        function onActionInvoked(_notifId, actionId) {
+            const act = String(actionId || "");
+            if (act.indexOf("clock:alarm:snooze:") === 0) {
+                clockCalSvc.snoozeAlarm(act.slice("clock:alarm:snooze:".length));
+            } else if (act.indexOf("clock:alarm:dismiss:") === 0) {
+                clockCalSvc.dismissAlarm(act.slice("clock:alarm:dismiss:".length));
+            } else if (act.indexOf("clock:timer:add60s:") === 0) {
+                clockCalSvc.addTimerMinute(act.slice("clock:timer:add60s:".length));
+            } else if (act.indexOf("clock:timer:dismiss:") === 0) {
+                clockCalSvc.dismissTimer(act.slice("clock:timer:dismiss:".length));
+            } else if (act === "clock:open:alarms") {
+                clockCalSvc.openApp("clock/alarms");
+            } else if (act.indexOf("calendar:open:") === 0) {
+                const dt = act.slice("calendar:open:".length);
+                clockCalSvc.openApp(dt.length > 0 ? ("calendar/month?date=" + dt) : "calendar/month");
+            }
+        }
     }
 
     TailscaleService {
@@ -1384,6 +1491,7 @@ ShellRoot {
             notificationService: notificationSvc
             customBarModuleService: customBarModuleSvc
             sysmonService: sysmonSvc
+            clockCalendarService: clockCalSvc
             attosJobsCount: attosJobsSvc.count
             attosJobsPreparingForShutdown: attosJobsSvc.preparingForShutdown
             recordingActive: recorderSvc.recording
@@ -1489,6 +1597,7 @@ ShellRoot {
             notificationService: notificationSvc
             dockController: homeDockCtrl
             droidloomService: droidloomSvc
+            clockCalendarService: clockCalSvc
             calendarEvents: calDavSvc.events
             tailscaleConnected: tailscaleSvc.connected
             attosJobsRunning: attosJobsSvc.count
@@ -1806,6 +1915,7 @@ ShellRoot {
                 customTileService: customTileSvc
                 oskAutoService: oskAutoSvc
                 caldavService: calDavSvc
+                clockCalendarService: clockCalSvc
                 calendarEvents: calDavSvc.events
                 tailscaleConnected: tailscaleSvc.connected
                 recordingActive: recorderSvc.recording
@@ -2307,6 +2417,7 @@ ShellRoot {
             dpmsOff: root.dpmsOff
             mprisService: mprisSvc
             notificationService: notificationSvc
+            clockCalendarService: clockCalSvc
             onLockEngaged: lockScreen.lockEngaged()
             onLockReleased: lockScreen.lockReleased()
             onUserInteracted: lockScreen.userInteracted()

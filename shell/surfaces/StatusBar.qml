@@ -30,6 +30,7 @@ PanelWindow {
     property var notificationService: null
     property var customBarModuleService: null
     property var sysmonService: null
+    property var clockCalendarService: null
 
     property int attosJobsCount: 0
     property bool attosJobsPreparingForShutdown: false
