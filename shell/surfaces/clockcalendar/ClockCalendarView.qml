@@ -8,8 +8,8 @@ import "../../components"
 
 // Convergent top-level Clock & Calendar shell adhering strictly to Architectural Mineral v2
 // and Owner Refinements:
-// - Desktop (>=960px): 212px Left Rail (5 workspaces + Bedside + Sync status; NO global New Event,
-//   NO global My Calendars!) + Main Workspace + uniform 320px Right Context Pane
+// - Desktop (>=960px): 212px Left Rail (5 global workspaces + Bedside StandBy ONLY; ZERO calendar
+//   sync/source controls, NO global New Event, NO global My Calendars!) + Main Workspace + uniform 320px Right Context Pane
 // - Split (520..959px): 52px SVG Icon Rail + stacked workspace
 // - Slide Over (<520px): 44px compact header + active timer mini-strip + Mini-Month/Agenda + 54px 5-tab bottom bar
 Rectangle {
@@ -77,8 +77,6 @@ Rectangle {
         }
         return null;
     }
-    readonly property string _syncSummary: (root.service && root.service.syncSummary) ? String(root.service.syncSummary) : Strings.t("clockCal.sync.idle", Config.locale)
-    readonly property int _conflictCount: (root.service && root.service.conflicts) ? ListUtil.toArray(root.service.conflicts).length : 0
     readonly property bool _isOffline: !!(root.service && !root.service.connected)
     readonly property string _lastError: (root.service && root.service.lastError) ? String(root.service.lastError) : ""
     readonly property bool _showStatusBanner: _isOffline || _lastError.length > 0
@@ -271,7 +269,7 @@ Rectangle {
             }
         }
 
-        // Footer: Bedside StandBy + CalDAV sync status ONLY (no global New Event, no My Calendars!)
+        // Footer: Bedside StandBy ONLY (zero calendar sync/source controls in the global Left Rail!)
         Column {
             anchors.left: parent.left
             anchors.right: parent.right
@@ -288,21 +286,6 @@ Rectangle {
                 glyphName: "standby"
                 text: root._isDesktop ? Strings.t("clockCal.nav.standby", Config.locale) : ""
                 onClicked: root.setStandBy(true)
-            }
-
-            MineralButton {
-                objectName: "railSyncStatusBtn"
-                visible: root._isDesktop
-                width: parent.width
-                minHeightPx: 32
-                compact: true
-                mono: true
-                glyphName: root._conflictCount > 0 ? "alert" : "sync"
-                textColor: root._conflictCount > 0 ? Theme.dangerOxide : ClockCal.mineralColor("safeChalk")
-                text: root._conflictCount > 0
-                    ? Strings.t("clockCal.sync.conflict", Config.locale, { count: root._conflictCount })
-                    : root._syncSummary
-                onClicked: root.openSyncDialog()
             }
         }
     }
@@ -451,6 +434,7 @@ Rectangle {
             nowHour: root._nowLocal.hour
             nowMinute: root._nowLocal.minute
             nowSecond: root._nowLocal.second
+            nowUtcMs: root.nowUtcMs
             onEnterStandByRequested: root.setStandBy(true)
         }
 

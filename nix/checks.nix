@@ -588,6 +588,26 @@ in
     assert !(tabletHm.config.systemd.user.services.pale-flint.Service ? KillMode);
     assert tabletHm.config.systemd.user.services.pale-flint.Unit.StartLimitIntervalSec == 30;
     assert tabletHm.config.systemd.user.services.pale-flint.Unit.StartLimitBurst == 5;
+    assert tabletHm.config.systemd.user.services ? pale-flint-lock;
+    assert lib.elem "graphical-session-pre.target"
+      tabletHm.config.systemd.user.services.pale-flint-lock.Unit.Before;
+    assert lib.elem "wayland-session-shutdown.target"
+      tabletHm.config.systemd.user.services.pale-flint-lock.Unit.Before;
+    assert lib.elem "wayland-session-shutdown.target"
+      tabletHm.config.systemd.user.services.pale-flint-lock.Unit.Conflicts;
+    assert !(tabletHm.config.systemd.user.services.pale-flint-lock.Install or { } ? WantedBy);
+    assert
+      !(lib.elem "graphical-session.target" (
+        tabletHm.config.systemd.user.services.pale-flint-lock.Unit.After or [ ]
+      ));
+    assert
+      !(lib.elem "graphical-session.target" (
+        tabletHm.config.systemd.user.services.pale-flint-lock.Unit.PartOf or [ ]
+      ));
+    assert
+      tabletHm.config.systemd.user.services.pale-flint-lock.Service.SuccessExitStatus == "0 1 SIGTERM";
+    assert tabletHm.config.systemd.user.services.pale-flint-lock.Service.Restart == "no";
+    assert tabletHm.config.systemd.user.services.pale-flint-lock.Service.TimeoutStopSec == 3;
     assert
       tabletNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_POWER_SUSPEND == "1";
     assert
@@ -1400,10 +1420,12 @@ in
         export PALE_FLINT_LID_STATE_FILE="$TMPDIR/lid-state-$name"
         export PALE_FLINT_POWER_SUPPLY_DIR="$TMPDIR/ps-$name"
         export PALE_FLINT_DRM_SYSFS_DIR="$TMPDIR/drm-$name"
+        export PALE_FLINT_UDC_SYSFS_DIR="$TMPDIR/udc-$name"
+        export PALE_FLINT_USB_NET_SYSFS_DIR="$TMPDIR/net-$name"
         export PALE_FLINT_SUSPEND_STATS_DIR="$TMPDIR/stats-$name"
         export MOCK_BOOT_DELTA_FILE="$TMPDIR/boot-delta-$name"
         export PALE_FLINT_BOOT_DELTA_MS_CMD="cat $MOCK_BOOT_DELTA_FILE"
-        mkdir -p "$PALE_FLINT_SUSPEND_STATS_DIR" "$PALE_FLINT_POWER_SUPPLY_DIR" "$PALE_FLINT_DRM_SYSFS_DIR"
+        mkdir -p "$PALE_FLINT_SUSPEND_STATS_DIR" "$PALE_FLINT_POWER_SUPPLY_DIR" "$PALE_FLINT_DRM_SYSFS_DIR" "$PALE_FLINT_UDC_SYSFS_DIR" "$PALE_FLINT_USB_NET_SYSFS_DIR"
         printf '10\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/success"
         printf '2\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/fail"
         printf '1000\n' > "$MOCK_BOOT_DELTA_FILE"
@@ -1817,6 +1839,74 @@ in
       reset_case "ipc-override-legacy"
       MOCK_HYPRLAND_IPC=lua PALE_FLINT_HYPRLAND_IPC=legacy MOCK_DPMS_STATE=off "$bin"
       assert_log "ipc-override-legacy" 'hyprctl dispatch dpms on'
+
+      # 33. USB gadget host connection skips systemctl suspend after lock + dpms_off
+      reset_case "usb-udc-configured-release"
+      mkdir -p "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb"
+      printf 'configured\n' > "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb/state"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --release --lock --suspend
+      assert_log "usb-udc-configured-release" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })')"
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "usb-udc-configured-lid-close"
+      mkdir -p "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb"
+      printf 'configured\n' > "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb/state"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --lid-close --lock --suspend
+      assert_log "usb-udc-configured-lid-close" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })')"
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "usb-udc-configured-idle"
+      mkdir -p "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb"
+      printf 'configured\n' > "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb/state"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --idle-suspend
+      assert_log "usb-udc-configured-idle" 'hyprctl dispatch hl.dsp.dpms({ action = "off" })'
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "usb-udc-addressed-idle"
+      mkdir -p "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb"
+      printf 'addressed\n' > "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb/state"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --idle-suspend
+      assert_log "usb-udc-addressed-idle" 'hyprctl dispatch hl.dsp.dpms({ action = "off" })'
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "usb0-carrier-release"
+      mkdir -p "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb" "$PALE_FLINT_USB_NET_SYSFS_DIR/usb0"
+      printf 'not attached\n' > "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb/state"
+      printf '1\n' > "$PALE_FLINT_USB_NET_SYSFS_DIR/usb0/carrier"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --release --lock --suspend
+      assert_log "usb0-carrier-release" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })')"
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "usb0-carrier-lid-close"
+      mkdir -p "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb" "$PALE_FLINT_USB_NET_SYSFS_DIR/usb0"
+      printf 'not attached\n' > "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb/state"
+      printf '1\n' > "$PALE_FLINT_USB_NET_SYSFS_DIR/usb0/carrier"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --lid-close --lock --suspend
+      assert_log "usb0-carrier-lid-close" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })')"
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "usb0-carrier-idle"
+      mkdir -p "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb" "$PALE_FLINT_USB_NET_SYSFS_DIR/usb0"
+      printf 'not attached\n' > "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb/state"
+      printf '1\n' > "$PALE_FLINT_USB_NET_SYSFS_DIR/usb0/carrier"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --idle-suspend
+      assert_log "usb0-carrier-idle" 'hyprctl dispatch hl.dsp.dpms({ action = "off" })'
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "usb-unplugged-battery-suspends"
+      mkdir -p "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb" "$PALE_FLINT_USB_NET_SYSFS_DIR/usb0"
+      printf 'not attached\n' > "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb/state"
+      printf '0\n' > "$PALE_FLINT_USB_NET_SYSFS_DIR/usb0/carrier"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --release --lock --suspend --no-suspend-on-ac
+      assert_log "usb-unplugged-release" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend')"
+      : > "$MOCK_LOG"
+      rm -f "$PALE_FLINT_POWER_STATE_FILE"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --lid-close --lock --suspend --no-suspend-on-ac
+      assert_log "usb-unplugged-lid-close" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend')"
+      : > "$MOCK_LOG"
+      rm -f "$PALE_FLINT_POWER_STATE_FILE"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --idle-suspend --no-suspend-on-ac
+      assert_log "usb-unplugged-idle" "$(printf 'hyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend')"
 
       touch "$out"
     '';
@@ -4025,31 +4115,37 @@ in
 
         pkg="${self.packages.${system}.default}"
 
-        # 1. Packaged derivation ships wrappers, dual .desktop files, MimeType=text/calendar;, and .svg icons.
+        # 1. Packaged derivation ships wrappers, single unified .desktop file (no NoDisplay, no split Clock/Calendar .desktop), MimeType=text/calendar;, and .svg icons.
         test -x "$pkg/bin/pale-flint-clock"
         test -x "$pkg/bin/pale-flint-calendar"
         test -f "$pkg/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.ClockCalendar.svg"
         test -f "$pkg/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Clock.svg"
         test -f "$pkg/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Calendar.svg"
 
-        cal_desktop="$pkg/share/applications/cc.attodao.PaleFlint.Calendar.desktop"
-        clk_desktop="$pkg/share/applications/cc.attodao.PaleFlint.Clock.desktop"
-        test -f "$cal_desktop"
-        test -f "$clk_desktop"
-        grep -q '^Exec=pale-flint-ctl calendar open %U$' "$cal_desktop"
-        grep -q '^MimeType=text/calendar;$' "$cal_desktop"
-        grep -q '^StartupWMClass=cc.attodao.PaleFlint.ClockCalendar$' "$cal_desktop"
-        grep -q '^Exec=pale-flint-ctl clock open$' "$clk_desktop"
-        grep -q '^StartupWMClass=cc.attodao.PaleFlint.ClockCalendar$' "$clk_desktop"
+        unified_desktop="$pkg/share/applications/cc.attodao.PaleFlint.ClockCalendar.desktop"
+        test -f "$unified_desktop"
+        test ! -e "$pkg/share/applications/cc.attodao.PaleFlint.Calendar.desktop"
+        test ! -e "$pkg/share/applications/cc.attodao.PaleFlint.Clock.desktop"
+        ! grep -q '^NoDisplay=true' "$unified_desktop"
+        grep -q '^Name=Clock & Calendar$' "$unified_desktop"
+        grep -q '^Exec=pale-flint-ctl calendar open %U$' "$unified_desktop"
+        grep -q '^Icon=cc.attodao.PaleFlint.ClockCalendar$' "$unified_desktop"
+        grep -q '^MimeType=text/calendar;$' "$unified_desktop"
+        grep -q '^Categories=Office;Calendar;Utility;Clock;$' "$unified_desktop"
+        grep -q '^StartupWMClass=cc.attodao.PaleFlint.ClockCalendar$' "$unified_desktop"
 
         # 2. Makefile install & uninstall ship and cleanly remove all Clock & Calendar artifacts.
         stage="$TMPDIR/stage-c2"
         make -C "${self}" install PREFIX=/usr/local DESTDIR="$stage"
         test -x "$stage/usr/local/bin/pale-flint-clock"
         test -x "$stage/usr/local/bin/pale-flint-calendar"
-        test -f "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Calendar.desktop"
-        grep -q '^MimeType=text/calendar;$' "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Calendar.desktop"
-        test -f "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Clock.desktop"
+        stage_desktop="$stage/usr/local/share/applications/cc.attodao.PaleFlint.ClockCalendar.desktop"
+        test -f "$stage_desktop"
+        test ! -e "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Calendar.desktop"
+        test ! -e "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Clock.desktop"
+        ! grep -q '^NoDisplay=true' "$stage_desktop"
+        grep -q '^MimeType=text/calendar;$' "$stage_desktop"
+        grep -q '^Exec=pale-flint-ctl calendar open %U$' "$stage_desktop"
         test -f "$stage/usr/local/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.ClockCalendar.svg"
         test -f "$stage/usr/local/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Clock.svg"
         test -f "$stage/usr/local/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Calendar.svg"
@@ -4057,6 +4153,7 @@ in
         make -C "${self}" uninstall PREFIX=/usr/local DESTDIR="$stage"
         test ! -e "$stage/usr/local/bin/pale-flint-clock"
         test ! -e "$stage/usr/local/bin/pale-flint-calendar"
+        test ! -e "$stage/usr/local/share/applications/cc.attodao.PaleFlint.ClockCalendar.desktop"
         test ! -e "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Calendar.desktop"
         test ! -e "$stage/usr/local/share/applications/cc.attodao.PaleFlint.Clock.desktop"
         test ! -e "$stage/usr/local/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.ClockCalendar.svg"

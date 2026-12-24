@@ -25,6 +25,8 @@ Item {
     property alias headerContent: headerLayer.data
     default property alias bodyContent: bodySlot.data
 
+    signal powerTransitionStarted(string action)
+
     readonly property bool showTouchKeyboard: interactive && authContentVisible && Profile.isTablet && (!pinMode || forceTouchKeyboard)
     readonly property var _effectiveKeyboardTarget: root.keyboardTarget ? root.keyboardTarget : root.authController
     readonly property int touchKeyboardBottomMargin: 16 + Profile.navBarHeight
@@ -177,5 +179,7 @@ Item {
         anchors.bottomMargin: (root.showTouchKeyboard && root.width < 1160)
             ? (touchKeyboard.height + root.touchKeyboardBottomMargin + 14)
             : (22 + Profile.navBarHeight)
+        onRebootRequested: root.powerTransitionStarted("reboot")
+        onPoweroffRequested: root.powerTransitionStarted("poweroff")
     }
 }

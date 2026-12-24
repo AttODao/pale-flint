@@ -397,15 +397,48 @@ func (s *Store) GetSource(id string) (Source, bool) {
 	return Source{}, false
 }
 
+// GenerateSourceID returns a collision-free source ID prefixed by kind.
+func (s *Store) GenerateSourceID(kind, name string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.generateSourceIDLocked(kind, name)
+}
+
+func (s *Store) generateSourceIDLocked(kind, name string) string {
+	prefix := "src-"
+	switch kind {
+	case "caldav":
+		prefix = "caldav-"
+	case "webcal":
+		prefix = "webcal-"
+	case "local":
+		prefix = "local-"
+	}
+	existing := make(map[string]bool, len(s.sources))
+	for _, src := range s.sources {
+		existing[src.ID] = true
+	}
+	base := prefix + slugID(name, len(s.sources))
+	if !existing[base] {
+		return base
+	}
+	for n := 2; ; n++ {
+		cand := fmt.Sprintf("%s-%d", base, n)
+		if !existing[cand] {
+			return cand
+		}
+	}
+}
+
 // UpsertSource creates or updates a source and persists sources.json.
 func (s *Store) UpsertSource(src Source) (Source, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if strings.TrimSpace(src.ID) == "" {
-		src.ID = "src-" + slugID(src.Name, len(s.sources))
-	}
 	if src.Kind == "" {
 		src.Kind = "local"
+	}
+	if strings.TrimSpace(src.ID) == "" {
+		src.ID = s.generateSourceIDLocked(src.Kind, src.Name)
 	}
 	src.ColorToken = NormalizeColorToken(src.ColorToken, "steelBlue")
 	if src.Kind == "builtin_holidays" {
@@ -436,12 +469,12 @@ func (s *Store) UpsertSource(src Source) (Source, error) {
 	return src, nil
 }
 
-// DeleteSource removes a non-builtin source and its events.
+// DeleteSource removes a non-protected user source and its events.
 func (s *Store) DeleteSource(id string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if id == "builtin-jp-holidays" {
-		return false, fmt.Errorf("cannot delete built-in holiday source")
+	if id == "builtin-jp-holidays" || id == "local-personal" {
+		return false, fmt.Errorf("cannot delete protected calendar source: %s", id)
 	}
 	idx := -1
 	for i := range s.sources {

@@ -326,12 +326,23 @@ func TestOpenCloudOIDCShareLinksSyncConflictAndDpmsPause(t *testing.T) {
 	}
 }
 
+func shortSocketPath(t *testing.T, name string) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "pf-")
+	if err != nil {
+		t.Fatalf("mkdir temp socket dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return filepath.Join(dir, name)
+}
+
 func TestSharedFilesStateMutexNoClobber(t *testing.T) {
 	stateDir := t.TempDir()
 	secFile := filepath.Join(stateDir, "secrets.json")
 	sec := remote.NewSecretStore(secFile, "")
 
-	srv := server.New(filepath.Join(stateDir, "pale-flintd.sock"))
+	sock := shortSocketPath(t, "pale-flintd.sock")
+	srv := server.New(sock)
 	remSvc := remote.New(srv, remote.Config{
 		StateDir:    stateDir,
 		SecretStore: sec,
@@ -358,7 +369,6 @@ func TestSharedFilesStateMutexNoClobber(t *testing.T) {
 		<-srvDone
 	}()
 
-	sock := filepath.Join(stateDir, "pale-flintd.sock")
 	var conn net.Conn
 	var dialErr error
 	for i := 0; i < 50; i++ {

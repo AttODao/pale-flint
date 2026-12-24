@@ -160,7 +160,7 @@ QtObject {
     function toggleFloat(address) { if (impl) impl.toggleFloat(address); }
     function setFloating(address, floating, force) { if (impl && impl.setFloating) impl.setFloating(address, floating, force); }
     function toggleFullscreen(address) { if (impl) impl.toggleFullscreen(address); }
-    function setMaximized(address, maximized) { if (impl && impl.setMaximized) impl.setMaximized(address, maximized); }
+    function setMaximized(address, maximized, trueFullscreen) { if (impl && impl.setMaximized) impl.setMaximized(address, maximized, !!trueFullscreen); }
     function snapToplevel(address, edge) { if (impl) impl.snapToplevel(address, edge); }
     function stackSplit(primary, secondary, orientation) { if (impl && impl.stackSplit) impl.stackSplit(primary, secondary, orientation); }
     function setSplitRatio(address, ratio, orientation, usableWidth, usableHeight, isSecondary) { if (impl && impl.setSplitRatio) impl.setSplitRatio(address, ratio, orientation, usableWidth, usableHeight, !!isSecondary); }

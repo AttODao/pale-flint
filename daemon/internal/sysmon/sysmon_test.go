@@ -81,9 +81,19 @@ func TestReadProcAndSuspendedHwmonSkip(t *testing.T) {
 	}
 }
 
+func shortSocketPath(t *testing.T, name string) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "pf-")
+	if err != nil {
+		t.Fatalf("mkdir temp socket dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return filepath.Join(dir, name)
+}
+
 func TestSysmonDpmsAndDisconnectStopTicker(t *testing.T) {
 	dir := t.TempDir()
-	sock := filepath.Join(dir, "pale-flintd.sock")
+	sock := shortSocketPath(t, "pale-flintd.sock")
 	procRoot := filepath.Join(dir, "proc")
 	sysRoot := filepath.Join(dir, "sys")
 	writeFile(t, filepath.Join(procRoot, "stat"), "cpu  10 0 10 80 0 0 0 0 0 0\n")

@@ -698,4 +698,353 @@ TestCase {
         compare(unstackCmds.length, 1);
         compare(unstackCmds[0].args.orientation, "horizontal");
     }
+
+    function test_game_window_policy_wants_true_fullscreen() {
+        verify(Policy.wantsTrueFullscreen({ contentType: "game" }));
+        verify(Policy.wantsTrueFullscreen({ contentType: "GAME" }));
+        verify(Policy.wantsTrueFullscreen({ contentType: 3 }));
+        verify(Policy.wantsTrueFullscreen({ contentType: "3" }));
+        verify(Policy.wantsTrueFullscreen({ lastIpcObject: { contentType: 3 } }));
+        verify(Policy.wantsTrueFullscreen({ lastIpcObject: { contentType: "game" } }));
+
+        verify(!Policy.wantsTrueFullscreen({ contentType: "none" }));
+        verify(!Policy.wantsTrueFullscreen({ contentType: "video" }));
+        verify(!Policy.wantsTrueFullscreen({ contentType: "photo" }));
+        verify(!Policy.wantsTrueFullscreen({ appId: "moe.low.arc", title: "Arcaea" }));
+        verify(!Policy.wantsTrueFullscreen(null));
+        verify(!Policy.wantsTrueFullscreen({ contentType: "game" }, { gameModeEnabled: false }));
+        verify(!Policy.wantsTrueFullscreen({ contentType: "game" }, { isTabletFullscreen: false }));
+
+        const upgradeDec = Policy.evaluateOpened(Policy.createState(), {
+            address: "0xg0",
+            appId: "moe.low.arc",
+            contentType: "game",
+            fullscreen: true,
+            maximized: true,
+            trueFullscreen: false
+        }, { isTablet: true, isTabletFullscreen: true, defaultWindowMode: "maximized", gameModeEnabled: true });
+        compare(upgradeDec.action, "maximize");
+        compare(upgradeDec.reason, "game-true-fullscreen");
+
+        const alreadyTrueFsDec = Policy.evaluateOpened(Policy.createState(), {
+            address: "0xg0",
+            appId: "moe.low.arc",
+            contentType: "game",
+            fullscreen: true,
+            maximized: false,
+            trueFullscreen: true
+        }, { isTablet: true, isTabletFullscreen: true, defaultWindowMode: "maximized", gameModeEnabled: true });
+        compare(alreadyTrueFsDec.action, "none");
+        compare(alreadyTrueFsDec.reason, "already-maximized");
+    }
+
+    function test_game_window_true_fullscreen_open_and_non_game_retention() {
+        // contentType === "game" enters internal=2, client=0 (trueFullscreen).
+        CompositorAdapter.impl.openToplevel({
+            address: "0xg1",
+            appId: "moe.low.arc",
+            title: "Arcaea",
+            contentType: "game",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2,
+            focused: true
+        });
+        compare(svc.windowModeFor("0xg1"), "maximized");
+        let maxCmds = CompositorAdapter.impl.commandLog.filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xg1";
+        });
+        compare(maxCmds.length, 1);
+        compare(maxCmds[0].args.maximized, true);
+        compare(maxCmds[0].args.trueFullscreen, true);
+        compare(maxCmds[0].args.internalMode, 2);
+        compare(CompositorAdapter.impl.toplevels[0].fullscreen, true);
+        compare(CompositorAdapter.impl.toplevels[0].maximized, false);
+        compare(CompositorAdapter.impl.toplevels[0].trueFullscreen, true);
+
+        // Numeric Hyprland enum contentType: 3 also enters internal=2.
+        CompositorAdapter.impl.openToplevel({
+            address: "0xg2",
+            appId: "com.SEGA.pjsekai",
+            title: "Project SEKAI",
+            lastIpcObject: { "class": "com.SEGA.pjsekai", contentType: 3 },
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        maxCmds = CompositorAdapter.impl.commandLog.filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xg2";
+        });
+        compare(maxCmds.length, 1);
+        compare(maxCmds[0].args.trueFullscreen, true);
+        compare(maxCmds[0].args.internalMode, 2);
+
+        // Game window opened already at internal=1 is upgraded to internal=2.
+        CompositorAdapter.impl.openToplevel({
+            address: "0xg3",
+            appId: "com.PigeonGames.Phigros",
+            title: "Phigros",
+            contentType: "game",
+            floating: false,
+            fullscreen: 1,
+            maximized: true,
+            trueFullscreen: false,
+            workspaceId: 2
+        });
+        maxCmds = CompositorAdapter.impl.commandLog.filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xg3";
+        });
+        compare(maxCmds.length, 1);
+        compare(maxCmds[0].args.trueFullscreen, true);
+        compare(maxCmds[0].args.internalMode, 2);
+
+        // Non-game window remains in FSMODE_MAXIMIZED (internal=1).
+        CompositorAdapter.impl.openToplevel({
+            address: "0xn1",
+            appId: "floorp",
+            title: "Floorp",
+            contentType: "none",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        maxCmds = CompositorAdapter.impl.commandLog.filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xn1";
+        });
+        compare(maxCmds.length, 1);
+        compare(maxCmds[0].args.trueFullscreen, false);
+        compare(maxCmds[0].args.internalMode, 1);
+
+        // Disabling gameMode falls back to internal=1 for game windows.
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: {
+                defaultWindowMode: "maximized",
+                gameMode: { enable: false }
+            }
+        });
+        CompositorAdapter.impl.openToplevel({
+            address: "0xg4",
+            appId: "moe.low.arc",
+            title: "Arcaea",
+            contentType: "game",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        maxCmds = CompositorAdapter.impl.commandLog.filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xg4";
+        });
+        compare(maxCmds.length, 1);
+        compare(maxCmds[0].args.trueFullscreen, false);
+        compare(maxCmds[0].args.internalMode, 1);
+    }
+
+    function test_game_window_verify_and_late_contentType_upgrade_from_1_to_2() {
+        // Case 1: window opens as contentType="none" (internal=1), then contentType="game"
+        // arrives before _verifyPendingMaximizes() fires -> verify upgrades 1 -> 2.
+        CompositorAdapter.impl.openToplevel({
+            address: "0xu1",
+            appId: "droidloom-moe.low.arc",
+            title: "Arcaea",
+            contentType: "none",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2,
+            focused: true
+        });
+        let initCmds = CompositorAdapter.impl.commandLog.filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xu1";
+        });
+        compare(initCmds.length, 1);
+        compare(initCmds[0].args.internalMode, 1);
+
+        let beforeMut = CompositorAdapter.impl.commandLog.length;
+        let wins = CompositorAdapter.impl.toplevels.slice();
+        wins[0] = Object.assign({}, wins[0], {
+            contentType: "game",
+            fullscreen: true,
+            maximized: true,
+            trueFullscreen: false
+        });
+        CompositorAdapter.impl.toplevels = wins;
+        // Pending verify defers the upgrade to _verifyPendingMaximizes().
+        compare(CompositorAdapter.impl.commandLog.slice(beforeMut).filter(function(c) {
+            return c.command === "setMaximized";
+        }).length, 0);
+
+        let beforeVerify = CompositorAdapter.impl.commandLog.length;
+        svc._verifyPendingMaximizes();
+        let upgradeCmds = CompositorAdapter.impl.commandLog.slice(beforeVerify).filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xu1";
+        });
+        compare(upgradeCmds.length, 1);
+        compare(upgradeCmds[0].args.maximized, true);
+        compare(upgradeCmds[0].args.trueFullscreen, true);
+        compare(upgradeCmds[0].args.internalMode, 2);
+
+        // Once trueFullscreen === true, re-verifying does not re-dispatch.
+        beforeVerify = CompositorAdapter.impl.commandLog.length;
+        svc._verifyPendingMaximizes();
+        compare(CompositorAdapter.impl.commandLog.slice(beforeVerify).filter(function(c) {
+            return c.command === "setMaximized";
+        }).length, 0);
+
+        // Case 2: late contentType="game" arrives AFTER _verifyPendingMaximizes() already fired.
+        CompositorAdapter.impl.openToplevel({
+            address: "0xu2",
+            appId: "droidloom-game",
+            title: "Late Game",
+            contentType: "none",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        svc._verifyPendingMaximizes();
+        beforeMut = CompositorAdapter.impl.commandLog.length;
+        wins = CompositorAdapter.impl.toplevels.slice();
+        wins[1] = Object.assign({}, wins[1], {
+            contentType: "game",
+            fullscreen: true,
+            maximized: true,
+            trueFullscreen: false
+        });
+        CompositorAdapter.impl.toplevels = wins;
+        upgradeCmds = CompositorAdapter.impl.commandLog.slice(beforeMut).filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xu2";
+        });
+        compare(upgradeCmds.length, 1);
+        compare(upgradeCmds[0].args.trueFullscreen, true);
+        compare(upgradeCmds[0].args.internalMode, 2);
+
+        // Stale refresh still reporting internal=1 must not spam-dispatch repeatedly.
+        beforeMut = CompositorAdapter.impl.commandLog.length;
+        wins = CompositorAdapter.impl.toplevels.slice();
+        wins[1] = Object.assign({}, wins[1], {
+            contentType: "game",
+            fullscreen: true,
+            maximized: true,
+            trueFullscreen: false
+        });
+        CompositorAdapter.impl.toplevels = wins;
+        compare(CompositorAdapter.impl.commandLog.slice(beforeMut).filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xu2";
+        }).length, 0);
+
+        // Case 3: non-game window in explicit client/manual internal=2 is NOT downgraded.
+        CompositorAdapter.impl.openToplevel({
+            address: "0xn2",
+            appId: "mpv",
+            title: "Movie",
+            contentType: "video",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        wins = CompositorAdapter.impl.toplevels.slice();
+        wins[2] = Object.assign({}, wins[2], {
+            fullscreen: true,
+            maximized: false,
+            trueFullscreen: true
+        });
+        CompositorAdapter.impl.toplevels = wins;
+        beforeVerify = CompositorAdapter.impl.commandLog.length;
+        svc._verifyPendingMaximizes();
+        compare(CompositorAdapter.impl.commandLog.slice(beforeVerify).filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xn2";
+        }).length, 0);
+    }
+
+    function test_game_window_clean_exit_transitions() {
+        CompositorAdapter.impl.openToplevel({
+            address: "0xe1",
+            appId: "moe.low.arc",
+            title: "Arcaea",
+            contentType: "game",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2,
+            focused: true
+        });
+        CompositorAdapter.impl.openToplevel({
+            address: "0xe2",
+            appId: "com.PigeonGames.Phigros",
+            title: "Phigros",
+            contentType: "game",
+            floating: false,
+            fullscreen: false,
+            workspaceId: 2
+        });
+        verify(CompositorAdapter.impl.toplevels[0].trueFullscreen);
+
+        // Freeform cleanly exits internal=2 -> internal=0, and toggling back restores internal=2.
+        let start = CompositorAdapter.impl.commandLog.length;
+        verify(svc.toggleFreeform("0xe1"));
+        let cmds = CompositorAdapter.impl.commandLog.slice(start).filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xe1";
+        });
+        compare(cmds.length, 1);
+        compare(cmds[0].args.maximized, false);
+        compare(cmds[0].args.trueFullscreen, false);
+        compare(cmds[0].args.internalMode, 0);
+        compare(CompositorAdapter.impl.toplevels[0].trueFullscreen, false);
+        compare(CompositorAdapter.impl.toplevels[0].fullscreen, false);
+
+        start = CompositorAdapter.impl.commandLog.length;
+        verify(svc.toggleFreeform("0xe1"));
+        cmds = CompositorAdapter.impl.commandLog.slice(start).filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xe1";
+        });
+        compare(cmds.length, 1);
+        compare(cmds[0].args.maximized, true);
+        compare(cmds[0].args.trueFullscreen, true);
+        compare(cmds[0].args.internalMode, 2);
+
+        // Split cleanly exits internal=2 -> internal=0; closing partner restores internal=2 on survivor.
+        start = CompositorAdapter.impl.commandLog.length;
+        verify(svc.enterSplit("0xe1", "0xe2"));
+        cmds = CompositorAdapter.impl.commandLog.slice(start).filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xe1";
+        });
+        compare(cmds.length, 1);
+        compare(cmds[0].args.maximized, false);
+        compare(cmds[0].args.trueFullscreen, false);
+        compare(cmds[0].args.internalMode, 0);
+
+        start = CompositorAdapter.impl.commandLog.length;
+        CompositorAdapter.closeToplevel("0xe2");
+        cmds = CompositorAdapter.impl.commandLog.slice(start).filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xe1";
+        });
+        compare(cmds.length, 1);
+        compare(cmds[0].args.maximized, true);
+        compare(cmds[0].args.trueFullscreen, true);
+        compare(cmds[0].args.internalMode, 2);
+
+        // Stashing cleanly exits internal=2 -> internal=0.
+        start = CompositorAdapter.impl.commandLog.length;
+        verify(svc.stashWindow("0xe1"));
+        cmds = CompositorAdapter.impl.commandLog.slice(start).filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xe1";
+        });
+        compare(cmds.length, 1);
+        compare(cmds[0].args.maximized, false);
+        compare(cmds[0].args.trueFullscreen, false);
+        compare(cmds[0].args.internalMode, 0);
+        verify(svc.unstashWindow("0xe1"));
+        verify(svc.maximize("0xe1"));
+        verify(CompositorAdapter.impl.toplevels[0].trueFullscreen);
+
+        // Tablet Fullscreen -> Windowed cleanly exits shell-managed game true fullscreen (internal=0).
+        start = CompositorAdapter.impl.commandLog.length;
+        Profile.setTabletDisplayMode("windowed");
+        cmds = CompositorAdapter.impl.commandLog.slice(start).filter(function(c) {
+            return c.command === "setMaximized" && c.args.address === "0xe1";
+        });
+        compare(cmds.length, 1);
+        compare(cmds[0].args.maximized, false);
+        compare(cmds[0].args.trueFullscreen, false);
+        compare(cmds[0].args.internalMode, 0);
+        compare(CompositorAdapter.impl.toplevels[0].trueFullscreen, false);
+    }
 }

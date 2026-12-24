@@ -762,6 +762,11 @@ TestCase {
                "IdleService must parse sleep-watch events with NotificationWakeModel");
         verify(idleSrc.indexOf("suspendOnAc") >= 0, "IdleService must support suspendOnAc");
         verify(idleSrc.indexOf("property bool isCharging: false") >= 0, "IdleService must expose isCharging");
+        verify(idleSrc.indexOf("property bool acOnline: false") >= 0, "IdleService must expose acOnline");
+        verify(idleSrc.indexOf("pale-flint-power-toggle") >= 0 && idleSrc.indexOf("\"--idle-suspend\"") >= 0 && idleSrc.indexOf("\"--no-suspend-on-ac\"") >= 0,
+               "IdleService suspendProc must route through pale-flint-power-toggle --idle-suspend");
+        verify(idleSrc.indexOf("[\"systemctl\", \"suspend\"]") < 0,
+               "IdleService must not invoke systemctl suspend directly");
         verify(idleSrc.indexOf("property bool notificationPeekActive: false") >= 0,
                "IdleService must expose notificationPeekActive");
         verify(idleSrc.indexOf("signal darkResumed(string reason)") >= 0, "IdleService must emit darkResumed");
@@ -780,6 +785,8 @@ TestCase {
 
         const shellSrc = _readRelativeFile("../../shell/shell.qml");
         verify(shellSrc.indexOf("NotificationWakeModel.js") >= 0, "shell.qml must import NotificationWakeModel.js");
+        verify(shellSrc.indexOf("acOnline: powerSvc.acOnline") >= 0,
+               "shell.qml must bind acOnline on IdleService");
         verify(shellSrc.indexOf("isCharging: powerSvc.isCharging || powerSvc.isFullyCharged") >= 0,
                "shell.qml must bind isCharging on IdleService");
         verify(shellSrc.indexOf("onNotificationArrived:") >= 0,
@@ -1707,8 +1714,11 @@ TestCase {
                "bin/pale-flint-ctl must exclude /lock.qml from shell discovery");
 
         verify(shellSrc.indexOf("pale-flint-lock") >= 0
+               && shellSrc.indexOf("pale-flint-lock.service") >= 0
+               && shellSrc.indexOf("unlockNotify") >= 0
+               && shellSrc.indexOf("DisplayModeModel.isHyprlandSessionLocked") >= 0
                && shellSrc.indexOf("lockSpawnGuardTimer") >= 0
                && shellSrc.indexOf("_fallbackInProcess") >= 0,
-               "shell.qml must spawn pale-flint-lock with 1.5s fallback to in-process LockScreen");
+               "shell.qml must launch pale-flint-lock.service, notify unlockNotify, check Hyprland lock state on exit, and fall back to in-process LockScreen");
     }
 }

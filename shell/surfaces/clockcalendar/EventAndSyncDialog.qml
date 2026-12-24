@@ -46,6 +46,17 @@ Rectangle {
     property bool _confirmDelete: false
     property string _validationError: ""
     property string _icsPathDraft: ""
+    property bool _addFormOpen: false
+    property string _addKind: "caldav" // "caldav" | "webcal" | "local"
+    property string _addName: ""
+    property string _addUrl: ""
+    property string _addUsername: ""
+    property string _addPassword: ""
+    property string _addColorToken: "steelBlue"
+    property bool _addAllowInsecure: false
+    property string _addError: ""
+    property string _addStatus: ""
+    property string _pendingDeleteSourceId: ""
 
     readonly property bool _compact: root.width < 520
     readonly property bool _isRecurring: !!(root.draftEvent && ((root.draftEvent.rrule && String(root.draftEvent.rrule).length > 0) || (root.draftEvent.recurrenceId && String(root.draftEvent.recurrenceId).length > 0)))
@@ -75,7 +86,12 @@ Rectangle {
         }
     }
     onVisibleChanged: {
-        if (visible) _loadDraft();
+        if (visible) {
+            _loadDraft();
+        } else {
+            _addPassword = "";
+            caldavPasswordField.text = "";
+        }
     }
 
     function _defaultDateKey() {
@@ -101,10 +117,135 @@ Rectangle {
         return root._writableSources.length > 0 ? String(root._writableSources[0].id) : "";
     }
 
+    function _isRemovableSource(src) {
+        if (!src || !src.id) return false;
+        const sid = String(src.id);
+        if (sid === "builtin-jp-holidays" || sid === "local-personal" || sid === "local-focus") return false;
+        if (src.kind === "builtin_holidays") return false;
+        return true;
+    }
+
+    function _sourceKindLabel(kind) {
+        const k = String(kind || "local");
+        if (k === "caldav") return Strings.t("clockCal.sync.sourceCaldav", Config.locale);
+        if (k === "webcal") return Strings.t("clockCal.sync.sourceWebcal", Config.locale);
+        if (k === "builtin_holidays") return Strings.t("clockCal.sync.sourceHolidays", Config.locale);
+        return Strings.t("clockCal.sync.sourceLocal", Config.locale);
+    }
+
+    function _resetAddForm() {
+        root._addName = "";
+        root._addUrl = "";
+        root._addUsername = "";
+        root._addPassword = "";
+        root._addColorToken = "steelBlue";
+        root._addAllowInsecure = false;
+        root._addError = "";
+        caldavNameField.text = "";
+        caldavUrlField.text = "";
+        caldavUsernameField.text = "";
+        caldavPasswordField.text = "";
+    }
+
+    function _isLoopbackUrl(rawUrl) {
+        const m = String(rawUrl || "").trim().toLowerCase().match(/^[a-z]+:\/\/([^\/:?#]+)/);
+        if (!m || !m[1]) return false;
+        const host = m[1];
+        return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
+    }
+
+    function _validateAndSaveSource() {
+        const kind = root._addKind;
+        const name = root._addName.trim();
+        const url = root._addUrl.trim();
+        const username = root._addUsername.trim();
+        const password = root._addPassword;
+        if (!name) {
+            root._addError = Strings.t("clockCal.sync.errNameRequired", Config.locale);
+            return false;
+        }
+        if (kind === "caldav" || kind === "webcal") {
+            if (!url) {
+                root._addError = Strings.t("clockCal.sync.errUrlRequired", Config.locale);
+                return false;
+            }
+            const low = url.toLowerCase();
+            const hasScheme = (low.indexOf("https://") === 0 || low.indexOf("http://") === 0
+                || low.indexOf("webcal://") === 0 || low.indexOf("webcals://") === 0);
+            if (!hasScheme) {
+                root._addError = Strings.t("clockCal.sync.errInsecureUrl", Config.locale);
+                return false;
+            }
+            if (low.indexOf("http://") === 0 && !root._isLoopbackUrl(url) && !root._addAllowInsecure) {
+                root._addError = Strings.t("clockCal.sync.errInsecureUrl", Config.locale);
+                return false;
+            }
+        }
+        root._addError = "";
+        const payload = {
+            kind: kind,
+            name: name,
+            colorToken: root._addColorToken,
+            visible: true
+        };
+        if (kind === "caldav" || kind === "webcal") {
+            payload.url = url;
+            payload.allowInsecure = !!root._addAllowInsecure;
+            if (kind === "caldav" && username.length > 0) {
+                payload.username = username;
+            }
+            if (password.length > 0) {
+                payload.password = password;
+            }
+            payload.readOnly = (kind === "webcal");
+            payload.pollIntervalSec = 300;
+        }
+        // Clear password from the UI immediately upon save dispatch.
+        root._addPassword = "";
+        caldavPasswordField.text = "";
+
+        if (root.service && typeof root.service.upsertSource === "function") {
+            root.service.upsertSource(payload, function(_data, ok, err) {
+                if (ok) {
+                    root._addStatus = (kind === "caldav" || kind === "webcal")
+                        ? Strings.t("clockCal.sync.savedSyncing", Config.locale)
+                        : Strings.t("clockCal.sync.savedLocal", Config.locale);
+                    root._resetAddForm();
+                    root._addFormOpen = false;
+                } else {
+                    root._addError = String(err || "error");
+                }
+            });
+        }
+        return true;
+    }
+
+    function _requestDeleteSource(sourceId) {
+        const sid = String(sourceId || "");
+        if (!sid) return;
+        if (root._pendingDeleteSourceId !== sid) {
+            root._pendingDeleteSourceId = sid;
+            return;
+        }
+        root._pendingDeleteSourceId = "";
+        if (root.service && typeof root.service.deleteSource === "function") {
+            root.service.deleteSource(sid, function(_data, ok, err) {
+                if (!ok && err) {
+                    root._addError = String(err);
+                }
+            });
+        }
+    }
+
     function _loadDraft() {
         const d = root.draftEvent;
         _confirmDelete = false;
         _validationError = "";
+        _pendingDeleteSourceId = "";
+        _addError = "";
+        _addStatus = "";
+        _addPassword = "";
+        caldavPasswordField.text = "";
         _scope = "all";
         if (!_icsTargetSourceId) _icsTargetSourceId = _firstWritableSourceId();
         if (root.pendingIcsPath.length > 0) _icsPathDraft = root.pendingIcsPath;
@@ -663,28 +804,309 @@ Rectangle {
                     Repeater {
                         model: root._sources
                         delegate: ChamferSurface {
+                            id: srcRow
                             required property var modelData
+                            readonly property string srcErr: (modelData && modelData.lastError) ? String(modelData.lastError) : ""
+                            readonly property bool removable: root._isRemovableSource(modelData)
+                            readonly property bool confirmingDel: root._pendingDeleteSourceId === String(modelData.id || "")
                             width: syncCol.width
-                            height: 52
+                            height: Math.max(54, srcInfoCol.implicitHeight + 18)
                             chamferTL: false; chamferBL: false; chamferBR: false; chamferTR: true; chamferSize: 6
-                            fillColor: Theme.flintWell; borderColor: Theme.hairlineOuter
+                            fillColor: Theme.flintWell
+                            borderColor: srcErr.length > 0 ? Theme.dangerOxide : Theme.hairlineOuter
 
                             Row {
-                                anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 10
-                                Rectangle { width: 8; height: 24; color: ClockCal.mineralColor(modelData.colorToken); anchors.verticalCenter: parent.verticalCenter }
-                                Column {
-                                    width: Math.max(60, parent.width - 130)
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 10
+                                spacing: 8
+
+                                Rectangle {
+                                    width: 6
+                                    height: Math.max(24, srcInfoCol.implicitHeight)
+                                    color: ClockCal.mineralColor(srcRow.modelData.colorToken)
                                     anchors.verticalCenter: parent.verticalCenter
-                                    Text { text: String(modelData.name || modelData.id); color: Theme.chalkText; font.pixelSize: Theme.px(12); elide: Text.ElideRight; width: parent.width }
-                                    Text { text: String(modelData.kind || "local") + (modelData.url ? (" · " + modelData.url) : ""); color: Theme.flintTextMuted; font.family: Theme.fontMono; font.pixelSize: Theme.px(10); elide: Text.ElideRight; width: parent.width }
+                                }
+                                Column {
+                                    id: srcInfoCol
+                                    width: Math.max(60, parent.width - (srcRow.removable ? 176 : 96))
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 2
+                                    Text {
+                                        text: String(srcRow.modelData.name || srcRow.modelData.id)
+                                        color: Theme.chalkText
+                                        font.pixelSize: Theme.px(12)
+                                        font.weight: Font.Medium
+                                        elide: Text.ElideRight
+                                        width: parent.width
+                                    }
+                                    Text {
+                                        text: root._sourceKindLabel(srcRow.modelData.kind) + (srcRow.modelData.url ? (" · " + String(srcRow.modelData.url)) : "")
+                                        color: Theme.flintTextMuted
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: Theme.px(10)
+                                        elide: Text.ElideRight
+                                        width: parent.width
+                                    }
+                                    Text {
+                                        visible: srcRow.srcErr.length > 0
+                                        text: Strings.t("clockCal.sync.sourceError", Config.locale, { msg: srcRow.srcErr })
+                                        color: Theme.dangerOxide
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: Theme.px(10)
+                                        wrapMode: Text.Wrap
+                                        width: parent.width
+                                    }
                                 }
                                 MineralButton {
                                     compact: true
-                                    text: modelData.visible ? "ON" : "OFF"
-                                    active: !!modelData.visible
+                                    minHeightPx: (Profile.isTablet || Profile.isTabletDevice) ? 44 : 28
+                                    text: srcRow.modelData.visible ? "ON" : "OFF"
+                                    active: !!srcRow.modelData.visible
                                     anchors.verticalCenter: parent.verticalCenter
-                                    onClicked: if (root.service && root.service.toggleSource) root.service.toggleSource(modelData.id, !modelData.visible)
+                                    onClicked: if (root.service && root.service.toggleSource) root.service.toggleSource(srcRow.modelData.id, !srcRow.modelData.visible)
                                 }
+                                MineralButton {
+                                    objectName: "sourceDeleteBtn_" + String(srcRow.modelData.id || "")
+                                    visible: srcRow.removable
+                                    compact: true
+                                    danger: true
+                                    minHeightPx: (Profile.isTablet || Profile.isTabletDevice) ? 44 : 28
+                                    text: srcRow.confirmingDel
+                                        ? Strings.t("clockCal.sync.deleteSourceConfirm", Config.locale)
+                                        : Strings.t("clockCal.sync.deleteSource", Config.locale)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    onClicked: root._requestDeleteSource(srcRow.modelData.id)
+                                }
+                            }
+                        }
+                    }
+
+                    // Status notice after adding source
+                    Text {
+                        visible: root._addStatus.length > 0
+                        width: parent.width
+                        text: root._addStatus
+                        color: ClockCal.mineralColor("safeChalk")
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.px(10)
+                        wrapMode: Text.Wrap
+                    }
+
+                    // Collapsible Add CalDAV / Webcal / Local Calendar Form
+                    MineralButton {
+                        objectName: "caldavAddToggleBtn"
+                        width: parent.width
+                        glyphName: root._addFormOpen ? "close" : "plus"
+                        text: root._addFormOpen
+                            ? Strings.t("clockCal.sync.addHide", Config.locale)
+                            : Strings.t("clockCal.sync.addToggle", Config.locale)
+                        active: root._addFormOpen
+                        onClicked: {
+                            root._addFormOpen = !root._addFormOpen;
+                            root._addError = "";
+                        }
+                    }
+
+                    ChamferSurface {
+                        id: caldavAddForm
+                        objectName: "caldavAddForm"
+                        visible: root._addFormOpen
+                        width: syncCol.width
+                        height: addFormCol.implicitHeight + 24
+                        chamferTL: false; chamferBL: false; chamferBR: false; chamferTR: true; chamferSize: 8
+                        fillColor: Theme.flintWell
+                        borderColor: Theme.sparkAmber
+
+                        Column {
+                            id: addFormCol
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 8
+
+                            Text {
+                                text: Strings.t("clockCal.sync.kindLabel", Config.locale)
+                                color: Theme.flintTextMuted
+                                font.pixelSize: Theme.px(11)
+                            }
+                            Flow {
+                                width: parent.width
+                                spacing: 6
+                                Repeater {
+                                    model: [
+                                        { k: "caldav", l: Strings.t("clockCal.sync.kindCaldav", Config.locale) },
+                                        { k: "webcal", l: Strings.t("clockCal.sync.kindWebcal", Config.locale) },
+                                        { k: "local", l: Strings.t("clockCal.sync.kindLocal", Config.locale) }
+                                    ]
+                                    delegate: MineralButton {
+                                        required property var modelData
+                                        objectName: "caldavKind_" + modelData.k
+                                        compact: true
+                                        text: modelData.l
+                                        active: root._addKind === modelData.k
+                                        activeFillColor: Theme.chalkSurface
+                                        activeTextColor: Theme.inkOnChalk
+                                        onClicked: {
+                                            root._addKind = modelData.k;
+                                            root._addError = "";
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: Strings.t("clockCal.sync.nameLabel", Config.locale)
+                                color: Theme.flintTextMuted
+                                font.pixelSize: Theme.px(11)
+                            }
+                            TextField {
+                                id: caldavNameField
+                                objectName: "caldavNameField"
+                                width: parent.width
+                                height: 34
+                                placeholderText: Strings.t("clockCal.sync.namePlaceholder", Config.locale)
+                                placeholderTextColor: Qt.rgba(0.60, 0.64, 0.68, 0.78)
+                                onTextChanged: root._addName = text
+                                color: Theme.chalkText
+                                font.pixelSize: Theme.px(12)
+                                background: Rectangle { color: Theme.flintPlate; border.color: Theme.hairlineOuter; border.width: 1 }
+                            }
+
+                            Column {
+                                visible: root._addKind === "caldav" || root._addKind === "webcal"
+                                width: parent.width
+                                spacing: 8
+
+                                Text {
+                                    text: Strings.t("clockCal.sync.urlLabel", Config.locale)
+                                    color: Theme.flintTextMuted
+                                    font.pixelSize: Theme.px(11)
+                                }
+                                TextField {
+                                    id: caldavUrlField
+                                    objectName: "caldavUrlField"
+                                    width: parent.width
+                                    height: 34
+                                    placeholderText: Strings.t("clockCal.sync.urlPlaceholder", Config.locale)
+                                    placeholderTextColor: Qt.rgba(0.60, 0.64, 0.68, 0.78)
+                                    onTextChanged: root._addUrl = text
+                                    color: Theme.chalkText
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.px(11)
+                                    background: Rectangle { color: Theme.flintPlate; border.color: Theme.hairlineOuter; border.width: 1 }
+                                }
+
+                                Column {
+                                    visible: root._addKind === "caldav"
+                                    width: parent.width
+                                    spacing: 4
+                                    Text {
+                                        text: Strings.t("clockCal.sync.usernameLabel", Config.locale)
+                                        color: Theme.flintTextMuted
+                                        font.pixelSize: Theme.px(11)
+                                    }
+                                    TextField {
+                                        id: caldavUsernameField
+                                        objectName: "caldavUsernameField"
+                                        width: parent.width
+                                        height: 34
+                                        placeholderText: Strings.t("clockCal.sync.usernamePlaceholder", Config.locale)
+                                        placeholderTextColor: Qt.rgba(0.60, 0.64, 0.68, 0.78)
+                                        onTextChanged: root._addUsername = text
+                                        color: Theme.chalkText
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: Theme.px(11)
+                                        background: Rectangle { color: Theme.flintPlate; border.color: Theme.hairlineOuter; border.width: 1 }
+                                    }
+                                }
+
+                                Text {
+                                    text: Strings.t("clockCal.sync.passwordLabel", Config.locale)
+                                    color: Theme.flintTextMuted
+                                    font.pixelSize: Theme.px(11)
+                                }
+                                TextField {
+                                    id: caldavPasswordField
+                                    objectName: "caldavPasswordField"
+                                    width: parent.width
+                                    height: 34
+                                    echoMode: TextInput.Password
+                                    placeholderText: Strings.t("clockCal.sync.passwordPlaceholder", Config.locale)
+                                    placeholderTextColor: Qt.rgba(0.60, 0.64, 0.68, 0.78)
+                                    onTextChanged: root._addPassword = text
+                                    color: Theme.chalkText
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.px(11)
+                                    background: Rectangle { color: Theme.flintPlate; border.color: Theme.hairlineOuter; border.width: 1 }
+                                }
+
+                                MineralButton {
+                                    objectName: "caldavAllowInsecureBtn"
+                                    compact: true
+                                    active: root._addAllowInsecure
+                                    activeFillColor: Theme.sparkDim
+                                    activeTextColor: Theme.sparkAmber
+                                    text: Strings.t("clockCal.sync.allowInsecure", Config.locale)
+                                    onClicked: root._addAllowInsecure = !root._addAllowInsecure
+                                }
+                            }
+
+                            Text {
+                                text: Strings.t("clockCal.sync.colorLabel", Config.locale)
+                                color: Theme.flintTextMuted
+                                font.pixelSize: Theme.px(11)
+                            }
+                            Flow {
+                                width: parent.width
+                                spacing: 6
+                                Repeater {
+                                    model: ClockCal.MINERAL_TOKENS
+                                    delegate: Item {
+                                        required property string modelData
+                                        objectName: "caldavColorSwatch_" + modelData
+                                        width: (Profile.isTablet || Profile.isTabletDevice) ? 44 : 28
+                                        height: (Profile.isTablet || Profile.isTabletDevice) ? 44 : 28
+                                        readonly property bool selected: root._addColorToken === modelData
+
+                                        ChamferSurface {
+                                            anchors.fill: parent
+                                            chamferTL: false; chamferBL: false; chamferBR: false; chamferTR: true; chamferSize: 5
+                                            fillColor: selected ? Theme.flintPlate : "transparent"
+                                            borderColor: selected ? Theme.chalkText : Theme.hairlineOuter
+                                            borderWidth: selected ? 2 : 1
+                                        }
+                                        Rectangle {
+                                            width: parent.width - 10
+                                            height: parent.height - 10
+                                            anchors.centerIn: parent
+                                            color: ClockCal.mineralColor(modelData)
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root._addColorToken = modelData
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                objectName: "caldavAddError"
+                                visible: root._addError.length > 0
+                                width: parent.width
+                                text: root._addError
+                                color: Theme.dangerOxide
+                                font.pixelSize: Theme.px(11)
+                                wrapMode: Text.Wrap
+                            }
+
+                            MineralButton {
+                                objectName: "caldavSaveAndSyncBtn"
+                                width: parent.width
+                                primary: true
+                                glyphName: (root._addKind === "caldav" || root._addKind === "webcal") ? "sync" : "plus"
+                                text: Strings.t("clockCal.sync.saveAndSync", Config.locale)
+                                onClicked: root._validateAndSaveSource()
                             }
                         }
                     }

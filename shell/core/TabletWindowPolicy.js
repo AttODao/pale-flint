@@ -3,6 +3,7 @@
 
 .import "ListUtil.js" as ListUtil
 .import "AppIdentityModel.js" as AppIdentity
+.import "GameModePolicy.js" as GameModePolicy
 
 // Pure state-machine policy for Android-like default maximized windows on tablet.
 // Exempts dialogs, portals, PiP, and configured floatingClassPatterns, while
@@ -115,6 +116,21 @@ function isExemptFromAutoMaximize(toplevel, patterns) {
         return true;
     }
     return false;
+}
+
+function wantsTrueFullscreen(toplevel, options) {
+    if (!toplevel) return false;
+    var opts = options || {};
+    if (opts.isTabletFullscreen === false) return false;
+    if (opts.gameModeEnabled === false) return false;
+    if (GameModePolicy.isGameContentType(toplevel)) return true;
+    // Also handle un-normalized raw Hyprland payloads (numeric enum 3 / lastIpcObject).
+    var rawCt = (toplevel.lastIpcObject && toplevel.lastIpcObject.contentType !== undefined && toplevel.lastIpcObject.contentType !== null)
+        ? toplevel.lastIpcObject.contentType
+        : toplevel.contentType;
+    if (rawCt === 3) return true;
+    var ctStr = String(rawCt || "").trim().toLowerCase();
+    return ctStr === "game" || ctStr === "3";
 }
 
 function isInSplit(state, address) {
@@ -278,9 +294,13 @@ function evaluateOpened(state, toplevel, options) {
         return { action: "none", reason: "exempt-floating", state: next };
     }
 
-    // Already maximized or true fullscreen: record mode, no redundant dispatch needed.
+    // Already maximized or true fullscreen: record mode, upgrade game windows
+    // still sitting at internal=1 to true fullscreen (internal=2).
     if (toplevel.fullscreen === true || toplevel.maximized === true) {
         next.modes[addr] = "maximized";
+        if (wantsTrueFullscreen(toplevel, opts) && toplevel.trueFullscreen !== true) {
+            return { action: "maximize", reason: "game-true-fullscreen", state: next };
+        }
         return { action: "none", reason: "already-maximized", state: next };
     }
 

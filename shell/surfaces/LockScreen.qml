@@ -26,6 +26,7 @@ Scope {
     property bool dpmsOff: false
     property bool powerMenuOpen: false
     property string powerConfirmAction: ""
+    property string pendingPowerAction: ""
     readonly property bool twoStageConfig: !Config.lockScreen || Config.lockScreen.twoStage !== false
     readonly property bool twoStageEnabled: Profile.isTablet && twoStageConfig
     property string stage: LockScreenModel.initialStage(Profile.isTablet, twoStageConfig)
@@ -183,7 +184,20 @@ Scope {
         powerMenuOpen = false;
     }
 
+    function _beginPendingPower(subcmd) {
+        if (subcmd !== "reboot" && subcmd !== "poweroff") return;
+        if (pendingPowerAction.length > 0) return;
+        powerConfirmAction = "";
+        powerConfirmTimer.stop();
+        powerMenuOpen = false;
+        pendingPowerAction = subcmd;
+        pendingPowerClearTimer.restart();
+    }
+
     function _requestConfirmedPower(subcmd) {
+        if ((subcmd === "reboot" || subcmd === "poweroff") && pendingPowerAction.length > 0) {
+            return;
+        }
         if (powerConfirmAction === subcmd) {
             powerConfirmAction = "";
             powerConfirmTimer.stop();
@@ -195,9 +209,18 @@ Scope {
     }
 
     function _runSystemctl(subcmd) {
+        if ((subcmd === "reboot" || subcmd === "poweroff") && pendingPowerAction.length > 0) {
+            powerConfirmAction = "";
+            powerConfirmTimer.stop();
+            powerMenuOpen = false;
+            return;
+        }
         powerConfirmAction = "";
         powerConfirmTimer.stop();
         powerMenuOpen = false;
+        if (subcmd === "reboot" || subcmd === "poweroff") {
+            _beginPendingPower(subcmd);
+        }
         powerProc.running = false;
         powerProc.command = ["systemctl", subcmd];
         powerProc.running = true;
@@ -206,6 +229,8 @@ Scope {
     function lock() {
         if (locked) return;
         powerMenuOpen = false;
+        pendingPowerAction = "";
+        pendingPowerClearTimer.stop();
         stage = LockScreenModel.initialStage(Profile.isTablet, twoStageConfig);
         locked = true;
         pamAuth.beginSession();
@@ -219,6 +244,8 @@ Scope {
         powerConfirmAction = "";
         powerConfirmTimer.stop();
         powerMenuOpen = false;
+        pendingPowerAction = "";
+        pendingPowerClearTimer.stop();
         authIdleTimer.stop();
         locked = false;
         stage = LockScreenModel.initialStage(Profile.isTablet, twoStageConfig);
@@ -231,6 +258,14 @@ Scope {
         interval: 3000
         repeat: false
         onTriggered: root.powerConfirmAction = ""
+    }
+
+    Timer {
+        id: pendingPowerClearTimer
+        objectName: "lockPendingPowerClearTimer"
+        interval: 15000
+        repeat: false
+        onTriggered: root.pendingPowerAction = ""
     }
 
     Timer {
@@ -282,6 +317,7 @@ Scope {
                     authContentVisible: !root.twoStageEnabled || root.stage === "auth"
                     beforeKeyHandler: function(event) { return root._handleBeforeKey(event); }
                     authSpacing: 24
+                    onPowerTransitionStarted: function(action) { root._beginPendingPower(action); }
 
                     backdropContent: [
                         ScreencopyView {
@@ -1590,6 +1626,51 @@ Scope {
                                 KeyNavigation.right: lockPowerSuspendBtn
                                 onClicked: root._requestConfirmedPower("poweroff")
                             }
+                        }
+                    }
+                }
+
+                Item {
+                    id: lockPendingPowerOverlay
+                    objectName: "lockPendingPowerOverlay"
+                    anchors.fill: parent
+                    visible: root.locked && root.pendingPowerAction.length > 0
+                    z: 12
+                    enabled: false
+
+                    ChamferSurface {
+                        id: lockPendingPowerPlate
+                        objectName: "lockPendingPowerPlate"
+                        anchors.centerIn: parent
+                        width: Math.min(360, Math.max(220, lockPendingPowerLabel.implicitWidth + 56))
+                        height: Math.max(64, lockPendingPowerLabel.implicitHeight + 36)
+                        chamferTL: true
+                        chamferTR: true
+                        chamferBL: true
+                        chamferBR: true
+                        chamferSize: Theme.chamferMd
+                        fillColor: Theme.flintBase
+                        borderColor: Theme.sparkAmber
+                        borderWidth: Theme.borderWidth
+                        insetHairline: true
+                        insetColor: Theme.hairlineInner
+                        cornerNotch: true
+                        sparkColor: Theme.sparkAmber
+
+                        Text {
+                            id: lockPendingPowerLabel
+                            objectName: "lockPendingPowerLabel"
+                            anchors.centerIn: parent
+                            text: root.pendingPowerAction === "poweroff"
+                                ? Strings.t("powerShuttingDown", Config.locale)
+                                : (root.pendingPowerAction === "reboot"
+                                    ? Strings.t("powerRebooting", Config.locale)
+                                    : "")
+                            color: Theme.chalkText
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.px(15)
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 0.8
                         }
                     }
                 }

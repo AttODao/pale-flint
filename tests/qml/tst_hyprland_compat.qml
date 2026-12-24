@@ -173,7 +173,9 @@ TestCase {
         compare(HyprlandCompat.toggleFloat("0xabc", "legacy"), "togglefloating address:0xabc");
         compare(HyprlandCompat.fullscreen("maximized", "legacy"), "fullscreen 1");
         compare(HyprlandCompat.fullscreen("fullscreen", "legacy"), "fullscreen 0");
+        compare(HyprlandCompat.maximizeState(true, true, "0xabc", "legacy"), "fullscreenstate 2 0 set");
         compare(HyprlandCompat.maximizeState(true, false, "0xabc", "legacy"), "fullscreenstate 1 0 set");
+        compare(HyprlandCompat.maximizeState(false, true, "0xabc", "legacy"), "fullscreenstate 0 0 set");
         compare(HyprlandCompat.maximizeState(false, false, "0xabc", "legacy"), "fullscreenstate 0 0 set");
         compare(HyprlandCompat.moveDirection("left", "legacy"), "movewindow l");
         compare(HyprlandCompat.swapDirection("down", "legacy"), "swapwindow d");
@@ -318,6 +320,8 @@ TestCase {
         verify(adapterSrc.indexOf("HyprlandCompat.detectIpcModeFromProbe") >= 0);
         verify(adapterSrc.indexOf("HyprlandCompat.oskDispatchExpr(normalized, _ipcMode)") >= 0);
         verify(adapterSrc.indexOf("HyprlandCompat.futabaAutoShowArgv(!!enabled, _ipcMode)") >= 0);
+        verify(adapterSrc.indexOf("function setMaximized(address, maximized, trueFullscreen)") >= 0);
+        verify(adapterSrc.indexOf("HyprlandCompat.maximizeState(maximized, wantTrueFs, address, _ipcMode)") >= 0);
         verify(adapterSrc.indexOf("rounding = 10") < 0);
 
         const greeterSrc = _readRelativeFile("../../shell/greeter.qml");

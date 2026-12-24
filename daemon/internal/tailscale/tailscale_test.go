@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -140,10 +141,19 @@ func TestTailscaleLocalAPIStream(t *testing.T) {
 	}
 }
 
+func shortSocketPath(t *testing.T, name string) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "pf-")
+	if err != nil {
+		t.Fatalf("mkdir temp socket dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return filepath.Join(dir, name)
+}
+
 func TestTailscaleImmediateEOFBackoff(t *testing.T) {
-	dir := t.TempDir()
-	tsSock := filepath.Join(dir, "tailscaled.sock")
-	daemonSock := filepath.Join(dir, "pale-flintd.sock")
+	tsSock := shortSocketPath(t, "tailscaled.sock")
+	daemonSock := shortSocketPath(t, "pale-flintd.sock")
 
 	var watchCalls atomic.Int32
 	mux := http.NewServeMux()

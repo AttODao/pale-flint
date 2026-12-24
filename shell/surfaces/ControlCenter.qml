@@ -45,6 +45,32 @@ OverlayPanelWindow {
     property string activeTab: "main" // "main" | "calendar" | "system"
     property string activeSubView: "" // "" | "wifi" | "bluetooth" | "audio" | "tailscale"
     property bool mixerExpanded: false
+    readonly property bool wifiDrawerScanning: root.active && root.activeTab === "main" && root.activeSubView === "wifi"
+    property var _trackedNetworkService: null
+
+    function _syncWifiScanning() {
+        if (root._trackedNetworkService && root._trackedNetworkService !== root.networkService
+                && typeof root._trackedNetworkService.stopScan === "function") {
+            root._trackedNetworkService.stopScan();
+        }
+        root._trackedNetworkService = root.networkService;
+        if (root.networkService && typeof root.networkService.setScanning === "function") {
+            root.networkService.setScanning(root.wifiDrawerScanning);
+        }
+    }
+
+    onWifiDrawerScanningChanged: _syncWifiScanning()
+    onNetworkServiceChanged: _syncWifiScanning()
+    Component.onCompleted: _syncWifiScanning()
+    Component.onDestruction: {
+        if (root._trackedNetworkService && typeof root._trackedNetworkService.stopScan === "function") {
+            root._trackedNetworkService.stopScan();
+        }
+        if (root.networkService && root.networkService !== root._trackedNetworkService
+                && typeof root.networkService.stopScan === "function") {
+            root.networkService.stopScan();
+        }
+    }
 
     signal sessionLockRequested()
     signal sessionMenuRequested()
@@ -110,7 +136,7 @@ OverlayPanelWindow {
             bluetoothService.stopDiscovery();
         }
         activeSubView = next;
-        if (next === "wifi" && networkService) {
+        if (next === "wifi" && root.active && root.activeTab === "main" && networkService) {
             networkService.scan();
         } else if (next === "bluetooth" && bluetoothService) {
             bluetoothService.startDiscovery();
@@ -161,25 +187,29 @@ OverlayPanelWindow {
     }
 
     function open(tab) {
+        let subViewToOpen = "";
         if (tab === "main" || tab === "calendar" || tab === "system") {
             _closeSubView();
             activeTab = tab;
         } else if (tab === "network" || tab === "wifi") {
             activeTab = "main";
-            _openSubView("wifi");
+            subViewToOpen = "wifi";
         } else if (tab === "bluetooth") {
             activeTab = "main";
-            _openSubView("bluetooth");
+            subViewToOpen = "bluetooth";
         } else if (tab === "audio") {
             activeTab = "main";
-            _openSubView("audio");
+            subViewToOpen = "audio";
         } else if (tab === "tailscale") {
             activeTab = "main";
-            _openSubView("tailscale");
+            subViewToOpen = "tailscale";
         } else {
             _closeSubView();
         }
         active = true;
+        if (subViewToOpen.length > 0) {
+            _openSubView(subViewToOpen);
+        }
     }
 
     function close() {

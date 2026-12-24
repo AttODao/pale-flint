@@ -83,12 +83,22 @@ type holidayFunc func(string) (bool, string)
 
 func (f holidayFunc) IsHoliday(d string) (bool, string) { return f(d) }
 
+func shortSocketPath(t *testing.T, name string) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "pf-")
+	if err != nil {
+		t.Fatalf("mkdir temp socket dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return filepath.Join(dir, name)
+}
+
 func TestPrepareForSleepGraceAndMissedAlarm(t *testing.T) {
 	jst := time.FixedZone("JST", 9*3600)
 	curNow := time.Date(2026, 12, 24, 6, 50, 0, 0, jst)
 
 	dir := t.TempDir()
-	sock := filepath.Join(dir, "test.sock")
+	sock := shortSocketPath(t, "test.sock")
 	srv := server.New(sock)
 	var played atomic.Int32
 	svc := New(srv, Config{
@@ -302,7 +312,7 @@ func TestTimersFocusAndStopwatch(t *testing.T) {
 
 func TestUnixSocketRoundTripCalendarAndClock(t *testing.T) {
 	dir := t.TempDir()
-	sock := filepath.Join(dir, "pale-flintd.sock")
+	sock := shortSocketPath(t, "pale-flintd.sock")
 	srv := server.New(sock)
 	jst := time.FixedZone("JST", 9*3600)
 	now := time.Date(2026, 12, 24, 14, 35, 0, 0, jst)
@@ -556,7 +566,7 @@ func TestAudioSoundResolutionFadePerStreamAndTimeout(t *testing.T) {
 	jst := time.FixedZone("JST", 9*3600)
 	curNow := time.Date(2026, 12, 24, 6, 59, 0, 0, jst)
 	dir := t.TempDir()
-	sock := filepath.Join(dir, "timeout.sock")
+	sock := shortSocketPath(t, "timeout.sock")
 	srv := server.New(sock)
 	svc := New(srv, Config{
 		StateDir:        dir,
@@ -794,7 +804,7 @@ func TestSuspendSafeBootTimeStartupRestoreAndSnoozeGrace(t *testing.T) {
 
 	// 3. Wall-clock jump (> 2s) in Step() reconciles snoozed alarms with 15m grace window (M9) & prunes 48h keys.
 	jDir := t.TempDir()
-	jSock := filepath.Join(jDir, "jump.sock")
+	jSock := shortSocketPath(t, "jump.sock")
 	jSrv := server.New(jSock)
 	jNow := time.Date(2026, 12, 24, 6, 50, 0, 0, jst)
 	jSvc := New(jSrv, Config{

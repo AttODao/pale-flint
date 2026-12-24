@@ -11,7 +11,7 @@ import "../compositor"
 // - lockAfterSec (default 600s) -> emits lockRequested()
 // - screenOffAfterSec (default 660s) -> CompositorAdapter.setMonitorPower("", false) / restores on wake (desktop/laptop only; tablet wakes explicitly via Power Button)
 // - lockScreenOffAfterSec (default 30s on tablet, 0 otherwise) -> ignores inhibitors while locked so background apps cannot keep LockScreen awake
-// - suspendAfterSec (0 / 900s on laptop) -> lockRequested() + systemctl suspend
+// - suspendAfterSec (0 / 900s on laptop) -> lockRequested() + pale-flint-power-toggle --idle-suspend
 Scope {
     id: root
 
@@ -19,6 +19,8 @@ Scope {
     property bool inhibited: false
     property bool locked: false
     property bool isCharging: false
+    property bool acOnline: false
+    readonly property bool _onAcPower: acOnline || isCharging
     property bool notificationPeekActive: false
     property var inhibitorWindow: null
     property bool _configReady: Config.loaded
@@ -215,7 +217,8 @@ Scope {
                 root.lockRequested();
                 CompositorAdapter.setMonitorPower("", false);
                 root.dpmsChanged(false);
-                if (root.suspendOnAc || !root.isCharging) {
+                if (root.suspendOnAc || !root._onAcPower) {
+                    suspendProc.running = false;
                     suspendProc.running = true;
                 }
             }
@@ -260,7 +263,7 @@ Scope {
             if (!root.enabled || !root._darkResumeActive) return;
             root._darkResumeActive = false;
             if (root.inhibited) return;
-            if (!(root.suspendOnAc || !root.isCharging)) return;
+            if (!(root.suspendOnAc || !root._onAcPower)) return;
             const args = ["pale-flint-power-toggle", "--idle-suspend"];
             if (!root.suspendOnAc) {
                 args.push("--no-suspend-on-ac");
@@ -336,7 +339,9 @@ Scope {
     Process {
         id: suspendProc
         objectName: "suspendProc"
-        command: ["systemctl", "suspend"]
+        command: root.suspendOnAc
+            ? ["pale-flint-power-toggle", "--idle-suspend"]
+            : ["pale-flint-power-toggle", "--idle-suspend", "--no-suspend-on-ac"]
         onExited: function(exitCode) {
             if (exitCode !== 0) {
                 CompositorAdapter.setMonitorPower("", false);

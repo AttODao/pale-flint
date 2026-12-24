@@ -562,6 +562,25 @@ in
             WantedBy = [ "graphical-session.target" ];
           };
         };
+
+        systemd.user.services.pale-flint-lock = lib.mkIf cfg.systemd.enable {
+          Unit = {
+            Description = "pale-flint Wayland ext-session-lock-v1 lock screen";
+            Before = [
+              "graphical-session-pre.target"
+              "wayland-session-shutdown.target"
+            ];
+            Conflicts = [ "wayland-session-shutdown.target" ];
+          };
+          Service = {
+            Type = "simple";
+            ExecStartPre = "${ensureStateDir}";
+            ExecStart = "${cfg.package}/bin/pale-flint-lock";
+            SuccessExitStatus = "0 1 SIGTERM";
+            Restart = "no";
+            TimeoutStopSec = 3;
+          };
+        };
       }
       (lib.optionalAttrs hasAssertions {
         assertions = [

@@ -283,6 +283,7 @@ Item {
                 { btn: poweroffBtn, subcmd: "poweroff" }
             ];
             for (let i = 0; i < cases.length; i++) {
+                lockScreen.pendingPowerAction = "";
                 powerProc.running = false;
                 powerProc.command = [];
                 lockScreen.togglePowerMenu();
@@ -305,13 +306,85 @@ Item {
                 compare(powerProc.command[0], "systemctl");
                 compare(powerProc.command[1], cases[i].subcmd);
                 compare(powerProc.running, true);
+                if (cases[i].subcmd === "suspend") {
+                    compare(lockScreen.pendingPowerAction, "");
+                } else {
+                    compare(lockScreen.pendingPowerAction, cases[i].subcmd);
+                }
             }
 
-            // unlock() resets powerMenuOpen.
+            // unlock() resets powerMenuOpen and pendingPowerAction.
             lockScreen.togglePowerMenu();
             compare(lockScreen.powerMenuOpen, true);
             lockScreen.unlock();
             compare(lockScreen.powerMenuOpen, false);
+            compare(lockScreen.pendingPowerAction, "");
+        }
+
+        function test_pending_power_overlay_and_duplicate_tap_guard() {
+            lockScreen.lock();
+            const surf = _createSurface(1280, 800);
+            const pendingOverlay = _findByObjectName(surf, "lockPendingPowerOverlay");
+            const pendingLabel = _findByObjectName(surf, "lockPendingPowerLabel");
+            const rebootBtn = _findByObjectName(surf, "lockPowerRebootBtn");
+            let powerProc = null;
+            let clearTimer = null;
+            for (let p = 0; p < lockScreen.data.length; p++) {
+                const obj = lockScreen.data[p];
+                if (obj && obj.objectName === "lockPowerProc") powerProc = obj;
+                if (obj && obj.objectName === "lockPendingPowerClearTimer") clearTimer = obj;
+            }
+            verify(pendingOverlay !== null && pendingLabel !== null && rebootBtn !== null);
+            verify(powerProc !== null && clearTimer !== null);
+            compare(pendingOverlay.z, 12);
+            compare(pendingOverlay.enabled, false);
+            compare(pendingOverlay.visible, false);
+            compare(clearTimer.interval, 15000);
+            compare(clearTimer.repeat, false);
+
+            // Two-tap reboot sets pendingPowerAction, shows overlay, stays locked, preserves systemctl command.
+            lockScreen.togglePowerMenu();
+            wait(20);
+            mouseClick(rebootBtn);
+            mouseClick(rebootBtn);
+            compare(lockScreen.locked, true);
+            compare(lockScreen.pendingPowerAction, "reboot");
+            compare(pendingOverlay.visible, true);
+            compare(pendingLabel.text, "Rebooting…");
+            Config.setStateValue("shell.locale", "ja");
+            compare(pendingLabel.text, "再起動しています…");
+            Config.setStateValue("shell.locale", "en");
+            compare(powerProc.command, ["systemctl", "reboot"]);
+            compare(clearTimer.running, true);
+
+            // Duplicate reboot/poweroff requests while pending must be ignored.
+            powerProc.running = false;
+            lockScreen._requestConfirmedPower("poweroff");
+            compare(lockScreen.powerConfirmAction, "");
+            lockScreen._runSystemctl("poweroff");
+            lockScreen._runSystemctl("reboot");
+            compare(lockScreen.pendingPowerAction, "reboot");
+            compare(powerProc.running, false);
+            compare(powerProc.command, ["systemctl", "reboot"]);
+
+            // 15s safety timer clears pending state.
+            clearTimer.triggered();
+            compare(lockScreen.pendingPowerAction, "");
+            compare(pendingOverlay.visible, false);
+
+            // Poweroff text in en and ja, cleared by unlock().
+            lockScreen._runSystemctl("poweroff");
+            compare(lockScreen.locked, true);
+            compare(lockScreen.pendingPowerAction, "poweroff");
+            compare(pendingOverlay.visible, true);
+            compare(pendingLabel.text, "Shutting down…");
+            Config.setStateValue("shell.locale", "ja");
+            compare(pendingLabel.text, "シャットダウンしています…");
+            Config.setStateValue("shell.locale", "en");
+            compare(powerProc.command, ["systemctl", "poweroff"]);
+            lockScreen.unlock();
+            compare(lockScreen.pendingPowerAction, "");
+            compare(pendingOverlay.visible, false);
         }
 
         function test_pin_auto_submits_on_sixth_digit() {

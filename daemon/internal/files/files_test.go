@@ -18,9 +18,19 @@ import (
 	"git.attodao.cc/AttODao/pale-flint/daemon/internal/server"
 )
 
+func shortSocketPath(t *testing.T, name string) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "pf-")
+	if err != nil {
+		t.Fatalf("mkdir temp socket dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return filepath.Join(dir, name)
+}
+
 func startTestServer(t *testing.T, cfg Config) (*server.Server, *Service, string, func()) {
 	t.Helper()
-	sock := filepath.Join(t.TempDir(), "pale-flintd.sock")
+	sock := shortSocketPath(t, "pale-flintd.sock")
 	srv := server.New(sock)
 	svc := New(srv, cfg)
 	ctx, cancel := context.WithCancel(context.Background())
