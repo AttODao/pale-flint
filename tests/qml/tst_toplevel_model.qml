@@ -79,7 +79,7 @@ TestCase {
         });
         compare(clientFsWin.fullscreen, true);
         compare(clientFsWin.maximized, true);
-        compare(clientFsWin.trueFullscreen, true);
+        compare(clientFsWin.trueFullscreen, false);
 
         var clientOnlyFsWin = ToplevelModel.normalizeToplevel({
             address: "0xclientonly",
@@ -87,7 +87,25 @@ TestCase {
         });
         compare(clientOnlyFsWin.fullscreen, true);
         compare(clientOnlyFsWin.maximized, false);
-        compare(clientOnlyFsWin.trueFullscreen, true);
+        compare(clientOnlyFsWin.trueFullscreen, false);
+
+        var ipcGameClientOnly = ToplevelModel.normalizeToplevel({
+            address: "0xipcgame02",
+            lastIpcObject: { "class": "moe.low.arc", fullscreen: 0, fullscreenClient: 2, contentType: "game", floating: false, pinned: false }
+        });
+        compare(ipcGameClientOnly.fullscreen, true);
+        compare(ipcGameClientOnly.maximized, false);
+        compare(ipcGameClientOnly.trueFullscreen, false);
+        compare(ipcGameClientOnly.contentType, "game");
+
+        var ipcGameBothFs = ToplevelModel.normalizeToplevel({
+            address: "0xipcgame22",
+            lastIpcObject: { "class": "moe.low.arc", fullscreen: 2, fullscreenClient: 2, contentType: "game", floating: false, pinned: false }
+        });
+        compare(ipcGameBothFs.fullscreen, true);
+        compare(ipcGameBothFs.maximized, false);
+        compare(ipcGameBothFs.trueFullscreen, true);
+        compare(ipcGameBothFs.contentType, "game");
 
         var normalWin = ToplevelModel.normalizeToplevel({
             address: "0xnorm",
@@ -105,10 +123,25 @@ TestCase {
         compare(rawMax.maximized, true);
         compare(rawMax.trueFullscreen, false);
 
+        var rawClientOnlyFs = ToplevelModel.normalizeToplevel({ address: "0xrclientonly", fullscreen: 0, fullscreenClient: 2, contentType: "game" });
+        compare(rawClientOnlyFs.fullscreen, true);
+        compare(rawClientOnlyFs.maximized, false);
+        compare(rawClientOnlyFs.trueFullscreen, false);
+
+        var rawClientMaxFs = ToplevelModel.normalizeToplevel({ address: "0xrclientmax", fullscreen: 1, fullscreenClient: 2 });
+        compare(rawClientMaxFs.fullscreen, true);
+        compare(rawClientMaxFs.maximized, true);
+        compare(rawClientMaxFs.trueFullscreen, false);
+
         var rawFs = ToplevelModel.normalizeToplevel({ address: "0xrfs", fullscreen: 2 });
         compare(rawFs.fullscreen, true);
         compare(rawFs.maximized, false);
         compare(rawFs.trueFullscreen, true);
+
+        var rawBothFs = ToplevelModel.normalizeToplevel({ address: "0xrbothfs", fullscreen: 2, fullscreenClient: 2, contentType: "game" });
+        compare(rawBothFs.fullscreen, true);
+        compare(rawBothFs.maximized, false);
+        compare(rawBothFs.trueFullscreen, true);
 
         // Hyprland bitmask fullscreen === 3 (maximized | trueFullscreen)
         var ipcBitmask3 = ToplevelModel.normalizeToplevel({

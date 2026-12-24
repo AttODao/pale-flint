@@ -276,17 +276,20 @@ QtObject {
             !Config.bar || Config.bar.tabletReserveSpace !== false
         )));
         const internalMode = maximized ? (trueFs ? 2 : 1) : 0;
+        const clientMode = (maximized && trueFs) ? 2 : 0;
         _record("setMaximized", {
             address: address,
             maximized: !!maximized,
             trueFullscreen: trueFs,
-            internalMode: internalMode
+            internalMode: internalMode,
+            clientMode: clientMode
         });
         for (let i = 0; i < toplevels.length; i++) {
             if (toplevels[i].address === address) {
                 toplevels[i].maximized = !!(maximized && !trueFs);
                 toplevels[i].fullscreen = !!maximized;
                 toplevels[i].trueFullscreen = trueFs;
+                toplevels[i].fullscreenClient = clientMode;
                 break;
             }
         }

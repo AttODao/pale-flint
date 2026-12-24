@@ -113,15 +113,17 @@ TestCase {
         compare(HyprlandLua.fullscreenState(0, 0), "hl.dsp.window.fullscreen_state({ internal = 0, client = 0, action = \"set\" })");
         compare(HyprlandLua.fullscreenState(2, 0, "5583a2b4c0"),
             "hl.dsp.window.fullscreen_state({ internal = 2, client = 0, action = \"set\", window = \"address:0x5583a2b4c0\" })");
+        compare(HyprlandLua.fullscreenState(2, 2, "5583a2b4c0"),
+            "hl.dsp.window.fullscreen_state({ internal = 2, client = 2, action = \"set\", window = \"address:0x5583a2b4c0\" })");
         compare(HyprlandLua.fullscreenState(0, 0, "address:5583a2b4c0"),
             "hl.dsp.window.fullscreen_state({ internal = 0, client = 0, action = \"set\", window = \"address:0x5583a2b4c0\" })");
 
-        compare(HyprlandLua.maximizeState(true, true), "hl.dsp.window.fullscreen_state({ internal = 2, client = 0, action = \"set\" })");
+        compare(HyprlandLua.maximizeState(true, true), "hl.dsp.window.fullscreen_state({ internal = 2, client = 2, action = \"set\" })");
         compare(HyprlandLua.maximizeState(true, false), "hl.dsp.window.fullscreen_state({ internal = 1, client = 0, action = \"set\" })");
         compare(HyprlandLua.maximizeState(false, true), "hl.dsp.window.fullscreen_state({ internal = 0, client = 0, action = \"set\" })");
         compare(HyprlandLua.maximizeState(false, false), "hl.dsp.window.fullscreen_state({ internal = 0, client = 0, action = \"set\" })");
         compare(HyprlandLua.maximizeState(true, true, "5583a2b4c0"),
-            "hl.dsp.window.fullscreen_state({ internal = 2, client = 0, action = \"set\", window = \"address:0x5583a2b4c0\" })");
+            "hl.dsp.window.fullscreen_state({ internal = 2, client = 2, action = \"set\", window = \"address:0x5583a2b4c0\" })");
 
         compare(HyprlandLua.moveDirection("left"), "hl.dsp.window.move({ direction = \"left\" })");
         compare(HyprlandLua.moveDirection("right"), "hl.dsp.window.move({ direction = \"right\" })");

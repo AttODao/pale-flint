@@ -173,7 +173,11 @@ TestCase {
         compare(HyprlandCompat.toggleFloat("0xabc", "legacy"), "togglefloating address:0xabc");
         compare(HyprlandCompat.fullscreen("maximized", "legacy"), "fullscreen 1");
         compare(HyprlandCompat.fullscreen("fullscreen", "legacy"), "fullscreen 0");
-        compare(HyprlandCompat.maximizeState(true, true, "0xabc", "legacy"), "fullscreenstate 2 0 set");
+        compare(HyprlandCompat.maximizeState(true, true, "0xabc", "lua"),
+            "hl.dsp.window.fullscreen_state({ internal = 2, client = 2, action = \"set\", window = \"address:0xabc\" })");
+        compare(HyprlandCompat.maximizeState(true, false, "0xabc", "lua"),
+            "hl.dsp.window.fullscreen_state({ internal = 1, client = 0, action = \"set\", window = \"address:0xabc\" })");
+        compare(HyprlandCompat.maximizeState(true, true, "0xabc", "legacy"), "fullscreenstate 2 2 set");
         compare(HyprlandCompat.maximizeState(true, false, "0xabc", "legacy"), "fullscreenstate 1 0 set");
         compare(HyprlandCompat.maximizeState(false, true, "0xabc", "legacy"), "fullscreenstate 0 0 set");
         compare(HyprlandCompat.maximizeState(false, false, "0xabc", "legacy"), "fullscreenstate 0 0 set");

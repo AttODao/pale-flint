@@ -311,7 +311,7 @@ QtObject {
             if (win.floating === true) continue;
             if (Policy.isExemptFromAutoMaximize(win, patterns)) continue;
             if (win.trueFullscreen === true) continue;
-            if (win.maximized !== true) continue;
+            if (win.maximized !== true && win.fullscreen !== true) continue;
             if (_gameUpgradeDispatched && _gameUpgradeDispatched[addr]) continue;
             const nextDispatched = Object.assign({}, _gameUpgradeDispatched);
             nextDispatched[addr] = true;

@@ -174,7 +174,7 @@ function maximizeState(maximized, trueFullscreen, address) {
     if (!maximized) {
         return fullscreenState(0, 0, address);
     }
-    return fullscreenState(trueFullscreen ? 2 : 1, 0, address);
+    return fullscreenState(trueFullscreen ? 2 : 1, trueFullscreen ? 2 : 0, address);
 }
 
 function moveDirection(direction) {
