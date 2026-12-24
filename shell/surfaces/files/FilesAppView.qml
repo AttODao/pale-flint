@@ -70,13 +70,15 @@ Rectangle {
     readonly property var _tabs: root.service ? ListUtil.toArray(root.service.tabs) : []
     readonly property int _activeTabIdx: root.service ? (Number(root.service.activeTabIndex) || 0) : 0
     readonly property string _currentUri: root.service ? String(root.service.currentUri || "/") : "/"
+    readonly property string _activePane: (root._splitActive && root.service && root.service.activePane === "secondary") ? "secondary" : "primary"
+    readonly property string _activeUri: (root._activePane === "secondary" && root.service) ? String(root.service.secondaryUri || "/") : root._currentUri
     readonly property bool _inArchive: !!(root.service && root.service.inArchive)
     readonly property var _archiveInfo: root.service ? root.service.archiveInfo : null
     readonly property string _archiveInner: root.service ? String(root.service.archiveInnerPath || "") : ""
     readonly property var _crumbs: FilesAppModel.buildBreadcrumbs(
-        root._currentUri,
-        root._inArchive ? root._archiveInfo : null,
-        root._archiveInner,
+        root._activeUri,
+        (root._activePane === "primary" && root._inArchive) ? root._archiveInfo : null,
+        (root._activePane === "primary" && root._inArchive) ? root._archiveInner : "",
         root.paneMode
     )
     readonly property var _activeJobs: root.service ? ListUtil.toArray(root.service.activeJobs) : []
@@ -117,7 +119,7 @@ Rectangle {
         const alt = !!(event.modifiers & Qt.AltModifier);
 
         if (ctrl && event.key === Qt.Key_L) {
-            root.pathDraft = root._currentUri;
+            root.pathDraft = root._activeUri;
             root.editingPath = true;
             event.accepted = true;
         } else if (ctrl && event.key === Qt.Key_F) {
@@ -130,7 +132,7 @@ Rectangle {
             }
             event.accepted = true;
         } else if (ctrl && event.key === Qt.Key_T) {
-            if (root.service) root.service.openNewTab(root._currentUri);
+            if (root.service) root.service.openNewTab(root._activeUri);
             event.accepted = true;
         } else if (ctrl && event.key === Qt.Key_W) {
             if (root.service && root._tabs.length > 1) root.service.closeTab(root._activeTabIdx);
@@ -139,7 +141,7 @@ Rectangle {
             if (root._canSplit && root.service) root.service.toggleSplitPane();
             event.accepted = true;
         } else if (event.key === Qt.Key_F4) {
-            if (root.service) root.service.openInTerminal(root._currentUri);
+            if (root.service) root.service.openInTerminal(root._activeUri);
             event.accepted = true;
         } else if (alt && event.key === Qt.Key_Up) {
             if (root.service) root.service.navigateUp();
@@ -410,7 +412,7 @@ Rectangle {
                 verticalPadding: 0
                 tapDragThreshold: root.ui.tapDragThreshold
                 clickable: true
-                onClicked: if (root.service) root.service.openNewTab(root._currentUri)
+                onClicked: if (root.service) root.service.openNewTab(root._activeUri)
             }
         }
 
@@ -707,7 +709,7 @@ Rectangle {
                     TapHandler {
                         dragThreshold: root.ui.tapDragThreshold
                         onTapped: {
-                            root.pathDraft = root._currentUri;
+                            root.pathDraft = root._activeUri;
                             root.editingPath = true;
                         }
                     }
@@ -824,17 +826,23 @@ Rectangle {
                 width: root._splitActive ? Math.floor(parent.width / 2) : parent.width
                 service: root.service
                 isSecondary: false
+                splitMode: root._splitActive
+                isFocusedPane: !root._splitActive || root._activePane === "primary"
                 compactMode: root._splitActive || root._isDrilldown
                 pickerMode: root.pickerMode
                 pickerFilter: root.pickerFilter
                 ui: root.ui
+                onPaneFocused: if (root.service) root.service.activePane = "primary"
                 onItemFocused: function(item) {
                     if (root.service) {
                         root.service.activePane = "primary";
                         root.service.focusItem(item);
                     }
                 }
-                onItemActivated: function(item) { root._activateItem(item); }
+                onItemActivated: function(item) {
+                    if (root.service) root.service.activePane = "primary";
+                    root._activateItem(item);
+                }
                 onExtractRequested: function(item) { root.openExtractModal(item); }
                 onCompressRequested: function(srcs) { root.openCompressModal(srcs); }
                 onShareRequested: function(item) { root.openShareModal(item); }
@@ -861,8 +869,11 @@ Rectangle {
                 anchors.right: parent.right
                 service: root.service
                 isSecondary: true
+                splitMode: root._splitActive
+                isFocusedPane: root._splitActive && root._activePane === "secondary"
                 compactMode: true
                 ui: root.ui
+                onPaneFocused: if (root.service) root.service.activePane = "secondary"
                 onItemFocused: function(item) {
                     if (root.service) {
                         root.service.activePane = "secondary";
@@ -1087,7 +1098,7 @@ Rectangle {
     function _activateItem(item) {
         if (!item || !root.service) return;
         const isDir = !!(item.isDir || String(item.kind || "").toLowerCase() === "folder");
-        if (root._inArchive) {
+        if (root._inArchive && root._activePane === "primary") {
             const arcPath = root._archiveInfo ? String(root._archiveInfo.archive || root._archiveInfo.path || "") : "";
             if (isDir && arcPath.length > 0) {
                 root.service.enterArchive(arcPath, String(item.innerPath || item.name || ""));
@@ -1110,7 +1121,7 @@ Rectangle {
             return;
         }
         if (item.isArchive || FilesAppModel.isArchiveName(item.name)) {
-            if (FilesAppModel.detectScheme(root._currentUri) === "local" && item.path) {
+            if (root._activePane === "primary" && FilesAppModel.detectScheme(root._activeUri) === "local" && item.path) {
                 root.service.enterArchive(String(item.path), "");
                 return;
             }

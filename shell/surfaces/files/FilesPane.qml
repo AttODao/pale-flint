@@ -15,6 +15,8 @@ Item {
 
     property var service: null
     property bool isSecondary: false
+    property bool splitMode: false
+    property bool isFocusedPane: true
     property var ui: FilesAppModel.uiMetrics(false)
     property bool compactMode: false
     property bool pickerMode: false
@@ -22,6 +24,7 @@ Item {
 
     readonly property bool isTabletContext: Profile.isTablet || Profile.isTabletDevice
 
+    signal paneFocused()
     signal itemActivated(var item)
     signal itemFocused(var item)
     signal extractRequested(var item)
@@ -132,10 +135,125 @@ Item {
 
     clip: true
 
+    // Pane-wide passive focus tap handler (empty folder, headers, footers, margins)
+    TapHandler {
+        id: paneTap
+        objectName: "filesPaneTapHandler"
+        gesturePolicy: TapHandler.DragThreshold
+        dragThreshold: root.ui.tapDragThreshold
+        onTapped: root.paneFocused()
+    }
+
+    // Pane Backdrop (recessed well when unfocused in split mode)
+    Rectangle {
+        id: paneBackdrop
+        objectName: "filesPaneBackdrop"
+        anchors.fill: parent
+        z: -1
+        color: (root.splitMode && !root.isFocusedPane) ? Theme.flintWell : Theme.flintBase
+    }
+
+    // Top 2px Focus Spark Bar (split mode only)
+    Rectangle {
+        id: paneFocusBar
+        objectName: "filesPaneFocusBar"
+        visible: root.splitMode
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: visible ? 2 : 0
+        z: 11
+        color: root.isFocusedPane ? Theme.sparkAmber : Theme.hairlineInner
+    }
+
+    // Perimeter Focus Border Overlay (split mode, focused pane only)
+    Rectangle {
+        id: paneFocusFrame
+        objectName: "filesPaneFocusFrame"
+        visible: root.splitMode && root.isFocusedPane
+        anchors.fill: parent
+        z: 10
+        color: "transparent"
+        border.width: 1
+        border.color: Theme.sparkAmber
+    }
+
+    // ==================== SPLIT-MODE PANE HEADER STRIP ====================
+    Rectangle {
+        id: splitPaneHeader
+        objectName: "filesSplitPaneHeader"
+        visible: root.splitMode
+        anchors.top: paneFocusBar.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: visible ? (root.isTabletContext ? 36 : 28) : 0
+        color: root.isFocusedPane ? Theme.flintPlate : Theme.flintWell
+        clip: true
+
+        Rectangle {
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            width: 3
+            color: root.isFocusedPane ? Theme.sparkAmber : Theme.hairlineOuter
+        }
+
+        Row {
+            anchors.fill: parent
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
+            spacing: 8
+
+            InlayBadge {
+                id: splitPaneBadge
+                objectName: "filesSplitPaneBadge"
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.isFocusedPane
+                    ? Strings.t("files.split.active", Config.locale)
+                    : (root.isSecondary
+                        ? Strings.t("files.split.rightPane", Config.locale)
+                        : Strings.t("files.split.leftPane", Config.locale))
+                uppercase: false
+                active: root.isFocusedPane
+                activeFillColor: Theme.sparkAmber
+                activeTextColor: Theme.inkOnChalk
+                inactiveFillColor: Theme.flintBase
+                inactiveTextColor: Theme.flintTextMuted
+                borderColor: root.isFocusedPane ? Theme.sparkAmber : Theme.hairlineOuter
+                showCornerNotch: false
+                fontPixelSize: Theme.px(root.ui.captionPx)
+                horizontalPadding: 6
+                verticalPadding: 2
+                clickable: false
+            }
+
+            Text {
+                id: splitPanePathLabel
+                objectName: "filesSplitPanePathLabel"
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(24, parent.width - splitPaneBadge.width - 8)
+                text: root._uri
+                color: root.isFocusedPane ? Theme.chalkText : Theme.flintTextMuted
+                font.family: Theme.fontMono
+                font.pixelSize: Theme.px(root.ui.captionPx)
+                font.weight: root.isFocusedPane ? Font.DemiBold : Font.Normal
+                elide: Text.ElideMiddle
+            }
+        }
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 1
+            color: root.isFocusedPane ? Theme.hairlineOuter : Theme.hairlineInner
+        }
+    }
+
     // ==================== CONTEXTUAL TOP BANNERS ====================
     Column {
         id: topBanners
-        anchors.top: parent.top
+        anchors.top: root.splitMode ? splitPaneHeader.bottom : parent.top
         anchors.left: parent.left
         anchors.right: parent.right
         spacing: 0
@@ -197,7 +315,10 @@ Item {
                     tapDragThreshold: root.ui.tapDragThreshold
                     insideFlickable: false
                     clickable: true
-                    onClicked: root.extractRequested(root._archiveInfo)
+                    onClicked: {
+                        root.paneFocused();
+                        root.extractRequested(root._archiveInfo);
+                    }
                 }
 
                 InlayBadge {
@@ -208,7 +329,10 @@ Item {
                     tapDragThreshold: root.ui.tapDragThreshold
                     insideFlickable: false
                     clickable: true
-                    onClicked: if (root.service) root.service.exitArchive()
+                    onClicked: {
+                        root.paneFocused();
+                        if (root.service) root.service.exitArchive();
+                    }
                 }
             }
 
@@ -281,7 +405,10 @@ Item {
                         tapDragThreshold: root.ui.tapDragThreshold
                         insideFlickable: false
                         clickable: true
-                        onClicked: if (root.service) root.service.triggerOpencloudSync()
+                        onClicked: {
+                            root.paneFocused();
+                            if (root.service) root.service.triggerOpencloudSync();
+                        }
                     }
                 }
 
@@ -303,7 +430,10 @@ Item {
                             tapDragThreshold: root.ui.tapDragThreshold
                             insideFlickable: false
                             clickable: true
-                            onClicked: if (root.service) root.service.selectOpencloudSpace(modelData)
+                            onClicked: {
+                                root.paneFocused();
+                                if (root.service) root.service.selectOpencloudSpace(modelData);
+                            }
                         }
                     }
                 }
@@ -366,7 +496,10 @@ Item {
                     tapDragThreshold: root.ui.tapDragThreshold
                     insideFlickable: false
                     clickable: true
-                    onClicked: if (root.service) root.service.navigateTo(root.service._homeDir || "/", true)
+                    onClicked: {
+                        root.paneFocused();
+                        if (root.service) root.service.navigateTo(root.service._homeDir || "/", true);
+                    }
                 }
             }
 
@@ -426,6 +559,7 @@ Item {
                     insideFlickable: false
                     clickable: true
                     onClicked: {
+                        root.paneFocused();
                         if (!root._confirmEmptyTrash) {
                             root._confirmEmptyTrash = true;
                         } else {
@@ -505,7 +639,10 @@ Item {
                             tapDragThreshold: root.ui.tapDragThreshold
                             insideFlickable: false
                             clickable: true
-                            onClicked: if (root.service) root.service.filterKind = modelData
+                            onClicked: {
+                                root.paneFocused();
+                                if (root.service) root.service.filterKind = modelData;
+                            }
                         }
                     }
                 }
@@ -605,6 +742,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: statusFooter.top
+        opacity: (root.splitMode && !root.isFocusedPane) ? 0.78 : 1.0
         clip: true
 
         // Empty / Error state
@@ -638,13 +776,21 @@ Item {
             clip: true
             boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
 
+            TapHandler {
+                id: listEmptyTap
+                objectName: "filesListEmptyTapHandler"
+                gesturePolicy: TapHandler.DragThreshold
+                dragThreshold: root.ui.tapDragThreshold
+                onTapped: root.paneFocused()
+            }
+
             delegate: Item {
                 id: fileRow
                 required property var modelData
                 required property int index
                 readonly property string eid: root._entryId(modelData)
                 readonly property bool isSel: root._isSelected(modelData)
-                readonly property bool isFoc: eid.length > 0 && eid === root._focusedId
+                readonly property bool isFoc: root.isFocusedPane && eid.length > 0 && eid === root._focusedId
                 readonly property bool isArc: !!(modelData && (modelData.isArchive || FilesAppModel.isArchiveName(modelData.name)))
                 readonly property bool isPickerMatch: root._isPickerEligible(modelData)
 
@@ -781,6 +927,7 @@ Item {
                     dragThreshold: root.ui.tapDragThreshold
                     longPressThreshold: root.isTabletContext ? 500 : 800
                     onTapped: function(eventPoint) {
+                        root.paneFocused();
                         if (root._selectMode && root.service) {
                             root.service.toggleItemSelected(fileRow.eid);
                             return;
@@ -803,6 +950,7 @@ Item {
                         }
                     }
                     onDoubleTapped: function(eventPoint) {
+                        root.paneFocused();
                         if (root._selectMode) return;
                         if (root.pickerMode && !fileRow.isPickerMatch) return;
                         const isTouch = !!(eventPoint && eventPoint.device && eventPoint.device.type === PointerDevice.TouchScreen);
@@ -810,6 +958,7 @@ Item {
                         root.itemActivated(fileRow.modelData);
                     }
                     onLongPressed: {
+                        root.paneFocused();
                         if (!root.pickerMode && root.service) {
                             root.service.selectMode = true;
                             root.service.toggleItemSelected(fileRow.eid);
@@ -822,6 +971,7 @@ Item {
         // GRID VIEW
         GridView {
             id: fileGrid
+            objectName: "filesGridView"
             visible: root._viewMode === "grid" && root._visibleEntries.length > 0
             anchors.fill: parent
             anchors.margins: 8
@@ -833,12 +983,20 @@ Item {
             clip: true
             boundsBehavior: Theme.reducedMotion ? Flickable.StopAtBounds : Flickable.DragAndOvershootBounds
 
+            TapHandler {
+                id: gridEmptyTap
+                objectName: "filesGridEmptyTapHandler"
+                gesturePolicy: TapHandler.DragThreshold
+                dragThreshold: root.ui.tapDragThreshold
+                onTapped: root.paneFocused()
+            }
+
             delegate: Item {
                 id: gridCell
                 required property var modelData
                 readonly property string eid: root._entryId(modelData)
                 readonly property bool isSel: root._isSelected(modelData)
-                readonly property bool isFoc: eid.length > 0 && eid === root._focusedId
+                readonly property bool isFoc: root.isFocusedPane && eid.length > 0 && eid === root._focusedId
                 readonly property bool isArc: !!(modelData && (modelData.isArchive || FilesAppModel.isArchiveName(modelData.name)))
                 readonly property bool isPickerMatch: root._isPickerEligible(modelData)
 
@@ -915,6 +1073,7 @@ Item {
                         dragThreshold: root.ui.tapDragThreshold
                         longPressThreshold: root.isTabletContext ? 500 : 800
                         onTapped: function(eventPoint) {
+                            root.paneFocused();
                             if (root._selectMode && root.service) {
                                 root.service.toggleItemSelected(gridCell.eid);
                                 return;
@@ -937,6 +1096,7 @@ Item {
                             }
                         }
                         onDoubleTapped: function(eventPoint) {
+                            root.paneFocused();
                             if (root._selectMode) return;
                             if (root.pickerMode && !gridCell.isPickerMatch) return;
                             const isTouch = !!(eventPoint && eventPoint.device && eventPoint.device.type === PointerDevice.TouchScreen);
@@ -944,6 +1104,7 @@ Item {
                             root.itemActivated(gridCell.modelData);
                         }
                         onLongPressed: {
+                            root.paneFocused();
                             if (!root.pickerMode && root.service) {
                                 root.service.selectMode = true;
                                 root.service.toggleItemSelected(gridCell.eid);
@@ -1026,7 +1187,10 @@ Item {
                     tapDragThreshold: root.ui.tapDragThreshold
                     insideFlickable: false
                     clickable: true
-                    onClicked: root.extractRequested(root._archiveInfo)
+                    onClicked: {
+                        root.paneFocused();
+                        root.extractRequested(root._archiveInfo);
+                    }
                 }
 
                 InlayBadge {
