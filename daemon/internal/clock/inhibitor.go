@@ -7,16 +7,37 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
 
-// InhibitorController manages hardware capability inspection and systemd-logind sleep inhibitors.
+const (
+	sysfsCacheTTL         = 1 * time.Second
+	inhibitorLogindLocks  = "sleep:handle-lid-switch"
+	defaultInhibitorLabel = "Armed alarm / timer / Bedside StandBy"
+)
+
+var inhibitorBackoffSchedule = []time.Duration{
+	5 * time.Second,
+	15 * time.Second,
+	30 * time.Second,
+}
+
+// InhibitorController manages hardware capability inspection and systemd-logind sleep/lid inhibitors.
 type InhibitorController struct {
-	mu          sync.Mutex
-	sysfsRoot   string
-	acquireFunc func(who, why string) (int, error)
-	heldFD      int // -1 when inactive
+	mu            sync.Mutex
+	sysfsRoot     string
+	acquireFunc   func(who, why string) (int, error)
+	nowFn         func() time.Time
+	heldFD        int // -1 when inactive
+	failCount     int
+	nextRetryAt   time.Time
+	cacheValid    bool
+	cachedAt      time.Time
+	cachedWakeOK  bool
+	cachedProfile string
+	cachedOnAC    bool
 }
 
 // NewInhibitorController creates a controller inspecting sysfsRoot (default "/sys").
@@ -30,8 +51,22 @@ func NewInhibitorController(sysfsRoot string, acquireFunc func(who, why string) 
 	return &InhibitorController{
 		sysfsRoot:   sysfsRoot,
 		acquireFunc: acquireFunc,
+		nowFn:       time.Now,
 		heldFD:      -1,
 	}
+}
+
+// SetNowFn overrides the clock used for sysfs caching and retry backoff (for deterministic tests).
+func (c *InhibitorController) SetNowFn(fn func() time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if fn == nil {
+		c.nowFn = time.Now
+	} else {
+		c.nowFn = fn
+	}
+	c.cacheValid = false
+	c.nextRetryAt = time.Time{}
 }
 
 func acquireLogindSleepInhibitor(who, why string) (int, error) {
@@ -43,7 +78,7 @@ func acquireLogindSleepInhibitor(who, why string) (int, error) {
 
 	obj := conn.Object("org.freedesktop.login1", dbus.ObjectPath("/org/freedesktop/login1"))
 	var fd dbus.UnixFD
-	if err := obj.Call("org.freedesktop.login1.Manager.Inhibit", 0, "sleep", who, why, "block").Store(&fd); err != nil {
+	if err := obj.Call("org.freedesktop.login1.Manager.Inhibit", 0, inhibitorLogindLocks, who, why, "block").Store(&fd); err != nil {
 		return -1, err
 	}
 	return int(fd), nil
@@ -113,23 +148,29 @@ func DetectExternalPower(sysfsRoot string) bool {
 	return false
 }
 
-// Capabilities builds a snapshot combining hardware detection with live inhibitor state.
+// Capabilities builds a snapshot combining cached hardware detection (1s TTL) with live inhibitor state.
 func (c *InhibitorController) Capabilities(chargingWakeLockEnabled bool) Capabilities {
-	wakeOK, profile := DetectWakeSupport(c.sysfsRoot)
-	onAC := DetectExternalPower(c.sysfsRoot)
 	c.mu.Lock()
-	active := c.heldFD >= 0
-	c.mu.Unlock()
+	defer c.mu.Unlock()
+
+	now := c.nowFn()
+	if !c.cacheValid || now.Sub(c.cachedAt) >= sysfsCacheTTL || now.Before(c.cachedAt) {
+		c.cachedWakeOK, c.cachedProfile = DetectWakeSupport(c.sysfsRoot)
+		c.cachedOnAC = DetectExternalPower(c.sysfsRoot)
+		c.cachedAt = now
+		c.cacheValid = true
+	}
+
 	return Capabilities{
-		WakeFromSuspendSupported: wakeOK,
-		DeviceProfile:            profile,
-		OnExternalPower:          onAC,
+		WakeFromSuspendSupported: c.cachedWakeOK,
+		DeviceProfile:            c.cachedProfile,
+		OnExternalPower:          c.cachedOnAC,
 		ChargingWakeLockEnabled:  chargingWakeLockEnabled,
-		SleepInhibitorActive:     active,
+		SleepInhibitorActive:     c.heldFD >= 0,
 	}
 }
 
-// Sync acquires or immediately releases the systemd-logind sleep inhibitor fd.
+// Sync acquires (with 5s/15s/30s failure backoff) or immediately releases the systemd-logind inhibitor fd.
 func (c *InhibitorController) Sync(wantHold bool) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -138,14 +179,28 @@ func (c *InhibitorController) Sync(wantHold bool) bool {
 		if c.heldFD >= 0 {
 			return true
 		}
-		fd, err := c.acquireFunc("pale-flintd", "Armed alarm / Bedside StandBy")
+		now := c.nowFn()
+		if !c.nextRetryAt.IsZero() && now.Before(c.nextRetryAt) {
+			return false
+		}
+		fd, err := c.acquireFunc("pale-flintd", defaultInhibitorLabel)
 		if err != nil || fd < 0 {
+			idx := c.failCount
+			if idx >= len(inhibitorBackoffSchedule) {
+				idx = len(inhibitorBackoffSchedule) - 1
+			}
+			c.nextRetryAt = now.Add(inhibitorBackoffSchedule[idx])
+			c.failCount++
 			return false
 		}
 		c.heldFD = fd
+		c.failCount = 0
+		c.nextRetryAt = time.Time{}
 		return true
 	}
 
+	c.failCount = 0
+	c.nextRetryAt = time.Time{}
 	if c.heldFD >= 0 {
 		_ = syscall.Close(c.heldFD)
 		c.heldFD = -1

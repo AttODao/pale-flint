@@ -31,9 +31,11 @@ type Service struct {
 	client *CalDAVClient
 	nowFn  func() time.Time
 
-	remMu        sync.Mutex
-	firedAlarms  map[string]bool
-	lastPollTime map[string]time.Time
+	remMu             sync.Mutex
+	firedAlarms       map[string]time.Time
+	lastReminderCheck time.Time
+	lastPollTime      map[string]time.Time
+	syncInFlight      map[string]bool
 }
 
 func defaultConfigPath() string {
@@ -64,8 +66,9 @@ func New(srv *server.Server, cfg Config) *Service {
 		store:        NewStore(cfg.StateDir, cfgPath, nowFn),
 		client:       NewCalDAVClient(cfg.SecretStore, cfg.HTTPClient),
 		nowFn:        nowFn,
-		firedAlarms:  make(map[string]bool),
+		firedAlarms:  make(map[string]time.Time),
 		lastPollTime: make(map[string]time.Time),
+		syncInFlight: make(map[string]bool),
 	}
 	if srv != nil {
 		s.registerRPCs()
@@ -79,10 +82,8 @@ func (s *Service) Store() *Store {
 }
 
 // IsHoliday implements HolidayChecker for daemon/internal/clock alarms.
+// Always evaluates package-level Japanese national holidays regardless of UI visibility.
 func (s *Service) IsHoliday(dateYYYYMMDD string) (bool, string) {
-	if src, ok := s.store.GetSource("builtin-jp-holidays"); ok && !src.Visible {
-		return false, ""
-	}
 	return IsHoliday(dateYYYYMMDD)
 }
 
@@ -91,7 +92,7 @@ func (s *Service) LogFocusBlock(summary string, start, end time.Time, sourceID s
 	if sourceID == "" {
 		sourceID = "local-focus"
 	}
-	if _, ok := s.store.GetSource(sourceID); !ok {
+	if src, ok := s.store.GetSource(sourceID); !ok || src.ReadOnly {
 		sourceID = "local-focus"
 	}
 	title := summary
@@ -151,7 +152,7 @@ func (s *Service) emitSyncState(st SyncStatus) {
 	s.srv.Publish("calendar.syncStateChanged", st, true)
 }
 
-// Run supervises periodic VALARM reminder dispatch and background CalDAV/webcal polling.
+// Run supervises periodic VALARM reminder dispatch and non-blocking CalDAV/webcal polling.
 func (s *Service) Run(ctx context.Context) {
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
@@ -166,12 +167,23 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
+const reminderRetention = 48 * time.Hour
+
 func (s *Service) checkReminders(now time.Time) {
 	if s.srv == nil {
 		return
 	}
 	nowUtc := now.UTC().Unix()
-	occs := s.store.ListRange(nowUtc-3600, nowUtc+86400*2, false)
+	s.remMu.Lock()
+	windowStart := s.lastReminderCheck
+	if windowStart.IsZero() {
+		windowStart = now.Add(-60 * time.Second)
+	}
+	windowStartUtc := windowStart.UTC().Unix()
+	s.lastReminderCheck = now
+	s.remMu.Unlock()
+
+	occs := s.store.ListRange(windowStartUtc-3600, nowUtc+86400*7, false)
 	s.remMu.Lock()
 	defer s.remMu.Unlock()
 	for _, occ := range occs {
@@ -180,14 +192,14 @@ func (s *Service) checkReminders(now time.Time) {
 		}
 		for _, off := range occ.VAlarms {
 			fireAt := occ.StartUtc + int64(off)
-			if nowUtc < fireAt || nowUtc-fireAt > 60 {
+			if fireAt <= windowStartUtc || fireAt > nowUtc {
 				continue
 			}
 			key := fmt.Sprintf("%s|%s|%d|%d", occ.SourceID, occ.UID, occ.StartUtc, off)
-			if s.firedAlarms[key] {
+			if _, seen := s.firedAlarms[key]; seen {
 				continue
 			}
-			s.firedAlarms[key] = true
+			s.firedAlarms[key] = now
 			s.srv.Publish("calendar.reminderFired", map[string]any{
 				"sourceId":  occ.SourceID,
 				"uid":       occ.UID,
@@ -198,6 +210,37 @@ func (s *Service) checkReminders(now time.Time) {
 			}, false)
 		}
 	}
+	for k, firedAt := range s.firedAlarms {
+		if now.Sub(firedAt) > reminderRetention {
+			delete(s.firedAlarms, k)
+		}
+	}
+}
+
+func (s *Service) syncSourceAsync(ctx context.Context, src Source, emitSyncing bool) {
+	s.remMu.Lock()
+	if s.syncInFlight[src.ID] {
+		s.remMu.Unlock()
+		return
+	}
+	s.syncInFlight[src.ID] = true
+	s.remMu.Unlock()
+
+	if emitSyncing {
+		s.emitSyncState(SyncStatus{SourceID: src.ID, State: "syncing"})
+	}
+	go func() {
+		defer func() {
+			s.remMu.Lock()
+			delete(s.syncInFlight, src.ID)
+			s.remMu.Unlock()
+		}()
+		st := s.client.SyncSource(ctx, s.store, src)
+		s.emitSyncState(st)
+		if st.UpdatedCount > 0 || st.DeletedCount > 0 || st.ConflictCount > 0 {
+			s.emitEventsChanged("sync", src.ID)
+		}
+	}()
 }
 
 func (s *Service) pollDueSources(ctx context.Context, now time.Time) {
@@ -207,7 +250,8 @@ func (s *Service) pollDueSources(ctx context.Context, now time.Time) {
 		}
 		s.remMu.Lock()
 		last := s.lastPollTime[src.ID]
-		due := last.IsZero() || now.Sub(last) >= time.Duration(src.PollIntervalSec)*time.Second
+		inFlight := s.syncInFlight[src.ID]
+		due := !inFlight && (last.IsZero() || now.Sub(last) >= time.Duration(src.PollIntervalSec)*time.Second)
 		if due {
 			s.lastPollTime[src.ID] = now
 		}
@@ -215,11 +259,7 @@ func (s *Service) pollDueSources(ctx context.Context, now time.Time) {
 		if !due {
 			continue
 		}
-		st := s.client.SyncSource(ctx, s.store, src)
-		s.emitSyncState(st)
-		if st.UpdatedCount > 0 || st.DeletedCount > 0 || st.ConflictCount > 0 {
-			s.emitEventsChanged("sync", src.ID)
-		}
+		s.syncSourceAsync(ctx, src, false)
 	}
 }
 
@@ -284,33 +324,22 @@ func (s *Service) rpcSourceSyncNow(ctx context.Context, _ uint64, params json.Ra
 		}
 	}
 	if p.SourceID == "" || p.SourceID == "all" {
-		var statuses []SyncStatus
+		ids := make([]string, 0)
 		for _, src := range s.store.ListSources() {
 			if src.Kind != "caldav" && src.Kind != "webcal" {
 				continue
 			}
-			st := s.client.SyncSource(ctx, s.store, src)
-			statuses = append(statuses, st)
-			s.emitSyncState(st)
-			if st.UpdatedCount > 0 || st.DeletedCount > 0 || st.ConflictCount > 0 {
-				s.emitEventsChanged("sync", src.ID)
-			}
+			ids = append(ids, src.ID)
+			s.syncSourceAsync(ctx, src, true)
 		}
-		if statuses == nil {
-			statuses = []SyncStatus{}
-		}
-		return map[string]any{"statuses": statuses}, nil
+		return map[string]any{"started": true, "sourceIds": ids}, nil
 	}
 	src, ok := s.store.GetSource(p.SourceID)
 	if !ok {
 		return nil, fmt.Errorf("source not found: %s", p.SourceID)
 	}
-	st := s.client.SyncSource(ctx, s.store, src)
-	s.emitSyncState(st)
-	if st.UpdatedCount > 0 || st.DeletedCount > 0 || st.ConflictCount > 0 {
-		s.emitEventsChanged("sync", src.ID)
-	}
-	return map[string]any{"status": st}, nil
+	s.syncSourceAsync(ctx, src, true)
+	return map[string]any{"started": true, "sourceIds": []string{src.ID}}, nil
 }
 
 func (s *Service) rpcEventListRange(_ context.Context, _ uint64, params json.RawMessage) (any, error) {

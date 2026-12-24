@@ -4,7 +4,10 @@ package clock
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"time"
+
+	"git.attodao.cc/AttODao/pale-flint/daemon/internal/calendar"
 )
 
 const (
@@ -12,30 +15,79 @@ const (
 	WakeLockHorizon  = 14 * time.Hour
 )
 
+func jpLocation() *time.Location {
+	if loc, err := time.LoadLocation("Asia/Tokyo"); err == nil {
+		return loc
+	}
+	return time.FixedZone("JST", 9*3600)
+}
+
+func checkJPHoliday(hc HolidayChecker, instant time.Time) (bool, string) {
+	jpDateKey := instant.In(jpLocation()).Format("2006-01-02")
+	if hc != nil {
+		return hc.IsHoliday(jpDateKey)
+	}
+	return calendar.IsHoliday(jpDateKey)
+}
+
+func resolveWorldLocation(tzid string) *time.Location {
+	tz := strings.TrimSpace(tzid)
+	if tz == "" || strings.EqualFold(tz, "UTC") || strings.EqualFold(tz, "Etc/UTC") || strings.EqualFold(tz, "Z") {
+		return time.UTC
+	}
+	if loc, err := time.LoadLocation(tz); err == nil {
+		return loc
+	}
+	switch tz {
+	case "Asia/Tokyo", "JST", "Japan":
+		return time.FixedZone("JST", 9*3600)
+	case "Europe/London":
+		return time.FixedZone("GMT", 0)
+	case "America/New_York":
+		return time.FixedZone("EST", -5*3600)
+	case "America/Los_Angeles":
+		return time.FixedZone("PST", -8*3600)
+	case "Asia/Seoul":
+		return time.FixedZone("KST", 9*3600)
+	default:
+		return time.UTC
+	}
+}
+
+func decorateWorldCity(c WorldCity, now time.Time) WorldCity {
+	loc := resolveWorldLocation(c.TZID)
+	t := now.In(loc)
+	abbr, offSec := t.Zone()
+	c.OffsetMin = offSec / 60
+	c.TzAbbr = abbr
+	c.IsDst = t.IsDST()
+	return c
+}
+
 // ComputeNextOccurrence computes the next firing wall-clock time for alarm at or after now.
-// Respects DaysBitmask (bit0=Sun..bit6=Sat; 0=one-shot), SkipOnceDate, and SkipJpHolidays.
-// If a Japanese holiday causes an occurrence to be skipped (or falls within the next 10 days
-// on a matching weekday), skippedHolidayDate and skippedHolidayName are populated.
+// SnoozedUntilUtc is evaluated BEFORE Enabled so snoozed one-time alarms stay scheduled.
+// Respects DaysBitmask (bit0=Sun..bit6=Sat; 0=one-shot), SkipOnceDate, and SkipJpHolidays
+// (Japanese holiday dates are always evaluated in Asia/Tokyo).
 func ComputeNextOccurrence(alarm Alarm, now time.Time, loc *time.Location, hc HolidayChecker) (next time.Time, skippedDate, skippedName string, ok bool) {
 	if loc == nil {
 		loc = time.Local
 	}
 	nowL := now.In(loc)
 
-	if !alarm.Enabled {
-		return time.Time{}, "", "", false
-	}
-
-	// If snoozed into the future, snooze time is the immediate next firing.
+	// Check pending snooze BEFORE Enabled gate (handles snoozed one-time or disabled alarms).
 	if alarm.SnoozedUntilUtc > now.UTC().Unix() {
 		snz := time.Unix(alarm.SnoozedUntilUtc, 0).In(loc)
 		return snz, "", "", true
 	}
 
+	if !alarm.Enabled {
+		return time.Time{}, "", "", false
+	}
+
 	today := time.Date(nowL.Year(), nowL.Month(), nowL.Day(), alarm.Hour, alarm.Minute, 0, 0, loc)
 	for offset := 0; offset <= 366; offset++ {
 		cand := today.AddDate(0, 0, offset)
-		// Must be strictly in the future (or within the current minute boundary only if not passed).
+		// Must be strictly in the future.
 		if !cand.After(nowL) {
 			continue
 		}
@@ -52,10 +104,10 @@ func ComputeNextOccurrence(alarm Alarm, now time.Time, loc *time.Location, hc Ho
 			}
 			continue
 		}
-		if alarm.SkipJpHolidays && hc != nil {
-			if isHol, holName := hc.IsHoliday(dateKey); isHol {
+		if alarm.SkipJpHolidays {
+			if isHol, holName := checkJPHoliday(hc, cand); isHol {
 				if skippedDate == "" {
-					skippedDate = dateKey
+					skippedDate = cand.In(jpLocation()).Format("2006-01-02")
 					skippedName = holName
 				}
 				if alarm.DaysBitmask == 0 {
@@ -65,16 +117,15 @@ func ComputeNextOccurrence(alarm Alarm, now time.Time, loc *time.Location, hc Ho
 			}
 		}
 		// Proactive 10-day lookahead for recurring alarms so UI can display upcoming holiday skips.
-		if skippedDate == "" && alarm.SkipJpHolidays && alarm.DaysBitmask != 0 && hc != nil {
+		if skippedDate == "" && alarm.SkipJpHolidays && alarm.DaysBitmask != 0 {
 			for d := 1; d <= 10; d++ {
 				look := today.AddDate(0, 0, offset+d)
 				bit := 1 << uint(look.Weekday())
 				if (alarm.DaysBitmask & bit) == 0 {
 					continue
 				}
-				lk := look.Format("2006-01-02")
-				if isHol, holName := hc.IsHoliday(lk); isHol {
-					skippedDate = lk
+				if isHol, holName := checkJPHoliday(hc, look); isHol {
+					skippedDate = look.In(jpLocation()).Format("2006-01-02")
 					skippedName = holName
 					break
 				}
@@ -85,7 +136,7 @@ func ComputeNextOccurrence(alarm Alarm, now time.Time, loc *time.Location, hc Ho
 	return time.Time{}, skippedDate, skippedName, false
 }
 
-func decorateAlarm(a Alarm, ringingID string, now time.Time, loc *time.Location, hc HolidayChecker) Alarm {
+func decorateAlarm(a Alarm, isRinging bool, now time.Time, loc *time.Location, hc HolidayChecker) Alarm {
 	if a.SnoozeMin <= 0 {
 		a.SnoozeMin = 9
 	}
@@ -95,7 +146,7 @@ func decorateAlarm(a Alarm, ringingID string, now time.Time, loc *time.Location,
 	if a.SoundID == "" {
 		a.SoundID = "mineral-pulse"
 	}
-	a.Ringing = (ringingID != "" && a.ID == ringingID)
+	a.Ringing = isRinging
 	a.Snoozed = a.SnoozedUntilUtc > now.UTC().Unix()
 
 	// Auto-clear expired skipOnceDate on display copy (persisted cleanup occurs in scheduler).
@@ -119,11 +170,13 @@ func decorateAlarm(a Alarm, ringingID string, now time.Time, loc *time.Location,
 	return a
 }
 
-func pickNextAlarmSummary(alarms []Alarm, ringingID string, now time.Time, loc *time.Location, hc HolidayChecker) *AlarmSummary {
+func pickNextAlarmSummary(alarms []Alarm, ringingID string, ringSet map[string]time.Time, now time.Time, loc *time.Location, hc HolidayChecker) *AlarmSummary {
 	decorated := make([]Alarm, 0, len(alarms))
 	for _, a := range alarms {
-		da := decorateAlarm(a, ringingID, now, loc, hc)
-		if da.Enabled && da.NextOccurrenceUtc > 0 {
+		_, inSet := ringSet[a.ID]
+		isRinging := inSet || (ringingID != "" && a.ID == ringingID)
+		da := decorateAlarm(a, isRinging, now, loc, hc)
+		if da.NextOccurrenceUtc > 0 {
 			decorated = append(decorated, da)
 		}
 	}

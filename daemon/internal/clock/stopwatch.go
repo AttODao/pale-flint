@@ -6,12 +6,12 @@ import (
 	"time"
 )
 
-func (s *Service) currentStopwatchElapsedLocked(now time.Time) time.Duration {
+func (s *Service) currentStopwatchElapsedLocked(bootNow time.Duration) time.Duration {
 	sw := &s.state.Stopwatch
-	if !sw.Running || sw.anchorMono.IsZero() {
+	if !sw.Running || !sw.hasAnchor {
 		return sw.accumulated
 	}
-	d := now.Sub(sw.anchorMono)
+	d := bootNow - sw.anchorBoot
 	if d < 0 {
 		d = 0
 	}
@@ -45,9 +45,9 @@ func TagLapExtrema(laps []StopwatchLap) []StopwatchLap {
 	return out
 }
 
-func (s *Service) snapshotStopwatchLocked(now time.Time) StopwatchState {
+func (s *Service) snapshotStopwatchLocked(bootNow time.Duration) StopwatchState {
 	sw := &s.state.Stopwatch
-	elapsed := s.currentStopwatchElapsedLocked(now)
+	elapsed := s.currentStopwatchElapsedLocked(bootNow)
 	activeLap := elapsed - sw.lapStartAccum
 	if activeLap < 0 {
 		activeLap = 0
@@ -66,26 +66,28 @@ func (s *Service) snapshotStopwatchLocked(now time.Time) StopwatchState {
 	}
 }
 
-func (s *Service) controlStopwatchLocked(action string, now time.Time) (StopwatchState, error) {
+func (s *Service) controlStopwatchLocked(action string, now time.Time, bootNow time.Duration) (StopwatchState, error) {
 	sw := &s.state.Stopwatch
 	switch action {
 	case "start":
 		if !sw.Running {
 			sw.Running = true
-			sw.anchorMono = now
+			sw.anchorBoot = bootNow
+			sw.hasAnchor = true
 			sw.startedWallRef = now.Add(-sw.accumulated)
 		}
 
 	case "stop", "pause":
 		if sw.Running {
-			sw.accumulated = s.currentStopwatchElapsedLocked(now)
+			sw.accumulated = s.currentStopwatchElapsedLocked(bootNow)
 			sw.Running = false
-			sw.anchorMono = time.Time{}
+			sw.anchorBoot = 0
+			sw.hasAnchor = false
 			sw.startedWallRef = time.Time{}
 		}
 
 	case "lap":
-		elapsed := s.currentStopwatchElapsedLocked(now)
+		elapsed := s.currentStopwatchElapsedLocked(bootNow)
 		lapDur := elapsed - sw.lapStartAccum
 		if lapDur < 0 {
 			lapDur = 0
@@ -107,12 +109,13 @@ func (s *Service) controlStopwatchLocked(action string, now time.Time) (Stopwatc
 		sw.Running = false
 		sw.accumulated = 0
 		sw.lapStartAccum = 0
-		sw.anchorMono = time.Time{}
+		sw.anchorBoot = 0
+		sw.hasAnchor = false
 		sw.startedWallRef = time.Time{}
 		sw.Laps = []StopwatchLap{}
 
 	default:
-		return s.snapshotStopwatchLocked(now), fmt.Errorf("unknown stopwatch action: %s", action)
+		return s.snapshotStopwatchLocked(bootNow), fmt.Errorf("unknown stopwatch action: %s", action)
 	}
-	return s.snapshotStopwatchLocked(now), nil
+	return s.snapshotStopwatchLocked(bootNow), nil
 }

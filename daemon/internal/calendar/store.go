@@ -40,7 +40,8 @@ type shellCalDAVSource struct {
 	AllowInsecureHttp bool   `json:"allowInsecureHttp"`
 }
 
-type eventKey struct {
+// EventKey uniquely identifies a stored VEVENT master or RECURRENCE-ID override.
+type EventKey struct {
 	SourceID     string
 	UID          string
 	RecurrenceID string
@@ -54,7 +55,7 @@ type Store struct {
 	sourcesPath   string
 	eventsPath    string
 	sources       []Source
-	events        map[eventKey]Event
+	events        map[EventKey]Event
 	occCache      []Occurrence
 	cacheStartUtc int64
 	cacheEndUtc   int64
@@ -71,7 +72,7 @@ func NewStore(stateDir, configPath string, nowFn func() time.Time) *Store {
 		dir:         dir,
 		sourcesPath: filepath.Join(dir, "sources.json"),
 		eventsPath:  filepath.Join(dir, "events.json"),
-		events:      make(map[eventKey]Event),
+		events:      make(map[EventKey]Event),
 		nowFn:       nowFn,
 	}
 	s.loadLocked()
@@ -109,7 +110,7 @@ func (s *Store) loadLocked() {
 				if ev.DirtyState == "" {
 					ev.DirtyState = "clean"
 				}
-				s.events[eventKey{ev.SourceID, ev.UID, ev.RecurrenceID}] = ev
+				s.events[EventKey{ev.SourceID, ev.UID, ev.RecurrenceID}] = ev
 			}
 		}
 	}
@@ -485,6 +486,29 @@ func (s *Store) SetSourceVisible(id string, visible bool) (Source, error) {
 	return Source{}, fmt.Errorf("source not found: %s", id)
 }
 
+// UpdateSyncMeta updates only sync metadata fields without clobbering concurrent edits
+// to source Visible, Name, ColorToken, URL, or PollIntervalSec.
+func (s *Store) UpdateSyncMeta(id, ctag, syncToken string, lastSyncUtc int64, lastError string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.sources {
+		if s.sources[i].ID == id {
+			if ctag != "" {
+				s.sources[i].CTag = ctag
+			}
+			if syncToken != "" {
+				s.sources[i].SyncToken = syncToken
+			}
+			if lastSyncUtc > 0 {
+				s.sources[i].LastSyncUtc = lastSyncUtc
+			}
+			s.sources[i].LastError = lastError
+			return s.saveSourcesLocked()
+		}
+	}
+	return fmt.Errorf("source not found: %s", id)
+}
+
 // ListRange returns sorted occurrences intersecting [startUtc, endUtc).
 // Uses the in-memory materialized cache whenever the query falls inside it.
 func (s *Store) ListRange(startUtc, endUtc int64, includeHidden bool) []Occurrence {
@@ -520,7 +544,7 @@ func (s *Store) ListRange(startUtc, endUtc int64, includeHidden bool) []Occurren
 func (s *Store) GetEvent(sourceID, uid, recurrenceID string) (Event, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	ev, ok := s.events[eventKey{sourceID, uid, recurrenceID}]
+	ev, ok := s.events[EventKey{sourceID, uid, recurrenceID}]
 	return ev, ok
 }
 
@@ -577,11 +601,19 @@ func (s *Store) upsertEventLocked(ev Event, scope string) (Event, error) {
 	if !foundSrc {
 		return Event{}, fmt.Errorf("unknown calendar source: %s", ev.SourceID)
 	}
+	if src.ReadOnly {
+		return Event{}, fmt.Errorf("calendar source %q is read-only", src.ID)
+	}
 	if ev.UID == "" {
 		ev.UID = newUID()
 	}
 	if ev.TZID == "" {
 		ev.TZID = DefaultTZID
+	} else {
+		ev.TZID = NormalizeTZID(ev.TZID)
+	}
+	if err := validateEventFields(ev); err != nil {
+		return Event{}, err
 	}
 	if ev.Transp == "" {
 		ev.Transp = "OPAQUE"
@@ -605,7 +637,7 @@ func (s *Store) upsertEventLocked(ev Event, scope string) (Event, error) {
 	}
 
 	// Preserve existing metadata (href/etag/ics X-* props) when updating the same event locally.
-	k := eventKey{ev.SourceID, ev.UID, ev.RecurrenceID}
+	k := EventKey{ev.SourceID, ev.UID, ev.RecurrenceID}
 	if existing, ok := s.events[k]; ok {
 		if ev.Href == "" {
 			ev.Href = existing.Href
@@ -623,7 +655,7 @@ func (s *Store) upsertEventLocked(ev Event, scope string) (Event, error) {
 
 	// Handle "future" scope split on a recurring series.
 	if scope == "future" && ev.RecurrenceID != "" {
-		masterKey := eventKey{ev.SourceID, ev.UID, ""}
+		masterKey := EventKey{ev.SourceID, ev.UID, ""}
 		if master, ok := s.events[masterKey]; ok && master.RRULE != "" {
 			cutTime := time.Unix(ev.DTStartUtc, 0).UTC().Add(-time.Second)
 			master.RRULE = setRRuleUntil(master.RRULE, cutTime)
@@ -641,7 +673,7 @@ func (s *Store) upsertEventLocked(ev Event, scope string) (Event, error) {
 	}
 
 	ev.ICS = SerializeEvent(ev)
-	s.events[eventKey{ev.SourceID, ev.UID, ev.RecurrenceID}] = ev
+	s.events[EventKey{ev.SourceID, ev.UID, ev.RecurrenceID}] = ev
 	if err := s.saveEventsLocked(); err != nil {
 		return Event{}, err
 	}
@@ -657,6 +689,9 @@ func (s *Store) DeleteEvent(sourceID, uid, recurrenceID, scope string) (bool, er
 	srcKind := "local"
 	for _, src := range s.sources {
 		if src.ID == sourceID {
+			if src.ReadOnly {
+				return false, fmt.Errorf("calendar source %q is read-only", src.ID)
+			}
 			srcKind = src.Kind
 			break
 		}
@@ -665,10 +700,10 @@ func (s *Store) DeleteEvent(sourceID, uid, recurrenceID, scope string) (bool, er
 		scope = "all"
 	}
 
-	masterKey := eventKey{sourceID, uid, ""}
+	masterKey := EventKey{sourceID, uid, ""}
 	if scope == "single" && recurrenceID != "" {
 		// Remove override if one existed, and add EXDATE to master.
-		ovKey := eventKey{sourceID, uid, recurrenceID}
+		ovKey := EventKey{sourceID, uid, recurrenceID}
 		delete(s.events, ovKey)
 		if master, ok := s.events[masterKey]; ok {
 			master.ExDates = dedupStrings(append(master.ExDates, recurrenceID))
@@ -748,9 +783,27 @@ func (s *Store) DeleteEvent(sourceID, uid, recurrenceID, scope string) (bool, er
 
 // PutEventDirect writes an event record directly (used by CalDAV sync engine without altering DirtyState).
 func (s *Store) PutEventDirect(ev Event) error {
+	return s.ApplySyncBatch([]Event{ev}, nil)
+}
+
+// PutEventsBatch writes multiple event records in a single save and occurrence cache rebuild.
+func (s *Store) PutEventsBatch(upserts []Event) error {
+	return s.ApplySyncBatch(upserts, nil)
+}
+
+// ApplySyncBatch applies all upserts and deletions with a single events.json write and cache rebuild.
+func (s *Store) ApplySyncBatch(upserts []Event, deletes []EventKey) error {
+	if len(upserts) == 0 && len(deletes) == 0 {
+		return nil
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.events[eventKey{ev.SourceID, ev.UID, ev.RecurrenceID}] = ev
+	for _, ev := range upserts {
+		s.events[EventKey{ev.SourceID, ev.UID, ev.RecurrenceID}] = ev
+	}
+	for _, k := range deletes {
+		delete(s.events, k)
+	}
 	if err := s.saveEventsLocked(); err != nil {
 		return err
 	}
@@ -760,14 +813,7 @@ func (s *Store) PutEventDirect(ev Event) error {
 
 // RemoveEventDirect deletes an event record directly (used after confirmed remote DELETE).
 func (s *Store) RemoveEventDirect(sourceID, uid, recurrenceID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.events, eventKey{sourceID, uid, recurrenceID})
-	if err := s.saveEventsLocked(); err != nil {
-		return err
-	}
-	s.rebuildCacheLocked()
-	return nil
+	return s.ApplySyncBatch(nil, []EventKey{{sourceID, uid, recurrenceID}})
 }
 
 // SourceSyncCounts counts dirty/conflict items for a source.
@@ -830,25 +876,39 @@ func (s *Store) ImportICSString(raw, targetSourceID string) (int, error) {
 	if targetSourceID == "" {
 		targetSourceID = "local-personal"
 	}
-	src, ok := s.GetSource(targetSourceID)
-	if !ok {
-		return 0, fmt.Errorf("unknown target source: %s", targetSourceID)
-	}
 	events, err := ParseICSEvents(raw, targetSourceID)
 	if err != nil {
 		return 0, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var src Source
+	found := false
+	for _, candidate := range s.sources {
+		if candidate.ID == targetSourceID {
+			src = candidate
+			found = true
+			break
+		}
+	}
+	if !found {
+		return 0, fmt.Errorf("unknown target source: %s", targetSourceID)
+	}
+	if src.ReadOnly {
+		return 0, fmt.Errorf("calendar source %q is read-only", targetSourceID)
+	}
 	count := 0
 	for _, ev := range events {
+		if err := validateEventFields(ev); err != nil {
+			return 0, err
+		}
 		if src.Kind == "caldav" {
 			ev.DirtyState = "upsert"
 		} else {
 			ev.DirtyState = "clean"
 		}
 		ev.UpdatedUtc = s.nowFn().UTC().Unix()
-		s.events[eventKey{ev.SourceID, ev.UID, ev.RecurrenceID}] = ev
+		s.events[EventKey{ev.SourceID, ev.UID, ev.RecurrenceID}] = ev
 		count++
 	}
 	if err := s.saveEventsLocked(); err != nil {

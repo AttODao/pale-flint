@@ -41,16 +41,27 @@ func parseRRule(raw string) (parsedRRule, bool) {
 		Interval: 1,
 		Wkst:     time.Monday,
 	}
+	if hasControlChars(raw) {
+		return r, false
+	}
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return r, false
 	}
 	trimmed = strings.TrimPrefix(strings.ToUpper(trimmed), "RRULE:")
+	trimmed = strings.TrimSuffix(trimmed, ";")
+	if trimmed == "" {
+		return r, false
+	}
 	parts := strings.Split(trimmed, ";")
 	for _, part := range parts {
-		kv := strings.SplitN(strings.TrimSpace(part), "=", 2)
-		if len(kv) != 2 {
-			continue
+		part = strings.TrimSpace(part)
+		if part == "" {
+			return r, false
+		}
+		kv := strings.SplitN(part, "=", 2)
+		if len(kv) != 2 || kv[0] == "" || kv[1] == "" {
+			return r, false
 		}
 		k, v := kv[0], kv[1]
 		switch k {
@@ -62,26 +73,38 @@ func parseRRule(raw string) (parsedRRule, bool) {
 				return r, false
 			}
 		case "INTERVAL":
-			if n, err := strconv.Atoi(v); err == nil && n > 0 {
-				r.Interval = n
+			n, err := strconv.Atoi(v)
+			if err != nil || n <= 0 {
+				return r, false
 			}
+			r.Interval = n
 		case "COUNT":
-			if n, err := strconv.Atoi(v); err == nil && n > 0 {
-				r.Count = n
-				r.HasCount = true
+			n, err := strconv.Atoi(v)
+			if err != nil || n <= 0 {
+				return r, false
 			}
+			r.Count = n
+			r.HasCount = true
 		case "UNTIL":
 			if len(v) == 8 && isAllDigits(v) {
-				if t, err := time.ParseInLocation("20060102", v, time.UTC); err == nil {
-					r.Until = t.Add(23*time.Hour + 59*time.Minute + 59*time.Second)
-					r.HasUntil = true
+				t, err := time.ParseInLocation("20060102", v, time.UTC)
+				if err != nil {
+					return r, false
 				}
+				r.Until = t.Add(23*time.Hour + 59*time.Minute + 59*time.Second)
+				r.HasUntil = true
 			} else if strings.HasSuffix(v, "Z") {
-				if t, err := time.ParseInLocation("20060102T150405Z", v, time.UTC); err == nil {
-					r.Until = t
-					r.HasUntil = true
+				t, err := time.ParseInLocation("20060102T150405Z", v, time.UTC)
+				if err != nil {
+					return r, false
 				}
-			} else if t, err := time.ParseInLocation("20060102T150405", v, time.UTC); err == nil {
+				r.Until = t
+				r.HasUntil = true
+			} else {
+				t, err := time.ParseInLocation("20060102T150405", v, time.UTC)
+				if err != nil {
+					return r, false
+				}
 				r.Until = t
 				r.HasUntil = true
 			}
@@ -89,17 +112,17 @@ func parseRRule(raw string) (parsedRRule, bool) {
 			for _, tok := range strings.Split(v, ",") {
 				tok = strings.TrimSpace(tok)
 				if len(tok) < 2 {
-					continue
+					return r, false
 				}
 				wd, ok := icsWeekdayMap[tok[len(tok)-2:]]
 				if !ok {
-					continue
+					return r, false
 				}
 				ord := 0
 				if len(tok) > 2 {
 					n, err := strconv.Atoi(tok[:len(tok)-2])
-					if err != nil {
-						continue
+					if err != nil || n == 0 || n < -53 || n > 53 {
+						return r, false
 					}
 					ord = n
 				}
@@ -107,20 +130,28 @@ func parseRRule(raw string) (parsedRRule, bool) {
 			}
 		case "BYMONTHDAY":
 			for _, tok := range strings.Split(v, ",") {
-				if n, err := strconv.Atoi(strings.TrimSpace(tok)); err == nil && n != 0 && n >= -31 && n <= 31 {
-					r.ByMonthDay = append(r.ByMonthDay, n)
+				n, err := strconv.Atoi(strings.TrimSpace(tok))
+				if err != nil || n == 0 || n < -31 || n > 31 {
+					return r, false
 				}
+				r.ByMonthDay = append(r.ByMonthDay, n)
 			}
 		case "BYMONTH":
 			for _, tok := range strings.Split(v, ",") {
-				if n, err := strconv.Atoi(strings.TrimSpace(tok)); err == nil && n >= 1 && n <= 12 {
-					r.ByMonth = append(r.ByMonth, n)
+				n, err := strconv.Atoi(strings.TrimSpace(tok))
+				if err != nil || n < 1 || n > 12 {
+					return r, false
 				}
+				r.ByMonth = append(r.ByMonth, n)
 			}
 		case "WKST":
-			if wd, ok := icsWeekdayMap[v]; ok {
-				r.Wkst = wd
+			wd, ok := icsWeekdayMap[v]
+			if !ok {
+				return r, false
 			}
+			r.Wkst = wd
+		default:
+			return r, false
 		}
 	}
 	if r.Freq == "" {

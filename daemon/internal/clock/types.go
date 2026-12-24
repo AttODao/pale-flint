@@ -29,6 +29,9 @@ type WorldCity struct {
 	LabelJa   string `json:"labelJa"`
 	LabelEn   string `json:"labelEn"`
 	SortOrder int    `json:"sortOrder"`
+	OffsetMin int    `json:"offsetMin"`
+	TzAbbr    string `json:"tzAbbr,omitempty"`
+	IsDst     bool   `json:"isDst"`
 }
 
 // Alarm represents a persistent recurring or one-shot alarm with holiday-skip support.
@@ -67,7 +70,7 @@ type AlarmSummary struct {
 	SkipOnceDate       string `json:"skipOnceDate,omitempty"`
 }
 
-// Timer represents a concurrent countdown timer backed by a monotonic deadline.
+// Timer represents a concurrent countdown timer backed by CLOCK_BOOTTIME / wall-clock deadlines.
 type Timer struct {
 	ID           string `json:"id"`
 	Label        string `json:"label"`
@@ -77,7 +80,8 @@ type Timer struct {
 	State        string `json:"state"`                // "idle" | "running" | "paused" | "ringing"
 	IsPreset     bool   `json:"isPreset,omitempty"`
 	SortOrder    int    `json:"sortOrder"`
-	deadlineMono time.Time
+	deadlineBoot time.Duration
+	hasDeadline  bool
 }
 
 // FocusState represents the integrated Pomodoro Focus session state.
@@ -102,7 +106,8 @@ type FocusState struct {
 	TodayFocusMinutes int    `json:"todayFocusMinutes"`
 	TodayFocusBlocks  int    `json:"todayFocusBlocks"`
 	phaseStartWall    time.Time
-	deadlineMono      time.Time
+	deadlineBoot      time.Duration
+	hasDeadline       bool
 }
 
 // StopwatchLap records a single completed lap entry.
@@ -115,7 +120,7 @@ type StopwatchLap struct {
 	IsSlowest bool  `json:"isSlowest,omitempty"`
 }
 
-// StopwatchState captures the monotonic chronograph and lap ledger.
+// StopwatchState captures the CLOCK_BOOTTIME chronograph and lap ledger.
 type StopwatchState struct {
 	Running        bool           `json:"running"`
 	ElapsedMs      int64          `json:"elapsedMs"`
@@ -124,13 +129,17 @@ type StopwatchState struct {
 	Laps           []StopwatchLap `json:"laps"`
 	accumulated    time.Duration
 	lapStartAccum  time.Duration
-	anchorMono     time.Time
+	anchorBoot     time.Duration
+	hasAnchor      bool
 	startedWallRef time.Time
 }
 
 // StatusSnapshot is returned by clock.getStatus and emitted on clock.statusChanged.
 type StatusSnapshot struct {
 	Capabilities      Capabilities   `json:"capabilities"`
+	LocalTz           string         `json:"localTz"`
+	LocalOffsetMin    int            `json:"localOffsetMin"`
+	WorldCities       []WorldCity    `json:"worldCities,omitempty"`
 	NextAlarm         *AlarmSummary  `json:"nextAlarm,omitempty"`
 	RingingAlarmID    string         `json:"ringingAlarmId,omitempty"`
 	RingingAlarmLabel string         `json:"ringingAlarmLabel,omitempty"`

@@ -4,6 +4,7 @@ package calendar
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -499,5 +501,398 @@ func TestWebcalConditionalAndICSImportExport(t *testing.T) {
 	focusEvs := svc.Store().EventsForSource("local-focus")
 	if len(focusEvs) != 1 || focusEvs[0].Summary != "[Focus] CalDAV ETag sync" {
 		t.Fatalf("unexpected focus events: %+v", focusEvs)
+	}
+}
+
+// ==================== Wave F1 Regression Tests ====================
+
+func TestCalDAVRejectsCrossOriginAndLoopbackSSRF(t *testing.T) {
+	var victimHits atomic.Int32
+	var victimAuth atomic.Value
+	victim := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		victimHits.Add(1)
+		if auth := r.Header.Get("Authorization"); auth != "" {
+			victimAuth.Store(auth)
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("SECRET"))
+	}))
+	defer victim.Close()
+
+	// Verify resolveHrefURL directly blocks cross-origin, different-port, protocol-relative,
+	// userinfo, backslash, and plain-http loopback hrefs from an HTTPS source.
+	badHrefs := []string{
+		"https://evil.example/a.ics",
+		"http://evil.example/b.ics",
+		"//evil.example/c.ics",
+		"https://cal.example.com:8443/d.ics",
+		"http://127.0.0.1:8080/secret.ics",
+		"http://localhost/secret.ics",
+		"https://user:pass@cal.example.com/e.ics",
+		"/\\evil.example/f.ics",
+		"/bad\r\nhref.ics",
+		victim.URL + "/secret.ics",
+	}
+	for _, h := range badHrefs {
+		if got, err := resolveHrefURL("https://cal.example.com/dav/", h); err == nil {
+			t.Errorf("resolveHrefURL accepted malicious href %q -> %q", h, got)
+		}
+	}
+	if got, err := resolveHrefURL("https://cal.example.com/dav/", "/dav/ev1.ics"); err != nil || got != "https://cal.example.com/dav/ev1.ics" {
+		t.Fatalf("expected valid same-origin href accepted, got %q err=%v", got, err)
+	}
+
+	// Malicious CalDAV server returning SSRF/cross-origin hrefs in REPORT response.
+	evilCal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case "PROPFIND":
+			w.WriteHeader(http.StatusMultiStatus)
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>/cal/</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop></D:propstat></D:response></D:multistatus>`))
+		case "REPORT":
+			w.WriteHeader(http.StatusMultiStatus)
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">` +
+				`<D:response><D:href>` + victim.URL + `/secret.ics</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status><D:prop><D:getetag>"x"</D:getetag></D:prop></D:propstat></D:response>` +
+				`<D:response><D:href>http://evil.example/steal.ics</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status><D:prop><D:getetag>"y"</D:getetag></D:prop></D:propstat></D:response>` +
+				`</D:multistatus>`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer evilCal.Close()
+
+	dir := t.TempDir()
+	pwFile := filepath.Join(dir, "pw")
+	_ = os.WriteFile(pwFile, []byte("top-secret-password"), 0o600)
+	store := NewStore(dir, "", nil)
+	src, _ := store.UpsertSource(Source{
+		ID:        "cal-sec",
+		Kind:      "caldav",
+		Name:      "Sec",
+		Visible:   true,
+		URL:       evilCal.URL + "/cal/",
+		Username:  "alice",
+		SecretRef: "path:" + pwFile,
+	})
+	client := NewCalDAVClient(nil, evilCal.Client())
+	_ = client.SyncSource(context.Background(), store, src)
+	if victimHits.Load() != 0 || victimAuth.Load() != nil {
+		t.Fatalf("SSRF leak during SyncSource! hits=%d auth=%v", victimHits.Load(), victimAuth.Load())
+	}
+
+	// Tampered cross-origin Href on PUT/DELETE/doRequest must fail before sending credentials.
+	if _, err := client.doRequest(context.Background(), src, http.MethodPut, victim.URL+"/pwn.ics", nil, strings.NewReader("x")); err == nil {
+		t.Fatal("expected doRequest to reject cross-origin PUT")
+	}
+	if _, err := client.doRequest(context.Background(), src, http.MethodDelete, victim.URL+"/pwn.ics", nil, nil); err == nil {
+		t.Fatal("expected doRequest to reject cross-origin DELETE")
+	}
+	if victimHits.Load() != 0 || victimAuth.Load() != nil {
+		t.Fatalf("SSRF leak during doRequest! hits=%d auth=%v", victimHits.Load(), victimAuth.Load())
+	}
+}
+
+func TestCalDAVMultigetBatchingAndUpdateSyncMeta(t *testing.T) {
+	const totalEvents = 120
+	var mu sync.Mutex
+	etags := make(map[string]string, totalEvents)
+	for i := 0; i < totalEvents; i++ {
+		etags[fmt.Sprintf("/cal/ev-%03d.ics", i)] = `"e1"`
+	}
+	multigetCalls := 0
+	multigetMaxChunk := 0
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.Method {
+		case "PROPFIND":
+			depth := r.Header.Get("Depth")
+			var b strings.Builder
+			b.WriteString(`<?xml version="1.0"?><D:multistatus xmlns:D="DAV:" xmlns:CS="http://calendarserver.org/ns/">`)
+			b.WriteString(`<D:response><D:href>/cal/</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status><D:prop><CS:getctag>ctag-batch</CS:getctag><D:resourcetype><D:collection/></D:resourcetype></D:prop></D:propstat></D:response>`)
+			if depth == "1" {
+				for href, etag := range etags {
+					b.WriteString(`<D:response><D:href>` + href + `</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status><D:prop><D:getetag>` + etag + `</D:getetag><D:resourcetype/></D:prop></D:propstat></D:response>`)
+				}
+			}
+			b.WriteString(`</D:multistatus>`)
+			w.WriteHeader(http.StatusMultiStatus)
+			_, _ = w.Write([]byte(b.String()))
+		case "REPORT":
+			body, _ := io.ReadAll(r.Body)
+			text := string(body)
+			if strings.Contains(text, "calendar-multiget") {
+				multigetCalls++
+				parts := strings.Split(text, "<D:href>")
+				chunkLen := len(parts) - 1
+				if chunkLen > multigetMaxChunk {
+					multigetMaxChunk = chunkLen
+				}
+				var b strings.Builder
+				b.WriteString(`<?xml version="1.0"?><D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">`)
+				for _, p := range parts[1:] {
+					href := strings.Split(p, "</D:href>")[0]
+					uid := strings.TrimSuffix(strings.TrimPrefix(href, "/cal/"), ".ics")
+					ics := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:" + uid + "\r\nDTSTART;VALUE=DATE:20261224\r\nDTEND;VALUE=DATE:20261225\r\nSUMMARY:" + uid + "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+					b.WriteString(`<D:response><D:href>` + href + `</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status><D:prop><D:getetag>` + etags[href] + `</D:getetag><C:calendar-data>` + ics + `</C:calendar-data></D:prop></D:propstat></D:response>`)
+				}
+				b.WriteString(`</D:multistatus>`)
+				w.WriteHeader(http.StatusMultiStatus)
+				_, _ = w.Write([]byte(b.String()))
+				return
+			}
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	store := NewStore(dir, "", nil)
+	src, _ := store.UpsertSource(Source{ID: "cal-big", Kind: "caldav", Name: "Big", ColorToken: "steelBlue", Visible: true, URL: srv.URL + "/cal/"})
+	client := NewCalDAVClient(nil, srv.Client())
+	st := client.SyncSource(context.Background(), store, src)
+	if st.State != "ok" || st.UpdatedCount != totalEvents {
+		t.Fatalf("expected %d synced events, got %+v", totalEvents, st)
+	}
+	if multigetCalls != 3 || multigetMaxChunk > 50 {
+		t.Fatalf("expected 3 chunked multiget requests (<=50), got calls=%d maxChunk=%d", multigetCalls, multigetMaxChunk)
+	}
+
+	// Second sync with unchanged ETags performs 0 multiget calls.
+	st2 := client.SyncSource(context.Background(), store, src)
+	if st2.State != "ok" || st2.UpdatedCount != 0 || multigetCalls != 3 {
+		t.Fatalf("expected 0 multiget fetches on unchanged sync, got st2=%+v calls=%d", st2, multigetCalls)
+	}
+
+	// Update 1 ETag -> only 1 multiget fetch!
+	mu.Lock()
+	etags["/cal/ev-042.ics"] = `"e2"`
+	mu.Unlock()
+	st3 := client.SyncSource(context.Background(), store, src)
+	if st3.State != "ok" || st3.UpdatedCount != 1 || multigetCalls != 4 {
+		t.Fatalf("expected 1 updated item and 1 extra multiget call, got st3=%+v calls=%d", st3, multigetCalls)
+	}
+
+	// M3: UpdateSyncMeta never clobbers concurrent visible/name/colorToken edits.
+	_, _ = store.SetSourceVisible("cal-big", false)
+	if err := store.UpdateSyncMeta("cal-big", "ctag-new", "tok-new", 12345, ""); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := store.GetSource("cal-big")
+	if after.Visible || after.Name != "Big" || after.ColorToken != "steelBlue" || after.CTag != "ctag-new" || after.SyncToken != "tok-new" || after.LastSyncUtc != 12345 {
+		t.Fatalf("UpdateSyncMeta clobbered source fields: %+v", after)
+	}
+}
+
+func TestCalDAVPerSourceMutexAndAsyncSyncNow(t *testing.T) {
+	var inFlight atomic.Int32
+	var maxInFlight atomic.Int32
+	var putCount atomic.Int32
+	release := make(chan struct{})
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodPut:
+			cur := inFlight.Add(1)
+			for {
+				prev := maxInFlight.Load()
+				if cur <= prev || maxInFlight.CompareAndSwap(prev, cur) {
+					break
+				}
+			}
+			putCount.Add(1)
+			<-release
+			inFlight.Add(-1)
+			w.Header().Set("ETag", `"v2"`)
+			w.WriteHeader(http.StatusNoContent)
+		case "PROPFIND":
+			w.WriteHeader(http.StatusMultiStatus)
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>/cal/</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop></D:propstat></D:response></D:multistatus>`))
+		case "REPORT":
+			w.WriteHeader(http.StatusMultiStatus)
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"></D:multistatus>`))
+		}
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	svc := New(nil, Config{StateDir: dir, HTTPClient: srv.Client()})
+	src, _ := svc.store.UpsertSource(Source{ID: "cal-mu", Kind: "caldav", Name: "Mu", Visible: true, URL: srv.URL + "/cal/"})
+	_, _ = svc.store.UpsertEvent(Event{
+		SourceID:   "cal-mu",
+		UID:        "ev-mu-1",
+		Summary:    "Concurrent",
+		DTStartUtc: time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC).Unix(),
+		DTEndUtc:   time.Date(2026, 12, 24, 11, 0, 0, 0, time.UTC).Unix(),
+	}, "all")
+
+	// Start two concurrent syncs on the same source (M4): must serialize, never double-PUT!
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); _ = svc.client.SyncSource(context.Background(), svc.store, src) }()
+	go func() { defer wg.Done(); _ = svc.client.SyncSource(context.Background(), svc.store, src) }()
+	time.Sleep(80 * time.Millisecond)
+	close(release)
+	wg.Wait()
+
+	if maxInFlight.Load() != 1 || putCount.Load() != 1 {
+		t.Fatalf("expected serialized single PUT, got maxInFlight=%d putCount=%d", maxInFlight.Load(), putCount.Load())
+	}
+
+	// H7: rpcSourceSyncNow returns {started:true} immediately without blocking.
+	block := make(chan struct{})
+	slowSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		<-block
+		w.WriteHeader(http.StatusMultiStatus)
+		_, _ = w.Write([]byte(`<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"></D:multistatus>`))
+	}))
+	defer slowSrv.Close()
+	svc2 := New(nil, Config{StateDir: t.TempDir(), HTTPClient: slowSrv.Client()})
+	_, _ = svc2.store.UpsertSource(Source{ID: "cal-slow", Kind: "caldav", Name: "Slow", Visible: true, URL: slowSrv.URL + "/cal/"})
+
+	start := time.Now()
+	res, err := svc2.rpcSourceSyncNow(context.Background(), 1, json.RawMessage(`{"sourceId":"cal-slow"}`))
+	elapsed := time.Since(start)
+	close(block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resMap := res.(map[string]any)
+	if resMap["started"] != true || elapsed > 200*time.Millisecond {
+		t.Fatalf("expected immediate async {started:true}, got res=%+v elapsed=%v", resMap, elapsed)
+	}
+	// Wait for background sync goroutine to finish before t.TempDir() cleanup.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		svc2.remMu.Lock()
+		busy := svc2.syncInFlight["cal-slow"]
+		svc2.remMu.Unlock()
+		if !busy {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestWebcalPrunesRemovedUIDs(t *testing.T) {
+	var mu sync.Mutex
+	feed := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
+		"BEGIN:VEVENT\r\nUID:wc-keep\r\nDTSTART;VALUE=DATE:20261225\r\nDTEND;VALUE=DATE:20261226\r\nSUMMARY:Keep\r\nEND:VEVENT\r\n" +
+		"BEGIN:VEVENT\r\nUID:wc-drop\r\nDTSTART;VALUE=DATE:20261226\r\nDTEND;VALUE=DATE:20261227\r\nSUMMARY:Drop\r\nEND:VEVENT\r\n" +
+		"END:VCALENDAR\r\n"
+	etag := `"wc-v1"`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		w.Header().Set("ETag", etag)
+		_, _ = w.Write([]byte(feed))
+	}))
+	defer srv.Close()
+
+	store := NewStore(t.TempDir(), "", nil)
+	src, _ := store.UpsertSource(Source{ID: "wc-prune", Kind: "webcal", Name: "Prune", Visible: true, URL: srv.URL + "/feed.ics"})
+	client := NewCalDAVClient(nil, srv.Client())
+	st1 := client.SyncSource(context.Background(), store, src)
+	if st1.UpdatedCount != 2 || len(store.EventsForSource("wc-prune")) != 2 {
+		t.Fatalf("expected 2 initial webcal events, got %+v", st1)
+	}
+
+	mu.Lock()
+	etag = `"wc-v2"`
+	feed = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
+		"BEGIN:VEVENT\r\nUID:wc-keep\r\nDTSTART;VALUE=DATE:20261225\r\nDTEND;VALUE=DATE:20261226\r\nSUMMARY:Keep\r\nEND:VEVENT\r\n" +
+		"END:VCALENDAR\r\n"
+	mu.Unlock()
+	st2 := client.SyncSource(context.Background(), store, src)
+	if st2.DeletedCount != 1 || len(store.EventsForSource("wc-prune")) != 1 {
+		t.Fatalf("expected wc-drop pruned (deleted=1), got st2=%+v events=%+v", st2, store.EventsForSource("wc-prune"))
+	}
+}
+
+func TestReadOnlyEnforcementQuickAddDraftAndHolidayVisibility(t *testing.T) {
+	now := time.Date(2026, 12, 24, 14, 0, 0, 0, resolveLocation("Asia/Tokyo"))
+	svc := New(nil, Config{StateDir: t.TempDir(), NowFn: func() time.Time { return now }})
+	_, _ = svc.store.UpsertSource(Source{ID: "wc-ro", Kind: "webcal", Name: "Team Feed", Visible: true, ReadOnly: true})
+
+	// M6: Read-only sources reject UpsertEvent, DeleteEvent, ImportICSString.
+	if _, err := svc.store.UpsertEvent(Event{SourceID: "builtin-jp-holidays", Summary: "Fake", DTStartUtc: now.Unix(), DTEndUtc: now.Add(time.Hour).Unix()}, "all"); err == nil {
+		t.Fatal("expected UpsertEvent to reject read-only holiday source")
+	}
+	if _, err := svc.store.UpsertEvent(Event{SourceID: "wc-ro", Summary: "Fake", DTStartUtc: now.Unix(), DTEndUtc: now.Add(time.Hour).Unix()}, "all"); err == nil {
+		t.Fatal("expected UpsertEvent to reject read-only webcal source")
+	}
+	if _, err := svc.store.DeleteEvent("wc-ro", "u1", "", "all"); err == nil {
+		t.Fatal("expected DeleteEvent to reject read-only source")
+	}
+	sampleICS := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nDTSTART;VALUE=DATE:20261225\r\nDTEND;VALUE=DATE:20261226\r\nSUMMARY:X\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+	if _, err := svc.store.ImportICSString(sampleICS, "wc-ro"); err == nil {
+		t.Fatal("expected ImportICSString to reject read-only source")
+	}
+
+	// M6: Quick-add skips read-only #tags and leaves DirtyState empty on drafts.
+	qa := ParseQuickAdd("明日 10:00 Test #祝日", now, "Asia/Tokyo", svc.store.ListSources())
+	if qa.DraftEvent.SourceID == "builtin-jp-holidays" {
+		t.Fatalf("expected QuickAdd to skip read-only source, got %q", qa.DraftEvent.SourceID)
+	}
+	if qa.DraftEvent.DirtyState != "" {
+		t.Fatalf("expected empty DirtyState on local QuickAdd draft, got %q", qa.DraftEvent.DirtyState)
+	}
+
+	// M2: Service.IsHoliday ignores UI visibility of builtin-jp-holidays.
+	if _, err := svc.store.SetSourceVisible("builtin-jp-holidays", false); err != nil {
+		t.Fatal(err)
+	}
+	if ok, name := svc.IsHoliday("2027-01-01"); !ok || name != "元日" {
+		t.Fatalf("expected IsHoliday to ignore hidden UI flag, got (%v, %q)", ok, name)
+	}
+}
+
+func TestICSControlCharRejectionRRULEValidationAndWindowsTZ(t *testing.T) {
+	// M8: Reject CR/LF/control chars in UID, RRULE, TZID and invalid RRULEs.
+	badPayloads := []string{
+		"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:evil\\nX-INJECT:1\r\nDTSTART;VALUE=DATE:20261225\r\nDTEND;VALUE=DATE:20261226\r\nSUMMARY:X\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+		"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:bad-tz\r\nDTSTART;TZID=Asia/Tokyo\x00:20261225T100000\r\nDTEND;TZID=Asia/Tokyo:20261225T110000\r\nSUMMARY:X\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+		"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:bad-rrule\r\nDTSTART;VALUE=DATE:20261225\r\nDTEND;VALUE=DATE:20261226\r\nRRULE:FREQ=BOGUS\r\nSUMMARY:X\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+		"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:bad-count\r\nDTSTART;VALUE=DATE:20261225\r\nDTEND;VALUE=DATE:20261226\r\nRRULE:FREQ=DAILY;COUNT=-5\r\nSUMMARY:X\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+	}
+	for i, raw := range badPayloads {
+		if _, err := ParseICSEvents(raw, "local-personal"); err == nil {
+			t.Errorf("case %d: expected ParseICSEvents error for malicious/invalid ICS", i)
+		}
+	}
+
+	store := NewStore(t.TempDir(), "", nil)
+	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	for _, badEv := range []Event{
+		{SourceID: "local-personal", UID: "bad\ruid", Summary: "X", DTStartUtc: now.Unix(), DTEndUtc: now.Add(time.Hour).Unix()},
+		{SourceID: "local-personal", UID: "bad-tz", TZID: "UTC\nX", Summary: "X", DTStartUtc: now.Unix(), DTEndUtc: now.Add(time.Hour).Unix()},
+		{SourceID: "local-personal", UID: "bad-rr", RRULE: "FREQ=WEEKLY;INTERVAL=0", Summary: "X", DTStartUtc: now.Unix(), DTEndUtc: now.Add(time.Hour).Unix()},
+		{SourceID: "local-personal", UID: "bad-rr2", RRULE: "FREQ=DAILY;UNKNOWN=1", Summary: "X", DTStartUtc: now.Unix(), DTEndUtc: now.Add(time.Hour).Unix()},
+	} {
+		if _, err := store.UpsertEvent(badEv, "all"); err == nil {
+			t.Errorf("expected UpsertEvent error for %+v", badEv)
+		}
+	}
+
+	// M7: Windows -> IANA timezone fallback.
+	winCases := map[string]string{
+		"Tokyo Standard Time":   "Asia/Tokyo",
+		"Pacific Standard Time": "America/Los_Angeles",
+		"Eastern Standard Time": "America/New_York",
+		"GMT Standard Time":     "Europe/London",
+		"UTC":                   "Etc/UTC",
+	}
+	for winTZ, wantIANA := range winCases {
+		raw := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:win-tz\r\n" +
+			"DTSTART;TZID=" + winTZ + ":20261224T100000\r\n" +
+			"DTEND;TZID=" + winTZ + ":20261224T110000\r\n" +
+			"SUMMARY:WinTZ\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+		evs, err := ParseICSEvents(raw, "local-personal")
+		if err != nil || len(evs) != 1 {
+			t.Fatalf("failed parsing Windows TZ %q: evs=%d err=%v", winTZ, len(evs), err)
+		}
+		if evs[0].TZID != wantIANA {
+			t.Errorf("Windows TZ %q -> got %q, want %q", winTZ, evs[0].TZID, wantIANA)
+		}
 	}
 }

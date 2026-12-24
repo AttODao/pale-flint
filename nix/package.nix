@@ -485,6 +485,7 @@ stdenv.mkDerivation {
       -o "$out/bin/pale-flint-ctl" cmd/pale-flint-ctl/main.c
     install -m 0755 "${paleFlintd}/bin/pale-flintd" "$out/bin/pale-flintd"
     wrapProgram "$out/bin/pale-flintd" \
+      --set-default PALE_FLINT_SOUND_DIR "$out/share/pale-flint/sounds" \
       --prefix PATH : "${
         lib.makeBinPath [
           wl-clipboard
@@ -624,6 +625,106 @@ stdenv.mkDerivation {
         wf.setsampwidth(2)
         wf.setframerate(sample_rate)
         wf.writeframes(pcm)
+    PY
+
+    mkdir -p "$out/share/pale-flint/sounds"
+    "${python3}/bin/python3" - "$out/share/pale-flint/sounds" <<'PY'
+    import math
+    import os
+    import struct
+    import sys
+    import wave
+
+    out_dir = sys.argv[1]
+    sample_rate = 48000
+
+    def write_wav(filename, samples, peak_db):
+        max_raw = max((abs(v) for v in samples), default=0.0)
+        peak_amp = 32767.0 * (10.0 ** (peak_db / 20.0))
+        scale = peak_amp / max_raw if max_raw > 0.0 else 0.0
+        pcm = bytearray()
+        for val in samples:
+            s = max(-32767, min(32767, int(round(val * scale))))
+            pcm += struct.pack("<hh", s, s)
+        with wave.open(os.path.join(out_dir, filename), "wb") as wf:
+            wf.setnchannels(2)
+            wf.setsampwidth(2)
+            wf.setframerate(sample_rate)
+            wf.writeframes(pcm)
+
+    # mineral-pulse.wav: clean warm multi-pulse alarm tone (~1.5s loopable)
+    frames = int(sample_rate * 1.5)
+    pulse_samples = [0.0] * frames
+    for start_s in (0.0, 0.36, 0.72):
+        dur_s = 0.24
+        s0 = int(start_s * sample_rate)
+        n = int(dur_s * sample_rate)
+        att = int(0.015 * sample_rate)
+        rel = int(0.060 * sample_rate)
+        for j in range(n):
+            idx = s0 + j
+            if idx >= frames:
+                break
+            t = j / sample_rate
+            if j < att:
+                env = 0.5 * (1.0 - math.cos(math.pi * j / max(1, att)))
+            elif j >= n - rel:
+                env = 0.5 * (1.0 + math.cos(math.pi * (j - (n - rel)) / max(1, rel)))
+            else:
+                env = 1.0
+            env *= math.exp(-t * 2.2)
+            pulse_samples[idx] += env * (
+                0.65 * math.sin(2.0 * math.pi * 523.25 * t)
+                + 0.22 * math.sin(2.0 * math.pi * 783.99 * t)
+                + 0.13 * math.sin(2.0 * math.pi * 1046.50 * t)
+            )
+    write_wav("mineral-pulse.wav", pulse_samples, -10.0)
+
+    # mineral-chime.wav: gentle harmonic chime (~1.5s loopable)
+    chime_samples = [0.0] * frames
+    fade_out = int(0.040 * sample_rate)
+    notes = ((0.0, 523.25, 0.55), (0.18, 783.99, 0.38), (0.30, 1046.50, 0.25))
+    for i in range(frames):
+        t_abs = i / sample_rate
+        val = 0.0
+        for start_s, freq, weight in notes:
+            if t_abs >= start_s:
+                t = t_abs - start_s
+                env = (1.0 - math.exp(-t / 0.008)) * math.exp(-t / 0.36)
+                val += weight * env * (
+                    math.sin(2.0 * math.pi * freq * t)
+                    + 0.18 * math.sin(2.0 * math.pi * freq * 2.0 * t)
+                )
+        if i >= frames - fade_out:
+            val *= max(0.0, (frames - 1 - i) / max(1, fade_out - 1))
+        chime_samples[i] = val
+    write_wav("mineral-chime.wav", chime_samples, -12.0)
+
+    # timer-done.wav: crisp 3-beep timer alert (~1.2s loopable)
+    tframes = int(sample_rate * 1.2)
+    timer_samples = [0.0] * tframes
+    for start_s in (0.0, 0.22, 0.44):
+        dur_s = 0.13
+        s0 = int(start_s * sample_rate)
+        n = int(dur_s * sample_rate)
+        att = int(0.005 * sample_rate)
+        rel = int(0.015 * sample_rate)
+        for j in range(n):
+            idx = s0 + j
+            if idx >= tframes:
+                break
+            t = j / sample_rate
+            if j < att:
+                env = j / max(1, att)
+            elif j >= n - rel:
+                env = max(0.0, (n - 1 - j) / max(1, rel))
+            else:
+                env = 1.0
+            timer_samples[idx] += env * (
+                0.82 * math.sin(2.0 * math.pi * 1046.50 * t)
+                + 0.18 * math.sin(2.0 * math.pi * 2093.00 * t)
+            )
+    write_wav("timer-done.wav", timer_samples, -9.0)
     PY
 
     ${lib.concatMapStringsSep "\n" mkHelper helpers}

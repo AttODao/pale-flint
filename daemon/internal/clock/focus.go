@@ -13,6 +13,27 @@ type focusLogRequest struct {
 	SourceID string
 }
 
+func focusRemaining(f FocusState, now time.Time, bootNow time.Duration) time.Duration {
+	if f.hasDeadline {
+		rem := f.deadlineBoot - bootNow
+		if rem < 0 {
+			return 0
+		}
+		return rem
+	}
+	if f.EndsWallMs > 0 {
+		remMs := f.EndsWallMs - now.UTC().UnixMilli()
+		if remMs < 0 {
+			return 0
+		}
+		return time.Duration(remMs) * time.Millisecond
+	}
+	if f.RemainingMs > 0 {
+		return time.Duration(f.RemainingMs) * time.Millisecond
+	}
+	return 0
+}
+
 func (s *Service) ensureFocusDefaultsLocked(now time.Time) {
 	f := &s.state.Focus
 	if f.Phase == "" {
@@ -45,15 +66,11 @@ func (s *Service) ensureFocusDefaultsLocked(now time.Time) {
 	f.FocusDndActive = (f.Phase == "work" && !f.Paused && f.AutoDnd)
 }
 
-func (s *Service) snapshotFocusLocked(now time.Time) FocusState {
+func (s *Service) snapshotFocusLocked(now time.Time, bootNow time.Duration) FocusState {
 	s.ensureFocusDefaultsLocked(now)
 	cp := s.state.Focus
-	if cp.Phase != "idle" && !cp.Paused && !cp.deadlineMono.IsZero() {
-		rem := cp.deadlineMono.Sub(now)
-		if rem < 0 {
-			rem = 0
-		}
-		cp.RemainingMs = rem.Milliseconds()
+	if cp.Phase != "idle" && !cp.Paused {
+		cp.RemainingMs = focusRemaining(cp, now, bootNow).Milliseconds()
 	}
 	cp.FocusDndActive = (cp.Phase == "work" && !cp.Paused && cp.AutoDnd)
 	return cp
@@ -72,7 +89,7 @@ func (s *Service) phaseDurationLocked(phase string) time.Duration {
 	}
 }
 
-func (s *Service) startFocusPhaseLocked(phase string, now time.Time) {
+func (s *Service) startFocusPhaseLocked(phase string, now time.Time, bootNow time.Duration) {
 	f := &s.state.Focus
 	dur := s.phaseDurationLocked(phase)
 	f.Phase = phase
@@ -81,12 +98,13 @@ func (s *Service) startFocusPhaseLocked(phase string, now time.Time) {
 	f.RemainingMs = dur.Milliseconds()
 	f.PhaseStartedUtc = now.UTC().Unix()
 	f.phaseStartWall = now
-	f.deadlineMono = now.Add(dur)
+	f.deadlineBoot = bootNow + dur
+	f.hasDeadline = true
 	f.EndsWallMs = now.Add(dur).UTC().UnixMilli()
 	f.FocusDndActive = (phase == "work" && f.AutoDnd)
 }
 
-func (s *Service) controlFocusLocked(action, taskLabel string, now time.Time) (FocusState, *focusLogRequest, error) {
+func (s *Service) controlFocusLocked(action, taskLabel string, now time.Time, bootNow time.Duration) (FocusState, *focusLogRequest, error) {
 	s.ensureFocusDefaultsLocked(now)
 	f := &s.state.Focus
 	if taskLabel != "" {
@@ -97,26 +115,25 @@ func (s *Service) controlFocusLocked(action, taskLabel string, now time.Time) (F
 	switch action {
 	case "start":
 		if f.Phase == "idle" {
-			s.startFocusPhaseLocked("work", now)
+			s.startFocusPhaseLocked("work", now, bootNow)
 		} else if f.Paused {
 			f.Paused = false
 			if f.RemainingMs <= 0 {
 				f.RemainingMs = s.phaseDurationLocked(f.Phase).Milliseconds()
 			}
 			dur := time.Duration(f.RemainingMs) * time.Millisecond
-			f.deadlineMono = now.Add(dur)
+			f.deadlineBoot = bootNow + dur
+			f.hasDeadline = true
 			f.EndsWallMs = now.Add(dur).UTC().UnixMilli()
 			f.FocusDndActive = (f.Phase == "work" && f.AutoDnd)
 		}
 
 	case "pause":
 		if f.Phase != "idle" && !f.Paused {
-			rem := f.deadlineMono.Sub(now)
-			if rem < 0 {
-				rem = 0
-			}
+			rem := focusRemaining(*f, now, bootNow)
 			f.RemainingMs = rem.Milliseconds()
-			f.deadlineMono = time.Time{}
+			f.deadlineBoot = 0
+			f.hasDeadline = false
 			f.EndsWallMs = 0
 			f.Paused = true
 			f.FocusDndActive = false
@@ -124,9 +141,9 @@ func (s *Service) controlFocusLocked(action, taskLabel string, now time.Time) (F
 
 	case "skipPhase":
 		if f.Phase == "idle" {
-			s.startFocusPhaseLocked("work", now)
+			s.startFocusPhaseLocked("work", now, bootNow)
 		} else {
-			_, logReq = s.advanceFocusPhaseLocked(now, false)
+			_, logReq = s.advanceFocusPhaseLocked(now, bootNow, false)
 		}
 
 	case "stop":
@@ -137,16 +154,17 @@ func (s *Service) controlFocusLocked(action, taskLabel string, now time.Time) (F
 		f.PhaseStartedUtc = 0
 		f.EndsWallMs = 0
 		f.phaseStartWall = time.Time{}
-		f.deadlineMono = time.Time{}
+		f.deadlineBoot = 0
+		f.hasDeadline = false
 		f.FocusDndActive = false
 
 	default:
 		return *f, nil, fmt.Errorf("unknown focus action: %s", action)
 	}
-	return s.snapshotFocusLocked(now), logReq, nil
+	return s.snapshotFocusLocked(now, bootNow), logReq, nil
 }
 
-func (s *Service) advanceFocusPhaseLocked(now time.Time, completedNaturally bool) (changed bool, logReq *focusLogRequest) {
+func (s *Service) advanceFocusPhaseLocked(now time.Time, bootNow time.Duration, completedNaturally bool) (changed bool, logReq *focusLogRequest) {
 	f := &s.state.Focus
 	switch f.Phase {
 	case "work":
@@ -155,6 +173,9 @@ func (s *Service) advanceFocusPhaseLocked(now time.Time, completedNaturally bool
 			f.TodayFocusBlocks++
 			if f.AutoLog && f.WorkMin >= 5 {
 				start := f.phaseStartWall
+				if start.IsZero() && f.PhaseStartedUtc > 0 {
+					start = time.Unix(f.PhaseStartedUtc, 0)
+				}
 				if start.IsZero() {
 					start = now.Add(-time.Duration(f.WorkMin) * time.Minute)
 				}
@@ -167,20 +188,20 @@ func (s *Service) advanceFocusPhaseLocked(now time.Time, completedNaturally bool
 			}
 		}
 		if f.CycleIndex >= f.CycleTarget {
-			s.startFocusPhaseLocked("long_break", now)
+			s.startFocusPhaseLocked("long_break", now, bootNow)
 		} else {
-			s.startFocusPhaseLocked("short_break", now)
+			s.startFocusPhaseLocked("short_break", now, bootNow)
 		}
 		return true, logReq
 
 	case "short_break":
 		f.CycleIndex++
-		s.startFocusPhaseLocked("work", now)
+		s.startFocusPhaseLocked("work", now, bootNow)
 		return true, nil
 
 	case "long_break":
 		f.CycleIndex = 1
-		s.startFocusPhaseLocked("work", now)
+		s.startFocusPhaseLocked("work", now, bootNow)
 		return true, nil
 
 	default:
@@ -188,16 +209,22 @@ func (s *Service) advanceFocusPhaseLocked(now time.Time, completedNaturally bool
 	}
 }
 
-func (s *Service) checkFocusLocked(now time.Time) (changed bool, state FocusState, logReq *focusLogRequest) {
+func (s *Service) checkFocusLocked(now time.Time, bootNow time.Duration) (changed bool, state FocusState, logReq *focusLogRequest) {
 	s.ensureFocusDefaultsLocked(now)
 	f := &s.state.Focus
-	if f.Phase == "idle" || f.Paused || f.deadlineMono.IsZero() {
+	if f.Phase == "idle" || f.Paused {
 		return false, *f, nil
 	}
-	if !now.Before(f.deadlineMono) {
-		changed, logReq = s.advanceFocusPhaseLocked(now, true)
-		return changed, s.snapshotFocusLocked(now), logReq
+	due := false
+	if f.hasDeadline {
+		due = bootNow >= f.deadlineBoot
+	} else if f.EndsWallMs > 0 {
+		due = now.UTC().UnixMilli() >= f.EndsWallMs
 	}
-	f.RemainingMs = f.deadlineMono.Sub(now).Milliseconds()
+	if due {
+		changed, logReq = s.advanceFocusPhaseLocked(now, bootNow, true)
+		return changed, s.snapshotFocusLocked(now, bootNow), logReq
+	}
+	f.RemainingMs = focusRemaining(*f, now, bootNow).Milliseconds()
 	return false, *f, nil
 }

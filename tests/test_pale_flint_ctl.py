@@ -268,6 +268,96 @@ def main() -> int:
                 "args": ["ics:/tmp/invite.ics"],
             }
 
+            # M18: toggle without explicit tab/view sends empty arg so running app toggles/closes cleanly
+            rc, _, err, _ = run_ctl(ctl_bin, ["clock", "toggle"], env)
+            assert rc == 0, f"clock toggle failed: {err}"
+            assert clock_srv.received[-1] == {
+                "target": "clockcalendar",
+                "action": "toggle",
+                "args": [""],
+            }
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["calendar", "toggle"], env)
+            assert rc == 0, f"calendar toggle failed: {err}"
+            assert clock_srv.received[-1] == {
+                "target": "clockcalendar",
+                "action": "toggle",
+                "args": [""],
+            }
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["clock", "toggle", "timers"], env)
+            assert rc == 0, f"clock toggle timers failed: {err}"
+            assert clock_srv.received[-1] == {
+                "target": "clockcalendar",
+                "action": "toggle",
+                "args": ["clock/timers"],
+            }
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["calendar", "toggle", "week"], env)
+            assert rc == 0, f"calendar toggle week failed: {err}"
+            assert clock_srv.received[-1] == {
+                "target": "clockcalendar",
+                "action": "toggle",
+                "args": ["calendar/week"],
+            }
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["clock", "open"], env)
+            assert rc == 0, f"clock open default failed: {err}"
+            assert clock_srv.received[-1] == {
+                "target": "clockcalendar",
+                "action": "open",
+                "args": ["clock/alarms"],
+            }
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["calendar", "open"], env)
+            assert rc == 0, f"calendar open default failed: {err}"
+            assert clock_srv.received[-1] == {
+                "target": "clockcalendar",
+                "action": "open",
+                "args": ["calendar/month"],
+            }
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["clock", "close"], env)
+            assert rc == 0, f"clock close failed: {err}"
+            assert clock_srv.received[-1] == {
+                "target": "clockcalendar",
+                "action": "close",
+                "args": [],
+            }
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["calendar", "close"], env)
+            assert rc == 0, f"calendar close failed: {err}"
+            assert clock_srv.received[-1] == {
+                "target": "clockcalendar",
+                "action": "close",
+                "args": [],
+            }
+
+            # M19: percent-decode file:// URIs (spaces + UTF-8 Japanese chars); keep plain paths literal
+            rc, _, err, _ = run_ctl(ctl_bin, ["calendar", "open", "file:///tmp/my%20event%20%E4%BA%88%E5%AE%9A.ics"], env)
+            assert rc == 0, f"calendar open file URI failed: {err}"
+            assert clock_srv.received[-1] == {
+                "target": "clockcalendar",
+                "action": "open",
+                "args": ["ics:/tmp/my event 予定.ics"],
+            }
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["calendar", "ics", "file://localhost/tmp/test%20%E6%97%A5%E6%9C%AC%E8%AA%9E.ics"], env)
+            assert rc == 0, f"calendar ics file URI failed: {err}"
+            assert clock_srv.received[-1] == {
+                "target": "clockcalendar",
+                "action": "open",
+                "args": ["ics:/tmp/test 日本語.ics"],
+            }
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["calendar", "ics", "/tmp/literal%20name.ics"], env)
+            assert rc == 0, f"calendar ics plain path failed: {err}"
+            assert clock_srv.received[-1] == {
+                "target": "clockcalendar",
+                "action": "open",
+                "args": ["ics:/tmp/literal%20name.ics"],
+            }
+
             rc, out, err, _ = run_ctl(ctl_bin, ["clock", "timer", "start", "3m", "--label", "Tea"], env)
             assert rc == 0, f"clock timer start failed: {err}"
             assert daemon_srv.received[-1]["method"] == "clock.timer.create"
@@ -277,6 +367,11 @@ def main() -> int:
             assert rc == 0, f"clock alarm dismiss failed: {err}"
             assert daemon_srv.received[-1]["method"] == "clock.alarm.respond"
             assert daemon_srv.received[-1]["params"] == {"id": "alm_1", "action": "dismiss"}
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["clock", "alarm", "dismiss"], env)
+            assert rc == 0, f"clock alarm dismiss empty id failed: {err}"
+            assert daemon_srv.received[-1]["method"] == "clock.alarm.respond"
+            assert daemon_srv.received[-1]["params"] == {"id": "", "action": "dismiss"}
 
             rc, _, err, _ = run_ctl(ctl_bin, ["calendar", "quick-add", "Tomorrow 14:00 Sync"], env)
             assert rc == 0, f"calendar quick-add failed: {err}"

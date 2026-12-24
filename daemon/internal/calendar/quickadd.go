@@ -397,7 +397,7 @@ func ParseQuickAdd(input string, now time.Time, tzid string, sources []Source) Q
 		AllDay:      allDay,
 		Transp:      "OPAQUE",
 		VAlarms:     alarms,
-		DirtyState:  "upsert",
+		DirtyState:  "",
 		UpdatedUtc:  now.UTC().Unix(),
 	}
 
@@ -473,8 +473,11 @@ func matchSourceTag(tag string, sources []Source) (Source, bool) {
 	if low == "" {
 		return Source{}, false
 	}
-	// Exact ID or Name match first.
+	// Exact ID or Name match first (skip read-only sources).
 	for _, s := range sources {
+		if s.ReadOnly {
+			continue
+		}
 		if strings.EqualFold(s.ID, low) || strings.EqualFold(s.Name, low) {
 			return s, true
 		}
@@ -491,6 +494,9 @@ func matchSourceTag(tag string, sources []Source) (Source, bool) {
 		"祝日":       {"holiday", "builtin-jp-holidays"},
 	}
 	for _, s := range sources {
+		if s.ReadOnly {
+			continue
+		}
 		sName := strings.ToLower(s.Name)
 		sID := strings.ToLower(s.ID)
 		if strings.Contains(sName, low) || strings.Contains(sID, low) {

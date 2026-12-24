@@ -14,9 +14,80 @@ const (
 	DefaultTZID = "Asia/Tokyo"
 )
 
-// resolveLocation loads an IANA timezone with deterministic fallbacks for minimal containers.
+var windowsToIANA = map[string]string{
+	"tokyo standard time":          "Asia/Tokyo",
+	"pacific standard time":        "America/Los_Angeles",
+	"eastern standard time":        "America/New_York",
+	"gmt standard time":            "Europe/London",
+	"utc":                          "Etc/UTC",
+	"coordinated universal time":   "Etc/UTC",
+	"central standard time":        "America/Chicago",
+	"mountain standard time":       "America/Denver",
+	"korea standard time":          "Asia/Seoul",
+	"china standard time":          "Asia/Shanghai",
+	"singapore standard time":      "Asia/Singapore",
+	"taipei standard time":         "Asia/Taipei",
+	"w. europe standard time":      "Europe/Berlin",
+	"romance standard time":        "Europe/Paris",
+	"central europe standard time": "Europe/Budapest",
+	"aus eastern standard time":    "Australia/Sydney",
+	"india standard time":          "Asia/Kolkata",
+}
+
+// NormalizeTZID maps common Windows timezone names to IANA TZIDs.
+func NormalizeTZID(raw string) string {
+	tz := strings.TrimSpace(raw)
+	if tz == "" {
+		return ""
+	}
+	if iana, ok := windowsToIANA[strings.ToLower(tz)]; ok {
+		return iana
+	}
+	return tz
+}
+
+func hasControlChars(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] == 0x7f {
+			return true
+		}
+	}
+	return false
+}
+
+func stripControlChars(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+func validateEventFields(ev Event) error {
+	if hasControlChars(ev.UID) {
+		return fmt.Errorf("invalid control character in UID")
+	}
+	if hasControlChars(ev.TZID) {
+		return fmt.Errorf("invalid control character in TZID")
+	}
+	if hasControlChars(ev.RecurrenceID) {
+		return fmt.Errorf("invalid control character in RECURRENCE-ID")
+	}
+	if hasControlChars(ev.RRULE) {
+		return fmt.Errorf("invalid control character in RRULE")
+	}
+	if strings.TrimSpace(ev.RRULE) != "" {
+		if _, ok := parseRRule(ev.RRULE); !ok {
+			return fmt.Errorf("invalid RRULE: %q", ev.RRULE)
+		}
+	}
+	return nil
+}
+
+// resolveLocation loads an IANA (or mapped Windows) timezone with deterministic fallbacks for minimal containers.
 func resolveLocation(tzid string) *time.Location {
-	tz := strings.TrimSpace(tzid)
+	tz := NormalizeTZID(tzid)
 	if tz == "" || strings.EqualFold(tz, "UTC") || strings.EqualFold(tz, "Etc/UTC") || strings.EqualFold(tz, "Z") {
 		return time.UTC
 	}
@@ -32,8 +103,20 @@ func resolveLocation(tzid string) *time.Location {
 		return time.FixedZone("EST", -5*3600)
 	case "America/Los_Angeles":
 		return time.FixedZone("PST", -8*3600)
+	case "America/Chicago":
+		return time.FixedZone("CST", -6*3600)
+	case "America/Denver":
+		return time.FixedZone("MST", -7*3600)
 	case "Asia/Seoul":
 		return time.FixedZone("KST", 9*3600)
+	case "Asia/Shanghai", "Asia/Singapore", "Asia/Taipei":
+		return time.FixedZone("CST", 8*3600)
+	case "Asia/Kolkata":
+		return time.FixedZone("IST", 5*3600+1800)
+	case "Australia/Sydney":
+		return time.FixedZone("AEST", 10*3600)
+	case "Europe/Berlin", "Europe/Paris", "Europe/Budapest":
+		return time.FixedZone("CET", 1*3600)
 	default:
 		return time.UTC
 	}
@@ -191,7 +274,7 @@ func ParseICSDateTime(value string, params map[string]string) (time.Time, string
 	tzid := ""
 	valType := ""
 	if params != nil {
-		tzid = strings.TrimSpace(params["TZID"])
+		tzid = NormalizeTZID(params["TZID"])
 		valType = strings.ToUpper(strings.TrimSpace(params["VALUE"]))
 	}
 
@@ -390,8 +473,15 @@ func ParseICSEvents(raw string, sourceID string) ([]Event, error) {
 	durationSec := 0
 	hasDuration := false
 
+	var validationErr error
 	flushEvent := func() {
 		if cur.UID == "" {
+			return
+		}
+		if err := validateEventFields(cur); err != nil {
+			if validationErr == nil {
+				validationErr = err
+			}
 			return
 		}
 		if !hasDTEnd {
@@ -501,6 +591,9 @@ func ParseICSEvents(raw string, sourceID string) ([]Event, error) {
 				cur.AllDay = allDay
 			}
 		case "DTEND":
+			if hasControlChars(prop.Params["TZID"]) && validationErr == nil {
+				validationErr = fmt.Errorf("invalid control character in TZID")
+			}
 			if t, _, _, ok := ParseICSDateTime(prop.Value, prop.Params); ok {
 				cur.DTEndUtc = t.Unix()
 				hasDTEnd = true
@@ -522,6 +615,9 @@ func ParseICSEvents(raw string, sourceID string) ([]Event, error) {
 
 	if inEvent {
 		return nil, fmt.Errorf("unterminated VEVENT in ICS payload")
+	}
+	if validationErr != nil {
+		return nil, validationErr
 	}
 	return events, nil
 }
@@ -557,10 +653,13 @@ func wrapVCalendar(veventLines []string) string {
 // SerializeEvent produces a lossless RFC 5545 VCALENDAR string for ev.
 // Unknown X-* and unmanaged properties from ev.ICS are preserved verbatim.
 func SerializeEvent(ev Event) string {
-	tzid := strings.TrimSpace(ev.TZID)
+	tzid := NormalizeTZID(stripControlChars(ev.TZID))
 	if tzid == "" {
 		tzid = DefaultTZID
 	}
+	uid := stripControlChars(ev.UID)
+	recID := stripControlChars(ev.RecurrenceID)
+	rrule := stripControlChars(ev.RRULE)
 	loc := resolveLocation(tzid)
 	transp := strings.ToUpper(strings.TrimSpace(ev.Transp))
 	if transp != "TRANSPARENT" {
@@ -620,9 +719,9 @@ func SerializeEvent(ev Event) string {
 
 	var vevent []string
 	vevent = append(vevent, "BEGIN:VEVENT")
-	vevent = append(vevent, "UID:"+ev.UID)
-	if ev.RecurrenceID != "" {
-		vevent = append(vevent, formatRecurrenceIDLine(ev.RecurrenceID, tzid))
+	vevent = append(vevent, "UID:"+uid)
+	if recID != "" {
+		vevent = append(vevent, formatRecurrenceIDLine(recID, tzid))
 	}
 	stampUtc := ev.UpdatedUtc
 	if stampUtc <= 0 {
@@ -655,8 +754,8 @@ func SerializeEvent(ev Event) string {
 	if ev.Description != "" {
 		vevent = append(vevent, "DESCRIPTION:"+EscapeICSText(ev.Description))
 	}
-	if ev.RRULE != "" {
-		vevent = append(vevent, "RRULE:"+ev.RRULE)
+	if rrule != "" {
+		vevent = append(vevent, "RRULE:"+rrule)
 	}
 	if len(ev.ExDates) > 0 {
 		for _, ex := range dedupStrings(ev.ExDates) {

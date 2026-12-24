@@ -17,24 +17,32 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
+const (
+	firedKeyRetention = 48 * time.Hour
+	wallJumpThreshold = 2 * time.Second
+)
+
 // Config configures the clock daemon service.
 type Config struct {
-	StateDir     string
-	SysfsRoot    string
-	Location     *time.Location
-	Calendar     HolidayChecker
-	FocusLogger  FocusLogger
-	AcquireInhib func(who, why string) (int, error)
-	PlayAudio    PlayerFunc
-	NowFn        func() time.Time
+	StateDir        string
+	SysfsRoot       string
+	SoundDir        string
+	MaxRingDuration time.Duration
+	Location        *time.Location
+	Calendar        HolidayChecker
+	FocusLogger     FocusLogger
+	AcquireInhib    func(who, why string) (int, error)
+	PlayAudio       PlayerFunc
+	NowFn           func() time.Time
+	BootTimeFn      func() time.Duration
 }
 
 type persistedState struct {
-	ChargingWakeLockEnabled bool        `json:"chargingWakeLockEnabled"`
-	WorldCities             []WorldCity `json:"worldCities"`
-	Alarms                  []Alarm     `json:"alarms"`
-	Timers                  []Timer     `json:"timers"`
-	Focus                   FocusState  `json:"focus"`
+	ChargingWakeLockEnabled bool           `json:"chargingWakeLockEnabled"`
+	WorldCities             []WorldCity    `json:"worldCities"`
+	Alarms                  []Alarm        `json:"alarms"`
+	Timers                  []Timer        `json:"timers"`
+	Focus                   FocusState     `json:"focus"`
 	StandByActive           bool           `json:"standByActive"`
 	NightDim                bool           `json:"nightDim"`
 	NextSeq                 int64          `json:"nextSeq"`
@@ -43,30 +51,35 @@ type persistedState struct {
 
 // Service owns alarms, timers, Focus Pomodoro sessions, stopwatch, world cities, audio, and wake-lock policy.
 type Service struct {
-	srv         *server.Server
-	statePath   string
-	loc         *time.Location
-	holidays    HolidayChecker
-	focusLogger FocusLogger
-	inhibitor   *InhibitorController
-	audio       *AudioPlayer
-	nowFn       func() time.Time
+	srv             *server.Server
+	statePath       string
+	loc             *time.Location
+	holidays        HolidayChecker
+	focusLogger     FocusLogger
+	inhibitor       *InhibitorController
+	audio           *AudioPlayer
+	nowFn           func() time.Time
+	customNow       bool
+	customBootFn    func() time.Duration
+	epochWall       time.Time
+	maxRingDuration time.Duration
 
-	mu             sync.Mutex
-	state          persistedState
-	seq            int64
-	ringingAlarmID string
-	ringingLabel   string
-	firedAlarmKeys map[string]bool
-	sleepStart     time.Time
-	lastTickEmit   time.Time
+	mu                   sync.Mutex
+	state                persistedState
+	seq                  int64
+	ringingAlarmID       string
+	ringingLabel         string
+	alarmRingStart       map[string]time.Time
+	timerRingStart       map[string]time.Time
+	pendingExpiredTimers []Timer
+	firedAlarmKeys       map[string]time.Time
+	sleepStart           time.Time
+	lastStepWall         time.Time
+	lastTickEmit         time.Time
 }
 
 func defaultLocation() *time.Location {
-	if loc, err := time.LoadLocation("Asia/Tokyo"); err == nil {
-		return loc
-	}
-	return time.FixedZone("JST", 9*3600)
+	return time.Local
 }
 
 func defaultWorldCities() []WorldCity {
@@ -81,6 +94,7 @@ func defaultWorldCities() []WorldCity {
 
 // New creates a clock Service and registers all clock.* RPC handlers on srv.
 func New(srv *server.Server, cfg Config) *Service {
+	customNow := cfg.NowFn != nil
 	nowFn := cfg.NowFn
 	if nowFn == nil {
 		nowFn = time.Now
@@ -95,25 +109,50 @@ func New(srv *server.Server, cfg Config) *Service {
 			focusLogger = fl
 		}
 	}
-	s := &Service{
-		srv:            srv,
-		statePath:      filepath.Join(cfg.StateDir, "clock-calendar", "clock-state.json"),
-		loc:            loc,
-		holidays:       cfg.Calendar,
-		focusLogger:    focusLogger,
-		inhibitor:      NewInhibitorController(cfg.SysfsRoot, cfg.AcquireInhib),
-		audio:          NewAudioPlayer(cfg.PlayAudio),
-		nowFn:          nowFn,
-		firedAlarmKeys: make(map[string]bool),
+	maxRing := cfg.MaxRingDuration
+	if maxRing <= 0 {
+		maxRing = DefaultMaxRingDuration
 	}
-	s.loadStateLocked(nowFn())
+	inhib := NewInhibitorController(cfg.SysfsRoot, cfg.AcquireInhib)
+	if customNow {
+		inhib.SetNowFn(nowFn)
+	}
+	initNow := nowFn()
+	s := &Service{
+		srv:             srv,
+		statePath:       filepath.Join(cfg.StateDir, "clock-calendar", "clock-state.json"),
+		loc:             loc,
+		holidays:        cfg.Calendar,
+		focusLogger:     focusLogger,
+		inhibitor:       inhib,
+		audio:           NewAudioPlayerWithDir(cfg.SoundDir, cfg.PlayAudio),
+		nowFn:           nowFn,
+		customNow:       customNow,
+		customBootFn:    cfg.BootTimeFn,
+		epochWall:       initNow.UTC(),
+		maxRingDuration: maxRing,
+		alarmRingStart:  make(map[string]time.Time),
+		timerRingStart:  make(map[string]time.Time),
+		firedAlarmKeys:  make(map[string]time.Time),
+	}
+	s.loadStateLocked(initNow, s.bootNowFor(initNow))
 	if srv != nil {
 		s.registerRPCs()
 	}
 	return s
 }
 
-func (s *Service) loadStateLocked(now time.Time) {
+func (s *Service) bootNowFor(now time.Time) time.Duration {
+	if s.customBootFn != nil {
+		return s.customBootFn()
+	}
+	if s.customNow {
+		return now.UTC().Sub(s.epochWall)
+	}
+	return readBootTime()
+}
+
+func (s *Service) loadStateLocked(now time.Time, bootNow time.Duration) {
 	s.state = persistedState{
 		ChargingWakeLockEnabled: true,
 		WorldCities:             defaultWorldCities(),
@@ -133,6 +172,7 @@ func (s *Service) loadStateLocked(now time.Time) {
 	}
 	s.state.Stopwatch.Laps = []StopwatchLap{}
 
+	nowMs := now.UTC().UnixMilli()
 	if data, err := os.ReadFile(s.statePath); err == nil {
 		var loaded persistedState
 		if json.Unmarshal(data, &loaded) == nil {
@@ -145,19 +185,60 @@ func (s *Service) loadStateLocked(now time.Time) {
 			}
 			if loaded.Timers != nil {
 				s.state.Timers = loaded.Timers
-				// Restore running timers safely as paused if daemon restarted without monotonic anchor.
+				// Restore running timers from EndsWallMs so downtime/suspend counts accurately.
 				for i := range s.state.Timers {
-					if s.state.Timers[i].State == "running" {
-						s.state.Timers[i].State = "paused"
-						s.state.Timers[i].EndsWallMs = 0
+					t := &s.state.Timers[i]
+					switch t.State {
+					case "running":
+						if t.EndsWallMs > nowMs {
+							rem := time.Duration(t.EndsWallMs-nowMs) * time.Millisecond
+							t.RemainingMs = rem.Milliseconds()
+							t.deadlineBoot = bootNow + rem
+							t.hasDeadline = true
+						} else if t.EndsWallMs > 0 {
+							t.State = "ringing"
+							t.RemainingMs = 0
+							t.EndsWallMs = 0
+							t.deadlineBoot = 0
+							t.hasDeadline = false
+							s.timerRingStart[t.ID] = now
+							s.pendingExpiredTimers = append(s.pendingExpiredTimers, *t)
+						} else {
+							t.State = "paused"
+							t.EndsWallMs = 0
+							t.deadlineBoot = 0
+							t.hasDeadline = false
+						}
+					case "ringing":
+						s.timerRingStart[t.ID] = now
 					}
 				}
 			}
 			if loaded.Focus.WorkMin > 0 {
 				s.state.Focus = loaded.Focus
-				if s.state.Focus.Phase != "idle" {
-					s.state.Focus.Paused = true
-					s.state.Focus.EndsWallMs = 0
+				f := &s.state.Focus
+				if f.Phase != "idle" && !f.Paused {
+					if f.EndsWallMs > nowMs {
+						rem := time.Duration(f.EndsWallMs-nowMs) * time.Millisecond
+						f.RemainingMs = rem.Milliseconds()
+						f.deadlineBoot = bootNow + rem
+						f.hasDeadline = true
+						if f.PhaseStartedUtc > 0 {
+							f.phaseStartWall = time.Unix(f.PhaseStartedUtc, 0)
+						}
+					} else if f.EndsWallMs > 0 {
+						f.RemainingMs = 0
+						f.deadlineBoot = bootNow
+						f.hasDeadline = true
+						if f.PhaseStartedUtc > 0 {
+							f.phaseStartWall = time.Unix(f.PhaseStartedUtc, 0)
+						}
+					} else {
+						f.Paused = true
+						f.EndsWallMs = 0
+						f.deadlineBoot = 0
+						f.hasDeadline = false
+					}
 				}
 			}
 			s.state.StandByActive = loaded.StandByActive
@@ -179,6 +260,7 @@ func (s *Service) registerRPCs() {
 	s.srv.RegisterMethod("clock.standby.setActive", s.rpcStandBySetActive)
 
 	s.srv.RegisterMethod("clock.world.list", s.rpcWorldList)
+	s.srv.RegisterMethod("clock.world.offsets", s.rpcWorldOffsets)
 	s.srv.RegisterMethod("clock.world.upsert", s.rpcWorldUpsert)
 	s.srv.RegisterMethod("clock.world.delete", s.rpcWorldDelete)
 	s.srv.RegisterMethod("clock.world.reorder", s.rpcWorldReorder)
@@ -199,27 +281,95 @@ func (s *Service) registerRPCs() {
 	s.srv.RegisterMethod("clock.stopwatch.control", s.rpcStopwatchControl)
 }
 
+func (s *Service) startAlarmRingingLocked(a *Alarm, now time.Time) {
+	s.alarmRingStart[a.ID] = now
+	s.ringingAlarmID = a.ID
+	s.ringingLabel = a.Label
+}
+
+func (s *Service) isAlarmRingingLocked(id string) bool {
+	if id == "" {
+		return false
+	}
+	if _, ok := s.alarmRingStart[id]; ok {
+		return true
+	}
+	return s.ringingAlarmID == id
+}
+
+func (s *Service) clearAlarmRingingLocked(id string) {
+	delete(s.alarmRingStart, id)
+	if s.ringingAlarmID != id {
+		return
+	}
+	s.ringingAlarmID = ""
+	s.ringingLabel = ""
+	if len(s.alarmRingStart) == 0 {
+		return
+	}
+	ids := make([]string, 0, len(s.alarmRingStart))
+	for k := range s.alarmRingStart {
+		ids = append(ids, k)
+	}
+	sort.Strings(ids)
+	nextID := ids[0]
+	s.ringingAlarmID = nextID
+	for _, a := range s.state.Alarms {
+		if a.ID == nextID {
+			s.ringingLabel = a.Label
+			break
+		}
+	}
+}
+
+func (s *Service) pruneFiredAlarmKeysLocked(now time.Time) {
+	for k, firedAt := range s.firedAlarmKeys {
+		if now.Sub(firedAt) > firedKeyRetention {
+			delete(s.firedAlarmKeys, k)
+		}
+	}
+}
+
+func (s *Service) decoratedCitiesLocked(now time.Time) []WorldCity {
+	cities := make([]WorldCity, len(s.state.WorldCities))
+	for i, c := range s.state.WorldCities {
+		cities[i] = decorateWorldCity(c, now)
+	}
+	sort.Slice(cities, func(i, j int) bool {
+		if cities[i].SortOrder != cities[j].SortOrder {
+			return cities[i].SortOrder < cities[j].SortOrder
+		}
+		return cities[i].ID < cities[j].ID
+	})
+	return cities
+}
+
 func (s *Service) evaluateInhibitorLocked(now time.Time) bool {
 	caps := s.inhibitor.Capabilities(s.state.ChargingWakeLockEnabled)
 	alarmWithin14h := false
-	if next := pickNextAlarmSummary(s.state.Alarms, s.ringingAlarmID, now, s.loc, s.holidays); next != nil {
+	if next := pickNextAlarmSummary(s.state.Alarms, s.ringingAlarmID, s.alarmRingStart, now, s.loc, s.holidays); next != nil {
 		delta := time.Unix(next.NextOccurrenceUtc, 0).Sub(now)
 		if delta >= 0 && delta <= WakeLockHorizon {
 			alarmWithin14h = true
 		}
 	}
-	wantHold := s.state.ChargingWakeLockEnabled && caps.OnExternalPower && (alarmWithin14h || s.state.StandByActive)
+	hasRunningTimer := s.hasRunningTimerLocked()
+	wantHold := s.state.ChargingWakeLockEnabled && caps.OnExternalPower && (alarmWithin14h || s.state.StandByActive || hasRunningTimer)
 	return s.inhibitor.Sync(wantHold)
 }
 
-func (s *Service) buildStatusLocked(now time.Time) StatusSnapshot {
+func (s *Service) buildStatusLocked(now time.Time, bootNow time.Duration) StatusSnapshot {
 	caps := s.inhibitor.Capabilities(s.state.ChargingWakeLockEnabled)
-	focus := s.snapshotFocusLocked(now)
-	sw := s.snapshotStopwatchLocked(now)
-	timers := s.snapshotTimersLocked(now)
-	next := pickNextAlarmSummary(s.state.Alarms, s.ringingAlarmID, now, s.loc, s.holidays)
+	focus := s.snapshotFocusLocked(now, bootNow)
+	sw := s.snapshotStopwatchLocked(bootNow)
+	timers := s.snapshotTimersLocked(now, bootNow)
+	next := pickNextAlarmSummary(s.state.Alarms, s.ringingAlarmID, s.alarmRingStart, now, s.loc, s.holidays)
+	_, localOffSec := now.In(s.loc).Zone()
 	return StatusSnapshot{
 		Capabilities:      caps,
+		LocalTz:           s.loc.String(),
+		LocalOffsetMin:    localOffSec / 60,
+		WorldCities:       s.decoratedCitiesLocked(now),
 		NextAlarm:         next,
 		RingingAlarmID:    s.ringingAlarmID,
 		RingingAlarmLabel: s.ringingLabel,
@@ -237,13 +387,14 @@ func (s *Service) publishStatus(now time.Time) {
 	if s.srv == nil {
 		return
 	}
+	bootNow := s.bootNowFor(now)
 	s.mu.Lock()
-	snap := s.buildStatusLocked(now)
+	snap := s.buildStatusLocked(now, bootNow)
 	s.mu.Unlock()
 	s.srv.Publish("clock.statusChanged", snap, true)
 }
 
-func (s *Service) emitTickIfNeeded(now time.Time) {
+func (s *Service) emitTickIfNeeded(now time.Time, bootNow time.Duration) {
 	if s.srv == nil {
 		return
 	}
@@ -261,9 +412,9 @@ func (s *Service) emitTickIfNeeded(now time.Time) {
 		s.mu.Unlock()
 		return
 	}
-	timers := s.snapshotTimersLocked(now)
-	focus := s.snapshotFocusLocked(now)
-	sw := s.snapshotStopwatchLocked(now)
+	timers := s.snapshotTimersLocked(now, bootNow)
+	focus := s.snapshotFocusLocked(now, bootNow)
+	sw := s.snapshotStopwatchLocked(bootNow)
 	s.lastTickEmit = now
 	s.mu.Unlock()
 
@@ -290,22 +441,19 @@ func (s *Service) emitTickIfNeeded(now time.Time) {
 	}, false)
 }
 
-// Run supervises monotonic timers, alarms, Focus transitions, inhibitor release, and PrepareForSleep signals.
+// Run supervises timers, alarms, Focus transitions, inhibitor release, and PrepareForSleep signals.
 func (s *Service) Run(ctx context.Context) {
 	defer s.audio.Stop()
 	defer s.inhibitor.Close()
 
-	// Initial power/inhibitor sync and status broadcast.
+	// Initial power/inhibitor sync, overdue restore dispatch, and status broadcast.
 	now := s.nowFn()
-	s.mu.Lock()
-	s.evaluateInhibitorLocked(now)
-	s.mu.Unlock()
-	s.publishStatus(now)
+	s.Step(now)
 
 	// Listen for systemd-logind PrepareForSleep signals in a helper goroutine.
 	go s.watchPrepareForSleep(ctx)
 
-	// 250ms cadence ensures charging wake-lock release stays well under the 500ms budget while
+	// 250ms cadence ensures charging wake-lock release stays responsive while
 	// clock.tick stays strictly gated to <= 1Hz only when active or subscribed.
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
@@ -352,62 +500,48 @@ func (s *Service) watchPrepareForSleep(ctx context.Context) {
 	}
 }
 
-// Step advances timers, focus, alarms, and charging wake-lock state at instant now.
-// Exposed for deterministic unit testing.
-func (s *Service) Step(now time.Time) {
-	var expiredTimers []Timer
-	var triggeredAlarms []Alarm
-	var focusChanged bool
-	var focusSnap FocusState
-	var logReq *focusLogRequest
-	inhibitorChanged := false
-	statusDirty := false
+type missedAlarmEvent struct {
+	ID           string
+	Label        string
+	ScheduledUtc int64
+	Reason       string
+}
 
-	s.mu.Lock()
-	prevInhib := s.inhibitor.Capabilities(s.state.ChargingWakeLockEnabled).SleepInhibitorActive
-	curInhib := s.evaluateInhibitorLocked(now)
-	if prevInhib != curInhib {
-		inhibitorChanged = true
-		statusDirty = true
+type firedAlarmEvent struct {
+	Alarm   Alarm
+	Delayed bool
+}
+
+func (s *Service) emitEffects(expiredTimers []Timer, triggeredAlarms []firedAlarmEvent, missedAlarms []missedAlarmEvent, timedOutTimers []string, focusChanged bool, focusSnap FocusState, logReq *focusLogRequest, statusDirty bool, now time.Time) {
+	for _, id := range timedOutTimers {
+		s.audio.StopStream("timer:" + id)
 	}
-
-	if clearPassedSkipOnce(s.state.Alarms, now, s.loc) {
-		_ = s.saveStateLocked()
-		statusDirty = true
-	}
-
-	expiredTimers = s.checkTimersLocked(now)
-	if len(expiredTimers) > 0 {
-		statusDirty = true
-	}
-
-	focusChanged, focusSnap, logReq = s.checkFocusLocked(now)
-	if focusChanged {
-		_ = s.saveStateLocked()
-		statusDirty = true
-	}
-
-	triggeredAlarms = s.checkDueAlarmsLocked(now)
-	if len(triggeredAlarms) > 0 {
-		statusDirty = true
-	}
-	s.mu.Unlock()
-
-	if len(expiredTimers) > 0 {
-		s.audio.Start("timer-done", 0)
-		for _, t := range expiredTimers {
-			if s.srv != nil {
-				s.srv.Publish("clock.timerExpired", map[string]any{
-					"id":         t.ID,
-					"label":      t.Label,
-					"durationMs": t.DurationMs,
-				}, false)
-			}
+	for _, m := range missedAlarms {
+		if m.Reason == "timeout" {
+			s.audio.StopStream("alarm:" + m.ID)
+		}
+		if s.srv != nil {
+			s.srv.Publish("clock.alarmMissed", map[string]any{
+				"id":           m.ID,
+				"label":        m.Label,
+				"scheduledUtc": m.ScheduledUtc,
+				"reason":       m.Reason,
+			}, false)
 		}
 	}
-
-	for _, a := range triggeredAlarms {
-		s.audio.Start(a.SoundID, a.FadeSec)
+	for _, t := range expiredTimers {
+		s.audio.StartStream("timer:"+t.ID, "timer-done", 0)
+		if s.srv != nil {
+			s.srv.Publish("clock.timerExpired", map[string]any{
+				"id":         t.ID,
+				"label":      t.Label,
+				"durationMs": t.DurationMs,
+			}, false)
+		}
+	}
+	for _, fa := range triggeredAlarms {
+		a := fa.Alarm
+		s.audio.StartStream("alarm:"+a.ID, a.SoundID, a.FadeSec)
 		if s.srv != nil {
 			s.srv.Publish("clock.alarmRinging", map[string]any{
 				"id":      a.ID,
@@ -415,11 +549,10 @@ func (s *Service) Step(now time.Time) {
 				"hour":    a.Hour,
 				"minute":  a.Minute,
 				"fadeSec": a.FadeSec,
-				"delayed": false,
+				"delayed": fa.Delayed,
 			}, false)
 		}
 	}
-
 	if focusChanged {
 		if logReq != nil && s.focusLogger != nil {
 			_ = s.focusLogger.LogFocusBlock(logReq.Summary, logReq.Start, logReq.End, logReq.SourceID)
@@ -428,11 +561,122 @@ func (s *Service) Step(now time.Time) {
 			s.srv.Publish("clock.focusPhaseChanged", focusSnap, true)
 		}
 	}
-
-	if statusDirty || inhibitorChanged {
+	if statusDirty {
 		s.publishStatus(now)
 	}
-	s.emitTickIfNeeded(now)
+}
+
+// Step advances timers, focus, alarms, ringing timeouts, and charging wake-lock state at instant now.
+// Detects wall-clock jumps > 2s as suspend/resume reconciliation.
+func (s *Service) Step(now time.Time) {
+	bootNow := s.bootNowFor(now)
+
+	var expiredTimers []Timer
+	var triggeredAlarms []firedAlarmEvent
+	var missedAlarms []missedAlarmEvent
+	var timedOutTimers []string
+	var focusChanged bool
+	var focusSnap FocusState
+	var logReq *focusLogRequest
+	statusDirty := false
+
+	s.mu.Lock()
+	if len(s.pendingExpiredTimers) > 0 {
+		expiredTimers = append(expiredTimers, s.pendingExpiredTimers...)
+		s.pendingExpiredTimers = nil
+		_ = s.saveStateLocked()
+		statusDirty = true
+	}
+
+	// Detect wall-clock jump (> 2s gap) as resume reconciliation.
+	if !s.lastStepWall.IsZero() && now.Sub(s.lastStepWall) > wallJumpThreshold {
+		jumpFired, jumpMissed := s.reconcileAlarmsRangeLocked(s.lastStepWall, now, false)
+		triggeredAlarms = append(triggeredAlarms, jumpFired...)
+		missedAlarms = append(missedAlarms, jumpMissed...)
+		if len(jumpFired) > 0 || len(jumpMissed) > 0 {
+			statusDirty = true
+		}
+	}
+	s.lastStepWall = now
+
+	if clearPassedSkipOnce(s.state.Alarms, now, s.loc) {
+		_ = s.saveStateLocked()
+		statusDirty = true
+	}
+
+	stepExpired := s.checkTimersLocked(now, bootNow)
+	if len(stepExpired) > 0 {
+		expiredTimers = append(expiredTimers, stepExpired...)
+		_ = s.saveStateLocked()
+		statusDirty = true
+	}
+
+	focusChanged, focusSnap, logReq = s.checkFocusLocked(now, bootNow)
+	if focusChanged {
+		_ = s.saveStateLocked()
+		statusDirty = true
+	}
+
+	dueAlarms := s.checkDueAlarmsLocked(now)
+	for _, a := range dueAlarms {
+		triggeredAlarms = append(triggeredAlarms, firedAlarmEvent{Alarm: a, Delayed: false})
+	}
+	if len(dueAlarms) > 0 {
+		statusDirty = true
+	}
+
+	// Auto-stop unbounded ringing alarms and timers after maxRingDuration (default 10m).
+	timedOutAlarms := s.checkAlarmTimeoutsLocked(now)
+	if len(timedOutAlarms) > 0 {
+		missedAlarms = append(missedAlarms, timedOutAlarms...)
+		_ = s.saveStateLocked()
+		statusDirty = true
+	}
+	timedOutTimers = s.checkTimerTimeoutsLocked(now)
+	if len(timedOutTimers) > 0 {
+		_ = s.saveStateLocked()
+		statusDirty = true
+	}
+
+	s.pruneFiredAlarmKeysLocked(now)
+
+	prevInhib := s.inhibitor.Capabilities(s.state.ChargingWakeLockEnabled).SleepInhibitorActive
+	curInhib := s.evaluateInhibitorLocked(now)
+	if prevInhib != curInhib {
+		statusDirty = true
+	}
+	s.mu.Unlock()
+
+	s.emitEffects(expiredTimers, triggeredAlarms, missedAlarms, timedOutTimers, focusChanged, focusSnap, logReq, statusDirty, now)
+	s.emitTickIfNeeded(now, bootNow)
+}
+
+func (s *Service) checkAlarmTimeoutsLocked(now time.Time) []missedAlarmEvent {
+	var timedOut []missedAlarmEvent
+	for id, started := range s.alarmRingStart {
+		if now.Sub(started) < s.maxRingDuration {
+			continue
+		}
+		label := ""
+		for i := range s.state.Alarms {
+			if s.state.Alarms[i].ID == id {
+				label = s.state.Alarms[i].Label
+				if s.state.Alarms[i].DaysBitmask == 0 {
+					s.state.Alarms[i].Enabled = false
+					s.state.Alarms[i].SnoozedUntilUtc = 0
+				}
+				break
+			}
+		}
+		s.clearAlarmRingingLocked(id)
+		timedOut = append(timedOut, missedAlarmEvent{
+			ID:           id,
+			Label:        label,
+			ScheduledUtc: started.UTC().Unix(),
+			Reason:       "timeout",
+		})
+	}
+	return timedOut
 }
 
 func (s *Service) checkDueAlarmsLocked(now time.Time) []Alarm {
@@ -443,20 +687,23 @@ func (s *Service) checkDueAlarmsLocked(now time.Time) []Alarm {
 
 	for i := range s.state.Alarms {
 		a := &s.state.Alarms[i]
-		if !a.Enabled {
-			continue
-		}
-		// Snooze firing check.
-		if a.SnoozedUntilUtc > 0 && nowUtc >= a.SnoozedUntilUtc {
-			snzKey := fmt.Sprintf("snooze|%s|%d", a.ID, a.SnoozedUntilUtc)
-			if !s.firedAlarmKeys[snzKey] {
-				s.firedAlarmKeys[snzKey] = true
-				a.SnoozedUntilUtc = 0
-				s.ringingAlarmID = a.ID
-				s.ringingLabel = a.Label
-				fired = append(fired, *a)
-				_ = s.saveStateLocked()
+
+		// Check snooze BEFORE Enabled gate so snoozed one-time/disabled alarms still fire.
+		if a.SnoozedUntilUtc > 0 {
+			if nowUtc >= a.SnoozedUntilUtc {
+				snzKey := fmt.Sprintf("snooze|%s|%d", a.ID, a.SnoozedUntilUtc)
+				if _, seen := s.firedAlarmKeys[snzKey]; !seen {
+					s.firedAlarmKeys[snzKey] = now
+					a.SnoozedUntilUtc = 0
+					s.startAlarmRingingLocked(a, now)
+					fired = append(fired, *a)
+					_ = s.saveStateLocked()
+				}
+				continue
 			}
+		}
+
+		if !a.Enabled {
 			continue
 		}
 		// Regular wall-clock firing check.
@@ -469,82 +716,73 @@ func (s *Service) checkDueAlarmsLocked(now time.Time) []Alarm {
 		if a.SkipOnceDate == todayKey {
 			continue
 		}
-		if a.SkipJpHolidays && s.holidays != nil {
-			if isHol, _ := s.holidays.IsHoliday(todayKey); isHol {
+		if a.SkipJpHolidays {
+			if isHol, _ := checkJPHoliday(s.holidays, now); isHol {
 				continue
 			}
 		}
 		fireKey := fmt.Sprintf("alm|%s|%s|%02d:%02d", a.ID, todayKey, a.Hour, a.Minute)
-		if s.firedAlarmKeys[fireKey] {
+		if _, seen := s.firedAlarmKeys[fireKey]; seen {
 			continue
 		}
-		s.firedAlarmKeys[fireKey] = true
-		if a.DaysBitmask == 0 {
-			a.Enabled = false
-		}
-		s.ringingAlarmID = a.ID
-		s.ringingLabel = a.Label
+		s.firedAlarmKeys[fireKey] = now
+		// Do NOT disable one-time alarms when they start ringing; only on dismiss/timeout/missed.
+		s.startAlarmRingingLocked(a, now)
 		fired = append(fired, *a)
 		_ = s.saveStateLocked()
 	}
 	return fired
 }
 
-// HandlePrepareForSleep reconciles alarms across s2idle suspend/resume.
-// Alarms missed by <= 15m ring immediately (delayed=true); alarms missed by > 15m emit clock.alarmMissed.
-func (s *Service) HandlePrepareForSleep(sleeping bool, now time.Time) {
-	if sleeping {
-		s.mu.Lock()
-		s.sleepStart = now
-		s.mu.Unlock()
-		return
-	}
-
-	type missedEvent struct {
-		ID           string
-		Label        string
-		ScheduledUtc int64
-	}
-	var delayed []Alarm
-	var missed []missedEvent
-
-	s.mu.Lock()
-	sleepFrom := s.sleepStart
-	s.sleepStart = time.Time{}
-	if sleepFrom.IsZero() || !now.After(sleepFrom) {
-		s.evaluateInhibitorLocked(now)
-		s.mu.Unlock()
-		s.publishStatus(now)
-		return
+func (s *Service) reconcileAlarmsRangeLocked(from, now time.Time, forceDelayed bool) ([]firedAlarmEvent, []missedAlarmEvent) {
+	var delayed []firedAlarmEvent
+	var missed []missedAlarmEvent
+	if !now.After(from) {
+		return delayed, missed
 	}
 
 	nowL := now.In(s.loc)
+	fromL := from.In(s.loc)
+	dayStart := time.Date(fromL.Year(), fromL.Month(), fromL.Day(), 0, 0, 0, 0, s.loc)
+	dayEnd := time.Date(nowL.Year(), nowL.Month(), nowL.Day(), 0, 0, 0, 0, s.loc)
+
 	for i := range s.state.Alarms {
 		a := &s.state.Alarms[i]
-		if !a.Enabled {
-			continue
-		}
-		// Check snooze deadline passed during suspend.
+
+		// Check snoozed deadline BEFORE Enabled gate, applying the 15m grace window to snoozes too.
 		if a.SnoozedUntilUtc > 0 {
 			snzTime := time.Unix(a.SnoozedUntilUtc, 0)
-			if !snzTime.Before(sleepFrom) && !snzTime.After(now) {
-				delay := now.Sub(snzTime)
-				a.SnoozedUntilUtc = 0
-				if delay <= AlarmGraceWindow {
-					s.ringingAlarmID = a.ID
-					s.ringingLabel = a.Label
-					delayed = append(delayed, *a)
-				} else {
-					missed = append(missed, missedEvent{ID: a.ID, Label: a.Label, ScheduledUtc: snzTime.UTC().Unix()})
+			if !snzTime.After(now) {
+				snzKey := fmt.Sprintf("snooze|%s|%d", a.ID, a.SnoozedUntilUtc)
+				if _, seen := s.firedAlarmKeys[snzKey]; !seen {
+					s.firedAlarmKeys[snzKey] = now
+					delay := now.Sub(snzTime)
+					a.SnoozedUntilUtc = 0
+					if delay <= AlarmGraceWindow {
+						s.startAlarmRingingLocked(a, now)
+						isDelayed := forceDelayed || delay >= time.Minute
+						delayed = append(delayed, firedAlarmEvent{Alarm: *a, Delayed: isDelayed})
+					} else {
+						if a.DaysBitmask == 0 {
+							a.Enabled = false
+						}
+						missed = append(missed, missedAlarmEvent{
+							ID:           a.ID,
+							Label:        a.Label,
+							ScheduledUtc: snzTime.UTC().Unix(),
+							Reason:       "suspend",
+						})
+					}
+					_ = s.saveStateLocked()
 				}
-				_ = s.saveStateLocked()
 				continue
 			}
 		}
 
-		// Inspect each calendar day intersecting [sleepFrom, now].
-		dayStart := time.Date(sleepFrom.In(s.loc).Year(), sleepFrom.In(s.loc).Month(), sleepFrom.In(s.loc).Day(), 0, 0, 0, 0, s.loc)
-		dayEnd := time.Date(nowL.Year(), nowL.Month(), nowL.Day(), 0, 0, 0, 0, s.loc)
+		if !a.Enabled {
+			continue
+		}
+
 		var latestMissed time.Time
 		for d := dayStart; !d.After(dayEnd); d = d.AddDate(0, 0, 1) {
 			if a.DaysBitmask != 0 && (a.DaysBitmask&(1<<uint(d.Weekday()))) == 0 {
@@ -554,13 +792,13 @@ func (s *Service) HandlePrepareForSleep(sleeping bool, now time.Time) {
 			if a.SkipOnceDate == dateKey {
 				continue
 			}
-			if a.SkipJpHolidays && s.holidays != nil {
-				if isHol, _ := s.holidays.IsHoliday(dateKey); isHol {
+			sched := time.Date(d.Year(), d.Month(), d.Day(), a.Hour, a.Minute, 0, 0, s.loc)
+			if a.SkipJpHolidays {
+				if isHol, _ := checkJPHoliday(s.holidays, sched); isHol {
 					continue
 				}
 			}
-			sched := time.Date(d.Year(), d.Month(), d.Day(), a.Hour, a.Minute, 0, 0, s.loc)
-			if !sched.Before(sleepFrom) && !sched.After(now) {
+			if !sched.Before(from) && !sched.After(now) {
 				latestMissed = sched
 			}
 		}
@@ -568,61 +806,82 @@ func (s *Service) HandlePrepareForSleep(sleeping bool, now time.Time) {
 			continue
 		}
 		fireKey := fmt.Sprintf("alm|%s|%s|%02d:%02d", a.ID, latestMissed.Format("2006-01-02"), a.Hour, a.Minute)
-		if s.firedAlarmKeys[fireKey] {
+		if _, seen := s.firedAlarmKeys[fireKey]; seen {
 			continue
 		}
-		s.firedAlarmKeys[fireKey] = true
+		s.firedAlarmKeys[fireKey] = now
 		delay := now.Sub(latestMissed)
-		if a.DaysBitmask == 0 {
-			a.Enabled = false
-		}
 		if delay <= AlarmGraceWindow {
-			s.ringingAlarmID = a.ID
-			s.ringingLabel = a.Label
-			delayed = append(delayed, *a)
+			s.startAlarmRingingLocked(a, now)
+			isDelayed := forceDelayed || delay >= time.Minute
+			delayed = append(delayed, firedAlarmEvent{Alarm: *a, Delayed: isDelayed})
 		} else {
-			missed = append(missed, missedEvent{ID: a.ID, Label: a.Label, ScheduledUtc: latestMissed.UTC().Unix()})
+			if a.DaysBitmask == 0 {
+				a.Enabled = false
+			}
+			missed = append(missed, missedAlarmEvent{
+				ID:           a.ID,
+				Label:        a.Label,
+				ScheduledUtc: latestMissed.UTC().Unix(),
+				Reason:       "suspend",
+			})
 		}
 		_ = s.saveStateLocked()
 	}
+	return delayed, missed
+}
 
+// HandlePrepareForSleep reconciles timers, focus, and alarms (including snoozed alarms) across suspend/resume.
+// Alarms/snoozes missed by <= 15m ring immediately (delayed=true); > 15m emit clock.alarmMissed.
+func (s *Service) HandlePrepareForSleep(sleeping bool, now time.Time) {
+	if sleeping {
+		s.mu.Lock()
+		s.sleepStart = now
+		s.mu.Unlock()
+		return
+	}
+
+	bootNow := s.bootNowFor(now)
+	var expiredTimers []Timer
+	var delayed []firedAlarmEvent
+	var missed []missedAlarmEvent
+	var focusChanged bool
+	var focusSnap FocusState
+	var logReq *focusLogRequest
+
+	s.mu.Lock()
+	sleepFrom := s.sleepStart
+	s.sleepStart = time.Time{}
+
+	expiredTimers = s.checkTimersLocked(now, bootNow)
+	if len(expiredTimers) > 0 {
+		_ = s.saveStateLocked()
+	}
+	focusChanged, focusSnap, logReq = s.checkFocusLocked(now, bootNow)
+	if focusChanged {
+		_ = s.saveStateLocked()
+	}
+
+	if !sleepFrom.IsZero() && now.After(sleepFrom) {
+		delayed, missed = s.reconcileAlarmsRangeLocked(sleepFrom, now, true)
+	}
+	s.lastStepWall = now
 	clearPassedSkipOnce(s.state.Alarms, now, s.loc)
+	s.pruneFiredAlarmKeysLocked(now)
 	s.evaluateInhibitorLocked(now)
 	s.mu.Unlock()
 
-	for _, a := range delayed {
-		s.audio.Start(a.SoundID, a.FadeSec)
-		if s.srv != nil {
-			s.srv.Publish("clock.alarmRinging", map[string]any{
-				"id":      a.ID,
-				"label":   a.Label,
-				"hour":    a.Hour,
-				"minute":  a.Minute,
-				"fadeSec": a.FadeSec,
-				"delayed": true,
-			}, false)
-		}
-	}
-	for _, m := range missed {
-		if s.srv != nil {
-			s.srv.Publish("clock.alarmMissed", map[string]any{
-				"id":           m.ID,
-				"label":        m.Label,
-				"scheduledUtc": m.ScheduledUtc,
-				"reason":       "suspend",
-			}, false)
-		}
-	}
-	s.publishStatus(now)
+	s.emitEffects(expiredTimers, delayed, missed, nil, focusChanged, focusSnap, logReq, true, now)
 }
 
 // ==================== RPC Handlers ====================
 
 func (s *Service) rpcGetStatus(_ context.Context, _ uint64, _ json.RawMessage) (any, error) {
 	now := s.nowFn()
+	bootNow := s.bootNowFor(now)
 	s.mu.Lock()
 	s.evaluateInhibitorLocked(now)
-	snap := s.buildStatusLocked(now)
+	snap := s.buildStatusLocked(now, bootNow)
 	s.mu.Unlock()
 	return snap, nil
 }
@@ -635,6 +894,7 @@ func (s *Service) rpcSetChargingWakeLock(_ context.Context, _ uint64, params jso
 		return nil, fmt.Errorf("invalid clock.setChargingWakeLock params: %w", err)
 	}
 	now := s.nowFn()
+	bootNow := s.bootNowFor(now)
 	s.mu.Lock()
 	s.state.ChargingWakeLockEnabled = p.Enabled
 	s.evaluateInhibitorLocked(now)
@@ -642,7 +902,7 @@ func (s *Service) rpcSetChargingWakeLock(_ context.Context, _ uint64, params jso
 		s.mu.Unlock()
 		return nil, err
 	}
-	snap := s.buildStatusLocked(now)
+	snap := s.buildStatusLocked(now, bootNow)
 	s.mu.Unlock()
 	s.publishStatus(now)
 	return snap, nil
@@ -657,6 +917,7 @@ func (s *Service) rpcStandBySetActive(_ context.Context, _ uint64, params json.R
 		return nil, fmt.Errorf("invalid clock.standby.setActive params: %w", err)
 	}
 	now := s.nowFn()
+	bootNow := s.bootNowFor(now)
 	s.mu.Lock()
 	s.state.StandByActive = p.Active
 	if p.NightDim != nil {
@@ -667,24 +928,42 @@ func (s *Service) rpcStandBySetActive(_ context.Context, _ uint64, params json.R
 		s.mu.Unlock()
 		return nil, err
 	}
-	snap := s.buildStatusLocked(now)
+	snap := s.buildStatusLocked(now, bootNow)
 	s.mu.Unlock()
 	s.publishStatus(now)
 	return snap, nil
 }
 
 func (s *Service) rpcWorldList(_ context.Context, _ uint64, _ json.RawMessage) (any, error) {
+	now := s.nowFn()
 	s.mu.Lock()
-	cities := make([]WorldCity, len(s.state.WorldCities))
-	copy(cities, s.state.WorldCities)
+	cities := s.decoratedCitiesLocked(now)
 	s.mu.Unlock()
-	sort.Slice(cities, func(i, j int) bool {
-		if cities[i].SortOrder != cities[j].SortOrder {
-			return cities[i].SortOrder < cities[j].SortOrder
-		}
-		return cities[i].ID < cities[j].ID
-	})
 	return map[string]any{"cities": cities}, nil
+}
+
+func (s *Service) rpcWorldOffsets(_ context.Context, _ uint64, params json.RawMessage) (any, error) {
+	var p struct {
+		UtcMs int64 `json:"utcMs"`
+	}
+	if len(params) > 0 {
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, fmt.Errorf("invalid clock.world.offsets params: %w", err)
+		}
+	}
+	at := s.nowFn()
+	if p.UtcMs > 0 {
+		at = time.UnixMilli(p.UtcMs)
+	}
+	s.mu.Lock()
+	cities := s.decoratedCitiesLocked(at)
+	s.mu.Unlock()
+	_, localOffSec := at.In(s.loc).Zone()
+	return map[string]any{
+		"localTz":        s.loc.String(),
+		"localOffsetMin": localOffSec / 60,
+		"cities":         cities,
+	}, nil
 }
 
 func (s *Service) rpcWorldUpsert(_ context.Context, _ uint64, params json.RawMessage) (any, error) {
@@ -695,6 +974,12 @@ func (s *Service) rpcWorldUpsert(_ context.Context, _ uint64, params json.RawMes
 	if strings.TrimSpace(city.TZID) == "" {
 		return nil, fmt.Errorf("tzid is required")
 	}
+	// Do not persist computed offset fields.
+	city.OffsetMin = 0
+	city.TzAbbr = ""
+	city.IsDst = false
+
+	now := s.nowFn()
 	s.mu.Lock()
 	if strings.TrimSpace(city.ID) == "" {
 		s.seq++
@@ -716,10 +1001,10 @@ func (s *Service) rpcWorldUpsert(_ context.Context, _ uint64, params json.RawMes
 		s.mu.Unlock()
 		return nil, err
 	}
-	cities := make([]WorldCity, len(s.state.WorldCities))
-	copy(cities, s.state.WorldCities)
+	cities := s.decoratedCitiesLocked(now)
+	decorated := decorateWorldCity(city, now)
 	s.mu.Unlock()
-	return map[string]any{"city": city, "cities": cities}, nil
+	return map[string]any{"city": decorated, "cities": cities}, nil
 }
 
 func (s *Service) rpcWorldDelete(_ context.Context, _ uint64, params json.RawMessage) (any, error) {
@@ -729,6 +1014,7 @@ func (s *Service) rpcWorldDelete(_ context.Context, _ uint64, params json.RawMes
 	if err := json.Unmarshal(params, &p); err != nil {
 		return nil, fmt.Errorf("invalid clock.world.delete params: %w", err)
 	}
+	now := s.nowFn()
 	s.mu.Lock()
 	deleted := false
 	next := make([]WorldCity, 0, len(s.state.WorldCities))
@@ -744,8 +1030,9 @@ func (s *Service) rpcWorldDelete(_ context.Context, _ uint64, params json.RawMes
 	if deleted {
 		_ = s.saveStateLocked()
 	}
+	cities := s.decoratedCitiesLocked(now)
 	s.mu.Unlock()
-	return map[string]any{"deleted": deleted, "cities": next}, nil
+	return map[string]any{"deleted": deleted, "cities": cities}, nil
 }
 
 func (s *Service) rpcWorldReorder(_ context.Context, _ uint64, params json.RawMessage) (any, error) {
@@ -755,6 +1042,7 @@ func (s *Service) rpcWorldReorder(_ context.Context, _ uint64, params json.RawMe
 	if err := json.Unmarshal(params, &p); err != nil {
 		return nil, fmt.Errorf("invalid clock.world.reorder params: %w", err)
 	}
+	now := s.nowFn()
 	s.mu.Lock()
 	byID := make(map[string]WorldCity, len(s.state.WorldCities))
 	for _, c := range s.state.WorldCities {
@@ -777,8 +1065,9 @@ func (s *Service) rpcWorldReorder(_ context.Context, _ uint64, params json.RawMe
 	}
 	s.state.WorldCities = next
 	_ = s.saveStateLocked()
+	cities := s.decoratedCitiesLocked(now)
 	s.mu.Unlock()
-	return map[string]any{"cities": next}, nil
+	return map[string]any{"cities": cities}, nil
 }
 
 func (s *Service) rpcAlarmList(_ context.Context, _ uint64, _ json.RawMessage) (any, error) {
@@ -786,7 +1075,7 @@ func (s *Service) rpcAlarmList(_ context.Context, _ uint64, _ json.RawMessage) (
 	s.mu.Lock()
 	alarms := make([]Alarm, len(s.state.Alarms))
 	for i, a := range s.state.Alarms {
-		alarms[i] = decorateAlarm(a, s.ringingAlarmID, now, s.loc, s.holidays)
+		alarms[i] = decorateAlarm(a, s.isAlarmRingingLocked(a.ID), now, s.loc, s.holidays)
 	}
 	s.mu.Unlock()
 	sort.Slice(alarms, func(i, j int) bool {
@@ -820,6 +1109,7 @@ func (s *Service) rpcAlarmUpsert(_ context.Context, _ uint64, params json.RawMes
 	}
 	now := s.nowFn()
 	a.UpdatedUtc = now.UTC().Unix()
+	stopAudio := false
 
 	s.mu.Lock()
 	if strings.TrimSpace(a.ID) == "" {
@@ -837,13 +1127,25 @@ func (s *Service) rpcAlarmUpsert(_ context.Context, _ uint64, params json.RawMes
 	if !found {
 		s.state.Alarms = append(s.state.Alarms, a)
 	}
+	// If an alarm is disabled while ringing, stop its audio stream and clear ringing state.
+	if !a.Enabled && s.isAlarmRingingLocked(a.ID) {
+		s.clearAlarmRingingLocked(a.ID)
+		stopAudio = true
+	}
 	s.evaluateInhibitorLocked(now)
 	if err := s.saveStateLocked(); err != nil {
 		s.mu.Unlock()
+		if stopAudio {
+			s.audio.StopStream("alarm:" + a.ID)
+		}
 		return nil, err
 	}
-	decorated := decorateAlarm(a, s.ringingAlarmID, now, s.loc, s.holidays)
+	decorated := decorateAlarm(a, s.isAlarmRingingLocked(a.ID), now, s.loc, s.holidays)
 	s.mu.Unlock()
+
+	if stopAudio {
+		s.audio.StopStream("alarm:" + a.ID)
+	}
 	s.publishStatus(now)
 	return map[string]any{"alarm": decorated}, nil
 }
@@ -864,9 +1166,8 @@ func (s *Service) rpcAlarmDelete(_ context.Context, _ uint64, params json.RawMes
 	for _, a := range s.state.Alarms {
 		if a.ID == p.ID {
 			deleted = true
-			if s.ringingAlarmID == p.ID {
-				s.ringingAlarmID = ""
-				s.ringingLabel = ""
+			if s.isAlarmRingingLocked(p.ID) {
+				s.clearAlarmRingingLocked(p.ID)
 				stopAudio = true
 			}
 			continue
@@ -880,7 +1181,7 @@ func (s *Service) rpcAlarmDelete(_ context.Context, _ uint64, params json.RawMes
 	}
 	s.mu.Unlock()
 	if stopAudio {
-		s.audio.Stop()
+		s.audio.StopStream("alarm:" + p.ID)
 	}
 	if deleted {
 		s.publishStatus(now)
@@ -929,7 +1230,7 @@ func (s *Service) rpcAlarmSkipNext(_ context.Context, _ uint64, params json.RawM
 		s.mu.Unlock()
 		return nil, err
 	}
-	decorated := decorateAlarm(*a, s.ringingAlarmID, now, s.loc, s.holidays)
+	decorated := decorateAlarm(*a, s.isAlarmRingingLocked(a.ID), now, s.loc, s.holidays)
 	s.mu.Unlock()
 	s.publishStatus(now)
 	return map[string]any{"alarm": decorated}, nil
@@ -945,16 +1246,24 @@ func (s *Service) rpcAlarmRespond(_ context.Context, _ uint64, params json.RawMe
 	}
 	now := s.nowFn()
 	s.mu.Lock()
+	targetID := strings.TrimSpace(p.ID)
+	if targetID == "" {
+		targetID = s.ringingAlarmID
+	}
+	if targetID == "" {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("no ringing alarm to respond to")
+	}
 	idx := -1
 	for i := range s.state.Alarms {
-		if s.state.Alarms[i].ID == p.ID {
+		if s.state.Alarms[i].ID == targetID {
 			idx = i
 			break
 		}
 	}
 	if idx < 0 {
 		s.mu.Unlock()
-		return nil, fmt.Errorf("alarm not found: %s", p.ID)
+		return nil, fmt.Errorf("alarm not found: %s", targetID)
 	}
 	a := &s.state.Alarms[idx]
 	switch p.Action {
@@ -964,16 +1273,13 @@ func (s *Service) rpcAlarmRespond(_ context.Context, _ uint64, params json.RawMe
 			snoozeMin = 9
 		}
 		a.SnoozedUntilUtc = now.Add(time.Duration(snoozeMin) * time.Minute).UTC().Unix()
-		if s.ringingAlarmID == a.ID {
-			s.ringingAlarmID = ""
-			s.ringingLabel = ""
-		}
+		s.clearAlarmRingingLocked(a.ID)
 	case "dismiss":
 		a.SnoozedUntilUtc = 0
-		if s.ringingAlarmID == a.ID {
-			s.ringingAlarmID = ""
-			s.ringingLabel = ""
+		if a.DaysBitmask == 0 {
+			a.Enabled = false
 		}
+		s.clearAlarmRingingLocked(a.ID)
 	default:
 		s.mu.Unlock()
 		return nil, fmt.Errorf("unknown alarm respond action: %s", p.Action)
@@ -981,10 +1287,10 @@ func (s *Service) rpcAlarmRespond(_ context.Context, _ uint64, params json.RawMe
 	a.UpdatedUtc = now.UTC().Unix()
 	s.evaluateInhibitorLocked(now)
 	_ = s.saveStateLocked()
-	decorated := decorateAlarm(*a, s.ringingAlarmID, now, s.loc, s.holidays)
+	decorated := decorateAlarm(*a, s.isAlarmRingingLocked(a.ID), now, s.loc, s.holidays)
 	s.mu.Unlock()
 
-	s.audio.Stop()
+	s.audio.StopStream("alarm:" + targetID)
 	s.publishStatus(now)
 	return map[string]any{"alarm": decorated}, nil
 }
@@ -1004,12 +1310,14 @@ func (s *Service) rpcTimerCreate(_ context.Context, _ uint64, params json.RawMes
 		autoStart = *p.AutoStart
 	}
 	now := s.nowFn()
+	bootNow := s.bootNowFor(now)
 	s.mu.Lock()
-	tmr, err := s.createTimerLocked(p.Label, p.DurationMs, autoStart, p.IsPreset, now)
+	tmr, err := s.createTimerLocked(p.Label, p.DurationMs, autoStart, p.IsPreset, now, bootNow)
 	if err != nil {
 		s.mu.Unlock()
 		return nil, err
 	}
+	s.evaluateInhibitorLocked(now)
 	_ = s.saveStateLocked()
 	s.mu.Unlock()
 	s.publishStatus(now)
@@ -1025,16 +1333,18 @@ func (s *Service) rpcTimerControl(_ context.Context, _ uint64, params json.RawMe
 		return nil, fmt.Errorf("invalid clock.timer.control params: %w", err)
 	}
 	now := s.nowFn()
+	bootNow := s.bootNowFor(now)
 	s.mu.Lock()
-	tmr, stopAudio, err := s.controlTimerLocked(p.ID, p.Action, now)
+	tmr, stopAudio, err := s.controlTimerLocked(p.ID, p.Action, now, bootNow)
 	if err != nil {
 		s.mu.Unlock()
 		return nil, err
 	}
+	s.evaluateInhibitorLocked(now)
 	_ = s.saveStateLocked()
 	s.mu.Unlock()
 	if stopAudio {
-		s.audio.Stop()
+		s.audio.StopStream("timer:" + p.ID)
 	}
 	s.publishStatus(now)
 	return map[string]any{"timer": tmr}, nil
@@ -1058,17 +1368,19 @@ func (s *Service) rpcTimerDelete(_ context.Context, _ uint64, params json.RawMes
 			if t.State == "ringing" {
 				stopAudio = true
 			}
+			s.clearTimerRingingLocked(p.ID)
 			continue
 		}
 		next = append(next, t)
 	}
 	s.state.Timers = next
 	if deleted {
+		s.evaluateInhibitorLocked(now)
 		_ = s.saveStateLocked()
 	}
 	s.mu.Unlock()
 	if stopAudio {
-		s.audio.Stop()
+		s.audio.StopStream("timer:" + p.ID)
 	}
 	if deleted {
 		s.publishStatus(now)
@@ -1091,6 +1403,7 @@ func (s *Service) rpcFocusConfigure(_ context.Context, _ uint64, params json.Raw
 		return nil, fmt.Errorf("invalid clock.focus.configure params: %w", err)
 	}
 	now := s.nowFn()
+	bootNow := s.bootNowFor(now)
 	s.mu.Lock()
 	f := &s.state.Focus
 	if p.TaskLabel != nil {
@@ -1117,7 +1430,7 @@ func (s *Service) rpcFocusConfigure(_ context.Context, _ uint64, params json.Raw
 	if p.AutoLogSourceID != nil && *p.AutoLogSourceID != "" {
 		f.AutoLogSourceID = *p.AutoLogSourceID
 	}
-	snap := s.snapshotFocusLocked(now)
+	snap := s.snapshotFocusLocked(now, bootNow)
 	_ = s.saveStateLocked()
 	s.mu.Unlock()
 	if s.srv != nil {
@@ -1136,8 +1449,9 @@ func (s *Service) rpcFocusControl(_ context.Context, _ uint64, params json.RawMe
 		return nil, fmt.Errorf("invalid clock.focus.control params: %w", err)
 	}
 	now := s.nowFn()
+	bootNow := s.bootNowFor(now)
 	s.mu.Lock()
-	snap, logReq, err := s.controlFocusLocked(p.Action, p.TaskLabel, now)
+	snap, logReq, err := s.controlFocusLocked(p.Action, p.TaskLabel, now, bootNow)
 	if err != nil {
 		s.mu.Unlock()
 		return nil, err
@@ -1163,8 +1477,9 @@ func (s *Service) rpcStopwatchControl(_ context.Context, _ uint64, params json.R
 		return nil, fmt.Errorf("invalid clock.stopwatch.control params: %w", err)
 	}
 	now := s.nowFn()
+	bootNow := s.bootNowFor(now)
 	s.mu.Lock()
-	sw, err := s.controlStopwatchLocked(p.Action, now)
+	sw, err := s.controlStopwatchLocked(p.Action, now, bootNow)
 	s.mu.Unlock()
 	if err != nil {
 		return nil, err

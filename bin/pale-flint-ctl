@@ -147,49 +147,146 @@ handle_files() {
   esac
 }
 
+url_decode_file_uri() {
+  local raw="${1#file://}"
+  if [[ "$raw" == localhost/* ]]; then
+    raw="${raw#localhost}"
+  fi
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.argv[1]).replace("\x00", ""), end="")' "$raw"
+    return
+  fi
+  local out="" i=0 len=${#raw} ch hex
+  while ((i < len)); do
+    ch="${raw:i:1}"
+    if [[ "$ch" == "%" && $((i + 2)) -lt len ]]; then
+      hex="${raw:i+1:2}"
+      if [[ "$hex" =~ ^[0-9a-fA-F]{2}$ && "$hex" != "00" ]]; then
+        printf -v ch "\\x$hex"
+        out+="$ch"
+        i=$((i + 3))
+        continue
+      fi
+    fi
+    out+="$ch"
+    i=$((i + 1))
+  done
+  printf '%s' "$out"
+}
+
+send_clock_socket() {
+  local act="$1"
+  local route="$2"
+  local sock="${PALE_FLINT_CLOCK_SOCK:-}"
+  if [[ -z "$sock" && -n "${XDG_RUNTIME_DIR:-}" ]]; then
+    sock="${XDG_RUNTIME_DIR}/pale-flint-clock-calendar.sock"
+  fi
+  [[ -n "$sock" && -S "$sock" ]] || return 1
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import json, socket, sys
+sock_path, act, route = sys.argv[1], sys.argv[2], sys.argv[3]
+args = [] if act == "close" else [route]
+payload = (json.dumps({"target": "clockcalendar", "action": act, "args": args}) + "\n").encode("utf-8")
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(2.0)
+try:
+    s.connect(sock_path)
+    s.sendall(payload)
+    resp = b""
+    while b"\n" not in resp:
+        chunk = s.recv(4096)
+        if not chunk:
+            break
+        resp += chunk
+    obj = json.loads(resp.decode("utf-8").strip())
+    sys.exit(0 if obj.get("ok") else 1)
+except OSError:
+    sys.exit(2)
+finally:
+    s.close()
+' "$sock" "$act" "$route"
+    return $?
+  fi
+  return 2
+}
+
 handle_clock_app() {
   local app_kind="$1"
   local act="${2:-open}"
   shift 2 || true
+  local app_act="$act"
   local route=""
   local bin_dir=""
   bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
   case "$app_kind:$act" in
-    clock:open|clock:toggle)
+    clock:open)
       local sub="${1:-alarms}"
       if [[ "$sub" == clock/* ]]; then route="$sub"; else route="clock/$sub"; fi
       ;;
+    clock:toggle)
+      if [[ $# -eq 0 || -z "${1:-}" ]]; then
+        route=""
+      elif [[ "$1" == clock/* ]]; then
+        route="$1"
+      else
+        route="clock/$1"
+      fi
+      ;;
     clock:close|calendar:close)
+      if send_clock_socket "close" ""; then
+        exit 0
+      else
+        rc=$?
+        if [[ $rc -eq 1 ]]; then exit 1; fi
+      fi
       exit 0
       ;;
     calendar:open|calendar:toggle)
-      local view="month" date_arg="" new_flag=""
+      local view="" date_arg="" new_flag=""
       while [[ $# -gt 0 ]]; do
         case "$1" in
           --date) date_arg="${2:-}"; shift 2 || shift ;;
           --new) new_flag="1"; shift ;;
-          file://*) route="ics:${1#file://}"; shift ;;
+          file://*) route="ics:$(url_decode_file_uri "$1")"; shift ;;
           *.ics) route="ics:$1"; shift ;;
           *) view="$1"; shift ;;
         esac
       done
       if [[ -z "$route" ]]; then
-        route="calendar/$view"
-        if [[ -n "$date_arg" ]]; then route="${route}?date=${date_arg}"; fi
-        if [[ -n "$new_flag" ]]; then
-          if [[ "$route" == *\?* ]]; then route="${route}&new=1"; else route="${route}?new=1"; fi
+        if [[ "$act" == "toggle" && -z "$view" && -z "$date_arg" && -z "$new_flag" ]]; then
+          route=""
+        else
+          [[ -n "$view" ]] || view="month"
+          route="calendar/$view"
+          if [[ -n "$date_arg" ]]; then route="${route}?date=${date_arg}"; fi
+          if [[ -n "$new_flag" ]]; then
+            if [[ "$route" == *\?* ]]; then route="${route}&new=1"; else route="${route}?new=1"; fi
+          fi
         fi
       fi
       ;;
     calendar:ics)
-      route="ics:${1:-}"
+      app_act="open"
+      local p="${1:-}"
+      if [[ "$p" == file://* ]]; then
+        p="$(url_decode_file_uri "$p")"
+      fi
+      route="ics:${p}"
       ;;
     *)
       echo "pale-flint-ctl: unsupported $app_kind action '$act' in bash fallback" >&2
       exit 2
       ;;
   esac
+
+  if send_clock_socket "$app_act" "$route"; then
+    exit 0
+  else
+    rc=$?
+    if [[ $rc -eq 1 ]]; then exit 1; fi
+  fi
 
   local target_bin="pale-flint-clock"
   if [[ "$app_kind" == "calendar" ]]; then target_bin="pale-flint-calendar"; fi

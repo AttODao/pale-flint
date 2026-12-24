@@ -38,10 +38,23 @@ shell/components/shaders/chamfer.frag.qsb: shell/components/shaders/chamfer.frag
 	fi
 
 install: shaders
-	install -d "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(PKGDATADIR)" "$(DESTDIR)$(APPSDIR)" "$(DESTDIR)$(ICONDIR)" "$(DESTDIR)$(DOCDIR)"
+	install -d "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(PKGDATADIR)" "$(DESTDIR)$(PKGDATADIR)/sounds" "$(DESTDIR)$(APPSDIR)" "$(DESTDIR)$(ICONDIR)" "$(DESTDIR)$(DOCDIR)"
 	rm -rf "$(DESTDIR)$(PKGDATADIR)/shell"
 	cp -r shell "$(DESTDIR)$(PKGDATADIR)/shell"
 	chmod -R u+w "$(DESTDIR)$(PKGDATADIR)/shell"
+	@if command -v python3 >/dev/null 2>&1; then \
+		python3 -c 'import math,os,struct,sys,wave; out=sys.argv[1]; sr=48000; \
+		w=lambda fn,s,db: (lambda sc: (lambda wf: (wf.setnchannels(2),wf.setsampwidth(2),wf.setframerate(sr),wf.writeframes(b"".join(struct.pack("<hh",max(-32767,min(32767,int(round(v*sc)))),max(-32767,min(32767,int(round(v*sc))))) for v in s)),wf.close()))(wave.open(os.path.join(out,fn),"wb")))(32767.0*(10.0**(db/20.0))/max(max((abs(v) for v in s),default=0.0),1e-9)); \
+		pf=int(sr*1.5); p=[0.0]*pf; \
+		[p.__setitem__(int(st*sr)+j,p[int(st*sr)+j]+((0.5*(1-math.cos(math.pi*j/max(1,int(0.015*sr))))) if j<int(0.015*sr) else (0.5*(1+math.cos(math.pi*(j-(int(0.24*sr)-int(0.06*sr)))/max(1,int(0.06*sr))))) if j>=int(0.24*sr)-int(0.06*sr) else 1.0)*math.exp(-(j/sr)*2.2)*(0.65*math.sin(2*math.pi*523.25*(j/sr))+0.22*math.sin(2*math.pi*783.99*(j/sr))+0.13*math.sin(2*math.pi*1046.5*(j/sr)))) for st in (0.0,0.36,0.72) for j in range(int(0.24*sr)) if int(st*sr)+j<pf]; \
+		w("mineral-pulse.wav",p,-10.0); \
+		fo=int(0.04*sr); notes=((0.0,523.25,0.55),(0.18,783.99,0.38),(0.30,1046.5,0.25)); \
+		c=[sum(wt*(1-math.exp(-(i/sr-st)/0.008))*math.exp(-(i/sr-st)/0.36)*(math.sin(2*math.pi*fr*(i/sr-st))+0.18*math.sin(4*math.pi*fr*(i/sr-st))) for st,fr,wt in notes if i/sr>=st)*(max(0.0,(pf-1-i)/max(1,fo-1)) if i>=pf-fo else 1.0) for i in range(pf)]; \
+		w("mineral-chime.wav",c,-12.0); \
+		tf=int(sr*1.2); tm=[0.0]*tf; \
+		[tm.__setitem__(int(st*sr)+j,tm[int(st*sr)+j]+((j/max(1,int(0.005*sr))) if j<int(0.005*sr) else (max(0.0,(int(0.13*sr)-1-j)/max(1,int(0.015*sr)))) if j>=int(0.13*sr)-int(0.015*sr) else 1.0)*(0.82*math.sin(2*math.pi*1046.5*(j/sr))+0.18*math.sin(2*math.pi*2093.0*(j/sr)))) for st in (0.0,0.22,0.44) for j in range(int(0.13*sr)) if int(st*sr)+j<tf]; \
+		w("timer-done.wav",tm,-9.0)' "$(DESTDIR)$(PKGDATADIR)/sounds"; \
+	fi
 	@if command -v $(CC) >/dev/null 2>&1; then \
 		$(CC) -O2 -Wall -Wextra -Werror \
 			-DPALE_FLINT_DEFAULT_QS_PATH="\"$(PKGDATADIR)/shell/shell.qml\"" \

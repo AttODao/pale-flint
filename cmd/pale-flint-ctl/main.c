@@ -510,16 +510,55 @@ static int send_daemon_rpc(const char *payload, size_t plen) {
     return rc;
 }
 
+static int hex_val(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+static void url_decode_file_uri(const char *uri, char *dst, size_t dst_cap) {
+    if (dst_cap == 0) return;
+    const char *src = uri;
+    if (strncmp(src, "file://", 7) == 0) {
+        src += 7;
+        if (strncmp(src, "localhost/", 10) == 0) {
+            src += 9;
+        }
+    }
+    size_t out = 0;
+    while (*src != '\0' && out + 1 < dst_cap) {
+        if (*src == '%' && src[1] != '\0' && src[2] != '\0') {
+            int hi = hex_val(src[1]);
+            int lo = hex_val(src[2]);
+            if (hi >= 0 && lo >= 0) {
+                unsigned char byte = (unsigned char)((hi << 4) | lo);
+                if (byte != 0) {
+                    dst[out++] = (char)byte;
+                }
+                src += 3;
+                continue;
+            }
+        }
+        dst[out++] = *src++;
+    }
+    dst[out] = '\0';
+}
+
 static int handle_clock_command(const char *act, int rem_argc, char **rem_argv) {
     if (strcmp(act, "open") == 0 || strcmp(act, "toggle") == 0 || strcmp(act, "close") == 0) {
         char route[256];
-        if (rem_argc > 0 && rem_argv[0] && rem_argv[0][0] != '\0') {
+        if (strcmp(act, "close") == 0) {
+            route[0] = '\0';
+        } else if (rem_argc > 0 && rem_argv[0] && rem_argv[0][0] != '\0') {
             if (strncmp(rem_argv[0], "clock/", 6) == 0 || strcmp(rem_argv[0], "standby") == 0) {
                 snprintf(route, sizeof(route), "clock/%s",
                          strncmp(rem_argv[0], "clock/", 6) == 0 ? rem_argv[0] + 6 : rem_argv[0]);
             } else {
                 snprintf(route, sizeof(route), "clock/%s", rem_argv[0]);
             }
+        } else if (strcmp(act, "toggle") == 0) {
+            route[0] = '\0';
         } else {
             strcpy(route, "clock/alarms");
         }
@@ -527,7 +566,7 @@ static int handle_clock_command(const char *act, int rem_argc, char **rem_argv) 
             "clockcalendar", "PALE_FLINT_CLOCK_SOCK", "pale-flint-clock-calendar.sock",
             "PALE_FLINT_CLOCK_BIN", "pale-flint-clock",
             "PALE_FLINT_CLOCK_INITIAL_ROUTE",
-            act, strcmp(act, "close") == 0 ? "" : route);
+            act, route);
     }
 
     if (strcmp(act, "timer") == 0 && rem_argc >= 2 && strcmp(rem_argv[0], "start") == 0) {
@@ -576,18 +615,24 @@ static int handle_clock_command(const char *act, int rem_argc, char **rem_argv) 
 
 static int handle_calendar_command(const char *act, int rem_argc, char **rem_argv) {
     if (strcmp(act, "open") == 0 || strcmp(act, "toggle") == 0 || strcmp(act, "close") == 0 || strcmp(act, "ics") == 0) {
-        char route[1024];
+        char route[4096];
+        char decoded[4088];
         const char *app_act = strcmp(act, "ics") == 0 ? "open" : act;
         if (strcmp(act, "ics") == 0) {
             if (rem_argc < 1) {
                 fprintf(stderr, "pale-flint-ctl: calendar ics requires a file path\n");
                 return 2;
             }
-            snprintf(route, sizeof(route), "ics:%s", rem_argv[0]);
+            if (strncmp(rem_argv[0], "file://", 7) == 0) {
+                url_decode_file_uri(rem_argv[0], decoded, sizeof(decoded));
+                snprintf(route, sizeof(route), "ics:%s", decoded);
+            } else {
+                snprintf(route, sizeof(route), "ics:%s", rem_argv[0]);
+            }
         } else if (strcmp(act, "close") == 0) {
             route[0] = '\0';
         } else {
-            const char *view = "month";
+            const char *view = NULL;
             const char *date = NULL;
             bool is_new = false;
             for (int i = 0; i < rem_argc; i++) {
@@ -601,20 +646,29 @@ static int handle_calendar_command(const char *act, int rem_argc, char **rem_arg
             }
             size_t rlen = 0;
             route[0] = '\0';
-            if (strncmp(view, "file://", 7) == 0 || (view[0] == '/' && strstr(view, ".ics") != NULL)) {
-                const char *p = strncmp(view, "file://", 7) == 0 ? view + 7 : view;
-                snprintf(route, sizeof(route), "ics:%s", p);
+            if (strcmp(act, "toggle") == 0 && view == NULL && date == NULL && !is_new) {
+                route[0] = '\0';
             } else {
-                buf_append_str(route, sizeof(route), &rlen, "calendar/");
-                buf_append_str(route, sizeof(route), &rlen, view);
-                bool has_q = false;
-                if (date && date[0] != '\0') {
-                    buf_append_str(route, sizeof(route), &rlen, "?date=");
-                    buf_append_str(route, sizeof(route), &rlen, date);
-                    has_q = true;
+                if (view == NULL) {
+                    view = "month";
                 }
-                if (is_new) {
-                    buf_append_str(route, sizeof(route), &rlen, has_q ? "&new=1" : "?new=1");
+                if (strncmp(view, "file://", 7) == 0) {
+                    url_decode_file_uri(view, decoded, sizeof(decoded));
+                    snprintf(route, sizeof(route), "ics:%s", decoded);
+                } else if (view[0] == '/' && strstr(view, ".ics") != NULL) {
+                    snprintf(route, sizeof(route), "ics:%s", view);
+                } else {
+                    buf_append_str(route, sizeof(route), &rlen, "calendar/");
+                    buf_append_str(route, sizeof(route), &rlen, view);
+                    bool has_q = false;
+                    if (date && date[0] != '\0') {
+                        buf_append_str(route, sizeof(route), &rlen, "?date=");
+                        buf_append_str(route, sizeof(route), &rlen, date);
+                        has_q = true;
+                    }
+                    if (is_new) {
+                        buf_append_str(route, sizeof(route), &rlen, has_q ? "&new=1" : "?new=1");
+                    }
                 }
             }
         }
