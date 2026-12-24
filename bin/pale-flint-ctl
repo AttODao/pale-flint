@@ -147,6 +147,62 @@ handle_files() {
   esac
 }
 
+handle_clock_app() {
+  local app_kind="$1"
+  local act="${2:-open}"
+  shift 2 || true
+  local route=""
+  local bin_dir=""
+  bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+  case "$app_kind:$act" in
+    clock:open|clock:toggle)
+      local sub="${1:-alarms}"
+      if [[ "$sub" == clock/* ]]; then route="$sub"; else route="clock/$sub"; fi
+      ;;
+    clock:close|calendar:close)
+      exit 0
+      ;;
+    calendar:open|calendar:toggle)
+      local view="month" date_arg="" new_flag=""
+      while [[ $# -gt 0 ]]; do
+        case "$1" in
+          --date) date_arg="${2:-}"; shift 2 || shift ;;
+          --new) new_flag="1"; shift ;;
+          file://*) route="ics:${1#file://}"; shift ;;
+          *.ics) route="ics:$1"; shift ;;
+          *) view="$1"; shift ;;
+        esac
+      done
+      if [[ -z "$route" ]]; then
+        route="calendar/$view"
+        if [[ -n "$date_arg" ]]; then route="${route}?date=${date_arg}"; fi
+        if [[ -n "$new_flag" ]]; then
+          if [[ "$route" == *\?* ]]; then route="${route}&new=1"; else route="${route}?new=1"; fi
+        fi
+      fi
+      ;;
+    calendar:ics)
+      route="ics:${1:-}"
+      ;;
+    *)
+      echo "pale-flint-ctl: unsupported $app_kind action '$act' in bash fallback" >&2
+      exit 2
+      ;;
+  esac
+
+  local target_bin="pale-flint-clock"
+  if [[ "$app_kind" == "calendar" ]]; then target_bin="pale-flint-calendar"; fi
+  if [[ -n "${PALE_FLINT_CLOCK_BIN:-}" ]]; then
+    nohup env PALE_FLINT_CLOCK_INITIAL_ROUTE="$route" "$PALE_FLINT_CLOCK_BIN" </dev/null >/dev/null 2>&1 &
+  elif command -v "$target_bin" >/dev/null 2>&1; then
+    nohup env PALE_FLINT_CLOCK_INITIAL_ROUTE="$route" "$target_bin" </dev/null >/dev/null 2>&1 &
+  elif [[ -x "$bin_dir/$target_bin" ]]; then
+    nohup env PALE_FLINT_CLOCK_INITIAL_ROUTE="$route" "$bin_dir/$target_bin" </dev/null >/dev/null 2>&1 &
+  fi
+  exit 0
+}
+
 qs_call() {
   if [[ -n "${PALE_FLINT_QS_CONFIG:-}" ]]; then
     exec qs -c "$PALE_FLINT_QS_CONFIG" ipc call -- "$@"
@@ -191,6 +247,8 @@ Usage:
   pale-flint-ctl settings <open [page]|close|toggle [page]>
   pale-flint-ctl sysmon <open [tab]|toggle [tab]|close>
   pale-flint-ctl files <open [path]|toggle [path]|close>
+  pale-flint-ctl clock <open [world|alarms|timers|stopwatch|standby]|toggle [tab]|close>
+  pale-flint-ctl calendar <open [month|week|day|agenda] [--date YYYY-MM-DD] [--new]|toggle [view]|close|ics <path>>
   pale-flint-ctl launcher open [apps|emoji|svc|calc]
   pale-flint-ctl dock <peek|show|hide|toggle>
   pale-flint-ctl bar <peek|hide|toggle>
@@ -248,6 +306,10 @@ fi
 
 if [[ "$target" == "files" ]]; then
   handle_files "$action" "${1:-}"
+fi
+
+if [[ "$target" == "clock" || "$target" == "calendar" ]]; then
+  handle_clock_app "$target" "$action" "$@"
 fi
 
 # Normalize hyphenated CLI actions to QML function names.

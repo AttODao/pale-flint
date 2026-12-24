@@ -1,0 +1,12 @@
+module surfaces.clockcalendar
+MineralGlyph 1.0 MineralGlyph.qml
+MineralButton 1.0 MineralButton.qml
+MineralAnalogClock 1.0 MineralAnalogClock.qml
+CalendarWorkspace 1.0 CalendarWorkspace.qml
+EventAndSyncDialog 1.0 EventAndSyncDialog.qml
+WorldClockWorkspace 1.0 WorldClockWorkspace.qml
+AlarmsWorkspace 1.0 AlarmsWorkspace.qml
+TimersFocusWorkspace 1.0 TimersFocusWorkspace.qml
+StopwatchWorkspace 1.0 StopwatchWorkspace.qml
+StandByOverlay 1.0 StandByOverlay.qml
+ClockCalendarView 1.0 ClockCalendarView.qml

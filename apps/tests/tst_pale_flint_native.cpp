@@ -1043,6 +1043,145 @@ private slots:
         QVERIFY2(qmlWarnings.isEmpty(),
                  qPrintable(QStringLiteral("Unexpected QML/JS warnings:\n") + qmlWarnings.join(QStringLiteral("\n"))));
     }
+
+    void testClockCalendarMainLoadRoutingAndRpc() {
+        const QString shellDir = resolveTestShellDir();
+        QVERIFY2(!shellDir.isEmpty(), "PALE_FLINT_SHELL_DIR must point to shell/ directory");
+
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString sockPath = tmp.filePath(QStringLiteral("pale-flintd.sock"));
+        const QString cfgDir = tmp.filePath(QStringLiteral("cfg"));
+        const QString stateDir = tmp.filePath(QStringLiteral("state"));
+        QDir().mkpath(cfgDir + QStringLiteral("/pale-flint"));
+        QDir().mkpath(stateDir + QStringLiteral("/pale-flint"));
+
+        qputenv("HOME", tmp.path().toUtf8());
+        qputenv("XDG_CONFIG_HOME", cfgDir.toUtf8());
+        qputenv("XDG_STATE_HOME", stateDir.toUtf8());
+        qputenv("PALE_FLINTD_SOCK", sockPath.toUtf8());
+        qputenv("PALE_FLINT_CHAMFER_FALLBACK", "1");
+
+        QLocalServer server;
+        QVERIFY(server.listen(sockPath));
+        connect(&server, &QLocalServer::newConnection, &server, [&]() {
+            QLocalSocket *client = server.nextPendingConnection();
+            QVERIFY(client != nullptr);
+            connect(client, &QLocalSocket::readyRead, client, [client]() {
+                while (client->canReadLine()) {
+                    const QJsonObject req = QJsonDocument::fromJson(client->readLine().trimmed()).object();
+                    const int id = req.value(QStringLiteral("id")).toInt();
+                    const QString method = req.value(QStringLiteral("method")).toString();
+                    QJsonObject data;
+                    if (method == QStringLiteral("clock.getStatus")) {
+                        data.insert(QStringLiteral("capabilities"), QJsonObject{
+                            {QStringLiteral("wakeFromSuspendSupported"), false},
+                            {QStringLiteral("deviceProfile"), QStringLiteral("attopad")},
+                            {QStringLiteral("onExternalPower"), true},
+                            {QStringLiteral("chargingWakeLockEnabled"), true},
+                            {QStringLiteral("sleepInhibitorActive"), true}
+                        });
+                        data.insert(QStringLiteral("activeTimers"), QJsonArray{});
+                        data.insert(QStringLiteral("focus"), QJsonObject{
+                            {QStringLiteral("phase"), QStringLiteral("idle")},
+                            {QStringLiteral("workMin"), 25},
+                            {QStringLiteral("cycleIndex"), 1},
+                            {QStringLiteral("cycleTarget"), 4}
+                        });
+                        data.insert(QStringLiteral("stopwatch"), QJsonObject{
+                            {QStringLiteral("running"), false},
+                            {QStringLiteral("elapsedMs"), 0},
+                            {QStringLiteral("activeLapMs"), 0},
+                            {QStringLiteral("laps"), QJsonArray{}}
+                        });
+                    } else if (method == QStringLiteral("clock.world.list")) {
+                        data.insert(QStringLiteral("cities"), QJsonArray{
+                            QJsonObject{{QStringLiteral("id"), QStringLiteral("city_tokyo")},
+                                        {QStringLiteral("tzid"), QStringLiteral("Asia/Tokyo")},
+                                        {QStringLiteral("labelJa"), QStringLiteral("東京")},
+                                        {QStringLiteral("labelEn"), QStringLiteral("Tokyo")}}
+                        });
+                    } else if (method == QStringLiteral("clock.alarm.list")) {
+                        data.insert(QStringLiteral("alarms"), QJsonArray{
+                            QJsonObject{{QStringLiteral("id"), QStringLiteral("alm_1")},
+                                        {QStringLiteral("enabled"), true},
+                                        {QStringLiteral("hour"), 7},
+                                        {QStringLiteral("minute"), 0},
+                                        {QStringLiteral("daysBitmask"), 62},
+                                        {QStringLiteral("label"), QStringLiteral("Weekday Wake")},
+                                        {QStringLiteral("skipJpHolidays"), true}}
+                        });
+                    } else if (method == QStringLiteral("calendar.source.list")) {
+                        data.insert(QStringLiteral("sources"), QJsonArray{
+                            QJsonObject{{QStringLiteral("id"), QStringLiteral("local-personal")},
+                                        {QStringLiteral("name"), QStringLiteral("個人")},
+                                        {QStringLiteral("colorToken"), QStringLiteral("sparkAmber")},
+                                        {QStringLiteral("visible"), true}}
+                        });
+                    } else if (method == QStringLiteral("calendar.event.listRange")) {
+                        data.insert(QStringLiteral("occurrences"), QJsonArray{
+                            QJsonObject{{QStringLiteral("uid"), QStringLiteral("ev_1")},
+                                        {QStringLiteral("sourceId"), QStringLiteral("local-personal")},
+                                        {QStringLiteral("summary"), QStringLiteral("Wayland IPC Review")},
+                                        {QStringLiteral("colorToken"), QStringLiteral("steelBlue")},
+                                        {QStringLiteral("date"), QStringLiteral("2026-12-24")},
+                                        {QStringLiteral("endDate"), QStringLiteral("2026-12-24")},
+                                        {QStringLiteral("startTime"), QStringLiteral("14:00")},
+                                        {QStringLiteral("endTime"), QStringLiteral("15:30")},
+                                        {QStringLiteral("allDay"), false}}
+                        });
+                    }
+                    QJsonObject resp;
+                    resp.insert(QStringLiteral("id"), id);
+                    resp.insert(QStringLiteral("ok"), true);
+                    resp.insert(QStringLiteral("data"), data);
+                    client->write(QJsonDocument(resp).toJson(QJsonDocument::Compact) + "\n");
+                    client->flush();
+                }
+            });
+        });
+
+        QStringList qmlWarnings;
+        g_capturedQmlWarnings = &qmlWarnings;
+        g_prevHandler = qInstallMessageHandler(strictQmlMessageHandler);
+        auto restoreHandler = qScopeGuard([]() {
+            qInstallMessageHandler(g_prevHandler);
+            g_capturedQmlWarnings = nullptr;
+        });
+
+        AppHost host(QStringLiteral("clockcalendar"), QStringLiteral("calendar/week?date=2026-12-24"), shellDir);
+        QQmlApplicationEngine engine;
+        engine.addImportPath(shellDir);
+        engine.rootContext()->setContextProperty(QStringLiteral("AppHost"), &host);
+        engine.loadFromModule(QStringLiteral("PaleFlint.Native"), QStringLiteral("ClockCalendarMain"));
+        QVERIFY2(!engine.rootObjects().isEmpty(), "Failed to load ClockCalendarMain.qml");
+
+        QQuickWindow *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(win != nullptr);
+        win->resize(1184, 760);
+        win->show();
+        QVERIFY(QTest::qWaitForWindowExposed(win, 2000));
+
+        QObject *svc = win->findChild<QObject *>(QStringLiteral("nativeClockCalendarService"));
+        QQuickItem *view = win->findChild<QQuickItem *>(QStringLiteral("clockCalendarView"));
+        QVERIFY(svc != nullptr && view != nullptr);
+
+        QCOMPARE(view->property("activeTab").toString(), QStringLiteral("calendar"));
+        QCOMPARE(view->property("calendarSubView").toString(), QStringLiteral("week"));
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("offlinePreview").toBool(), false, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("events").toList().size(), 1, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(svc->property("alarms").toList().size(), 1, 3000);
+
+        host.dispatchCommand(QStringLiteral("open"), QStringLiteral("clock/standby"));
+        QCOMPARE(view->property("standByActive").toBool(), true);
+        host.dispatchCommand(QStringLiteral("open"), QStringLiteral("clock/alarms"));
+        QCOMPARE(view->property("standByActive").toBool(), false);
+        QCOMPARE(view->property("activeTab").toString(), QStringLiteral("alarms"));
+
+        win->close();
+        QVERIFY2(qmlWarnings.isEmpty(),
+                 qPrintable(QStringLiteral("Unexpected QML/JS warnings:\n") + qmlWarnings.join(QStringLiteral("\n"))));
+    }
 };
 
 QTEST_MAIN(TestPaleFlintNative)

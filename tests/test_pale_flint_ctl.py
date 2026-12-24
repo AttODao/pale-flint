@@ -86,6 +86,8 @@ def main() -> int:
         sysmon_sock = os.path.join(tmp, "pale-flint-sysmon.sock")
         files_sock = os.path.join(tmp, "pale-flint-files.sock")
         settings_sock = os.path.join(tmp, "pale-flint-settings.sock")
+        clock_sock = os.path.join(tmp, "pale-flint-clock-calendar.sock")
+        daemon_sock = os.path.join(tmp, "pale-flintd.sock")
 
         def shell_handler(req: dict) -> dict:
             if req.get("target") == "bad":
@@ -104,10 +106,14 @@ def main() -> int:
         sysmon_srv = MockUnixServer(sysmon_sock, lambda _r: {"ok": True})
         files_srv = MockUnixServer(files_sock, lambda _r: {"ok": True})
         settings_srv = MockUnixServer(settings_sock, lambda _r: {"ok": True})
+        clock_srv = MockUnixServer(clock_sock, lambda _r: {"ok": True})
+        daemon_srv = MockUnixServer(daemon_sock, lambda _r: {"ok": True, "data": {"status": "ok"}})
         shell_srv.start()
         sysmon_srv.start()
         files_srv.start()
         settings_srv.start()
+        clock_srv.start()
+        daemon_srv.start()
 
         try:
             env = {
@@ -237,12 +243,59 @@ def main() -> int:
             with open(marker, "r", encoding="utf-8") as f:
                 assert f.read() == "/tmp/test-dir"
 
+            # 7. Clock & Calendar single-instance routing + direct daemon RPC shortcuts
+            rc, _, err, _ = run_ctl(ctl_bin, ["clock", "open", "standby"], env)
+            assert rc == 0, f"clock open failed: {err}"
+            assert clock_srv.received[-1] == {
+                "target": "clockcalendar",
+                "action": "open",
+                "args": ["clock/standby"],
+            }
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["calendar", "open", "week", "--date", "2026-12-24", "--new"], env)
+            assert rc == 0, f"calendar open failed: {err}"
+            assert clock_srv.received[-1] == {
+                "target": "clockcalendar",
+                "action": "open",
+                "args": ["calendar/week?date=2026-12-24&new=1"],
+            }
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["calendar", "ics", "/tmp/invite.ics"], env)
+            assert rc == 0, f"calendar ics failed: {err}"
+            assert clock_srv.received[-1] == {
+                "target": "clockcalendar",
+                "action": "open",
+                "args": ["ics:/tmp/invite.ics"],
+            }
+
+            rc, out, err, _ = run_ctl(ctl_bin, ["clock", "timer", "start", "3m", "--label", "Tea"], env)
+            assert rc == 0, f"clock timer start failed: {err}"
+            assert daemon_srv.received[-1]["method"] == "clock.timer.create"
+            assert daemon_srv.received[-1]["params"] == {"label": "Tea", "durationMs": 180000, "autoStart": True}
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["clock", "alarm", "dismiss", "alm_1"], env)
+            assert rc == 0, f"clock alarm dismiss failed: {err}"
+            assert daemon_srv.received[-1]["method"] == "clock.alarm.respond"
+            assert daemon_srv.received[-1]["params"] == {"id": "alm_1", "action": "dismiss"}
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["calendar", "quick-add", "Tomorrow 14:00 Sync"], env)
+            assert rc == 0, f"calendar quick-add failed: {err}"
+            assert daemon_srv.received[-1]["method"] == "calendar.event.quickAdd"
+            assert daemon_srv.received[-1]["params"] == {"input": "Tomorrow 14:00 Sync", "commit": True}
+
+            rc, _, err, _ = run_ctl(ctl_bin, ["calendar", "sync", "--source", "radicale"], env)
+            assert rc == 0, f"calendar sync failed: {err}"
+            assert daemon_srv.received[-1]["method"] == "calendar.source.syncNow"
+            assert daemon_srv.received[-1]["params"] == {"sourceId": "radicale"}
+
             print("ALL pale-flint-ctl tests PASSED")
         finally:
             shell_srv.close()
             sysmon_srv.close()
             files_srv.close()
             settings_srv.close()
+            clock_srv.close()
+            daemon_srv.close()
 
     return 0
 

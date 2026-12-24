@@ -44,6 +44,8 @@ qt_add_qml_module(PaleFlintNative
         qml/SysmonMain.qml
         qml/NativeSysmonService.qml
         qml/SettingsMain.qml
+        qml/ClockCalendarMain.qml
+        qml/NativeClockCalendarService.qml
 )
 
 target_include_directories(PaleFlintNative PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)

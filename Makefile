@@ -16,6 +16,11 @@ SYSMON_DESKTOP_ID := cc.attodao.PaleFlint.SystemMonitor
 SYSMON_ICON_FILE := shell/assets/icons/$(SYSMON_DESKTOP_ID).svg
 FILES_DESKTOP_ID := cc.attodao.PaleFlint.Files
 FILES_ICON_FILE := shell/assets/icons/$(FILES_DESKTOP_ID).svg
+CLOCK_DESKTOP_ID := cc.attodao.PaleFlint.Clock
+CLOCK_ICON_FILE := shell/assets/icons/$(CLOCK_DESKTOP_ID).svg
+CALENDAR_DESKTOP_ID := cc.attodao.PaleFlint.Calendar
+CALENDAR_ICON_FILE := shell/assets/icons/$(CALENDAR_DESKTOP_ID).svg
+CLOCKCAL_ICON_FILE := shell/assets/icons/cc.attodao.PaleFlint.ClockCalendar.svg
 
 .PHONY: all shaders install uninstall
 
@@ -68,11 +73,18 @@ install: shaders
 	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-files"
 	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexport PALE_FLINT_SHELL_DIR="$${PALE_FLINT_SHELL_DIR:-%s/shell}"\nexec "%s/pale-flint-apps" --app settings "$$@"\n' "$(PKGDATADIR)" "$(BINDIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-settings"
 	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-settings"
+	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexport PALE_FLINT_SHELL_DIR="$${PALE_FLINT_SHELL_DIR:-%s/shell}"\nexec "%s/pale-flint-apps" --app clock "$$@"\n' "$(PKGDATADIR)" "$(BINDIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-clock"
+	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-clock"
+	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexport PALE_FLINT_SHELL_DIR="$${PALE_FLINT_SHELL_DIR:-%s/shell}"\nexec "%s/pale-flint-apps" --app calendar "$$@"\n' "$(PKGDATADIR)" "$(BINDIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-calendar"
+	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-calendar"
 	printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: GPL-3.0-or-later\nset -euo pipefail\nexport QML_XHR_ALLOW_FILE_READ="$${QML_XHR_ALLOW_FILE_READ:-1}"\nexport QML_XHR_ALLOW_FILE_WRITE="$${QML_XHR_ALLOW_FILE_WRITE:-1}"\nexec quickshell -p "%s/shell/lock.qml" "$$@"\n' "$(PKGDATADIR)" > "$(DESTDIR)$(BINDIR)/pale-flint-lock"
 	chmod 0755 "$(DESTDIR)$(BINDIR)/pale-flint-lock"
 	install -m 0644 "$(ICON_FILE)" "$(DESTDIR)$(ICONDIR)/$(DESKTOP_ID).svg"
 	install -m 0644 "$(SYSMON_ICON_FILE)" "$(DESTDIR)$(ICONDIR)/$(SYSMON_DESKTOP_ID).svg"
 	install -m 0644 "$(FILES_ICON_FILE)" "$(DESTDIR)$(ICONDIR)/$(FILES_DESKTOP_ID).svg"
+	install -m 0644 "$(CLOCK_ICON_FILE)" "$(DESTDIR)$(ICONDIR)/$(CLOCK_DESKTOP_ID).svg"
+	install -m 0644 "$(CALENDAR_ICON_FILE)" "$(DESTDIR)$(ICONDIR)/$(CALENDAR_DESKTOP_ID).svg"
+	install -m 0644 "$(CLOCKCAL_ICON_FILE)" "$(DESTDIR)$(ICONDIR)/cc.attodao.PaleFlint.ClockCalendar.svg"
 	printf '%s\n' \
 		'[Desktop Entry]' \
 		'Type=Application' \
@@ -119,6 +131,37 @@ install: shaders
 		'Keywords=files;folders;browser;archive;zip;tar;7z;opencloud;sftp;smb;webdav;ファイル;圧縮;展開;共有;' \
 		> "$(DESTDIR)$(APPSDIR)/$(FILES_DESKTOP_ID).desktop"
 	chmod 0644 "$(DESTDIR)$(APPSDIR)/$(FILES_DESKTOP_ID).desktop"
+	printf '%s\n' \
+		'[Desktop Entry]' \
+		'Type=Application' \
+		'Name=Calendar' \
+		'Name[ja]=カレンダー' \
+		'Comment=pale-flint Offline-First Calendar & CalDAV Client' \
+		'Comment[ja]=pale-flint オフライン対応カレンダー・CalDAV クライアント' \
+		'Exec=pale-flint-ctl calendar open %U' \
+		'Icon=$(CALENDAR_DESKTOP_ID)' \
+		'Terminal=false' \
+		'Categories=Office;Calendar;' \
+		'MimeType=text/calendar;' \
+		'StartupWMClass=cc.attodao.PaleFlint.ClockCalendar' \
+		'Keywords=calendar;schedule;events;ics;caldav;holiday;カレンダー;予定;祝日;' \
+		> "$(DESTDIR)$(APPSDIR)/$(CALENDAR_DESKTOP_ID).desktop"
+	chmod 0644 "$(DESTDIR)$(APPSDIR)/$(CALENDAR_DESKTOP_ID).desktop"
+	printf '%s\n' \
+		'[Desktop Entry]' \
+		'Type=Application' \
+		'Name=Clock' \
+		'Name[ja]=時計' \
+		'Comment=pale-flint World Clock, Alarms, Timers, Focus & Stopwatch' \
+		'Comment[ja]=pale-flint 世界時計・アラーム・タイマー・集中・ストップウォッチ' \
+		'Exec=pale-flint-ctl clock open' \
+		'Icon=$(CLOCK_DESKTOP_ID)' \
+		'Terminal=false' \
+		'Categories=Utility;Clock;' \
+		'StartupWMClass=cc.attodao.PaleFlint.ClockCalendar' \
+		'Keywords=clock;world;alarm;timer;focus;pomodoro;stopwatch;standby;時計;アラーム;タイマー;集中;' \
+		> "$(DESTDIR)$(APPSDIR)/$(CLOCK_DESKTOP_ID).desktop"
+	chmod 0644 "$(DESTDIR)$(APPSDIR)/$(CLOCK_DESKTOP_ID).desktop"
 	install -m 0644 LICENSE README.md "$(DESTDIR)$(DOCDIR)/"
 
 uninstall:
@@ -128,6 +171,8 @@ uninstall:
 		"$(DESTDIR)$(BINDIR)/pale-flint-sysmon" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-files" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-settings" \
+		"$(DESTDIR)$(BINDIR)/pale-flint-clock" \
+		"$(DESTDIR)$(BINDIR)/pale-flint-calendar" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-lock" \
 		"$(DESTDIR)$(BINDIR)/pale-flint-ctl" \
 		"$(DESTDIR)$(BINDIR)/pale-flintd"
@@ -140,5 +185,10 @@ uninstall:
 		"$(DESTDIR)$(APPSDIR)/$(SYSMON_DESKTOP_ID).desktop" \
 		"$(DESTDIR)$(ICONDIR)/$(SYSMON_DESKTOP_ID).svg" \
 		"$(DESTDIR)$(APPSDIR)/$(FILES_DESKTOP_ID).desktop" \
-		"$(DESTDIR)$(ICONDIR)/$(FILES_DESKTOP_ID).svg"
+		"$(DESTDIR)$(ICONDIR)/$(FILES_DESKTOP_ID).svg" \
+		"$(DESTDIR)$(APPSDIR)/$(CALENDAR_DESKTOP_ID).desktop" \
+		"$(DESTDIR)$(ICONDIR)/$(CALENDAR_DESKTOP_ID).svg" \
+		"$(DESTDIR)$(APPSDIR)/$(CLOCK_DESKTOP_ID).desktop" \
+		"$(DESTDIR)$(ICONDIR)/$(CLOCK_DESKTOP_ID).svg" \
+		"$(DESTDIR)$(ICONDIR)/cc.attodao.PaleFlint.ClockCalendar.svg"
 	rm -rf "$(DESTDIR)$(PKGDATADIR)" "$(DESTDIR)$(DOCDIR)"

@@ -48,6 +48,16 @@ AppSpec resolveAppSpec(const QString &appName) {
             QStringLiteral("SettingsMain"),
         };
     }
+    if (key == QLatin1String("clock") || key == QLatin1String("calendar") || key == QLatin1String("clockcalendar")) {
+        return {
+            QStringLiteral("clockcalendar"),
+            QStringLiteral("cc.attodao.PaleFlint.ClockCalendar"),
+            QStringLiteral("PALE_FLINT_CLOCK_SOCK"),
+            QStringLiteral("pale-flint-clock-calendar.sock"),
+            QStringLiteral("PALE_FLINT_CLOCK_INITIAL_ROUTE"),
+            QStringLiteral("ClockCalendarMain"),
+        };
+    }
     return {
         QStringLiteral("files"),
         QStringLiteral("cc.attodao.PaleFlint.Files"),
@@ -65,6 +75,12 @@ QString detectAppFromArgv0(const QString &argv0) {
     }
     if (base.contains(QLatin1String("settings"))) {
         return QStringLiteral("settings");
+    }
+    if (base.contains(QLatin1String("calendar"))) {
+        return QStringLiteral("calendar");
+    }
+    if (base.contains(QLatin1String("clock"))) {
+        return QStringLiteral("clock");
     }
     if (base.contains(QLatin1String("files"))) {
         return QStringLiteral("files");
@@ -127,11 +143,13 @@ void printUsage() {
         "pale-flint-apps — Compiled C++20/Qt6 Quick host for pale-flint standalone apps\n"
         "\n"
         "Usage:\n"
-        "  pale-flint-apps --app <files|sysmon|settings> [initial-arg]\n"
+        "  pale-flint-apps --app <files|sysmon|settings|clock|calendar|clockcalendar> [initial-arg]\n"
         "  pale-flint-files [path]\n"
         "  pale-flint-files --pick-file [--filter <image|all>] [--start-dir <dir>] [--title <text>]\n"
         "  pale-flint-sysmon [tab]\n"
-        "  pale-flint-settings [page]\n",
+        "  pale-flint-settings [page]\n"
+        "  pale-flint-clock [world|alarms|timers|stopwatch|standby]\n"
+        "  pale-flint-calendar [month|week|day|agenda]\n",
         stdout);
 }
 
@@ -179,11 +197,19 @@ int main(int argc, char *argv[]) {
     if (selectedApp.isEmpty()) {
         selectedApp = QStringLiteral("files");
     }
+    const QString rawAppKey = selectedApp.trimmed().toLower();
     const AppSpec spec = resolveAppSpec(selectedApp);
     if (!startDir.isEmpty()) {
         positionalArg = startDir;
     } else if (positionalArg.isEmpty()) {
         positionalArg = qEnvironmentVariable(spec.initEnv.toUtf8().constData()).trimmed();
+    }
+    if (positionalArg.isEmpty()) {
+        if (rawAppKey == QLatin1String("clock")) {
+            positionalArg = QStringLiteral("clock/alarms");
+        } else if (rawAppKey == QLatin1String("calendar")) {
+            positionalArg = QStringLiteral("calendar/month");
+        }
     }
 
     QGuiApplication app(argc, argv);

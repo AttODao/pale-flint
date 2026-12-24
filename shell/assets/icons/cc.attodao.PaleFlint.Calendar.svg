@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>pale-flint Calendar</title>
+  <path d="M 24 6 L 104 6 L 122 24 L 122 104 L 104 122 L 24 122 L 6 104 L 6 24 Z" fill="#1E2125" stroke="#383E47" stroke-width="3"/>
+  <path d="M 109 6 L 122 6 L 122 19 Z" fill="#E0A35C"/>
+  <path d="M 24 30 L 96 30 L 104 38 L 104 102 L 24 102 Z" fill="#141619" stroke="#383E47" stroke-width="2"/>
+  <rect x="24" y="30" width="80" height="22" fill="#25292E"/>
+  <rect x="38" y="20" width="8" height="16" fill="#E0A35C"/>
+  <rect x="82" y="20" width="8" height="16" fill="#E0A35C"/>
+  <rect x="34" y="62" width="12" height="10" fill="#8FB1D4"/>
+  <rect x="52" y="62" width="12" height="10" fill="#E6E5E0"/>
+  <rect x="70" y="62" width="12" height="10" fill="#E0A35C"/>
+  <rect x="34" y="80" width="12" height="10" fill="#E68373"/>
+  <rect x="52" y="80" width="12" height="10" fill="#9EC4A6"/>
+  <rect x="70" y="80" width="12" height="10" fill="#383E47"/>
+</svg>

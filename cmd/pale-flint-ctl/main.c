@@ -31,6 +31,12 @@ static void usage(FILE *out) {
         "  pale-flint-ctl settings <open [page]|close|toggle [page]>\n"
         "  pale-flint-ctl sysmon <open [tab]|toggle [tab]|close>\n"
         "  pale-flint-ctl files <open [path]|toggle [path]|close>\n"
+        "  pale-flint-ctl clock <open [world|alarms|timers|stopwatch|standby]|toggle [tab]|close>\n"
+        "  pale-flint-ctl clock timer start <dur> [--label <name>]\n"
+        "  pale-flint-ctl clock alarm dismiss [id]\n"
+        "  pale-flint-ctl calendar <open [month|week|day|agenda] [--date YYYY-MM-DD] [--new]|toggle [view]|close|ics <path>>\n"
+        "  pale-flint-ctl calendar quick-add \"<text>\"\n"
+        "  pale-flint-ctl calendar sync [--source <id>]\n"
         "  pale-flint-ctl launcher open [apps|emoji|svc|calc]\n"
         "  pale-flint-ctl dock <peek|show|hide|toggle>\n"
         "  pale-flint-ctl bar <peek|hide|toggle>\n"
@@ -64,6 +70,8 @@ static void usage(FILE *out) {
         "  PALE_FLINT_SOCK         Override shell Unix socket path (default $XDG_RUNTIME_DIR/pale-flint.sock)\n"
         "  PALE_FLINT_SYSMON_SOCK  Override sysmon Unix socket path\n"
         "  PALE_FLINT_FILES_SOCK   Override files Unix socket path\n"
+        "  PALE_FLINT_CLOCK_SOCK   Override clock/calendar Unix socket path\n"
+        "  PALE_FLINTD_SOCK        Override pale-flintd daemon Unix socket path\n"
         "  PALE_FLINT_SETTINGS_SOCK Override settings Unix socket path\n"
         "  PALE_FLINT_QS_CONFIG    Legacy Quickshell config fallback (-c)\n"
         "  PALE_FLINT_QS_PATH      Legacy Quickshell path fallback (-p)\n",
@@ -448,6 +456,220 @@ static int handle_settings_command(const char *act, const char *arg0) {
                               "PALE_FLINT_SETTINGS_INITIAL_PAGE", arg);
 }
 
+static long parse_duration_ms(const char *s) {
+    if (!s || s[0] == '\0') return -1;
+    long total_ms = 0;
+    long cur = 0;
+    bool has_digit = false;
+    bool has_unit = false;
+    for (const char *p = s; *p != '\0'; p++) {
+        if (*p >= '0' && *p <= '9') {
+            cur = cur * 10 + (*p - '0');
+            has_digit = true;
+        } else if (*p == 'h' || *p == 'H') {
+            if (!has_digit) return -1;
+            total_ms += cur * 3600000L;
+            cur = 0;
+            has_digit = false;
+            has_unit = true;
+        } else if (*p == 'm' || *p == 'M') {
+            if (!has_digit) return -1;
+            total_ms += cur * 60000L;
+            cur = 0;
+            has_digit = false;
+            has_unit = true;
+        } else if (*p == 's' || *p == 'S') {
+            if (!has_digit) return -1;
+            total_ms += cur * 1000L;
+            cur = 0;
+            has_digit = false;
+            has_unit = true;
+        } else {
+            return -1;
+        }
+    }
+    if (has_digit && !has_unit) {
+        total_ms = cur * 1000L;
+    } else if (has_digit) {
+        total_ms += cur * 1000L;
+    }
+    return total_ms > 0 ? total_ms : -1;
+}
+
+static int send_daemon_rpc(const char *payload, size_t plen) {
+    char sock_path[512];
+    if (!resolve_socket_path(sock_path, sizeof(sock_path), "PALE_FLINTD_SOCK", "pale-flintd.sock")) {
+        fprintf(stderr, "pale-flint-ctl: pale-flintd socket path unavailable\n");
+        return 1;
+    }
+    int rc = send_unix_command(sock_path, payload, plen, true);
+    if (rc < 0) {
+        fprintf(stderr, "pale-flint-ctl: pale-flintd daemon unavailable (%s)\n", sock_path);
+        return 1;
+    }
+    return rc;
+}
+
+static int handle_clock_command(const char *act, int rem_argc, char **rem_argv) {
+    if (strcmp(act, "open") == 0 || strcmp(act, "toggle") == 0 || strcmp(act, "close") == 0) {
+        char route[256];
+        if (rem_argc > 0 && rem_argv[0] && rem_argv[0][0] != '\0') {
+            if (strncmp(rem_argv[0], "clock/", 6) == 0 || strcmp(rem_argv[0], "standby") == 0) {
+                snprintf(route, sizeof(route), "clock/%s",
+                         strncmp(rem_argv[0], "clock/", 6) == 0 ? rem_argv[0] + 6 : rem_argv[0]);
+            } else {
+                snprintf(route, sizeof(route), "clock/%s", rem_argv[0]);
+            }
+        } else {
+            strcpy(route, "clock/alarms");
+        }
+        return handle_app_command(
+            "clockcalendar", "PALE_FLINT_CLOCK_SOCK", "pale-flint-clock-calendar.sock",
+            "PALE_FLINT_CLOCK_BIN", "pale-flint-clock",
+            "PALE_FLINT_CLOCK_INITIAL_ROUTE",
+            act, strcmp(act, "close") == 0 ? "" : route);
+    }
+
+    if (strcmp(act, "timer") == 0 && rem_argc >= 2 && strcmp(rem_argv[0], "start") == 0) {
+        long dur_ms = parse_duration_ms(rem_argv[1]);
+        if (dur_ms <= 0) {
+            fprintf(stderr, "pale-flint-ctl: invalid timer duration '%s'\n", rem_argv[1]);
+            return 2;
+        }
+        const char *label = "Timer";
+        for (int i = 2; i < rem_argc; i++) {
+            if (strcmp(rem_argv[i], "--label") == 0 && i + 1 < rem_argc) {
+                label = rem_argv[++i];
+            }
+        }
+        char payload[MAX_PAYLOAD];
+        size_t len = 0;
+        payload[0] = '\0';
+        char numbuf[64];
+        snprintf(numbuf, sizeof(numbuf), "%ld", dur_ms);
+        if (!buf_append_str(payload, sizeof(payload), &len, "{\"id\":1,\"method\":\"clock.timer.create\",\"params\":{\"label\":") ||
+            !buf_append_json_string(payload, sizeof(payload), &len, label) ||
+            !buf_append_str(payload, sizeof(payload), &len, ",\"durationMs\":") ||
+            !buf_append_str(payload, sizeof(payload), &len, numbuf) ||
+            !buf_append_str(payload, sizeof(payload), &len, ",\"autoStart\":true}}\n")) {
+            return 1;
+        }
+        return send_daemon_rpc(payload, len);
+    }
+
+    if (strcmp(act, "alarm") == 0 && rem_argc >= 1 && strcmp(rem_argv[0], "dismiss") == 0) {
+        const char *alm_id = (rem_argc >= 2) ? rem_argv[1] : "";
+        char payload[MAX_PAYLOAD];
+        size_t len = 0;
+        payload[0] = '\0';
+        if (!buf_append_str(payload, sizeof(payload), &len, "{\"id\":1,\"method\":\"clock.alarm.respond\",\"params\":{\"id\":") ||
+            !buf_append_json_string(payload, sizeof(payload), &len, alm_id) ||
+            !buf_append_str(payload, sizeof(payload), &len, ",\"action\":\"dismiss\"}}\n")) {
+            return 1;
+        }
+        return send_daemon_rpc(payload, len);
+    }
+
+    fprintf(stderr, "pale-flint-ctl: unknown clock action '%s'\n", act);
+    return 2;
+}
+
+static int handle_calendar_command(const char *act, int rem_argc, char **rem_argv) {
+    if (strcmp(act, "open") == 0 || strcmp(act, "toggle") == 0 || strcmp(act, "close") == 0 || strcmp(act, "ics") == 0) {
+        char route[1024];
+        const char *app_act = strcmp(act, "ics") == 0 ? "open" : act;
+        if (strcmp(act, "ics") == 0) {
+            if (rem_argc < 1) {
+                fprintf(stderr, "pale-flint-ctl: calendar ics requires a file path\n");
+                return 2;
+            }
+            snprintf(route, sizeof(route), "ics:%s", rem_argv[0]);
+        } else if (strcmp(act, "close") == 0) {
+            route[0] = '\0';
+        } else {
+            const char *view = "month";
+            const char *date = NULL;
+            bool is_new = false;
+            for (int i = 0; i < rem_argc; i++) {
+                if (strcmp(rem_argv[i], "--date") == 0 && i + 1 < rem_argc) {
+                    date = rem_argv[++i];
+                } else if (strcmp(rem_argv[i], "--new") == 0) {
+                    is_new = true;
+                } else if (rem_argv[i][0] != '-') {
+                    view = rem_argv[i];
+                }
+            }
+            size_t rlen = 0;
+            route[0] = '\0';
+            if (strncmp(view, "file://", 7) == 0 || (view[0] == '/' && strstr(view, ".ics") != NULL)) {
+                const char *p = strncmp(view, "file://", 7) == 0 ? view + 7 : view;
+                snprintf(route, sizeof(route), "ics:%s", p);
+            } else {
+                buf_append_str(route, sizeof(route), &rlen, "calendar/");
+                buf_append_str(route, sizeof(route), &rlen, view);
+                bool has_q = false;
+                if (date && date[0] != '\0') {
+                    buf_append_str(route, sizeof(route), &rlen, "?date=");
+                    buf_append_str(route, sizeof(route), &rlen, date);
+                    has_q = true;
+                }
+                if (is_new) {
+                    buf_append_str(route, sizeof(route), &rlen, has_q ? "&new=1" : "?new=1");
+                }
+            }
+        }
+        return handle_app_command(
+            "clockcalendar", "PALE_FLINT_CLOCK_SOCK", "pale-flint-clock-calendar.sock",
+            "PALE_FLINT_CLOCK_BIN", "pale-flint-clock",
+            "PALE_FLINT_CLOCK_INITIAL_ROUTE",
+            app_act, route);
+    }
+
+    if (strcmp(act, "quick-add") == 0) {
+        if (rem_argc < 1) {
+            fprintf(stderr, "pale-flint-ctl: calendar quick-add requires text\n");
+            return 2;
+        }
+        char text[MAX_PAYLOAD];
+        size_t tlen = 0;
+        text[0] = '\0';
+        for (int i = 0; i < rem_argc; i++) {
+            if (i > 0) buf_append(text, sizeof(text), &tlen, " ", 1);
+            buf_append_str(text, sizeof(text), &tlen, rem_argv[i]);
+        }
+        char payload[MAX_PAYLOAD];
+        size_t len = 0;
+        payload[0] = '\0';
+        if (!buf_append_str(payload, sizeof(payload), &len, "{\"id\":1,\"method\":\"calendar.event.quickAdd\",\"params\":{\"input\":") ||
+            !buf_append_json_string(payload, sizeof(payload), &len, text) ||
+            !buf_append_str(payload, sizeof(payload), &len, ",\"commit\":true}}\n")) {
+            return 1;
+        }
+        return send_daemon_rpc(payload, len);
+    }
+
+    if (strcmp(act, "sync") == 0) {
+        const char *src_id = "all";
+        for (int i = 0; i < rem_argc; i++) {
+            if (strcmp(rem_argv[i], "--source") == 0 && i + 1 < rem_argc) {
+                src_id = rem_argv[++i];
+            }
+        }
+        char payload[MAX_PAYLOAD];
+        size_t len = 0;
+        payload[0] = '\0';
+        if (!buf_append_str(payload, sizeof(payload), &len, "{\"id\":1,\"method\":\"calendar.source.syncNow\",\"params\":{\"sourceId\":") ||
+            !buf_append_json_string(payload, sizeof(payload), &len, src_id) ||
+            !buf_append_str(payload, sizeof(payload), &len, "}}\n")) {
+            return 1;
+        }
+        return send_daemon_rpc(payload, len);
+    }
+
+    fprintf(stderr, "pale-flint-ctl: unknown calendar action '%s'\n", act);
+    return 2;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2 || strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0) {
         usage(stdout);
@@ -498,6 +720,12 @@ int main(int argc, char **argv) {
     }
     if (strcmp(target, "settings") == 0) {
         return handle_settings_command(action, rem_argc > 0 ? argv[arg_start] : "");
+    }
+    if (strcmp(target, "clock") == 0) {
+        return handle_clock_command(action, rem_argc, argv + arg_start);
+    }
+    if (strcmp(target, "calendar") == 0) {
+        return handle_calendar_command(action, rem_argc, argv + arg_start);
     }
 
     const char *out_args[MAX_ARGS];

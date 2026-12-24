@@ -423,6 +423,22 @@ let
         coreutils
       ];
     }
+    {
+      name = "pale-flint-clock";
+      app = "clock";
+      path = [
+        coreutils
+        wl-clipboard
+      ];
+    }
+    {
+      name = "pale-flint-calendar";
+      app = "calendar";
+      path = [
+        coreutils
+        wl-clipboard
+      ];
+    }
   ];
 in
 assert lib.assertMsg qsVersionOk
@@ -477,6 +493,7 @@ stdenv.mkDerivation {
           xz
           udisks2
           libsecret
+          pipewire
           xdg-utils
           coreutils
         ]
@@ -489,6 +506,9 @@ stdenv.mkDerivation {
     install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.Settings.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Settings.svg"
     install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.SystemMonitor.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.SystemMonitor.svg"
     install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.Files.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Files.svg"
+    install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.ClockCalendar.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.ClockCalendar.svg"
+    install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.Clock.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Clock.svg"
+    install -Dm0644 shell/assets/icons/cc.attodao.PaleFlint.Calendar.svg "$out/share/icons/hicolor/scalable/apps/cc.attodao.PaleFlint.Calendar.svg"
     install -m 0644 "${fontconfigFile}" "$out/share/pale-flint/fonts.conf"
     cat > "$out/share/applications/cc.attodao.PaleFlint.Settings.desktop" <<'EOF'
     [Desktop Entry]
@@ -532,6 +552,35 @@ stdenv.mkDerivation {
     MimeType=inode/directory;application/zip;application/x-tar;application/gzip;application/x-compressed-tar;application/x-xz-compressed-tar;application/x-bzip2-compressed-tar;application/zstd;application/x-zstd-compressed-tar;application/x-7z-compressed;application/vnd.rar;application/x-rar;
     StartupWMClass=cc.attodao.PaleFlint.Files
     Keywords=files;folders;browser;archive;zip;tar;7z;opencloud;sftp;smb;webdav;ファイル;圧縮;展開;共有;
+    EOF
+    cat > "$out/share/applications/cc.attodao.PaleFlint.Calendar.desktop" <<'EOF'
+    [Desktop Entry]
+    Type=Application
+    Name=Calendar
+    Name[ja]=カレンダー
+    Comment=pale-flint Offline-First Calendar & CalDAV Client
+    Comment[ja]=pale-flint オフライン対応カレンダー・CalDAV クライアント
+    Exec=pale-flint-ctl calendar open %U
+    Icon=cc.attodao.PaleFlint.Calendar
+    Terminal=false
+    Categories=Office;Calendar;
+    MimeType=text/calendar;
+    StartupWMClass=cc.attodao.PaleFlint.ClockCalendar
+    Keywords=calendar;schedule;events;ics;caldav;holiday;カレンダー;予定;祝日;
+    EOF
+    cat > "$out/share/applications/cc.attodao.PaleFlint.Clock.desktop" <<'EOF'
+    [Desktop Entry]
+    Type=Application
+    Name=Clock
+    Name[ja]=時計
+    Comment=pale-flint World Clock, Alarms, Timers, Focus & Stopwatch
+    Comment[ja]=pale-flint 世界時計・アラーム・タイマー・集中・ストップウォッチ
+    Exec=pale-flint-ctl clock open
+    Icon=cc.attodao.PaleFlint.Clock
+    Terminal=false
+    Categories=Utility;Clock;
+    StartupWMClass=cc.attodao.PaleFlint.ClockCalendar
+    Keywords=clock;world;alarm;timer;focus;pomodoro;stopwatch;standby;時計;アラーム;タイマー;集中;
     EOF
 
     "${python3}/bin/python3" - "$out/share/pale-flint/notify-chime.wav" <<'PY'

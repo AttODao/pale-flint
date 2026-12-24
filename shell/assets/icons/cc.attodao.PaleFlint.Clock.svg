@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>pale-flint Clock</title>
+  <path d="M 24 6 L 104 6 L 122 24 L 122 104 L 104 122 L 24 122 L 6 104 L 6 24 Z" fill="#1E2125" stroke="#383E47" stroke-width="3"/>
+  <path d="M 109 6 L 122 6 L 122 19 Z" fill="#E0A35C"/>
+  <path d="M 42 26 L 86 26 L 102 42 L 102 86 L 86 102 L 42 102 L 26 86 L 26 42 Z" fill="#141619" stroke="#6B7380" stroke-width="2"/>
+  <rect x="62" y="32" width="4" height="8" fill="#EAE9E4"/>
+  <rect x="62" y="88" width="4" height="8" fill="#EAE9E4"/>
+  <rect x="32" y="62" width="8" height="4" fill="#EAE9E4"/>
+  <rect x="88" y="62" width="8" height="4" fill="#EAE9E4"/>
+  <line x1="64" y1="64" x2="64" y2="44" stroke="#E6E5E0" stroke-width="4"/>
+  <line x1="64" y1="64" x2="80" y2="72" stroke="#E6E5E0" stroke-width="3"/>
+  <line x1="64" y1="64" x2="46" y2="78" stroke="#E0A35C" stroke-width="2"/>
+  <rect x="60" y="60" width="8" height="8" fill="#E0A35C"/>
+</svg>
