@@ -24,7 +24,7 @@ TestCase {
         compare(dm.heroHeight, 144);
         compare(dm.worldHeroAnalogPx, 112);
         compare(dm.worldCardAnalogPx, 46);
-        compare(dm.alarmHeroAnalogPx, 116);
+        compare(dm.alarmHeroAnalogPx, 188);
 
         const sm = ClockCal.metricsForMode("split");
         compare(sm.railWidth, 52);

@@ -546,7 +546,7 @@ ShellRoot {
             const snoozeMin = (info.snoozeMin && Number(info.snoozeMin) > 0) ? Number(info.snoozeMin) : 9;
             const rec = notificationSvc.pushNotification({
                 appName: Strings.t("clockCal.alarms.title", Config.locale),
-                desktopEntry: "cc.attodao.PaleFlint.Clock",
+                desktopEntry: "cc.attodao.PaleFlint.ClockCalendar",
                 summary: Strings.t("clockCal.alarms.ringingTitle", Config.locale) + " · " + String(info.time || ""),
                 body: String(info.label || ""),
                 urgency: "critical",
@@ -566,7 +566,7 @@ ShellRoot {
             const timeStr = dt ? (clockCalPad2(dt.getHours()) + ":" + clockCalPad2(dt.getMinutes())) : "";
             notificationSvc.pushNotification({
                 appName: Strings.t("clockCal.alarms.title", Config.locale),
-                desktopEntry: "cc.attodao.PaleFlint.Clock",
+                desktopEntry: "cc.attodao.PaleFlint.ClockCalendar",
                 summary: Strings.t("clockCal.alarms.missedTitle", Config.locale, { time: timeStr }),
                 body: String(info.label || Strings.t("clockCal.alarms.missedReasonSuspend", Config.locale)),
                 urgency: "normal",
@@ -579,7 +579,7 @@ ShellRoot {
             if (!info) return;
             notificationSvc.pushNotification({
                 appName: Strings.t("clockCal.timers.title", Config.locale),
-                desktopEntry: "cc.attodao.PaleFlint.Clock",
+                desktopEntry: "cc.attodao.PaleFlint.ClockCalendar",
                 summary: Strings.t("clockCal.timers.ringing", Config.locale),
                 body: String(info.label || ""),
                 urgency: "critical",
@@ -598,7 +598,7 @@ ShellRoot {
             if (info.location) bodyParts.push("@" + String(info.location));
             notificationSvc.pushNotification({
                 appName: Strings.t("clockCal.nav.calendar", Config.locale),
-                desktopEntry: "cc.attodao.PaleFlint.Calendar",
+                desktopEntry: "cc.attodao.PaleFlint.ClockCalendar",
                 summary: String(info.summary || ""),
                 body: bodyParts.join(" · "),
                 urgency: "normal",

@@ -22,6 +22,8 @@ Item {
         property var recordedDeletedAlarmIds: []
         property var recordedUpsertedEvents: []
         property var recordedDeletedEvents: []
+        property var recordedUpsertedSources: []
+        property var recordedDeletedSourceIds: []
         property var recordedImportedIcs: []
         property var recordedFetchRanges: []
         property var recordedStandBy: []
@@ -57,7 +59,7 @@ Item {
             { id: "c4", tzid: "America/Los_Angeles", offsetMin: -480, labelJa: "サンフランシスコ", labelEn: "San Francisco" }
         ]
         property var alarms: [
-            { id: "a1", enabled: true, hour: 7, minute: 0, daysBitmask: 62, label: "平日起床", snoozeMin: 9, fadeSec: 30, skipJpHolidays: true, skippedHolidayDate: "2027-01-01", skippedHolidayName: "元日" },
+            { id: "a1", enabled: true, hour: 7, minute: 0, daysBitmask: 62, label: "平日起床", snoozeMin: 9, fadeSec: 30, skipJpHolidays: true, skippedHolidayDate: "2027-01-01", skippedHolidayName: "元日", nextOccurrenceUtc: Math.floor(Date.UTC(2026, 11, 24, 22, 0, 0) / 1000) },
             { id: "a2", enabled: true, hour: 8, minute: 30, daysBitmask: 65, label: "休日朝ラン", snoozeMin: 9, fadeSec: 30, skipJpHolidays: false },
             { id: "a3", enabled: true, hour: 9, minute: 25, daysBitmask: 62, label: "Triage", snoozeMin: 9, fadeSec: 30, skipJpHolidays: true, skipOnceDate: "2026-12-25" },
             { id: "a4", enabled: false, hour: 23, minute: 30, daysBitmask: 127, label: "就寝", snoozeMin: 9, fadeSec: 30, skipJpHolidays: false }
@@ -102,6 +104,14 @@ Item {
 
         function fetchRange(startUtc, endUtc) { recordedFetchRanges = recordedFetchRanges.concat([{ startUtc: startUtc, endUtc: endUtc }]); }
         function toggleSource(id, vis) {}
+        function upsertSource(src, cb) {
+            recordedUpsertedSources = recordedUpsertedSources.concat([src]);
+            if (cb) cb({ source: src }, true, "");
+        }
+        function deleteSource(id, cb) {
+            recordedDeletedSourceIds = recordedDeletedSourceIds.concat([id]);
+            if (cb) cb({ deleted: true }, true, "");
+        }
         function syncNow(id) {}
         function quickAddPreview(txt, cb) { if (cb) cb({ tokens: [{ label: "12/25" }, { label: "14:00-15:00" }] }); }
         function quickAddCommit(txt, cb) { if (cb) cb(null, quickAddShouldSucceed, quickAddShouldSucceed ? "" : "offline"); }
@@ -170,16 +180,29 @@ Item {
             verify(rails.length === 1, "Left rail must exist");
             const rail = rails[0];
 
-            // Refinement #1 & #2: New Event button & My Calendars strip MUST NOT live in Left Rail.
+            // Refinement #1 & #2 & Wave U1 #3: New Event button, My Calendars strip, and ALL
+            // calendar sync/source controls MUST live strictly inside CalendarWorkspace, NEVER in Left Rail.
             view.activeTab = "calendar";
             view.calendarSubView = "month";
             wait(15);
             const newBtns = [];
             const myCalStrips = [];
+            const railSyncBtns = [];
+            const calManageBtns = [];
+            const calSyncBadges = [];
+            const slideSyncBtns = [];
             _findAll(view, "calNewEventBtn", newBtns);
             _findAll(view, "calMyCalendarsStrip", myCalStrips);
+            _findAll(view, "railSyncStatusBtn", railSyncBtns);
+            _findAll(view, "calManageSourcesBtn", calManageBtns);
+            _findAll(view, "calSyncStatusBadge", calSyncBadges);
+            _findAll(view, "calSlideSourcesSyncBtn", slideSyncBtns);
             verify(newBtns.length === 1 && !_isInside(newBtns[0], rail), "New Event button must live inside Calendar tab, never in global rail");
             verify(myCalStrips.length === 1 && !_isInside(myCalStrips[0], rail), "My Calendars strip must live inside Calendar tab, never in global rail");
+            compare(railSyncBtns.length, 0);
+            verify(calManageBtns.length === 1 && !_isInside(calManageBtns[0], rail), "CalDAV manage sources button must live inside Calendar tab, never in global rail");
+            verify(calSyncBadges.length === 1 && !_isInside(calSyncBadges[0], rail), "Sync status badge must live inside Calendar tab, never in global rail");
+            verify(slideSyncBtns.length === 1 && !_isInside(slideSyncBtns[0], rail), "Slide-over sync button must live inside Calendar tab, never in global rail");
 
             // Refinement #3a: World Clock has hero analog clock + per-city analog clocks.
             view.activeTab = "world";
@@ -192,16 +215,35 @@ Item {
             compare(worldHero[0].width, 112);
             verify(worldCards.length >= 4, "Each World Clock city card must render its own analog clock");
 
-            // Refinement #3b: Alarms has ONLY ONE large 116px analog clock inside hero card.
+            // Refinement #3b & Wave U1 #1: Alarms has ONLY ONE enlarged 188px analog clock (140px Slide Over)
+            // inside a 224px hero card (184px Slide Over) with 56px digital readout (40px Slide Over).
             view.activeTab = "alarms";
             wait(15);
+            const alarmHeroCard = [];
             const alarmHero = [];
+            const alarmDigital = [];
             const alarmCardClocks = [];
+            _findAll(view, "alarmsHeroCard", alarmHeroCard);
             _findAll(view, "alarmsHeroAnalogClock", alarmHero);
+            _findAll(view, "alarmsHeroDigitalReadout", alarmDigital);
             _findAll(view, "alarmCardAnalogClock", alarmCardClocks);
+            compare(alarmHeroCard.length, 1);
+            compare(alarmHeroCard[0].height, 224);
             compare(alarmHero.length, 1);
-            compare(alarmHero[0].width, 116);
+            compare(alarmHero[0].width, 188);
+            compare(alarmHero[0].height, 188);
+            compare(alarmDigital.length, 1);
+            compare(alarmDigital[0].font.pixelSize, Theme.px(56));
             compare(alarmCardClocks.length, 0);
+
+            view.width = 340;
+            wait(15);
+            compare(alarmHeroCard[0].height, 184);
+            compare(alarmHero[0].width, 140);
+            compare(alarmHero[0].height, 140);
+            compare(alarmDigital[0].font.pixelSize, Theme.px(40));
+            view.width = 1184;
+            wait(15);
         }
 
         function test_responsiveMatrixNoOverflow() {
@@ -525,6 +567,107 @@ Item {
             compare(view.currentMonth, 2);
             verify(mockService.recordedFetchRanges.length >= 1);
             verify(calWs !== null);
+        }
+
+        function test_inAppCaldavSourceAddValidateAndDelete() {
+            view.width = 1184;
+            view.height = 760;
+            view.standByActive = false;
+            view.activeTab = "calendar";
+            mockService.recordedUpsertedSources = [];
+            mockService.recordedDeletedSourceIds = [];
+            view.openSyncDialog();
+            wait(15);
+
+            const toggleBtns = [];
+            const addForms = [];
+            _findAll(view, "caldavAddToggleBtn", toggleBtns);
+            _findAll(view, "caldavAddForm", addForms);
+            verify(toggleBtns.length === 1 && toggleBtns[0].visible);
+            verify(addForms.length === 1 && !addForms[0].visible);
+
+            // Expand add form
+            mouseClick(toggleBtns[0]);
+            wait(15);
+            verify(addForms[0].visible);
+
+            const nameFields = [];
+            const urlFields = [];
+            const userFields = [];
+            const passFields = [];
+            const insecureBtns = [];
+            const errTexts = [];
+            const saveBtns = [];
+            const amberSwatches = [];
+            _findAll(view, "caldavNameField", nameFields);
+            _findAll(view, "caldavUrlField", urlFields);
+            _findAll(view, "caldavUsernameField", userFields);
+            _findAll(view, "caldavPasswordField", passFields);
+            _findAll(view, "caldavAllowInsecureBtn", insecureBtns);
+            _findAll(view, "caldavAddError", errTexts);
+            _findAll(view, "caldavSaveAndSyncBtn", saveBtns);
+            _findAll(view, "caldavColorSwatch_sparkAmber", amberSwatches);
+            verify(nameFields.length === 1 && urlFields.length === 1 && userFields.length === 1 && passFields.length === 1);
+            verify(insecureBtns.length === 1 && errTexts.length === 1 && saveBtns.length === 1 && amberSwatches.length === 1);
+            compare(passFields[0].echoMode, TextInput.Password);
+
+            // Validation: empty name
+            saveBtns[0].clicked();
+            compare(mockService.recordedUpsertedSources.length, 0);
+            verify(errTexts[0].visible);
+
+            // Validation: empty URL for caldav
+            nameFields[0].text = "Work (Radicale)";
+            saveBtns[0].clicked();
+            compare(mockService.recordedUpsertedSources.length, 0);
+            verify(errTexts[0].visible);
+
+            // Validation: insecure non-loopback http:// rejected without allowInsecure
+            urlFields[0].text = "http://cal.example.com/dav/";
+            saveBtns[0].clicked();
+            compare(mockService.recordedUpsertedSources.length, 0);
+            verify(errTexts[0].visible);
+
+            // Valid HTTPS CalDAV add dispatches upsertSource and immediately clears password field
+            urlFields[0].text = "https://cal.attodao.local/ato/calendar/";
+            userFields[0].text = "ato";
+            passFields[0].text = "s3cr3t-pw";
+            amberSwatches[0].children[2].clicked(null);
+            wait(10);
+            saveBtns[0].clicked();
+            wait(10);
+
+            compare(mockService.recordedUpsertedSources.length, 1);
+            const sent = mockService.recordedUpsertedSources[0];
+            compare(sent.kind, "caldav");
+            compare(sent.name, "Work (Radicale)");
+            compare(sent.url, "https://cal.attodao.local/ato/calendar/");
+            compare(sent.username, "ato");
+            compare(sent.password, "s3cr3t-pw");
+            compare(sent.colorToken, "sparkAmber");
+            compare(sent.allowInsecure, false);
+            compare(sent.visible, true);
+            compare(passFields[0].text, "");
+            compare(addForms[0].visible, false);
+
+            // Protected sources must hide delete button; user caldav source uses 2-step delete confirm
+            const holDel = [];
+            const persDel = [];
+            const workDel = [];
+            _findAll(view, "sourceDeleteBtn_builtin-jp-holidays", holDel);
+            _findAll(view, "sourceDeleteBtn_local-personal", persDel);
+            _findAll(view, "sourceDeleteBtn_cal-work", workDel);
+            verify(holDel.length === 0 || !holDel[0].visible);
+            verify(persDel.length === 0 || !persDel[0].visible);
+            verify(workDel.length === 1 && workDel[0].visible);
+
+            workDel[0].clicked();
+            compare(mockService.recordedDeletedSourceIds.length, 0);
+            workDel[0].clicked();
+            compare(mockService.recordedDeletedSourceIds.length, 1);
+            compare(mockService.recordedDeletedSourceIds[0], "cal-work");
+
+            view.activeDialog = "";
         }
     }
 }

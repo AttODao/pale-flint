@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,10 +27,11 @@ type Config struct {
 
 // Service owns offline calendar storage, Japanese holidays, CalDAV sync, reminders, and RPCs.
 type Service struct {
-	srv    *server.Server
-	store  *Store
-	client *CalDAVClient
-	nowFn  func() time.Time
+	srv     *server.Server
+	store   *Store
+	client  *CalDAVClient
+	secrets *remote.SecretStore
+	nowFn   func() time.Time
 
 	remMu             sync.Mutex
 	firedAlarms       map[string]time.Time
@@ -61,10 +63,12 @@ func New(srv *server.Server, cfg Config) *Service {
 	if cfgPath == "" {
 		cfgPath = defaultConfigPath()
 	}
+	client := NewCalDAVClient(cfg.SecretStore, cfg.HTTPClient)
 	s := &Service{
 		srv:          srv,
 		store:        NewStore(cfg.StateDir, cfgPath, nowFn),
-		client:       NewCalDAVClient(cfg.SecretStore, cfg.HTTPClient),
+		client:       client,
+		secrets:      client.secrets,
 		nowFn:        nowFn,
 		firedAlarms:  make(map[string]time.Time),
 		lastPollTime: make(map[string]time.Time),
@@ -268,16 +272,105 @@ func (s *Service) rpcSourceList(_ context.Context, _ uint64, _ json.RawMessage) 
 	return map[string]any{"sources": sources}, nil
 }
 
-func (s *Service) rpcSourceUpsert(_ context.Context, _ uint64, params json.RawMessage) (any, error) {
-	var src Source
-	if err := json.Unmarshal(params, &src); err != nil {
+func (s *Service) rpcSourceUpsert(ctx context.Context, _ uint64, params json.RawMessage) (any, error) {
+	var req struct {
+		Source
+		Visible  *bool  `json:"visible,omitempty"`
+		Password string `json:"password,omitempty"`
+	}
+	if err := json.Unmarshal(params, &req); err != nil {
 		return nil, fmt.Errorf("invalid calendar.source.upsert params: %w", err)
 	}
+	src := req.Source
+	src.ID = strings.TrimSpace(src.ID)
+	src.Name = strings.TrimSpace(src.Name)
+	src.Kind = strings.TrimSpace(src.Kind)
+	src.URL = strings.TrimSpace(src.URL)
+	src.Username = strings.TrimSpace(src.Username)
+	src.SecretRef = strings.TrimSpace(src.SecretRef)
+
+	if src.Kind == "" {
+		src.Kind = "local"
+	}
+	switch src.Kind {
+	case "local", "caldav", "webcal", "builtin_holidays":
+	default:
+		return nil, fmt.Errorf("unsupported calendar source kind: %s", src.Kind)
+	}
+	if src.Name == "" {
+		return nil, fmt.Errorf("calendar source name is required")
+	}
+
+	existing, hadExisting := Source{}, false
+	if src.ID != "" {
+		existing, hadExisting = s.store.GetSource(src.ID)
+	}
+	if req.Visible != nil {
+		src.Visible = *req.Visible
+	} else if hadExisting {
+		src.Visible = existing.Visible
+	} else {
+		src.Visible = true
+	}
+
+	if src.Kind == "caldav" || src.Kind == "webcal" {
+		normalizedURL, err := ValidateCalDAVURL(src.URL, src.AllowInsecure)
+		if err != nil {
+			return nil, err
+		}
+		src.URL = normalizedURL
+		if src.PollIntervalSec <= 0 {
+			src.PollIntervalSec = 300
+		}
+		if src.Kind == "webcal" {
+			src.ReadOnly = true
+		}
+	}
+
+	if hadExisting {
+		if req.Password == "" && src.SecretRef == "" {
+			src.SecretRef = existing.SecretRef
+		}
+		if src.URL == existing.URL {
+			if src.CTag == "" {
+				src.CTag = existing.CTag
+			}
+			if src.SyncToken == "" {
+				src.SyncToken = existing.SyncToken
+			}
+			if src.LastSyncUtc == 0 {
+				src.LastSyncUtc = existing.LastSyncUtc
+			}
+		}
+	}
+
+	if src.SecretRef != "" && !strings.HasPrefix(src.SecretRef, "path:") && !strings.HasPrefix(src.SecretRef, "keyring:") {
+		return nil, fmt.Errorf("unsupported secretRef prefix (expected path: or keyring:)")
+	}
+	if src.ID == "" {
+		src.ID = s.store.GenerateSourceID(src.Kind, src.Name)
+	}
+
+	storedNewSecret := false
+	if req.Password != "" && (src.Kind == "caldav" || src.Kind == "webcal") {
+		if err := s.secrets.Store("caldav", src.ID, req.Password); err != nil {
+			return nil, fmt.Errorf("failed to store calendar password in keyring: %w", err)
+		}
+		src.SecretRef = "keyring:caldav:" + src.ID
+		storedNewSecret = !hadExisting
+	}
+
 	saved, err := s.store.UpsertSource(src)
 	if err != nil {
+		if storedNewSecret {
+			_ = s.secrets.Clear("caldav", src.ID)
+		}
 		return nil, err
 	}
 	s.emitEventsChanged("source_upsert", saved.ID)
+	if saved.Kind == "caldav" || saved.Kind == "webcal" {
+		s.syncSourceAsync(ctx, saved, true)
+	}
 	return map[string]any{"source": saved}, nil
 }
 
@@ -288,11 +381,22 @@ func (s *Service) rpcSourceDelete(_ context.Context, _ uint64, params json.RawMe
 	if err := json.Unmarshal(params, &p); err != nil {
 		return nil, fmt.Errorf("invalid calendar.source.delete params: %w", err)
 	}
+	existing, hadExisting := s.store.GetSource(p.ID)
 	deleted, err := s.store.DeleteSource(p.ID)
 	if err != nil {
 		return nil, err
 	}
 	if deleted {
+		if hadExisting && strings.HasPrefix(existing.SecretRef, "keyring:") {
+			key := strings.TrimPrefix(existing.SecretRef, "keyring:")
+			kind := "caldav"
+			account := key
+			if idx := strings.IndexByte(key, ':'); idx > 0 {
+				kind = key[:idx]
+				account = key[idx+1:]
+			}
+			_ = s.secrets.Clear(kind, account)
+		}
 		s.emitEventsChanged("source_delete", p.ID)
 	}
 	return map[string]any{"deleted": deleted}, nil

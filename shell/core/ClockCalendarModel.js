@@ -46,7 +46,7 @@ var LAYOUT_METRICS = {
         heroHeight: 144,
         worldHeroAnalogPx: 112,
         worldCardAnalogPx: 46,
-        alarmHeroAnalogPx: 116,
+        alarmHeroAnalogPx: 188,
         minTouchTarget: 44,
         primaryActionHeight: 48
     },
@@ -59,7 +59,7 @@ var LAYOUT_METRICS = {
         heroHeight: 144,
         worldHeroAnalogPx: 96,
         worldCardAnalogPx: 42,
-        alarmHeroAnalogPx: 96,
+        alarmHeroAnalogPx: 188,
         minTouchTarget: 44,
         primaryActionHeight: 48
     },
@@ -73,7 +73,7 @@ var LAYOUT_METRICS = {
         heroHeight: 132,
         worldHeroAnalogPx: 88,
         worldCardAnalogPx: 40,
-        alarmHeroAnalogPx: 88,
+        alarmHeroAnalogPx: 140,
         minTouchTarget: 44,
         primaryActionHeight: 56
     }

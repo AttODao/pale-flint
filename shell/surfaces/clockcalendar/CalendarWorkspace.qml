@@ -51,6 +51,28 @@ Item {
     readonly property bool _isSlide: root.layoutMode === "slideover"
     readonly property var _sources: root.service ? ListUtil.toArray(root.service.sources) : []
     readonly property var _events: root.service ? ListUtil.toArray(root.service.events) : []
+    readonly property int _conflictCount: (root.service && root.service.conflicts) ? ListUtil.toArray(root.service.conflicts).length : 0
+    readonly property bool _hasSyncError: {
+        for (let i = 0; i < root._sources.length; i++) {
+            if (root._sources[i] && root._sources[i].lastError && String(root._sources[i].lastError).length > 0) return true;
+        }
+        return false;
+    }
+    readonly property string _syncBadgeText: {
+        if (root._conflictCount > 0) {
+            return Strings.t("clockCal.sync.conflict", Config.locale, { count: root._conflictCount });
+        }
+        if (root._hasSyncError) {
+            return Strings.t("clockCal.sync.error", Config.locale);
+        }
+        if (root.service && root.service.syncSummary) {
+            return String(root.service.syncSummary);
+        }
+        return Strings.t("clockCal.sync.idle", Config.locale);
+    }
+    readonly property color _syncBadgeColor: (root._conflictCount > 0 || root._hasSyncError)
+        ? Theme.dangerOxide
+        : ((root.service && root.service.connected) ? ClockCal.mineralColor("safeChalk") : Theme.flintTextMuted)
     readonly property int _rightPaneW: (root._isDesktop && root.showInspector && root.subView !== "week") ? 320 : 0
     readonly property int _mainW: Math.max(120, root.width - root._rightPaneW)
     readonly property int _dayColsCount: root._isSplit ? 3 : 7
@@ -259,8 +281,12 @@ Item {
                 objectName: "calSlideSourcesSyncBtn"
                 visible: root._isSlide
                 compact: true
-                glyphName: "sync"
-                text: Strings.t("clockCal.cal.sourcesSync", Config.locale)
+                glyphName: (root._conflictCount > 0 || root._hasSyncError) ? "alert" : "sync"
+                textColor: (root._conflictCount > 0 || root._hasSyncError) ? Theme.dangerOxide : Theme.chalkText
+                borderColor: (root._conflictCount > 0 || root._hasSyncError) ? Theme.dangerOxide : Theme.hairlineOuter
+                text: root._conflictCount > 0
+                    ? Strings.t("clockCal.sync.conflict", Config.locale, { count: root._conflictCount })
+                    : Strings.t("clockCal.cal.sourcesSyncShort", Config.locale)
                 width: Math.min(118, implicitWidth)
                 minHeightPx: (Profile.isTablet || Profile.isTabletDevice) ? 44 : 30
                 onClicked: root.openSyncDialog()
@@ -318,7 +344,7 @@ Item {
         Flickable {
             anchors.left: parent.left
             anchors.leftMargin: 12
-            anchors.right: manageSourcesBtn.left
+            anchors.right: calSyncControlsRow.left
             anchors.rightMargin: 8
             anchors.top: parent.top
             anchors.bottom: parent.bottom
@@ -374,17 +400,59 @@ Item {
             }
         }
 
-        MineralButton {
-            id: manageSourcesBtn
-            objectName: "calManageSourcesBtn"
+        Row {
+            id: calSyncControlsRow
             anchors.right: parent.right
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
-            compact: true
-            minHeightPx: 22
-            glyphName: "sync"
-            text: root._isSplit ? "" : Strings.t("clockCal.sync.now", Config.locale)
-            onClicked: root.openSyncDialog()
+            spacing: 6
+
+            Rectangle {
+                id: calSyncStatusBadge
+                objectName: "calSyncStatusBadge"
+                anchors.verticalCenter: parent.verticalCenter
+                height: 22
+                width: Math.min(root._isSplit ? 88 : 136, syncBadgeRow.implicitWidth + 12)
+                color: Theme.flintPlate
+                border.width: 1
+                border.color: (root._conflictCount > 0 || root._hasSyncError) ? Theme.dangerOxide : Theme.hairlineInner
+                clip: true
+
+                Row {
+                    id: syncBadgeRow
+                    anchors.centerIn: parent
+                    spacing: 4
+                    MineralGlyph {
+                        name: (root._conflictCount > 0 || root._hasSyncError) ? "alert" : "sync"
+                        glyphSize: 11
+                        strokeColor: root._syncBadgeColor
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Text {
+                        text: root._syncBadgeText
+                        color: root._syncBadgeColor
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.px(10)
+                        font.features: ({ "tnum": 1 })
+                        elide: Text.ElideRight
+                        width: Math.min(implicitWidth, (root._isSplit ? 88 : 136) - 28)
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+
+            MineralButton {
+                id: manageSourcesBtn
+                objectName: "calManageSourcesBtn"
+                anchors.verticalCenter: parent.verticalCenter
+                compact: true
+                minHeightPx: 22
+                glyphName: "sync"
+                text: root._isSplit
+                    ? Strings.t("clockCal.cal.sourcesSyncShort", Config.locale)
+                    : Strings.t("clockCal.cal.sourcesSync", Config.locale)
+                onClicked: root.openSyncDialog()
+            }
         }
     }
 

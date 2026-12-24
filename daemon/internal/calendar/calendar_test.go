@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"git.attodao.cc/AttODao/pale-flint/daemon/internal/remote"
 )
 
 func TestJapaneseHolidays2026And2027(t *testing.T) {
@@ -894,5 +896,191 @@ func TestICSControlCharRejectionRRULEValidationAndWindowsTZ(t *testing.T) {
 		if evs[0].TZID != wantIANA {
 			t.Errorf("Windows TZ %q -> got %q, want %q", winTZ, evs[0].TZID, wantIANA)
 		}
+	}
+}
+
+type failingRoundTripper struct{}
+
+func (failingRoundTripper) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, fmt.Errorf("network disabled in unit test")
+}
+
+func waitSyncIdle(svc *Service, sourceID string) {
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		svc.remMu.Lock()
+		busy := svc.syncInFlight[sourceID]
+		svc.remMu.Unlock()
+		if !busy {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestSourceUpsertPasswordKeyringAndDelete(t *testing.T) {
+	const wantUser = "ato"
+	const wantPass = "super-secret-caldav-pw"
+	var authSeen atomic.Value
+
+	ics := strings.Join([]string{
+		"BEGIN:VCALENDAR",
+		"VERSION:2.0",
+		"BEGIN:VEVENT",
+		"UID:kr-ev-1",
+		"DTSTART;TZID=Asia/Tokyo:20261225T100000",
+		"DTEND;TZID=Asia/Tokyo:20261225T110000",
+		"SUMMARY:Keyring Synced",
+		"END:VEVENT",
+		"END:VCALENDAR",
+	}, "\r\n") + "\r\n"
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, pass, ok := r.BasicAuth()
+		if !ok || user != wantUser || pass != wantPass {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		authSeen.Store(user)
+		switch r.Method {
+		case "PROPFIND":
+			w.WriteHeader(http.StatusMultiStatus)
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><D:multistatus xmlns:D="DAV:" xmlns:CS="http://calendarserver.org/ns/"><D:response><D:href>/cal/</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status><D:prop><CS:getctag>ctag-kr-1</CS:getctag><D:sync-token>tok-kr-1</D:sync-token></D:prop></D:propstat></D:response></D:multistatus>`))
+		case "REPORT":
+			w.WriteHeader(http.StatusMultiStatus)
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:sync-token>tok-kr-2</D:sync-token><D:response><D:href>/cal/kr-ev-1.ics</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status><D:prop><D:getetag>"kr-1"</D:getetag><C:calendar-data>` + ics + `</C:calendar-data></D:prop></D:propstat></D:response></D:multistatus>`))
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	secretFile := filepath.Join(dir, "secrets.json")
+	secrets := remote.NewSecretStore(secretFile, "")
+	svc := New(nil, Config{
+		StateDir:    dir,
+		SecretStore: secrets,
+		HTTPClient:  srv.Client(),
+	})
+
+	// Reject empty name, invalid kind, and plaintext secretRef.
+	for _, bad := range []string{
+		`{"kind":"caldav","name":"","url":"https://cal.example.com/dav/"}`,
+		`{"kind":"bogus","name":"Bad"}`,
+		`{"kind":"caldav","name":"Plain","url":"https://cal.example.com/dav/","secretRef":"plaintext-pw"}`,
+		`{"kind":"caldav","name":"Insecure","url":"http://cal.example.com/dav/","allowInsecure":false}`,
+	} {
+		if _, err := svc.rpcSourceUpsert(context.Background(), 1, json.RawMessage(bad)); err == nil {
+			t.Errorf("expected rpcSourceUpsert error for %s", bad)
+		}
+	}
+
+	// Upsert CalDAV source with transient password (visible omitted -> defaults to true).
+	rawAdd, _ := json.Marshal(map[string]any{
+		"kind":       "caldav",
+		"name":       "Work (Radicale)",
+		"url":        srv.URL + "/cal/",
+		"username":   wantUser,
+		"password":   wantPass,
+		"colorToken": "steelBlue",
+	})
+	res, err := svc.rpcSourceUpsert(context.Background(), 2, rawAdd)
+	if err != nil {
+		t.Fatalf("rpcSourceUpsert failed: %v", err)
+	}
+	saved := res.(map[string]any)["source"].(Source)
+	if !strings.HasPrefix(saved.ID, "caldav-") {
+		t.Fatalf("expected caldav- ID prefix, got %q", saved.ID)
+	}
+	if saved.SecretRef != "keyring:caldav:"+saved.ID {
+		t.Fatalf("expected keyring secretRef, got %q", saved.SecretRef)
+	}
+	if !saved.Visible {
+		t.Fatalf("expected omitted visible to default to true")
+	}
+
+	// Verify plaintext password NEVER touches sources.json.
+	sourcesBytes, err := os.ReadFile(filepath.Join(dir, "clock-calendar", "sources.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(sourcesBytes), wantPass) || strings.Contains(strings.ToLower(string(sourcesBytes)), `"password"`) {
+		t.Fatalf("sources.json leaked plaintext password: %s", string(sourcesBytes))
+	}
+
+	// Verify SecretStore holds the password and auto-triggered sync authenticated cleanly.
+	gotPw, ok, err := secrets.Lookup("caldav", saved.ID)
+	if err != nil || !ok || gotPw != wantPass {
+		t.Fatalf("SecretStore lookup failed: ok=%v pw=%q err=%v", ok, gotPw, err)
+	}
+	waitSyncIdle(svc, saved.ID)
+	if authSeen.Load() != wantUser {
+		t.Fatalf("expected auto-sync to authenticate as %q, got %v", wantUser, authSeen.Load())
+	}
+	if _, ok := svc.Store().GetEvent(saved.ID, "kr-ev-1", ""); !ok {
+		t.Fatalf("expected auto-synced event kr-ev-1 in store")
+	}
+
+	// Updating metadata without password preserves SecretRef, Visible, and SyncToken.
+	rawUpdate, _ := json.Marshal(map[string]any{
+		"id":         saved.ID,
+		"kind":       "caldav",
+		"name":       "Work Updated",
+		"url":        saved.URL,
+		"username":   wantUser,
+		"colorToken": "safeChalk",
+	})
+	updRes, err := svc.rpcSourceUpsert(context.Background(), 3, rawUpdate)
+	if err != nil {
+		t.Fatalf("metadata update failed: %v", err)
+	}
+	updated := updRes.(map[string]any)["source"].(Source)
+	waitSyncIdle(svc, saved.ID)
+	if updated.SecretRef != "keyring:caldav:"+saved.ID || !updated.Visible || updated.SyncToken != "tok-kr-2" {
+		t.Fatalf("update lost source state: %+v", updated)
+	}
+
+	// Refuse deleting protected built-in holiday and local-personal sources.
+	for _, protectedID := range []string{"builtin-jp-holidays", "local-personal"} {
+		rawDel, _ := json.Marshal(map[string]any{"id": protectedID})
+		if _, err := svc.rpcSourceDelete(context.Background(), 4, rawDel); err == nil {
+			t.Fatalf("expected delete refusal for protected source %q", protectedID)
+		}
+	}
+
+	// Deleting user CalDAV source removes source and clears keyring secret.
+	rawDel, _ := json.Marshal(map[string]any{"id": saved.ID})
+	delRes, err := svc.rpcSourceDelete(context.Background(), 5, rawDel)
+	if err != nil || delRes.(map[string]any)["deleted"] != true {
+		t.Fatalf("rpcSourceDelete failed: res=%+v err=%v", delRes, err)
+	}
+	if _, ok := svc.Store().GetSource(saved.ID); ok {
+		t.Fatalf("deleted source still present in store")
+	}
+	if _, ok, _ := secrets.Lookup("caldav", saved.ID); ok {
+		t.Fatalf("expected keyring secret cleared after source deletion")
+	}
+
+	// AllowInsecure=true accepts non-loopback http:// URL (offline RoundTripper avoids network).
+	svcOffline := New(nil, Config{
+		StateDir:    t.TempDir(),
+		SecretStore: remote.NewSecretStore(filepath.Join(t.TempDir(), "s.json"), ""),
+		HTTPClient:  &http.Client{Transport: failingRoundTripper{}},
+	})
+	rawHTTP, _ := json.Marshal(map[string]any{
+		"kind":          "caldav",
+		"name":          "LAN Radicale",
+		"url":           "http://cal.example.com/dav/",
+		"allowInsecure": true,
+	})
+	httpRes, err := svcOffline.rpcSourceUpsert(context.Background(), 6, rawHTTP)
+	if err != nil {
+		t.Fatalf("expected allowInsecure=true http URL accepted, got %v", err)
+	}
+	httpSrc := httpRes.(map[string]any)["source"].(Source)
+	waitSyncIdle(svcOffline, httpSrc.ID)
+	if !strings.HasPrefix(httpSrc.URL, "http://cal.example.com/dav/") {
+		t.Fatalf("unexpected saved URL: %q", httpSrc.URL)
 	}
 }

@@ -554,48 +554,20 @@ stdenv.mkDerivation {
     StartupWMClass=cc.attodao.PaleFlint.Files
     Keywords=files;folders;browser;archive;zip;tar;7z;opencloud;sftp;smb;webdav;ファイル;圧縮;展開;共有;
     EOF
-    cat > "$out/share/applications/cc.attodao.PaleFlint.Calendar.desktop" <<'EOF'
-    [Desktop Entry]
-    Type=Application
-    Name=Calendar
-    Name[ja]=カレンダー
-    Comment=pale-flint Offline-First Calendar & CalDAV Client
-    Comment[ja]=pale-flint オフライン対応カレンダー・CalDAV クライアント
-    Exec=pale-flint-ctl calendar open %U
-    Icon=cc.attodao.PaleFlint.Calendar
-    Terminal=false
-    Categories=Office;Calendar;
-    MimeType=text/calendar;
-    StartupWMClass=cc.attodao.PaleFlint.ClockCalendar
-    Keywords=calendar;schedule;events;ics;caldav;holiday;カレンダー;予定;祝日;
-    EOF
-    cat > "$out/share/applications/cc.attodao.PaleFlint.Clock.desktop" <<'EOF'
-    [Desktop Entry]
-    Type=Application
-    Name=Clock
-    Name[ja]=時計
-    Comment=pale-flint World Clock, Alarms, Timers, Focus & Stopwatch
-    Comment[ja]=pale-flint 世界時計・アラーム・タイマー・集中・ストップウォッチ
-    Exec=pale-flint-ctl clock open
-    Icon=cc.attodao.PaleFlint.Clock
-    Terminal=false
-    Categories=Utility;Clock;
-    StartupWMClass=cc.attodao.PaleFlint.ClockCalendar
-    Keywords=clock;world;alarm;timer;focus;pomodoro;stopwatch;standby;時計;アラーム;タイマー;集中;
-    EOF
-
     cat > "$out/share/applications/cc.attodao.PaleFlint.ClockCalendar.desktop" <<'EOF'
     [Desktop Entry]
     Type=Application
     Name=Clock & Calendar
     Name[ja]=時計・カレンダー
-    Comment=pale-flint Clock & Calendar
-    Comment[ja]=pale-flint 時計・カレンダー
-    Exec=pale-flint-ctl clock open
+    Comment=pale-flint Clock, Alarms, Timers & CalDAV Calendar
+    Comment[ja]=pale-flint 時計・アラーム・タイマー・CalDAV カレンダー
+    Exec=pale-flint-ctl calendar open %U
     Icon=cc.attodao.PaleFlint.ClockCalendar
     Terminal=false
-    NoDisplay=true
+    Categories=Office;Calendar;Utility;Clock;
+    MimeType=text/calendar;
     StartupWMClass=cc.attodao.PaleFlint.ClockCalendar
+    Keywords=clock;calendar;alarm;timer;stopwatch;focus;pomodoro;caldav;world;時計;カレンダー;アラーム;タイマー;予定;
     EOF
 
     "${python3}/bin/python3" - "$out/share/pale-flint/notify-chime.wav" <<'PY'

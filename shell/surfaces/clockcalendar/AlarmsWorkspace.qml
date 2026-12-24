@@ -7,9 +7,10 @@ import "../../core/ListUtil.js" as ListUtil
 import "../../core/ClockCalendarModel.js" as ClockCal
 import "../../components"
 
-// Alarms Workspace (Owner Refinement #3):
-// - Unified 144px Hero Card containing ONLY ONE large 116px Current-Time MineralAnalogClock
-//   with amber next-alarm bezel marker.
+// Alarms Workspace (Owner Refinement #3 & Wave U1):
+// - Enlarged Hero Card (224px Desktop/Split, 184px Slide Over) containing ONLY ONE large
+//   Current-Time MineralAnalogClock (188px Desktop/Split, 140px Slide Over) with amber
+//   next-alarm bezel marker, paired with a bold 56px (40px Slide Over) tabular digital readout.
 // - Digital-focused Alarm Cards (strictly NO per-card mini analog clocks!).
 // - Unified 320px Right Context Pane: Active ringing/snooze controls, attopad s2idle hardware
 //   transparency card + charging wake-lock toggle, JP holiday auto-skip list, StandBy CTA.
@@ -21,6 +22,7 @@ Item {
     property int nowHour: 0
     property int nowMinute: 0
     property int nowSecond: 0
+    property real nowUtcMs: Date.now()
 
     property bool _editorOpen: false
     property string _editId: ""
@@ -57,6 +59,26 @@ Item {
         return null;
     }
     readonly property int _ringingSnoozeMin: (root._ringingAlarm && Number(root._ringingAlarm.snoozeMin) > 0) ? Number(root._ringingAlarm.snoozeMin) : 9
+
+    function _nextAlarmCountdown() {
+        const na = root._nextAlarm;
+        if (!na) return "";
+        const targetUtc = (na.snoozed && Number(na.snoozedUntilUtc) > 0)
+            ? Number(na.snoozedUntilUtc)
+            : Number(na.nextOccurrenceUtc || 0);
+        if (targetUtc <= 0 || root.nowUtcMs <= 0) return "";
+        const diffSec = Math.max(0, Math.round(targetUtc - root.nowUtcMs / 1000));
+        if (diffSec < 60) {
+            return Strings.t("clockCal.alarms.inLessThanMin", Config.locale);
+        }
+        const totalMin = Math.ceil(diffSec / 60);
+        const h = Math.floor(totalMin / 60);
+        const m = totalMin % 60;
+        if (h > 0) {
+            return Strings.t("clockCal.alarms.inHoursMinutes", Config.locale, { h: h, m: m });
+        }
+        return Strings.t("clockCal.alarms.inMinutes", Config.locale, { m: m });
+    }
 
     function _daysLabel(mask) {
         const m = Number(mask) || 0;
@@ -205,22 +227,24 @@ Item {
                 width: Math.max(80, parent.width - 24)
                 spacing: 12
 
-                // Unified 144px Hero Card with ONLY ONE BIG 116px Current-Time MineralAnalogClock!
+                // Enlarged Hero Card with ONLY ONE BIG Current-Time MineralAnalogClock (188px / 140px)
                 ChamferSurface {
                     objectName: "alarmsHeroCard"
                     width: parent.width
-                    height: root._isSlide ? 124 : 144
+                    height: root._isSlide ? 184 : 224
                     chamferTL: false; chamferBL: false; chamferBR: false; chamferTR: true; chamferSize: 10
                     fillColor: Theme.flintPlate
                     borderColor: root._ringingId.length > 0 ? Theme.dangerOxide : Theme.hairlineOuter
 
                     Row {
-                        anchors.fill: parent; anchors.margins: root._isSlide ? 10 : 14; spacing: root._isSlide ? 12 : 20
+                        anchors.fill: parent
+                        anchors.margins: root._isSlide ? 10 : 18
+                        spacing: root._isSlide ? 10 : 24
 
                         MineralAnalogClock {
                             objectName: "alarmsHeroAnalogClock"
-                            width: root._isSlide ? 88 : 116
-                            height: root._isSlide ? 88 : 116
+                            width: root._isSlide ? 140 : 188
+                            height: root._isSlide ? 140 : 188
                             hour: root.nowHour
                             minute: root.nowMinute
                             second: root.nowSecond
@@ -232,17 +256,43 @@ Item {
 
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: 4
-                            width: Math.max(80, parent.width - (root._isSlide ? 100 : 136))
+                            spacing: root._isSlide ? 4 : 6
+                            width: Math.max(80, parent.width - (root._isSlide ? 150 : 212))
                             Text {
+                                objectName: "alarmsHeroDigitalReadout"
                                 text: ClockCal.pad2(root.nowHour) + ":" + ClockCal.pad2(root.nowMinute) + ":" + ClockCal.pad2(root.nowSecond)
-                                color: Theme.chalkText; font.family: Theme.fontMono; font.pixelSize: Theme.px(root._isSlide ? 26 : 38); font.weight: Font.Medium; font.features: ({ "tnum": 1 }); elide: Text.ElideRight; width: parent.width
+                                color: Theme.chalkText
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.px(root._isSlide ? 40 : 56)
+                                font.weight: Font.Bold
+                                font.features: ({ "tnum": 1 })
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: Theme.px(20)
+                                maximumLineCount: 1
+                                width: parent.width
                             }
                             Text {
                                 text: root._nextAlarm
-                                    ? (Strings.t("clockCal.alarms.nextAlarm", Config.locale) + ": " + ClockCal.pad2(root._nextAlarm.hour) + ":" + ClockCal.pad2(root._nextAlarm.minute) + " " + String(root._nextAlarm.label || ""))
+                                    ? (Strings.t("clockCal.alarms.nextAlarm", Config.locale) + ": " + ClockCal.pad2(root._nextAlarm.hour) + ":" + ClockCal.pad2(root._nextAlarm.minute) + (root._nextAlarm.label ? (" · " + String(root._nextAlarm.label)) : ""))
                                     : Strings.t("clockCal.alarms.noneArmed", Config.locale)
-                                color: Theme.sparkAmber; font.family: Theme.fontMono; font.pixelSize: Theme.px(11); font.features: ({ "tnum": 1 }); elide: Text.ElideRight; width: parent.width
+                                color: Theme.sparkAmber
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.px(root._isSlide ? 11 : 13)
+                                font.weight: Font.DemiBold
+                                font.features: ({ "tnum": 1 })
+                                elide: Text.ElideRight
+                                width: parent.width
+                            }
+                            Text {
+                                readonly property string cdText: root._nextAlarmCountdown()
+                                visible: root._nextAlarm !== null && cdText.length > 0
+                                text: cdText
+                                color: Theme.flintTextMuted
+                                font.family: Theme.fontMono
+                                font.pixelSize: Theme.px(root._isSlide ? 10 : 12)
+                                font.features: ({ "tnum": 1 })
+                                elide: Text.ElideRight
+                                width: parent.width
                             }
                         }
                     }

@@ -345,6 +345,14 @@ QtObject {
         _call("calendar.source.setVisible", { id: String(id), visible: !!visible }, "refreshAfterMutation", null);
     }
 
+    function upsertSource(sourceObj, cb) {
+        _call("calendar.source.upsert", sourceObj || ({}), "refreshAfterMutation", cb || null);
+    }
+
+    function deleteSource(id, cb) {
+        _call("calendar.source.delete", { id: String(id || "") }, "refreshAfterMutation", cb || null);
+    }
+
     function importIcs(path, targetSourceId, cb) {
         _call("calendar.ics.import", { path: String(path), targetSourceId: targetSourceId || "local-personal" }, "refreshAfterMutation", cb || null);
     }
