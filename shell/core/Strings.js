@@ -631,6 +631,9 @@ var CATALOG = {
         "files.picker.cancel": "Cancel",
         "files.picker.hintImage": "Choose an image file",
         "files.picker.hintFile": "Choose a file",
+        "files.split.active": "ACTIVE",
+        "files.split.leftPane": "LEFT",
+        "files.split.rightPane": "RIGHT",
 
         // Clock & Calendar App
         "clockCal.windowTitle": "Clock & Calendar: pale-flint",
@@ -1482,6 +1485,9 @@ var CATALOG = {
         "files.picker.cancel": "キャンセル",
         "files.picker.hintImage": "画像ファイルを選択してください",
         "files.picker.hintFile": "ファイルを選択してください",
+        "files.split.active": "操作中",
+        "files.split.leftPane": "左",
+        "files.split.rightPane": "右",
 
         // 時計・カレンダーアプリ
         "clockCal.windowTitle": "時計・カレンダー: pale-flint",

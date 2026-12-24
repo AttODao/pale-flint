@@ -251,6 +251,7 @@ Item {
                 "opencloud-spaces",
                 "sftp",
                 "split-pane",
+                "split-pane-secondary",
                 "modal-extract",
                 "modal-compress",
                 "modal-connect-opencloud",
@@ -284,7 +285,7 @@ Item {
 
                         for (let si = 0; si < scenarios.length; si++) {
                             const sc = scenarios[si];
-                            if (sc === "split-pane" && w < 900) continue;
+                            if ((sc === "split-pane" || sc === "split-pane-secondary") && w < 900) continue;
 
                             // Reset state before each scenario
                             filesView.pickerMode = false;
@@ -297,6 +298,7 @@ Item {
                             mockService.inArchive = false;
                             mockService.archiveInfo = null;
                             mockService.splitPaneEnabled = false;
+                            mockService.activePane = "primary";
                             mockService.selectMode = false;
                             mockService.selectedIds = [];
                             mockService.viewMode = "list";
@@ -330,6 +332,10 @@ Item {
                                 mockService.currentUri = "sftp://alice@attodesk.attodao.cc/home/alice";
                             } else if (sc === "split-pane") {
                                 mockService.splitPaneEnabled = true;
+                                mockService.activePane = "primary";
+                            } else if (sc === "split-pane-secondary") {
+                                mockService.splitPaneEnabled = true;
+                                mockService.activePane = "secondary";
                             } else if (sc === "modal-extract") {
                                 filesView.openExtractModal({
                                     archive: "/home/alice/Downloads/secret.7z",
@@ -413,6 +419,257 @@ Item {
 
             if (violations.length > 0) {
                 fail("Files layout bounds violations (" + violations.length + "):\n" + violations.slice(0, 15).join("\n"));
+            }
+        }
+
+        function test_splitPaneEmptySpaceFocusAndVisualIndicators() {
+            const origHardware = Profile.hardwareInputAttached;
+            const origEntries = mockService.entries;
+            const origSecondaryEntries = mockService.secondaryEntries;
+            const origCurrentUri = mockService.currentUri;
+            const origSecondaryUri = mockService.secondaryUri;
+            const origFocused = mockService.focusedItem;
+
+            try {
+                Config.loadConfigObject({
+                    profile: "desktop",
+                    theme: { fontScale: 1.0 }
+                });
+                Profile.hardwareInputAttached = true;
+                filesView.width = 1080;
+                filesView.height = 740;
+                filesView.pickerMode = false;
+                filesView.activeModal = "";
+                filesView.showJobsPopover = false;
+                filesView.showSortPopover = false;
+                filesView.showDrawer = false;
+                mockService.inArchive = false;
+                mockService.archiveInfo = null;
+                mockService.selectMode = false;
+                mockService.selectedIds = [];
+                mockService.showFilter = false;
+                mockService.viewMode = "list";
+                mockService.currentUri = "/home/alice/Downloads";
+                mockService.secondaryUri = "/home/alice/Documents";
+                mockService.entries = origEntries;
+                mockService.secondaryEntries = origSecondaryEntries;
+                mockService.focusedItem = origEntries[1];
+                mockService.activePane = "primary";
+                mockService.splitPaneEnabled = true;
+                wait(20);
+                waitForItemPolished(filesView);
+
+                const primaryPane = _findByObjectName(filesView, "filesPrimaryPane");
+                const secondaryPane = _findByObjectName(filesView, "filesSecondaryPane");
+                verify(primaryPane !== null && secondaryPane !== null, "Both split panes must exist");
+                verify(secondaryPane.visible, "secondaryPane must be visible in split mode");
+
+                const primaryFocusBar = _findByObjectName(primaryPane, "filesPaneFocusBar");
+                const secondaryFocusBar = _findByObjectName(secondaryPane, "filesPaneFocusBar");
+                const primaryFocusFrame = _findByObjectName(primaryPane, "filesPaneFocusFrame");
+                const secondaryFocusFrame = _findByObjectName(secondaryPane, "filesPaneFocusFrame");
+                const primaryBackdrop = _findByObjectName(primaryPane, "filesPaneBackdrop");
+                const secondaryBackdrop = _findByObjectName(secondaryPane, "filesPaneBackdrop");
+                const primaryHeader = _findByObjectName(primaryPane, "filesSplitPaneHeader");
+                const secondaryHeader = _findByObjectName(secondaryPane, "filesSplitPaneHeader");
+                const primaryBadge = _findByObjectName(primaryPane, "filesSplitPaneBadge");
+                const secondaryBadge = _findByObjectName(secondaryPane, "filesSplitPaneBadge");
+                const primaryList = _findByObjectName(primaryPane, "filesListView");
+                const secondaryList = _findByObjectName(secondaryPane, "filesListView");
+                const primaryGrid = _findByObjectName(primaryPane, "filesGridView");
+                const secondaryGrid = _findByObjectName(secondaryPane, "filesGridView");
+
+                verify(primaryFocusBar !== null && secondaryFocusBar !== null, "Focus bars must exist");
+                verify(primaryFocusFrame !== null && secondaryFocusFrame !== null, "Focus frames must exist");
+                verify(primaryBackdrop !== null && secondaryBackdrop !== null, "Backdrops must exist");
+                verify(primaryHeader !== null && secondaryHeader !== null, "Split pane headers must exist");
+                verify(primaryBadge !== null && secondaryBadge !== null, "Split pane badges must exist");
+                verify(primaryList !== null && secondaryList !== null, "List views must exist");
+                verify(primaryGrid !== null && secondaryGrid !== null, "Grid views must exist");
+
+                // 1. Initial split-mode visual state (primary focused, secondary unfocused)
+                compare(mockService.activePane, "primary");
+                compare(primaryFocusBar.visible, true);
+                compare(secondaryFocusBar.visible, true);
+                compare(primaryFocusBar.color, Theme.sparkAmber);
+                compare(secondaryFocusBar.color, Theme.hairlineInner);
+                compare(primaryFocusFrame.visible, true);
+                compare(secondaryFocusFrame.visible, false);
+                compare(primaryFocusFrame.border.color, Theme.sparkAmber);
+                compare(primaryBackdrop.color, Theme.flintBase);
+                compare(secondaryBackdrop.color, Theme.flintWell);
+                compare(primaryHeader.visible, true);
+                compare(secondaryHeader.visible, true);
+                compare(primaryHeader.color, Theme.flintPlate);
+                compare(secondaryHeader.color, Theme.flintWell);
+                compare(primaryBadge.active, true);
+                compare(primaryBadge.text, "ACTIVE");
+                compare(secondaryBadge.active, false);
+                compare(secondaryBadge.text, "RIGHT");
+                compare(filesView._crumbs[filesView._crumbs.length - 1].label, "Downloads");
+
+                // 2. Mouse click on empty space below rows in secondaryPane (ListView)
+                mouseClick(secondaryList, Math.floor(secondaryList.width / 2), secondaryList.height - 40);
+                wait(20);
+                compare(mockService.activePane, "secondary");
+                compare(primaryFocusBar.color, Theme.hairlineInner);
+                compare(secondaryFocusBar.color, Theme.sparkAmber);
+                compare(primaryFocusFrame.visible, false);
+                compare(secondaryFocusFrame.visible, true);
+                compare(primaryBackdrop.color, Theme.flintWell);
+                compare(secondaryBackdrop.color, Theme.flintBase);
+                compare(primaryHeader.color, Theme.flintWell);
+                compare(secondaryHeader.color, Theme.flintPlate);
+                compare(primaryBadge.active, false);
+                compare(primaryBadge.text, "LEFT");
+                compare(secondaryBadge.active, true);
+                compare(secondaryBadge.text, "ACTIVE");
+                compare(filesView._crumbs[filesView._crumbs.length - 1].label, "Documents");
+
+                // 3. Mouse click on empty space below rows in primaryPane (ListView)
+                mouseClick(primaryList, Math.floor(primaryList.width / 2), primaryList.height - 40);
+                wait(20);
+                compare(mockService.activePane, "primary");
+                compare(filesView._crumbs[filesView._crumbs.length - 1].label, "Downloads");
+
+                // 4. Touch tap on empty space in secondaryPane
+                const te = touchEvent(secondaryList);
+                te.press(0, secondaryList, Math.floor(secondaryList.width / 2), secondaryList.height - 40);
+                te.commit();
+                wait(20);
+                te.release(0, secondaryList, Math.floor(secondaryList.width / 2), secondaryList.height - 40);
+                te.commit();
+                wait(20);
+                compare(mockService.activePane, "secondary");
+
+                // 5. Grid view empty-space focus switching
+                mockService.viewMode = "grid";
+                wait(20);
+                waitForItemPolished(filesView);
+                verify(primaryGrid.visible && secondaryGrid.visible, "Grid views must be visible in grid mode");
+                mouseClick(primaryGrid, Math.floor(primaryGrid.width / 2), primaryGrid.height - 30);
+                wait(20);
+                compare(mockService.activePane, "primary");
+                mouseClick(secondaryGrid, Math.floor(secondaryGrid.width / 2), secondaryGrid.height - 30);
+                wait(20);
+                compare(mockService.activePane, "secondary");
+
+                // 6. Empty folder focus switching
+                mockService.viewMode = "list";
+                mockService.activePane = "primary";
+                mockService.secondaryEntries = [];
+                wait(20);
+                waitForItemPolished(filesView);
+                mouseClick(secondaryPane, Math.floor(secondaryPane.width / 2), Math.floor(secondaryPane.height / 2));
+                wait(20);
+                compare(mockService.activePane, "secondary");
+                mockService.secondaryEntries = origSecondaryEntries;
+                wait(20);
+                waitForItemPolished(filesView);
+
+                // 7. Clicking split pane header focuses the pane
+                mouseClick(primaryHeader, Math.floor(primaryHeader.width / 2), Math.floor(primaryHeader.height / 2));
+                wait(20);
+                compare(mockService.activePane, "primary");
+                mouseClick(secondaryHeader, Math.floor(secondaryHeader.width / 2), Math.floor(secondaryHeader.height / 2));
+                wait(20);
+                compare(mockService.activePane, "secondary");
+
+                // 8. Clicking a row in primaryPane switches focus and updates focusedItem;
+                //    double-clicking a folder row switches focus and navigates primary, not secondary.
+                //    With foldersFirst=true, sortBy="name", sortDir="asc":
+                //    row 0 = Projects (e1), row 1 = design-blueprint-mineral-v2.png (e3)
+                const findRowTap = function(item) {
+                    if (!item || !item.resources) return null;
+                    for (let i = 0; i < item.resources.length; i++) {
+                        const obj = item.resources[i];
+                        if (obj && String(obj).indexOf("QQuickTapHandler") === 0) return obj;
+                    }
+                    return null;
+                };
+                const rowH = filesView.ui.rowH;
+                const row1Tap = findRowTap(primaryList.itemAtIndex(1));
+                verify(row1Tap !== null, "row 1 TapHandler must exist");
+                let mouseEventPoint = null;
+                const captureMousePoint = function(ep) { mouseEventPoint = ep; };
+                row1Tap.tapped.connect(captureMousePoint);
+                mockService.focusedItem = origSecondaryEntries[0];
+                wait(15);
+                try {
+                    mouseClick(primaryList, 80, Math.floor(rowH * 1.5));
+                    wait(20);
+                } finally {
+                    row1Tap.tapped.disconnect(captureMousePoint);
+                }
+                compare(mockService.activePane, "primary");
+                compare(mockService.focusedItem.id, "e3");
+                verify(mouseEventPoint !== null, "mouse QEventPoint must be captured");
+
+                mockService.activePane = "secondary";
+                mockService.focusedItem = origSecondaryEntries[0];
+                wait(15);
+                // QtTest 6.12 advances synthetic mouse timestamps by +500ms (> 400ms
+                // mouseDoubleClickInterval) on every press, so mouseDoubleClickSequence
+                // always delivers tapCount=1 to TapHandler. Exercise folder double-tap
+                // activation via rowTap.doubleTapped and verify real multi-tap delivery
+                // through ListView + listEmptyTap via 2x touchEvent within 400ms.
+                const row0 = primaryList.itemAtIndex(0);
+                const row0Tap = findRowTap(row0);
+                verify(row0Tap !== null, "row 0 TapHandler must exist");
+                row0Tap.doubleTapped(mouseEventPoint, Qt.LeftButton);
+                wait(20);
+                compare(mockService.activePane, "primary");
+                compare(mockService.currentUri, "/home/alice/Downloads/Projects");
+                compare(mockService.secondaryUri, "/home/alice/Documents");
+
+                mockService.activePane = "secondary";
+                mockService.currentUri = "/home/alice/Downloads";
+                mockService.focusedItem = origSecondaryEntries[0];
+                wait(20);
+                waitForItemPolished(filesView);
+                const row2 = primaryList.itemAtIndex(2);
+                const row2Tap = findRowTap(row2);
+                verify(row2Tap !== null, "row 2 TapHandler must exist");
+                let row2DoubleTaps = 0;
+                const onRow2Dbl = function() { row2DoubleTaps++; };
+                row2Tap.doubleTapped.connect(onRow2Dbl);
+                try {
+                    const row2Te = touchEvent(primaryList);
+                    row2Te.press(0, primaryList, 80, Math.floor(rowH * 2.5));
+                    row2Te.commit();
+                    row2Te.release(0, primaryList, 80, Math.floor(rowH * 2.5));
+                    row2Te.commit();
+                    wait(50);
+                    row2Te.press(0, primaryList, 80, Math.floor(rowH * 2.5));
+                    row2Te.commit();
+                    row2Te.release(0, primaryList, 80, Math.floor(rowH * 2.5));
+                    row2Te.commit();
+                    wait(20);
+                } finally {
+                    row2Tap.doubleTapped.disconnect(onRow2Dbl);
+                }
+                compare(row2DoubleTaps, 1);
+                compare(mockService.activePane, "primary");
+
+                // 9. Disabling split mode hides split pane headers and focus frames cleanly
+                mockService.splitPaneEnabled = false;
+                wait(20);
+                compare(secondaryPane.visible, false);
+                compare(primaryHeader.visible, false);
+                compare(primaryFocusBar.visible, false);
+                compare(primaryFocusFrame.visible, false);
+                compare(primaryBackdrop.color, Theme.flintBase);
+            } finally {
+                mockService.entries = origEntries;
+                mockService.secondaryEntries = origSecondaryEntries;
+                mockService.currentUri = origCurrentUri;
+                mockService.secondaryUri = origSecondaryUri;
+                mockService.focusedItem = origFocused;
+                mockService.activePane = "primary";
+                mockService.splitPaneEnabled = false;
+                mockService.viewMode = "list";
+                Profile.hardwareInputAttached = origHardware;
+                Config.resetToDefaults();
             }
         }
     }
