@@ -242,10 +242,11 @@ function computeOverhangMaskRect(viewportWidth, barHeight, islandWidth, islandDr
     };
 }
 
-// Shell maximization on tablet ALWAYS uses Hyprland internal=1, client=0 so
-// WlrLayer.Top surfaces (NavBar, FreeformStashTab, SlideOverBar) and floating /
+// Non-game shell maximization on tablet ALWAYS uses Hyprland internal=1, client=0
+// so WlrLayer.Top surfaces (NavBar, FreeformStashTab, SlideOverBar) and floating /
 // Slide Over windows stay visible above maximized apps. True fullscreen
-// (internal=2) is strictly reserved for explicit client/manual fullscreen.
+// (internal=2) is reserved for explicit client/manual fullscreen and
+// contentType === "game" windows via TabletWindowPolicy.wantsTrueFullscreen().
 function shouldUseTrueFullscreen(_isTabletFullscreen, _tabletAlwaysVisible, _tabletReserveSpace) {
     return false;
 }

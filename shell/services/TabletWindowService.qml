@@ -21,6 +21,7 @@ QtObject {
     property var _preOskCornerHeights: ({})
     property bool active: Profile.isTabletFullscreen && Profile.defaultWindowMode === "maximized"
     property var _pendingMaximizeVerify: ({})
+    property var _gameUpgradeDispatched: ({})
     property Timer _verifyMaximizeTimer: Timer {
         interval: 250
         repeat: false
@@ -106,6 +107,9 @@ QtObject {
         function onStateUpdated() {
             root._handleViewportMaybeChanged();
         }
+        function onToplevelsChanged() {
+            root._upgradeGameWindowsToTrueFullscreen();
+        }
         function onToplevelOpened(toplevel) {
             root.handleToplevelOpened(toplevel);
         }
@@ -171,11 +175,12 @@ QtObject {
             const w = wins[i];
             if (!w || !w.address) continue;
             if (ToplevelModel.isSpecialWorkspace(w)) continue;
-            if (w.trueFullscreen === true) continue;
             const addr = String(w.address);
             const trackedMax = (nextModes[addr] === "maximized");
+            if (w.trueFullscreen === true && !(trackedMax && _wantsTrueFullscreen(w))) continue;
             if (trackedMax || w.maximized === true) {
-                CompositorAdapter.setMaximized(addr, false);
+                _dropGameUpgradeDispatched(addr);
+                CompositorAdapter.setMaximized(addr, false, false);
                 if (trackedMax) {
                     delete nextModes[addr];
                     modesChanged = true;
@@ -219,8 +224,9 @@ QtObject {
                 nextModes[addr] = "maximized";
                 modesChanged = true;
             }
-            if (w.maximized !== true) {
-                CompositorAdapter.setMaximized(addr, true);
+            const wantTrueFs = _wantsTrueFullscreen(w);
+            if (w.maximized !== true || (wantTrueFs && w.trueFullscreen !== true)) {
+                CompositorAdapter.setMaximized(addr, true, wantTrueFs);
                 touched = true;
             }
         }
@@ -251,9 +257,21 @@ QtObject {
         }
     }
 
+    function _gameModeEnabled() {
+        return !Config.tablet || !Config.tablet.gameMode || Config.tablet.gameMode.enable !== false;
+    }
+
+    function _wantsTrueFullscreen(win) {
+        return Policy.wantsTrueFullscreen(win, {
+            isTabletFullscreen: Profile.isTabletFullscreen,
+            gameModeEnabled: _gameModeEnabled()
+        });
+    }
+
     function _clearPendingMaximizeVerify() {
         _verifyMaximizeTimer.stop();
         _pendingMaximizeVerify = ({});
+        _gameUpgradeDispatched = ({});
     }
 
     function _dropPendingMaximize(address) {
@@ -262,6 +280,44 @@ QtObject {
         const next = Object.assign({}, _pendingMaximizeVerify);
         delete next[addr];
         _pendingMaximizeVerify = next;
+    }
+
+    function _dropGameUpgradeDispatched(address) {
+        const addr = String(address || "");
+        if (!addr || !_gameUpgradeDispatched || !_gameUpgradeDispatched[addr]) return;
+        const next = Object.assign({}, _gameUpgradeDispatched);
+        delete next[addr];
+        _gameUpgradeDispatched = next;
+    }
+
+    function _upgradeGameWindowsToTrueFullscreen() {
+        if (!root.active) return;
+        const wins = ListUtil.toArray(CompositorAdapter.toplevels);
+        const patterns = _floatingPatterns();
+        for (let i = 0; i < wins.length; i++) {
+            const win = wins[i];
+            if (!win || !win.address) continue;
+            const addr = String(win.address);
+            if (!_wantsTrueFullscreen(win)) {
+                _dropGameUpgradeDispatched(addr);
+                continue;
+            }
+            if (_pendingMaximizeVerify && _pendingMaximizeVerify[addr]) continue;
+            if (!policyState || !policyState.modes || policyState.modes[addr] !== "maximized") continue;
+            if (Policy.isInSplit(policyState, addr)) continue;
+            if (Stash.isStashed(stashState, addr)) continue;
+            if (slideOverService && typeof slideOverService.hasAddress === "function" && slideOverService.hasAddress(addr)) continue;
+            if (ToplevelModel.isSpecialWorkspace(win)) continue;
+            if (win.floating === true) continue;
+            if (Policy.isExemptFromAutoMaximize(win, patterns)) continue;
+            if (win.trueFullscreen === true) continue;
+            if (win.maximized !== true) continue;
+            if (_gameUpgradeDispatched && _gameUpgradeDispatched[addr]) continue;
+            const nextDispatched = Object.assign({}, _gameUpgradeDispatched);
+            nextDispatched[addr] = true;
+            _gameUpgradeDispatched = nextDispatched;
+            CompositorAdapter.setMaximized(addr, true, true);
+        }
     }
 
     function _verifyPendingMaximizes() {
@@ -279,8 +335,13 @@ QtObject {
             const win = _findToplevel(addr);
             if (!win) continue;
             if (Policy.isExemptFromAutoMaximize(win, patterns)) continue;
-            if (win.fullscreen === true) continue;
-            CompositorAdapter.setMaximized(addr, true);
+            const wantTrueFs = _wantsTrueFullscreen(win);
+            if (wantTrueFs) {
+                if (win.trueFullscreen === true) continue;
+            } else {
+                if (win.fullscreen === true) continue;
+            }
+            CompositorAdapter.setMaximized(addr, true, wantTrueFs);
         }
     }
 
@@ -326,8 +387,10 @@ QtObject {
         };
         splitChanged(null);
         if (survivor && Profile.isTabletFullscreen) {
+            const survivorWin = _findToplevel(survivor);
+            _dropGameUpgradeDispatched(survivor);
             CompositorAdapter.setFloating(survivor, false);
-            CompositorAdapter.setMaximized(survivor, true);
+            CompositorAdapter.setMaximized(survivor, true, _wantsTrueFullscreen(survivorWin));
             windowModeChanged(survivor, "maximized");
         }
         return true;
@@ -486,9 +549,12 @@ QtObject {
             const cmd = list[i];
             if (!cmd) continue;
             if (cmd.type === "maximize" && cmd.address) {
-                CompositorAdapter.setMaximized(cmd.address, true);
+                const maxWin = _findToplevel(cmd.address);
+                _dropGameUpgradeDispatched(cmd.address);
+                CompositorAdapter.setMaximized(cmd.address, true, _wantsTrueFullscreen(maxWin));
             } else if (cmd.type === "unmaximizeIfMaximized" && cmd.address) {
-                CompositorAdapter.setMaximized(cmd.address, false);
+                _dropGameUpgradeDispatched(cmd.address);
+                CompositorAdapter.setMaximized(cmd.address, false, false);
             } else if (cmd.type === "unfloatIfFloating" && cmd.address) {
                 CompositorAdapter.setFloating(cmd.address, false);
             } else if (cmd.type === "floatIfTiled" && cmd.address) {
@@ -508,13 +574,15 @@ QtObject {
     function handleToplevelOpened(toplevel) {
         const decision = Policy.evaluateOpened(policyState, toplevel, {
             isTablet: Profile.isTablet,
+            isTabletFullscreen: Profile.isTabletFullscreen,
             defaultWindowMode: Profile.defaultWindowMode,
-            floatingClassPatterns: _floatingPatterns()
+            floatingClassPatterns: _floatingPatterns(),
+            gameModeEnabled: _gameModeEnabled()
         });
         policyState = decision.state;
         if (decision.action === "maximize" && toplevel && toplevel.address) {
             const addr = String(toplevel.address);
-            CompositorAdapter.setMaximized(addr, true);
+            CompositorAdapter.setMaximized(addr, true, _wantsTrueFullscreen(toplevel));
             windowModeChanged(addr, "maximized");
             const nextPending = Object.assign({}, _pendingMaximizeVerify);
             nextPending[addr] = true;
@@ -553,6 +621,7 @@ QtObject {
     function handleToplevelClosed(address) {
         const addr = String(address || "");
         _dropPendingMaximize(addr);
+        _dropGameUpgradeDispatched(addr);
         const prevSplit = policyState ? policyState.splitPair : null;
         let candidateSurvivor = "";
         if (prevSplit && (prevSplit.primary === addr || prevSplit.secondary === addr)) {
@@ -782,7 +851,8 @@ QtObject {
         if (!addr) return null;
         const win = _findToplevel(addr);
         if (!win || !win.floating) {
-            CompositorAdapter.setMaximized(addr, false);
+            _dropGameUpgradeDispatched(addr);
+            CompositorAdapter.setMaximized(addr, false, false);
             CompositorAdapter.setFloating(addr, true);
         }
         const curCorner = (stashState && stashState.cornerByAddress) ? (stashState.cornerByAddress[addr] || "") : "";
@@ -818,7 +888,8 @@ QtObject {
         }
         const win = _findToplevel(addr);
         if (!win || !win.floating) {
-            CompositorAdapter.setMaximized(addr, false);
+            _dropGameUpgradeDispatched(addr);
+            CompositorAdapter.setMaximized(addr, false, false);
             CompositorAdapter.setFloating(addr, true);
         }
         const corner = (stashState && stashState.cornerByAddress && stashState.cornerByAddress[addr])

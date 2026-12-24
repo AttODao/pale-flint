@@ -269,12 +269,12 @@ QtObject {
         stateUpdated();
     }
 
-    function setMaximized(address, maximized) {
-        const trueFs = !!(maximized && BarLayoutModel.shouldUseTrueFullscreen(
+    function setMaximized(address, maximized, trueFullscreen) {
+        const trueFs = !!(maximized && (trueFullscreen === true || BarLayoutModel.shouldUseTrueFullscreen(
             Profile.isTabletFullscreen,
             !!(Config.bar && Config.bar.tabletAlwaysVisible === true),
             !Config.bar || Config.bar.tabletReserveSpace !== false
-        ));
+        )));
         const internalMode = maximized ? (trueFs ? 2 : 1) : 0;
         _record("setMaximized", {
             address: address,
@@ -284,7 +284,7 @@ QtObject {
         });
         for (let i = 0; i < toplevels.length; i++) {
             if (toplevels[i].address === address) {
-                toplevels[i].maximized = !!maximized;
+                toplevels[i].maximized = !!(maximized && !trueFs);
                 toplevels[i].fullscreen = !!maximized;
                 toplevels[i].trueFullscreen = trueFs;
                 break;

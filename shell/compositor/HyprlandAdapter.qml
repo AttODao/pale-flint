@@ -638,11 +638,12 @@ Scope {
         _dispatch(HyprlandCompat.fullscreen("maximized", _ipcMode));
     }
 
-    function setMaximized(address, maximized) {
+    function setMaximized(address, maximized, trueFullscreen) {
+        const wantTrueFs = !!(maximized && trueFullscreen === true);
         if ((maximized || _ipcMode === "legacy") && address) {
             _dispatch(HyprlandCompat.focusToplevel(address, _ipcMode));
         }
-        _dispatch(HyprlandCompat.maximizeState(maximized, false, address, _ipcMode));
+        _dispatch(HyprlandCompat.maximizeState(maximized, wantTrueFs, address, _ipcMode));
         _refreshToplevels();
     }
 
