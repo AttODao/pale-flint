@@ -588,6 +588,26 @@ in
     assert !(tabletHm.config.systemd.user.services.pale-flint.Service ? KillMode);
     assert tabletHm.config.systemd.user.services.pale-flint.Unit.StartLimitIntervalSec == 30;
     assert tabletHm.config.systemd.user.services.pale-flint.Unit.StartLimitBurst == 5;
+    assert tabletHm.config.systemd.user.services ? pale-flint-lock;
+    assert lib.elem "graphical-session-pre.target"
+      tabletHm.config.systemd.user.services.pale-flint-lock.Unit.Before;
+    assert lib.elem "wayland-session-shutdown.target"
+      tabletHm.config.systemd.user.services.pale-flint-lock.Unit.Before;
+    assert lib.elem "wayland-session-shutdown.target"
+      tabletHm.config.systemd.user.services.pale-flint-lock.Unit.Conflicts;
+    assert !(tabletHm.config.systemd.user.services.pale-flint-lock.Install or { } ? WantedBy);
+    assert
+      !(lib.elem "graphical-session.target" (
+        tabletHm.config.systemd.user.services.pale-flint-lock.Unit.After or [ ]
+      ));
+    assert
+      !(lib.elem "graphical-session.target" (
+        tabletHm.config.systemd.user.services.pale-flint-lock.Unit.PartOf or [ ]
+      ));
+    assert
+      tabletHm.config.systemd.user.services.pale-flint-lock.Service.SuccessExitStatus == "0 1 SIGTERM";
+    assert tabletHm.config.systemd.user.services.pale-flint-lock.Service.Restart == "no";
+    assert tabletHm.config.systemd.user.services.pale-flint-lock.Service.TimeoutStopSec == 3;
     assert
       tabletNixos.config.systemd.services.greetd.environment.PALE_FLINT_GREETER_POWER_SUSPEND == "1";
     assert
@@ -1400,10 +1420,12 @@ in
         export PALE_FLINT_LID_STATE_FILE="$TMPDIR/lid-state-$name"
         export PALE_FLINT_POWER_SUPPLY_DIR="$TMPDIR/ps-$name"
         export PALE_FLINT_DRM_SYSFS_DIR="$TMPDIR/drm-$name"
+        export PALE_FLINT_UDC_SYSFS_DIR="$TMPDIR/udc-$name"
+        export PALE_FLINT_USB_NET_SYSFS_DIR="$TMPDIR/net-$name"
         export PALE_FLINT_SUSPEND_STATS_DIR="$TMPDIR/stats-$name"
         export MOCK_BOOT_DELTA_FILE="$TMPDIR/boot-delta-$name"
         export PALE_FLINT_BOOT_DELTA_MS_CMD="cat $MOCK_BOOT_DELTA_FILE"
-        mkdir -p "$PALE_FLINT_SUSPEND_STATS_DIR" "$PALE_FLINT_POWER_SUPPLY_DIR" "$PALE_FLINT_DRM_SYSFS_DIR"
+        mkdir -p "$PALE_FLINT_SUSPEND_STATS_DIR" "$PALE_FLINT_POWER_SUPPLY_DIR" "$PALE_FLINT_DRM_SYSFS_DIR" "$PALE_FLINT_UDC_SYSFS_DIR" "$PALE_FLINT_USB_NET_SYSFS_DIR"
         printf '10\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/success"
         printf '2\n' > "$PALE_FLINT_SUSPEND_STATS_DIR/fail"
         printf '1000\n' > "$MOCK_BOOT_DELTA_FILE"
@@ -1817,6 +1839,74 @@ in
       reset_case "ipc-override-legacy"
       MOCK_HYPRLAND_IPC=lua PALE_FLINT_HYPRLAND_IPC=legacy MOCK_DPMS_STATE=off "$bin"
       assert_log "ipc-override-legacy" 'hyprctl dispatch dpms on'
+
+      # 33. USB gadget host connection skips systemctl suspend after lock + dpms_off
+      reset_case "usb-udc-configured-release"
+      mkdir -p "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb"
+      printf 'configured\n' > "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb/state"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --release --lock --suspend
+      assert_log "usb-udc-configured-release" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })')"
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "usb-udc-configured-lid-close"
+      mkdir -p "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb"
+      printf 'configured\n' > "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb/state"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --lid-close --lock --suspend
+      assert_log "usb-udc-configured-lid-close" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })')"
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "usb-udc-configured-idle"
+      mkdir -p "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb"
+      printf 'configured\n' > "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb/state"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --idle-suspend
+      assert_log "usb-udc-configured-idle" 'hyprctl dispatch hl.dsp.dpms({ action = "off" })'
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "usb-udc-addressed-idle"
+      mkdir -p "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb"
+      printf 'addressed\n' > "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb/state"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --idle-suspend
+      assert_log "usb-udc-addressed-idle" 'hyprctl dispatch hl.dsp.dpms({ action = "off" })'
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "usb0-carrier-release"
+      mkdir -p "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb" "$PALE_FLINT_USB_NET_SYSFS_DIR/usb0"
+      printf 'not attached\n' > "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb/state"
+      printf '1\n' > "$PALE_FLINT_USB_NET_SYSFS_DIR/usb0/carrier"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --release --lock --suspend
+      assert_log "usb0-carrier-release" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })')"
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "usb0-carrier-lid-close"
+      mkdir -p "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb" "$PALE_FLINT_USB_NET_SYSFS_DIR/usb0"
+      printf 'not attached\n' > "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb/state"
+      printf '1\n' > "$PALE_FLINT_USB_NET_SYSFS_DIR/usb0/carrier"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --lid-close --lock --suspend
+      assert_log "usb0-carrier-lid-close" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })')"
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "usb0-carrier-idle"
+      mkdir -p "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb" "$PALE_FLINT_USB_NET_SYSFS_DIR/usb0"
+      printf 'not attached\n' > "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb/state"
+      printf '1\n' > "$PALE_FLINT_USB_NET_SYSFS_DIR/usb0/carrier"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --idle-suspend
+      assert_log "usb0-carrier-idle" 'hyprctl dispatch hl.dsp.dpms({ action = "off" })'
+      test ! -e "$PALE_FLINT_POWER_STATE_FILE"
+
+      reset_case "usb-unplugged-battery-suspends"
+      mkdir -p "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb" "$PALE_FLINT_USB_NET_SYSFS_DIR/usb0"
+      printf 'not attached\n' > "$PALE_FLINT_UDC_SYSFS_DIR/a600000.usb/state"
+      printf '0\n' > "$PALE_FLINT_USB_NET_SYSFS_DIR/usb0/carrier"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --release --lock --suspend --no-suspend-on-ac
+      assert_log "usb-unplugged-release" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend')"
+      : > "$MOCK_LOG"
+      rm -f "$PALE_FLINT_POWER_STATE_FILE"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --lid-close --lock --suspend --no-suspend-on-ac
+      assert_log "usb-unplugged-lid-close" "$(printf 'pale-flint-ctl session lock\nhyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend')"
+      : > "$MOCK_LOG"
+      rm -f "$PALE_FLINT_POWER_STATE_FILE"
+      MOCK_DPMS_STATE=on MOCK_SUSPEND_RC=0 "$bin" --idle-suspend --no-suspend-on-ac
+      assert_log "usb-unplugged-idle" "$(printf 'hyprctl dispatch hl.dsp.dpms({ action = "off" })\nsystemctl suspend')"
 
       touch "$out"
     '';

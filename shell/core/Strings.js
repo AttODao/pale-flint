@@ -55,6 +55,8 @@ var CATALOG = {
         powerRebootConfirm: "Confirm reboot",
         powerPoweroff: "Power Off",
         powerPoweroffConfirm: "Confirm power off",
+        powerRebooting: "Rebooting…",
+        powerShuttingDown: "Shutting down…",
 
         // Home drawer context menu
         drawerSplitView: "Open in Split View",
@@ -904,6 +906,8 @@ var CATALOG = {
         powerRebootConfirm: "再起動を確定",
         powerPoweroff: "電源オフ",
         powerPoweroffConfirm: "電源オフを確定",
+        powerRebooting: "再起動しています…",
+        powerShuttingDown: "シャットダウンしています…",
 
         // Home drawer context menu
         drawerSplitView: "Split View で開く",

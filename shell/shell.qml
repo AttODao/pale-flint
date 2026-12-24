@@ -474,6 +474,7 @@ ShellRoot {
         id: idleSvc
         daemonClient: daemonClientSvc
         locked: lockScreen.locked
+        acOnline: powerSvc.acOnline
         isCharging: powerSvc.isCharging || powerSvc.isFullyCharged
         inhibitorWindow: statusBarVariants.instances.length > 0 ? statusBarVariants.instances[0] : null
         onLockRequested: lockScreen.lock()
@@ -2297,6 +2298,8 @@ ShellRoot {
 
         property bool _isolatedLocked: false
         property bool _isolatedSpawning: false
+        property bool _unlockRequested: false
+        property var _rearmRetryTimestamps: []
         readonly property bool _useIsolated: (!Config.lockScreen || Config.lockScreen.isolatedProcess !== false)
             && CompositorAdapter.backend !== "mock"
             && Quickshell.env("QT_QPA_PLATFORM") !== "offscreen"
@@ -2327,10 +2330,45 @@ ShellRoot {
         }
 
         function _fallbackInProcess() {
+            isolatedLockStopTimer.stop();
             _isolatedSpawning = false;
+            _unlockRequested = false;
             _isolatedLocked = false;
             lockSpawnGuardTimer.stop();
             inProcessLockScreen.lock();
+        }
+
+        function _startIsolatedLock() {
+            _isolatedSpawning = true;
+            _isolatedLocked = true;
+            lockSpawnGuardTimer.restart();
+            isolatedLockProc.command = [
+                "sh", "-c",
+                "if [ -n \"${PALE_FLINT_LOCK_BIN:-}\" ]; then exec \"$PALE_FLINT_LOCK_BIN\"; " +
+                "elif command -v systemctl >/dev/null 2>&1 && systemctl --user cat pale-flint-lock.service >/dev/null 2>&1; then " +
+                "systemctl --user start pale-flint-lock.service || exit $?; " +
+                "while systemctl --user is-active --quiet pale-flint-lock.service; do sleep 0.2; done; " +
+                "if systemctl --user is-failed --quiet pale-flint-lock.service; then exit 1; fi; " +
+                "elif command -v pale-flint-lock >/dev/null 2>&1; then exec pale-flint-lock; " +
+                "else exit 127; fi"
+            ];
+            isolatedLockProc.running = false;
+            isolatedLockProc.running = true;
+        }
+
+        function _finishIsolatedUnlock() {
+            isolatedLockStopTimer.stop();
+            lockSpawnGuardTimer.stop();
+            _isolatedSpawning = false;
+            _unlockRequested = false;
+            _rearmRetryTimestamps = [];
+            if (isolatedLockProc.running) {
+                isolatedLockProc.running = false;
+            }
+            if (_isolatedLocked) {
+                _isolatedLocked = false;
+                lockScreen.lockReleased();
+            }
         }
 
         function lock() {
@@ -2340,22 +2378,26 @@ ShellRoot {
                 return;
             }
             _writeLockSnapshot();
-            _isolatedSpawning = true;
-            _isolatedLocked = true;
+            _unlockRequested = false;
+            _rearmRetryTimestamps = [];
+            _startIsolatedLock();
             lockEngaged();
-            lockSpawnGuardTimer.restart();
-            isolatedLockProc.command = [
-                "sh", "-c",
-                "if [ -n \"${PALE_FLINT_LOCK_BIN:-}\" ]; then exec \"$PALE_FLINT_LOCK_BIN\"; " +
-                "elif command -v pale-flint-lock >/dev/null 2>&1; then exec pale-flint-lock; " +
-                "else exit 127; fi"
-            ];
-            isolatedLockProc.running = true;
         }
 
         function unlock() {
             if (_isolatedLocked) {
-                isolatedLockProc.running = false;
+                if (_unlockRequested) return;
+                _unlockRequested = true;
+                lockSpawnGuardTimer.stop();
+                _isolatedSpawning = false;
+                isolatedLockUnlockProc.command = [
+                    "sh", "-c",
+                    "id=$(qs list -a -j 2>/dev/null | jq -r '[.[] | select((.alive // true) != false and (.dead // false) != true) | select(((.config_path // .configPath // .path // \"\") | endswith(\"/lock.qml\"))) | .id] | last // empty'); " +
+                    "[ -n \"$id\" ] && qs ipc -i \"$id\" call -- lock unlockNotify"
+                ];
+                isolatedLockUnlockProc.running = false;
+                isolatedLockUnlockProc.running = true;
+                isolatedLockStopTimer.restart();
             } else {
                 inProcessLockScreen.unlock();
             }
@@ -2402,6 +2444,18 @@ ShellRoot {
             }
         }
 
+        Timer {
+            id: isolatedLockStopTimer
+            interval: 2000
+            repeat: false
+            onTriggered: {
+                if (lockScreen._unlockRequested) {
+                    isolatedLockUnlockProc.running = false;
+                    lockScreen._finishIsolatedUnlock();
+                }
+            }
+        }
+
         Process {
             id: lockSnapshotWriteProc
         }
@@ -2411,19 +2465,65 @@ ShellRoot {
         }
 
         Process {
+            id: isolatedLockUnlockProc
+            onExited: function() {
+                if (lockScreen._unlockRequested) {
+                    lockScreen._finishIsolatedUnlock();
+                }
+            }
+        }
+
+        Process {
             id: isolatedLockProc
             onExited: function(code, status) {
                 const wasSpawning = lockScreen._isolatedSpawning;
+                const wasUnlocking = lockScreen._unlockRequested;
                 lockSpawnGuardTimer.stop();
                 lockScreen._isolatedSpawning = false;
+                if (wasUnlocking) {
+                    lockScreen._finishIsolatedUnlock();
+                    return;
+                }
                 if (wasSpawning && code !== 0) {
+                    lockScreen._rearmRetryTimestamps = [];
                     lockScreen._fallbackInProcess();
                     return;
                 }
-                if (lockScreen._isolatedLocked) {
-                    lockScreen._isolatedLocked = false;
-                    lockScreen.lockReleased();
+                if (!lockScreen._isolatedLocked) {
+                    return;
                 }
+                const hyprSig = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "";
+                if (hyprSig.length > 0) {
+                    CompositorAdapter.queryMonitorsJson(function(ok, text) {
+                        if (!lockScreen._isolatedLocked || lockScreen._unlockRequested) {
+                            return;
+                        }
+                        if (ok && DisplayModeModel.isHyprlandSessionLocked(text)) {
+                            const now = Date.now();
+                            const recent = lockScreen._rearmRetryTimestamps.filter(function(ts) {
+                                return (now - ts) < 10000;
+                            });
+                            if (recent.length < 3) {
+                                recent.push(now);
+                                lockScreen._rearmRetryTimestamps = recent;
+                                console.warn("pale-flint: isolated lock exited while Hyprland session is still locked; restarting (attempt " + recent.length + "/3)");
+                                lockScreen._startIsolatedLock();
+                            } else {
+                                console.error("pale-flint: isolated lock exited repeatedly while locked; falling back to in-process LockScreen");
+                                lockScreen._rearmRetryTimestamps = [];
+                                lockScreen._fallbackInProcess();
+                            }
+                        } else {
+                            lockScreen._rearmRetryTimestamps = [];
+                            lockScreen._isolatedLocked = false;
+                            lockScreen.lockReleased();
+                        }
+                    });
+                    return;
+                }
+                lockScreen._rearmRetryTimestamps = [];
+                lockScreen._isolatedLocked = false;
+                lockScreen.lockReleased();
             }
         }
 

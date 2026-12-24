@@ -18,6 +18,8 @@ Item {
         name: "PowerServicePersistenceTests"
 
         function _resetState() {
+            UPower.displayDevice = null;
+            UPower.onBattery = false;
             PowerProfiles.hasPerformanceProfile = true;
             PowerProfiles.profile = PowerProfile.Balanced;
             powerService._lastAppliedPersistedKey = "";
@@ -128,6 +130,40 @@ Item {
             const systemPage = readRel("../../shell/surfaces/settings/SystemPowerPage.qml");
             verify(systemPage.indexOf("configKey: \"tablet.power.powerProfile\"") >= 0);
             verify(systemPage.indexOf("既定 (システム)") >= 0);
+        }
+
+        function test_ac_online_and_on_battery_with_usb_sdp() {
+            // No battery present -> acOnline stays true even if UPower.onBattery is true.
+            UPower.displayDevice = null;
+            UPower.onBattery = true;
+            compare(powerService.hasBattery, false);
+            compare(powerService.acOnline, true);
+            compare(powerService.onBattery, true);
+
+            // Present laptop battery on 500 mA USB 2.0 SDP or above charge limit:
+            // displayDevice.state is Discharging while UPower.onBattery is false.
+            const mockBat = Qt.createQmlObject(
+                'import QtQuick; import Quickshell.Services.UPower; QtObject { property bool isPresent: true; property bool isLaptopBattery: true; property real percentage: 0.8; property int state: UPowerDeviceState.Discharging; property real timeToEmpty: 0; property real timeToFull: 0 }',
+                root
+            );
+            verify(mockBat !== null);
+            try {
+                UPower.displayDevice = mockBat;
+                UPower.onBattery = false;
+                compare(powerService.hasBattery, true);
+                compare(powerService.isCharging, false);
+                compare(powerService.isFullyCharged, false);
+                compare(powerService.onBattery, false);
+                compare(powerService.acOnline, true);
+
+                // Unplugged on battery -> onBattery true, acOnline false.
+                UPower.onBattery = true;
+                compare(powerService.onBattery, true);
+                compare(powerService.acOnline, false);
+            } finally {
+                UPower.displayDevice = null;
+                mockBat.destroy();
+            }
         }
     }
 }

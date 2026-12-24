@@ -387,6 +387,11 @@ Item {
                 { name: "powerBtn_poweroff", verb: "poweroff", spy: poweroffSpy, expectedRunningChanges: 5 }
             ];
 
+            const pendingOverlay = _findObjectRecursive(surf, "lockPendingPowerOverlay");
+            const pendingLabel = _findObjectRecursive(surf, "lockPendingPowerLabel");
+            verify(pendingOverlay !== null && pendingLabel !== null);
+            compare(pendingOverlay.visible, false);
+
             for (let i = 0; i < cases.length; i++) {
                 const c = cases[i];
                 const btn = _findObjectRecursive(powerRow, c.name);
@@ -413,6 +418,17 @@ Item {
                 compare(powerProc.command, ["systemctl", c.verb]);
                 compare(powerProc.running, true);
                 compare(runningSpy.count, c.expectedRunningChanges);
+                if (c.verb === "reboot") {
+                    compare(lockScreen.locked, true);
+                    compare(lockScreen.pendingPowerAction, "reboot");
+                    compare(pendingOverlay.visible, true);
+                    compare(pendingLabel.text, "Rebooting…");
+                } else if (c.verb === "poweroff") {
+                    // Existing pendingPowerAction stays locked on "reboot" against duplicate/conflicting transition.
+                    compare(lockScreen.locked, true);
+                    compare(lockScreen.pendingPowerAction, "reboot");
+                    compare(pendingOverlay.visible, true);
+                }
             }
         }
     }

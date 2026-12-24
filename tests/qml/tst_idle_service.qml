@@ -43,6 +43,8 @@ Item {
             Profile.hardwareInputAttached = false;
             idleService.locked = false;
             idleService.inhibited = false;
+            idleService.isCharging = false;
+            idleService.acOnline = false;
             lockMonitor = _findChild(idleService, "lockMonitor");
             dpmsMonitor = _findChild(idleService, "dpmsMonitor");
             lockDpmsMonitor = _findChild(idleService, "lockDpmsMonitor");
@@ -336,6 +338,12 @@ Item {
             compare(suspendProc.running, false);
 
             idleService.isCharging = false;
+            idleService.acOnline = true;
+            idleService._handleSleepWatchLine('{"sleeping":false,"dark":true,"reason":"wowlan"}');
+            safetyTimer.triggered();
+            compare(suspendProc.running, false);
+
+            idleService.acOnline = false;
             idleService.inhibited = true;
             idleService._handleSleepWatchLine('{"sleeping":false,"dark":true,"reason":"wowlan"}');
             safetyTimer.triggered();
@@ -346,6 +354,34 @@ Item {
             safetyTimer.triggered();
             compare(suspendProc.running, true);
             compare(suspendProc.command, ["pale-flint-power-toggle", "--idle-suspend", "--no-suspend-on-ac"]);
+        }
+
+        function test_idle_suspend_uses_power_toggle_and_ac_online() {
+            const suspendProc = _findChild(idleService, "suspendProc");
+            verify(suspendProc !== null);
+
+            // Default suspendOnAc=true routes through pale-flint-power-toggle --idle-suspend.
+            Config.loadConfigObject({ profile: "tablet", idle: { suspendOnAc: true, suspendAfterSec: 300 } });
+            wait(20);
+            compare(suspendProc.command, ["pale-flint-power-toggle", "--idle-suspend"]);
+
+            // suspendOnAc=false adds --no-suspend-on-ac and skips when acOnline is true even if isCharging is false.
+            Config.loadConfigObject({ profile: "tablet", idle: { suspendOnAc: false, suspendAfterSec: 300 } });
+            wait(20);
+            compare(suspendProc.command, ["pale-flint-power-toggle", "--idle-suspend", "--no-suspend-on-ac"]);
+
+            idleService.isCharging = false;
+            idleService.acOnline = true;
+            suspendProc.running = false;
+            suspendMonitor.isIdle = true;
+            compare(suspendProc.running, false);
+
+            suspendMonitor.isIdle = false;
+            idleService.acOnline = false;
+            suspendMonitor.isIdle = true;
+            compare(suspendProc.running, true);
+            compare(suspendProc.command, ["pale-flint-power-toggle", "--idle-suspend", "--no-suspend-on-ac"]);
+            suspendProc.running = false;
         }
     }
 }

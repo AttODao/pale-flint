@@ -366,7 +366,8 @@ let
         findutils
         jq
       ]
-      ++ lib.optional (hyprsunset != null) hyprsunset;
+      ++ lib.optional (hyprsunset != null) hyprsunset
+      ++ lib.optional (systemd != null) systemd;
     }
     {
       name = "pale-flint-greeter-ui";

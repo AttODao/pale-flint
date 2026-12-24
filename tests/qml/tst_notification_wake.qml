@@ -46,6 +46,7 @@ Item {
             idleService.locked = false;
             idleService.inhibited = false;
             idleService.isCharging = false;
+            idleService.acOnline = false;
             idleService.cancelNotificationPeek(false);
             if (lockScreen.locked) lockScreen.unlock();
             adapter = CompositorAdapter.selectBackend("mock");
@@ -289,9 +290,10 @@ Item {
             compare(adapter.commandLog[0].command, "setMonitorPower");
             compare(adapter.commandLog[0].args.on, false);
 
-            // AC suspend skip when suspendOnAc is false and charging
+            // AC suspend skip when suspendOnAc is false and charging or acOnline
             Config.loadConfigObject({ profile: "tablet", idle: { suspendOnAc: false, suspendAfterSec: 300 } });
             wait(20);
+            compare(suspendProc.command, ["pale-flint-power-toggle", "--idle-suspend", "--no-suspend-on-ac"]);
             idleService.isCharging = true;
             suspendProc.running = false;
             lockReqSpy.clear();
@@ -299,11 +301,21 @@ Item {
             compare(lockReqSpy.count, 1);
             compare(suspendProc.running, false);
 
-            // Unplugged still suspends
+            // acOnline true with isCharging false (USB SDP / charge limit) also skips suspend
             suspendMonitor.isIdle = false;
             idleService.isCharging = false;
+            idleService.acOnline = true;
+            lockReqSpy.clear();
+            suspendMonitor.isIdle = true;
+            compare(lockReqSpy.count, 1);
+            compare(suspendProc.running, false);
+
+            // Unplugged still suspends via pale-flint-power-toggle
+            suspendMonitor.isIdle = false;
+            idleService.acOnline = false;
             suspendMonitor.isIdle = true;
             compare(suspendProc.running, true);
+            compare(suspendProc.command, ["pale-flint-power-toggle", "--idle-suspend", "--no-suspend-on-ac"]);
         }
 
         function test_lockScreenPreparePeekAndUserInteracted() {

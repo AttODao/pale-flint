@@ -226,6 +226,8 @@ wake_reason_file="${PALE_FLINT_WAKE_REASON_FILE:-}"
 lid_state_file="${PALE_FLINT_LID_STATE_FILE:-}"
 power_supply_dir="${PALE_FLINT_POWER_SUPPLY_DIR:-/sys/class/power_supply}"
 drm_sysfs_dir="${PALE_FLINT_DRM_SYSFS_DIR:-/sys/class/drm}"
+udc_sysfs_dir="${PALE_FLINT_UDC_SYSFS_DIR:-/sys/class/udc}"
+usb_net_sysfs_dir="${PALE_FLINT_USB_NET_SYSFS_DIR:-/sys/class/net}"
 boot_delta_cmd="${PALE_FLINT_BOOT_DELTA_MS_CMD:-}"
 
 debounce_sec="${PALE_FLINT_POWER_DEBOUNCE_SEC:-3}"
@@ -493,6 +495,38 @@ is_ac_online() {
   return 1
 }
 
+is_usb_gadget_configured() {
+  local udc state carrier
+  if [[ -d "$udc_sysfs_dir" ]]; then
+    for udc in "$udc_sysfs_dir"/*; do
+      [[ -d "$udc" && -r "$udc/state" ]] || continue
+      state="$(read_trimmed_lower "$udc/state")"
+      case "$state" in
+        configured | addressed)
+          return 0
+          ;;
+      esac
+    done
+  fi
+  if [[ -r "$usb_net_sysfs_dir/usb0/carrier" ]]; then
+    carrier="$(tr -d '[:space:]' <"$usb_net_sysfs_dir/usb0/carrier" 2>/dev/null || printf '')"
+    if [[ "$carrier" == "1" ]]; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
+should_skip_suspend() {
+  if is_usb_gadget_configured; then
+    return 0
+  fi
+  if ((block_suspend_on_ac == 1)) && is_ac_online; then
+    return 0
+  fi
+  return 1
+}
+
 state_pending=""
 state_before_success=""
 state_before_fail=""
@@ -661,7 +695,7 @@ run_short_press_toggle_locked() {
     fi
     dpms_off
     if ((opt_suspend == 1)); then
-      if ((block_suspend_on_ac == 1)) && is_ac_online; then
+      if should_skip_suspend; then
         lock_release
         exit 0
       fi
@@ -744,7 +778,7 @@ case "$mode" in
     fi
     dpms_off
     if ((opt_suspend == 1)); then
-      if ((block_suspend_on_ac == 1)) && is_ac_online; then
+      if should_skip_suspend; then
         lock_release
         exit 0
       fi
@@ -795,7 +829,7 @@ case "$mode" in
   idle-suspend)
     lock_acquire
     dpms_off
-    if ((block_suspend_on_ac == 1)) && is_ac_online; then
+    if should_skip_suspend; then
       lock_release
       exit 0
     fi

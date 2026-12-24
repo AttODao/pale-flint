@@ -16,6 +16,8 @@ Scope {
     readonly property int state: displayDevice ? displayDevice.state : UPowerDeviceState.Unknown
     readonly property bool isCharging: state === UPowerDeviceState.Charging || state === UPowerDeviceState.PendingCharge
     readonly property bool isFullyCharged: state === UPowerDeviceState.FullyCharged
+    readonly property bool onBattery: UPower.onBattery
+    readonly property bool acOnline: hasBattery ? !UPower.onBattery : true
     readonly property real timeToEmpty: displayDevice ? displayDevice.timeToEmpty : 0
     readonly property real timeToFull: displayDevice ? displayDevice.timeToFull : 0
     readonly property var peripheralBatteries: PeripheralBatteryModel.extractPeripheralBatteries(
