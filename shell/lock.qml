@@ -17,6 +17,14 @@ ShellRoot {
 
     property string _snapshotPath: ""
     property var _snapshotHistory: []
+    property bool _quittingAfterUnlock: false
+
+    function _quitAfterUnlock() {
+        if (root._quittingAfterUnlock) return;
+        root._quittingAfterUnlock = true;
+        unlockQuitTimer.stop();
+        Qt.callLater(Qt.quit);
+    }
 
     Component.onCompleted: {
         const homeDir = Quickshell.env("HOME") || "";
@@ -104,6 +112,27 @@ ShellRoot {
         }
     }
 
+    // Best-effort non-blocking refresh of pale-flint-user-wake-ts on unlock so
+    // any stale WoWLAN dark lease is cancelled even if shell.qml is restarting.
+    // Bounded by unlockQuitTimer (1000ms < shell.qml's 2000ms stop timer) so
+    // pale-flint-lock always exits cleanly even if the helper fails or stalls.
+    Process {
+        id: unlockUserWakeProc
+        objectName: "lockUnlockUserWakeProc"
+        command: ["pale-flint-power-toggle", "--user-wake"]
+        onExited: function() {
+            root._quitAfterUnlock();
+        }
+    }
+
+    Timer {
+        id: unlockQuitTimer
+        objectName: "lockUnlockQuitTimer"
+        interval: 1000
+        repeat: false
+        onTriggered: root._quitAfterUnlock()
+    }
+
     IpcHandler {
         target: "lock"
 
@@ -123,7 +152,7 @@ ShellRoot {
             peekTimer.stop();
             if (lockScreen.locked) {
                 lockScreen.unlock();
-            } else {
+            } else if (!unlockUserWakeProc.running && !root._quittingAfterUnlock) {
                 Qt.callLater(Qt.quit);
             }
         }
@@ -144,7 +173,11 @@ ShellRoot {
         }
         onLockReleased: {
             peekTimer.stop();
-            Qt.callLater(Qt.quit);
+            if (root._quittingAfterUnlock || unlockUserWakeProc.running) {
+                return;
+            }
+            unlockQuitTimer.restart();
+            unlockUserWakeProc.running = true;
         }
     }
 }

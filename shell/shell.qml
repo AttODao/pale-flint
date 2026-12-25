@@ -2540,7 +2540,10 @@ ShellRoot {
 
         onLockReleased: {
             root.dpmsOff = false;
-            idleSvc.cancelDarkResumeSafety();
+            if (idleSvc.notificationPeekActive)
+                idleSvc.cancelNotificationPeek(true);
+            else
+                idleSvc.markUserWake();
             CompositorAdapter.refreshState();
         }
         onUserInteracted: {

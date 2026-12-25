@@ -49,6 +49,12 @@ Item {
         signalName: "lockReleased"
     }
 
+    SignalSpy {
+        id: userInteractedSpy
+        target: lockScreen
+        signalName: "userInteracted"
+    }
+
     TestCase {
         name: "LockScreenUnlock"
         when: windowShown
@@ -127,6 +133,7 @@ Item {
             mockMpris.nextCount = 0;
             engagedSpy.clear();
             releasedSpy.clear();
+            userInteractedSpy.clear();
         }
 
         function cleanup() {
@@ -159,6 +166,37 @@ Item {
             // Unlocking again when already unlocked is a clean no-op.
             lockScreen.unlock();
             compare(lockScreen.locked, false);
+            compare(releasedSpy.count, 1);
+        }
+
+        function test_pam_unlocked_signal_releases_lock_and_emits_user_interacted() {
+            let pamAuth = null;
+            for (let i = 0; i < lockScreen.data.length; i++) {
+                const obj = lockScreen.data[i];
+                if (obj && obj.authState !== undefined && typeof obj.unlocked === "function") {
+                    pamAuth = obj;
+                    break;
+                }
+            }
+            verify(pamAuth !== null, "Expected PamAuthService instance on LockScreen");
+
+            lockScreen.lock();
+            compare(lockScreen.locked, true);
+            lockScreen.powerMenuOpen = true;
+            lockScreen.pendingPowerAction = "reboot";
+            releasedSpy.clear();
+            userInteractedSpy.clear();
+
+            pamAuth.unlocked();
+            compare(lockScreen.locked, false);
+            compare(lockScreen.powerMenuOpen, false);
+            compare(lockScreen.pendingPowerAction, "");
+            compare(userInteractedSpy.count, 1);
+            compare(releasedSpy.count, 1);
+
+            // Re-emitting unlocked() after release must not re-fire signals.
+            pamAuth.unlocked();
+            compare(userInteractedSpy.count, 1);
             compare(releasedSpy.count, 1);
         }
 

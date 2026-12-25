@@ -1721,4 +1721,74 @@ TestCase {
                && shellSrc.indexOf("_fallbackInProcess") >= 0,
                "shell.qml must launch pale-flint-lock.service, notify unlockNotify, check Hyprland lock state on exit, and fall back to in-process LockScreen");
     }
+
+    function test_nonInteractiveOverlayPassThroughAndUnlockUserWake() {
+        const osdSrc = _readRelativeFile("../../shell/surfaces/OsdOverlay.qml");
+        verify(osdSrc.length > 0, "Failed to read shell/surfaces/OsdOverlay.qml");
+        verify(osdSrc.indexOf("mask: Region {}") >= 0,
+               "OsdOverlay.qml must set empty input mask: Region {} so touches pass through to fullscreen games");
+        verify(osdSrc.indexOf("WlrLayershell.keyboardFocus: WlrKeyboardFocus.None") >= 0,
+               "OsdOverlay.qml must set WlrKeyboardFocus.None");
+
+        const extraDimSrc = _readRelativeFile("../../shell/surfaces/ExtraDimOverlay.qml");
+        verify(extraDimSrc.indexOf("mask: Region {}") >= 0
+               && extraDimSrc.indexOf("WlrLayershell.keyboardFocus: WlrKeyboardFocus.None") >= 0,
+               "ExtraDimOverlay.qml must stay click-through with empty input mask and WlrKeyboardFocus.None");
+
+        const snapSrc = _readRelativeFile("../../shell/surfaces/SnapPreviewOverlay.qml");
+        verify(snapSrc.indexOf("mask: Region {}") >= 0
+               && snapSrc.indexOf("WlrLayershell.keyboardFocus: WlrKeyboardFocus.None") >= 0,
+               "SnapPreviewOverlay.qml must stay click-through with empty input mask and WlrKeyboardFocus.None");
+
+        const dockSrc = _readRelativeFile("../../shell/surfaces/Dock.qml");
+        const tooltipIdx = dockSrc.indexOf("id: tooltipWindow");
+        verify(tooltipIdx >= 0, "Dock.qml must define tooltipWindow");
+        const tooltipBlock = dockSrc.slice(tooltipIdx, dockSrc.indexOf("id: contextMenuWindow", tooltipIdx));
+        verify(tooltipBlock.indexOf("mask: Region {}") >= 0
+               && tooltipBlock.indexOf("WlrLayershell.keyboardFocus: WlrKeyboardFocus.None") >= 0,
+               "Dock.qml tooltipWindow must set empty input mask and WlrKeyboardFocus.None");
+
+        const ghostIdx = dockSrc.indexOf("id: dragGhostWindow");
+        verify(ghostIdx >= 0, "Dock.qml must define dragGhostWindow");
+        const ghostBlock = dockSrc.slice(ghostIdx);
+        verify(ghostBlock.indexOf("mask: Region {}") >= 0
+               && ghostBlock.indexOf("WlrLayershell.keyboardFocus: WlrKeyboardFocus.None") >= 0,
+               "Dock.qml dragGhostWindow must set empty input mask and WlrKeyboardFocus.None");
+
+        // Interactive toast overlays must keep input enabled.
+        const notifToastSrc = _readRelativeFile("../../shell/surfaces/NotificationToasts.qml");
+        verify(notifToastSrc.indexOf("mask: Region {}") < 0,
+               "NotificationToasts.qml must keep input enabled for clickable actions and swipe dismiss");
+        const shotToastSrc = _readRelativeFile("../../shell/surfaces/ScreenshotPreviewToast.qml");
+        verify(shotToastSrc.indexOf("mask: Region {}") < 0,
+               "ScreenshotPreviewToast.qml must keep input enabled for action buttons and swipe dismiss");
+
+        const shellSrc = _readRelativeFile("../../shell/shell.qml");
+        const gmIdx = shellSrc.indexOf("id: gameModeSvc");
+        verify(gmIdx >= 0, "shell.qml must define gameModeSvc");
+        const gmBlock = shellSrc.slice(gmIdx, shellSrc.indexOf("OskAutoService {", gmIdx));
+        verify(gmBlock.indexOf("onDoubleSwipeArmed:") >= 0
+               && gmBlock.indexOf("osdOverlay.show(") >= 0,
+               "shell.qml must route GameModeService.onDoubleSwipeArmed through pass-through osdOverlay");
+
+        // Unlock refreshes pale-flint-user-wake-ts in both isolated pale-flint-lock and shell.qml.
+        const lockQml = _readRelativeFile("../../shell/lock.qml");
+        verify(lockQml.indexOf("id: unlockUserWakeProc") >= 0
+               && lockQml.indexOf("[\"pale-flint-power-toggle\", \"--user-wake\"]") >= 0
+               && lockQml.indexOf("id: unlockQuitTimer") >= 0
+               && lockQml.indexOf("unlockUserWakeProc.running = true;") >= 0
+               && lockQml.indexOf("!unlockUserWakeProc.running && !root._quittingAfterUnlock") >= 0,
+               "shell/lock.qml must run pale-flint-power-toggle --user-wake on lockReleased with a bounded quit timer");
+        const timerMatch = lockQml.match(/id:\s*unlockQuitTimer[\s\S]*?interval:\s*([0-9]+)/);
+        const stopMatch = shellSrc.match(/id:\s*isolatedLockStopTimer[\s\S]*?interval:\s*([0-9]+)/);
+        verify(timerMatch !== null && stopMatch !== null
+               && Number(timerMatch[1]) > 0 && Number(timerMatch[1]) < Number(stopMatch[1]),
+               "shell/lock.qml unlockQuitTimer must be positive and strictly shorter than shell.qml isolatedLockStopTimer");
+
+        const lockRelMatch = shellSrc.match(/onLockReleased:\s*\{([^}]*)\}/);
+        verify(lockRelMatch !== null, "shell.qml must define lockScreen.onLockReleased");
+        verify(lockRelMatch[1].indexOf("idleSvc.cancelNotificationPeek(true)") >= 0
+               && lockRelMatch[1].indexOf("idleSvc.markUserWake()") >= 0,
+               "shell.qml lockScreen.onLockReleased must refresh user-wake via idleSvc.markUserWake() (or cancelNotificationPeek(true))");
+    }
 }

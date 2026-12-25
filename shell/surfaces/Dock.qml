@@ -893,6 +893,7 @@ Scope {
         exclusiveZone: 0
         mask: Region {}
         WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         WlrLayershell.namespace: "pale-flint-dock-tooltip"
         color: "transparent"
 

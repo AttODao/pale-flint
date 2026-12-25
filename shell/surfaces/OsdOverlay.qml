@@ -29,6 +29,7 @@ PanelWindow {
     implicitHeight: 44
     exclusiveZone: 0
     WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     WlrLayershell.namespace: "pale-flint-osd"
     mask: Region {}
     color: "transparent"
