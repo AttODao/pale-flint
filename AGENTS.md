@@ -4,7 +4,7 @@ Touch-first Wayland desktop shell and `greetd` login greeter built on Quickshell
 
 ## Repository Map
 - `shell/`: QML entrypoints (`shell.qml`, `greeter.qml`, `lock.qml`, `files.qml`, `sysmon.qml`), `core/` (pure-JS models, `Config`, `Profile`, `Theme`, `Strings.js`, `IpcRouter`), `compositor/` (`HyprlandAdapter`, `MockAdapter`), `components/`, `services/`, `surfaces/`, `data/`, `assets/`.
-- `apps/`: C++20 / CMake / Qt 6 Quick standalone host (`pale-flint-apps`: Files, Sysmon, Settings) and `apps/tests/tst_pale_flint_native.cpp`.
+- `apps/`: C++20 / CMake / Qt 6 Quick standalone host (`pale-flint-apps`: Files, Sysmon, Settings, Clock & Calendar) and `apps/tests/tst_pale_flint_native.cpp`.
 - `daemon/`: Go 1.26 `pale-flintd` (`cmd/pale-flintd`, `internal/*`, vendored deps in `daemon/vendor/`).
 - `cmd/pale-flint-ctl/main.c`: POSIX C Unix-socket IPC client (`bin/pale-flint-ctl` is the Bash fallback used by `Makefile` when `$(CC)` is absent).
 - `helpers/`: 20 Bash and Python 3 runtime helpers installed as `pale-flint-<name>`.
@@ -25,6 +25,6 @@ Touch-first Wayland desktop shell and `greetd` login greeter built on Quickshell
 ## Repo-Wide Invariants
 - Never mutate declarative `~/.config/pale-flint/config.json` from runtime UI code; ephemeral toggles persist only to `~/.local/state/pale-flint/state.json`. Entrypoints honor `PALE_FLINT_CONFIG` and `PALE_FLINT_STATE`.
 - `shell/components/shaders/chamfer.frag.qsb` is generated and gitignored (`*.qsb`); do not commit it.
-- Keep `shell/`, `helpers/`, `nix/`, `apps/`, `daemon/`, and `cmd/` consistent with `docs/spec.md` and `docs/design.md`. Note that `README.md` predates `daemon/`, `apps/`, and the C `pale-flint-ctl`; trust source files and `nix/package.nix`.
+- Any feature or behavioral change in `shell/`, `helpers/`, `nix/`, `apps/`, `daemon/`, or `cmd/` MUST update `docs/spec.md` and `docs/design.md` in the same change so documentation stays synchronized with current implementation. Note that `README.md` predates `daemon/`, `apps/`, and the C `pale-flint-ctl`; trust source files and `nix/package.nix`.
 - `services.pale-flint-greeter` sets `systemd.services.greetd.restartIfChanged = false`; greeter/session/PAM changes require logout/login or reboot to take effect.
 - Scoped subsystem rules live in `.agents/rules/qml-shell.md`, `.agents/rules/helpers-and-nix.md`, and `.agents/rules/native-and-daemon.md`.
