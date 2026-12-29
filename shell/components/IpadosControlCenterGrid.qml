@@ -322,12 +322,13 @@ Item {
                 },
                 pageId: pageId
             };
+        case "android":
         case "droidloom":
             return {
                 visible: true,
                 icon: "󰀲",
                 title: label,
-                shortLabel: "Droidloom",
+                shortLabel: "Android",
                 checked: root.droidloomRunning,
                 stateSteps: 0,
                 stateIndex: -1,

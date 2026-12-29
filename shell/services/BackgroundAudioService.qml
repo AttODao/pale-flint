@@ -319,9 +319,9 @@ Scope {
         // Evict stale PPID cache entries for disappeared streams.
         root._ppidCache = BackgroundAudioModel.prunePpidCache(root._ppidCache, streams);
 
-        let hasDroidloomStream = false;
+        let hasAndroidStream = false;
         for (let i = 0; i < streams.length; i++) {
-            if (BackgroundAudioModel.isDroidloomStream(streams[i])) {
+            if (BackgroundAudioModel.isAndroidStream(streams[i])) {
                 hasDroidloomStream = true;
                 break;
             }
@@ -356,7 +356,7 @@ Scope {
         const evalStreams = pendingPids.length === 0
             ? streams
             : streams.filter(function(s) {
-                return s && (BackgroundAudioModel.isDroidloomStream(s) || !deferMap[String(s.pid)]);
+                return s && (BackgroundAudioModel.isAndroidStream(s) || !deferMap[String(s.pid)]);
             });
 
         const activeWsId = (CompositorAdapter.activeWorkspace && typeof CompositorAdapter.activeWorkspace.id === "number")
@@ -386,7 +386,7 @@ Scope {
         if (pendingPids.length > 0 && root.managedMutedIds) {
             for (let sIdx = 0; sIdx < streams.length; sIdx++) {
                 const st = streams[sIdx];
-                if (!st || BackgroundAudioModel.isDroidloomStream(st)) continue;
+                if (!st || BackgroundAudioModel.isAndroidStream(st)) continue;
                 const sk = String(st.id);
                 if (deferMap[String(st.pid)] && root.managedMutedIds[sk]) {
                     nextManaged[sk] = true;

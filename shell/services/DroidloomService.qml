@@ -5,26 +5,30 @@ import Quickshell.Io
 import "../core"
 import "../core/ListUtil.js" as ListUtil
 
-// Android container/runtime integration supporting Waydroid (default) and Droidloom:
-// - Waydroid: system unit `waydroid-container.service`, CLI `waydroid session start|stop`,
-//   exported .desktop entries `~/.local/share/applications/waydroid.*.desktop` (`X-WayDroid-App`),
-//   and package removal via `waydroid app remove <pkg>`.
-// - Droidloom (backwards-compatible via `tablet.droidloom.*` or `tablet.android.provider = "droidloom"`):
-//   user unit `droidloom.service`, CLI `droidloomctl start|stop`,
-//   `~/.local/share/applications/droidloom-*.desktop` (`X-Droidloom-Managed=true`),
-//   and uninstall helper `pale-flint-droidloom-uninstall <pkg>`.
+// Waydroid-native Android integration backed by the `pale-flint-android-ctl` helper:
+// - system unit `waydroid-container.service`, watched through the daemon `systemd` topic,
+// - status/start/stop/set-display/launch/remove via `pale-flint-android-ctl`
+//   (fallbacks: `waydroid status`, `waydroid session start|stop`, `waydroid app launch|remove`),
+// - exported .desktop entries `~/.local/share/applications/waydroid.*.desktop` (`X-WayDroid-App`).
 Scope {
     id: root
 
     property var appRegistry: null
     property var notificationService: null
 
-    property bool running: false
+    // Waydroid status surface. `running` mirrors the Waydroid session state.
+    property bool sessionRunning: false
+    property bool containerRunning: false
+    property bool initialized: false
+    readonly property bool running: sessionRunning
     property bool busy: false
     property bool available: false
     property bool uninstallBusy: false
     property string lastUninstallError: ""
     property string statusText: "Stopped"
+    property string displayPreset: "native"
+    property int displayWidth: 0
+    property int displayHeight: 0
     property string _statusBuf: ""
     property string _uninstallAppId: ""
     property string _uninstallStdout: ""
@@ -35,52 +39,35 @@ Scope {
     readonly property bool _daemonConnected: !!(daemonClient && daemonClient.connected)
 
     readonly property bool _androidCfgEnabled: !!(Config.tablet && Config.tablet.android && Config.tablet.android.enable === true)
-    readonly property bool _droidloomCfgEnabled: !!(Config.tablet && Config.tablet.droidloom && Config.tablet.droidloom.enabled === true)
-    readonly property string provider: {
-        if (_androidCfgEnabled) {
-            return (String(Config.tablet.android.provider || "waydroid").toLowerCase() === "droidloom")
-                ? "droidloom"
-                : "waydroid";
-        }
-        if (_droidloomCfgEnabled) {
-            return "droidloom";
-        }
-        const raw = (Config.tablet && Config.tablet.android && Config.tablet.android.provider)
-            ? String(Config.tablet.android.provider).toLowerCase()
-            : "waydroid";
-        return raw === "droidloom" ? "droidloom" : "waydroid";
-    }
-    readonly property bool enabled: _androidCfgEnabled || _droidloomCfgEnabled
+    readonly property string provider: "waydroid"
+    readonly property bool enabled: _androidCfgEnabled
     readonly property bool shouldPoll: enabled && Profile.isTabletDevice && !_unitConfirmedAbsent && !suspended && !_daemonConnected
-    readonly property string unitName: {
-        if (_androidCfgEnabled && Config.tablet.android.unitName) {
-            return String(Config.tablet.android.unitName);
+    readonly property string unitName: (_androidCfgEnabled && Config.tablet.android.unitName)
+        ? String(Config.tablet.android.unitName)
+        : "waydroid-container.service"
+    readonly property string configuredDesktopDir: (_androidCfgEnabled && Config.tablet.android.desktopDir)
+        ? String(Config.tablet.android.desktopDir)
+        : ""
+    readonly property bool multiWindows: !!(_androidCfgEnabled && Config.tablet.android.multiWindows === true)
+    readonly property string configuredDisplayPreset: {
+        if (_androidCfgEnabled) {
+            const p = String(Config.tablet.android.displayPreset || "").trim();
+            if (p.length > 0) return p;
         }
-        if (provider === "droidloom") {
-            return (Config.tablet && Config.tablet.droidloom && Config.tablet.droidloom.unitName)
-                ? String(Config.tablet.droidloom.unitName)
-                : "droidloom.service";
-        }
-        return "waydroid-container.service";
+        return "native";
     }
-    readonly property string configuredDesktopDir: {
-        if (_androidCfgEnabled && Config.tablet.android.desktopDir) {
-            return String(Config.tablet.android.desktopDir);
-        }
-        if (Config.tablet && Config.tablet.droidloom && Config.tablet.droidloom.desktopDir) {
-            return String(Config.tablet.droidloom.desktopDir);
-        }
-        return "";
-    }
+    readonly property int configuredDisplayWidth: _androidCfgEnabled
+        ? Math.max(0, Math.round(Number(Config.tablet.android.displayWidth) || 0))
+        : 0
+    readonly property int configuredDisplayHeight: _androidCfgEnabled
+        ? Math.max(0, Math.round(Number(Config.tablet.android.displayHeight) || 0))
+        : 0
     readonly property var notificationAppPatterns: {
         if (_androidCfgEnabled && Config.tablet.android && ListUtil.isListLike(Config.tablet.android.notificationAppPatterns)) {
             const arr = ListUtil.toArray(Config.tablet.android.notificationAppPatterns);
             if (arr.length > 0) return arr;
         }
-        if (provider === "droidloom" && Config.tablet && Config.tablet.droidloom && ListUtil.isListLike(Config.tablet.droidloom.notificationAppPatterns)) {
-            return ListUtil.toArray(Config.tablet.droidloom.notificationAppPatterns);
-        }
-        return provider === "droidloom" ? ["droidloom", "android"] : ["waydroid", "android"];
+        return ["waydroid", "android"];
     }
 
     readonly property var androidApps: {
@@ -103,8 +90,8 @@ Scope {
             return Config.expandHome(raw);
         }
         // Fallback optional subdirectory in addition to standard ~/.local/share/applications/
-        // (which Quickshell DesktopEntries already scans for waydroid.*.desktop and droidloom-*.desktop).
-        const sub = (provider === "droidloom") ? "droidloom" : "waydroid";
+        // (which Quickshell DesktopEntries already scans for waydroid.*.desktop).
+        const sub = "waydroid";
         const fallback = Config.expandHome("~/.local/share/applications/" + sub);
         if (fallback.indexOf("~/") !== 0) return fallback;
         const home = Quickshell.env("HOME") || "";
@@ -129,8 +116,7 @@ Scope {
     function isAndroidNotification(entry) {
         if (!entry) return false;
         const de = String(entry.desktopEntry || "").toLowerCase();
-        if (de.indexOf("droidloom-") === 0 || de.indexOf("droidloom") >= 0
-                || de.indexOf("waydroid.") === 0 || de.indexOf("waydroid-") === 0 || de.indexOf("waydroid") >= 0) {
+        if (de.indexOf("waydroid.") === 0 || de.indexOf("waydroid-") === 0 || de.indexOf("waydroid") >= 0) {
             return true;
         }
         const appName = String(entry.appName || "").toLowerCase();
@@ -162,40 +148,95 @@ Scope {
         return String(entry.appId || entry.appName || "").toLowerCase();
     }
 
+    function _pickBool(obj, keys, fallback) {
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            if (obj && typeof obj[k] === "boolean") return obj[k];
+        }
+        return fallback;
+    }
+
+    function _pickString(obj, keys, fallback) {
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            if (obj && obj[k] !== undefined && obj[k] !== null) {
+                const s = String(obj[k]).trim();
+                if (s.length > 0) return s;
+            }
+        }
+        return fallback;
+    }
+
+    function _pickInt(obj, keys, fallback) {
+        if (!obj) return fallback;
+        for (let i = 0; i < keys.length; i++) {
+            const n = Number(obj[keys[i]]);
+            if (isFinite(n) && n >= 0) return Math.round(n);
+        }
+        return fallback;
+    }
+
+    function _applyStatusJson(raw) {
+        const text = String(raw || "").trim();
+        let data = null;
+        if (text.length > 0) {
+            try {
+                data = JSON.parse(text);
+            } catch (e) {
+                data = null;
+            }
+        }
+        if (!data || typeof data !== "object") {
+            // Legacy tab-separated fallback: "available\tactive"
+            const parts = text.split("\t");
+            if (parts.length >= 2) {
+                const active = (parts[1] === "active" || parts[1] === "activating");
+                data = {
+                    available: parts[0] === "available",
+                    sessionRunning: active,
+                    containerRunning: active
+                };
+            } else {
+                data = { available: false, sessionRunning: false, containerRunning: false };
+            }
+        }
+
+        const nextAvailable = _pickBool(data, ["available", "installed", "present"], false);
+        const nextSession = _pickBool(data, ["sessionRunning", "session_running", "session"], false);
+        const nextContainer = _pickBool(data, ["containerRunning", "container_running", "container"], nextSession);
+
+        root.available = nextAvailable;
+        root._unitConfirmedAbsent = !nextAvailable;
+        root.sessionRunning = nextSession;
+        root.containerRunning = nextContainer;
+        root.initialized = _pickBool(data, ["initialized", "initDone", "booted"], nextSession && nextContainer);
+        root.displayPreset = _pickString(data, ["displayPreset", "display_preset", "preset"], root.configuredDisplayPreset);
+        root.displayWidth = _pickInt(data, ["displayWidth", "display_width", "width"], root.configuredDisplayWidth);
+        root.displayHeight = _pickInt(data, ["displayHeight", "display_height", "height"], root.configuredDisplayHeight);
+        root.statusText = _pickString(
+            data,
+            ["statusText", "status_text", "status"],
+            nextSession ? "Running" : (nextAvailable ? "Stopped" : "Not installed")
+        );
+    }
+
     function refreshStatus(force) {
         if (!enabled || (!force && (!Profile.isTabletDevice || _unitConfirmedAbsent)) || statusProc.running) return;
         _statusBuf = "";
-        if (provider === "waydroid") {
-            statusProc.command = [
-                "sh", "-c",
-                "if systemctl cat \"$1\" >/dev/null 2>&1; then " +
-                "  state=$(systemctl is-active \"$1\" 2>/dev/null || true); " +
-                "  printf 'available\\t%s\\n' \"$state\"; " +
-                "elif command -v waydroid >/dev/null 2>&1; then " +
-                "  if waydroid status 2>/dev/null | grep -qi \"RUNNING\"; then " +
-                "    printf 'available\\tactive\\n'; " +
-                "  else " +
-                "    printf 'available\\tinactive\\n'; " +
-                "  fi; " +
-                "else " +
-                "  printf 'unavailable\\tinactive\\n'; " +
-                "fi",
-                "sh", unitName
-            ];
-        } else {
-            statusProc.command = [
-                "sh", "-c",
-                "if systemctl --user cat \"$1\" >/dev/null 2>&1; then " +
-                "  state=$(systemctl --user is-active \"$1\" 2>/dev/null || true); " +
-                "  printf 'available\\t%s\\n' \"$state\"; " +
-                "elif command -v droidloomctl >/dev/null 2>&1; then " +
-                "  printf 'available\\tinactive\\n'; " +
-                "else " +
-                "  printf 'unavailable\\tinactive\\n'; " +
-                "fi",
-                "sh", unitName
-            ];
-        }
+        statusProc.command = [
+            "sh", "-c",
+            "if command -v pale-flint-android-ctl >/dev/null 2>&1; then " +
+            "  pale-flint-android-ctl status --json; " +
+            "elif command -v waydroid >/dev/null 2>&1; then " +
+            "  if waydroid status 2>/dev/null | grep -qi \"RUNNING\"; then " +
+            "    printf '%s\\n' '{\"available\":true,\"sessionRunning\":true,\"containerRunning\":true,\"initialized\":true,\"statusText\":\"Running\"}'; " +
+            "  else " +
+            "    printf '%s\\n' '{\"available\":true,\"sessionRunning\":false,\"containerRunning\":false,\"initialized\":false,\"statusText\":\"Stopped\"}'; " +
+            "  fi; " +
+            "else " +
+            "  printf '%s\\n' '{\"available\":false,\"sessionRunning\":false,\"containerRunning\":false,\"initialized\":false,\"statusText\":\"Not installed\"}'; " +
+            "fi"
+        ];
         statusProc.running = true;
     }
 
@@ -204,21 +245,24 @@ Scope {
         _unitConfirmedAbsent = false;
         busy = true;
         statusText = "Starting…";
-        if (provider === "waydroid") {
-            actionProc.command = [
-                "sh", "-c",
-                "if command -v waydroid >/dev/null 2>&1; then waydroid session start; " +
-                "else systemctl start \"$1\"; fi",
-                "sh", unitName
-            ];
-        } else {
-            actionProc.command = [
-                "sh", "-c",
-                "if command -v droidloomctl >/dev/null 2>&1; then droidloomctl start; " +
-                "else systemctl --user start \"$1\"; fi",
-                "sh", unitName
-            ];
+        const args = ["start"];
+        args.push(multiWindows ? "--multi-windows" : "--no-multi-windows");
+        const preset = configuredDisplayPreset;
+        if (preset.length > 0) {
+            args.push("--display-preset", preset);
         }
+        if (configuredDisplayWidth > 0 && configuredDisplayHeight > 0) {
+            args.push("--width", String(configuredDisplayWidth));
+            args.push("--height", String(configuredDisplayHeight));
+        }
+        actionProc.command = [
+            "sh", "-c",
+            "if command -v pale-flint-android-ctl >/dev/null 2>&1; then " +
+            "  exec pale-flint-android-ctl \"$@\"; " +
+            "fi; " +
+            "waydroid session start",
+            "sh"
+        ].concat(args);
         actionProc.running = true;
     }
 
@@ -227,22 +271,33 @@ Scope {
         _unitConfirmedAbsent = false;
         busy = true;
         statusText = "Stopping…";
-        if (provider === "waydroid") {
-            actionProc.command = [
-                "sh", "-c",
-                "if command -v waydroid >/dev/null 2>&1; then waydroid session stop; " +
-                "else systemctl stop \"$1\"; fi",
-                "sh", unitName
-            ];
-        } else {
-            actionProc.command = [
-                "sh", "-c",
-                "if command -v droidloomctl >/dev/null 2>&1; then droidloomctl stop; " +
-                "else systemctl --user stop \"$1\"; fi",
-                "sh", unitName
-            ];
-        }
+        actionProc.command = [
+            "sh", "-c",
+            "if command -v pale-flint-android-ctl >/dev/null 2>&1; then " +
+            "  exec pale-flint-android-ctl stop; " +
+            "fi; " +
+            "waydroid session stop",
+            "sh"
+        ];
         actionProc.running = true;
+    }
+
+    function setDisplayPreset(preset) {
+        const p = String(preset || "").trim();
+        if (!enabled || actionProc.running) return false;
+        if (!p || p.charAt(0) === "-" || p.length > 64 || !/^[A-Za-z0-9._-]+$/.test(p)) return false;
+        busy = true;
+        statusText = "Applying display preset…";
+        displayPreset = p;
+        actionProc.command = [
+            "sh", "-c",
+            "if command -v pale-flint-android-ctl >/dev/null 2>&1; then " +
+            "  exec pale-flint-android-ctl set-display \"$1\"; " +
+            "fi",
+            "sh", p
+        ];
+        actionProc.running = true;
+        return true;
     }
 
     function toggle() {
@@ -254,15 +309,40 @@ Scope {
         if (!appEntry || !appEntry.isAndroid) return "";
         const directPkg = String(appEntry.androidPackage || "").trim();
         if (directPkg.length > 0) return directPkg;
-        const appId = String(appEntry.id || "").trim();
-        const lowerId = appId.toLowerCase();
-        if (lowerId.indexOf("droidloom-") === 0) {
-            return appId.slice("droidloom-".length).trim();
-        }
-        if (lowerId.indexOf("waydroid.") === 0) {
-            return appId.slice("waydroid.".length).trim();
+        const candidates = [
+            String(appEntry.id || "").trim(),
+            String(appEntry.startupWMClass || "").trim(),
+            String(appEntry.appId || "").trim()
+        ];
+        for (let i = 0; i < candidates.length; i++) {
+            const raw = candidates[i];
+            const lower = raw.toLowerCase();
+            if (lower.indexOf("waydroid.") === 0) {
+                return raw.slice("waydroid.".length).trim();
+            }
+            if (lower.indexOf("waydroid-") === 0) {
+                return raw.slice("waydroid-".length).trim();
+            }
         }
         return "";
+    }
+
+    function launchApp(appEntry) {
+        if (!enabled || launchProc.running) return false;
+        const pkg = resolveAndroidPackage(appEntry);
+        if (!pkg || pkg.charAt(0) === "-" || pkg.length > 255 || !/^[A-Za-z0-9._-]+$/.test(pkg)) {
+            return false;
+        }
+        launchProc.command = [
+            "sh", "-c",
+            "if command -v pale-flint-android-ctl >/dev/null 2>&1; then " +
+            "  exec pale-flint-android-ctl launch \"$1\"; " +
+            "fi; " +
+            "waydroid app launch \"$1\"",
+            "sh", pkg
+        ];
+        launchProc.running = true;
+        return true;
     }
 
     function clearUninstallError() {
@@ -292,25 +372,22 @@ Scope {
         _uninstallStderr = "";
         _uninstallAppId = appId;
         uninstallBusy = true;
-        if (provider === "waydroid" || appId.toLowerCase().indexOf("waydroid.") === 0) {
-            uninstallProc.command = ["waydroid", "app", "remove", pkg];
-        } else {
-            uninstallProc.command = ["pale-flint-droidloom-uninstall", pkg];
-        }
+        uninstallProc.command = [
+            "sh", "-c",
+            "if command -v pale-flint-android-ctl >/dev/null 2>&1; then " +
+            "  exec pale-flint-android-ctl remove \"$1\"; " +
+            "fi; " +
+            "waydroid app remove \"$1\"",
+            "sh", pkg
+        ];
         uninstallProc.running = true;
         return true;
     }
 
+    onRunningChanged: statusChanged(running)
     onAppRegistryChanged: _syncHooks()
     onNotificationServiceChanged: _syncHooks()
     onConfiguredDesktopDirChanged: _syncHooks()
-    onProviderChanged: {
-        _unitConfirmedAbsent = false;
-        _syncHooks();
-        if (enabled && !suspended) {
-            refreshStatus(true);
-        }
-    }
     onSuspendedChanged: {
         if (!suspended && enabled) {
             refreshStatus(true);
@@ -334,14 +411,14 @@ Scope {
     function applyDaemonUnitStatus(data) {
         if (!data || typeof data !== "object") return;
         if (String(data.unit || "") !== root.unitName) return;
-        root.available = !!data.available;
-        root._unitConfirmedAbsent = !root.available;
-        const active = !!data.running;
-        const changed = (root.running !== active);
-        root.running = active;
-        root.statusText = active ? "Running" : (root.available ? "Stopped" : "Not installed");
+        const nextAvailable = !!data.available;
+        const nextContainer = !!data.running;
+        const changed = (root.available !== nextAvailable) || (root.containerRunning !== nextContainer);
+        root.available = nextAvailable;
+        root._unitConfirmedAbsent = !nextAvailable;
+        root.containerRunning = nextContainer;
         if (changed) {
-            root.statusChanged(active);
+            root.refreshStatus(true);
         }
     }
 
@@ -357,7 +434,7 @@ Scope {
             if (isConnected && root.enabled && !root.suspended) {
                 root.daemonClient.call("systemd.watch", {
                     unit: root.unitName,
-                    scope: root.provider === "waydroid" ? "system" : "user"
+                    scope: "system"
                 }, function(ok, data) {
                     if (ok && data) root.applyDaemonUnitStatus(data);
                 });
@@ -374,26 +451,13 @@ Scope {
 
     Process {
         id: statusProc
-        stdout: SplitParser {
-            onRead: function(line) {
-                root._statusBuf = String(line || "").trim();
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root._statusBuf = String(text || "");
             }
         }
         onExited: function() {
-            const parts = root._statusBuf.split("\t");
-            root.available = (parts[0] === "available");
-            if (parts[0] === "unavailable") {
-                root._unitConfirmedAbsent = true;
-            } else if (root.available) {
-                root._unitConfirmedAbsent = false;
-            }
-            const active = (parts[1] === "active" || parts[1] === "activating");
-            const changed = (root.running !== active);
-            root.running = active;
-            root.statusText = active ? "Running" : (root.available ? "Stopped" : "Not installed");
-            if (changed) {
-                root.statusChanged(active);
-            }
+            root._applyStatusJson(root._statusBuf);
         }
     }
 
@@ -405,6 +469,13 @@ Scope {
             if (root.appRegistry) {
                 root.appRegistry.refreshExtraApps();
             }
+        }
+    }
+
+    Process {
+        id: launchProc
+        onExited: function() {
+            root.refreshStatus(true);
         }
     }
 
