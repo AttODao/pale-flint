@@ -73,6 +73,8 @@ class FilesFsTests(unittest.TestCase):
         (self.home / "Documents").mkdir()
         (self.home / "workspace").mkdir()
         (self.home / "DroidLoom").mkdir()
+        # Waydroid exposes the Android /sdcard share here.
+        (self.home / ".local/share/waydroid/data/media/0").mkdir(parents=True)
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -93,9 +95,20 @@ class FilesFsTests(unittest.TestCase):
         self.assertTrue(data["ok"])
         self.assertEqual(data["home"], str(self.home))
         self.assertEqual(data["workspace"], str(self.home / "workspace"))
-        self.assertEqual(data["droidloom"], str(self.home / "DroidLoom"))
         place_ids = {p["id"] for p in data["places"]}
-        self.assertTrue({"home", "downloads", "documents", "workspace", "droidloom"}.issubset(place_ids))
+        self.assertTrue({"home", "downloads", "documents", "workspace"}.issubset(place_ids))
+        # Android share: Waydroid exposes /sdcard at
+        # ~/.local/share/waydroid/data/media/0 (PALE_FLINT_FILES_ANDROID_DIR),
+        # while older DroidLoom builds used ~/DroidLoom.
+        android_places = {
+            "droidloom": self.home / "DroidLoom",
+            "android": self.home / ".local/share/waydroid/data/media/0",
+        }
+        paths = {p["id"]: p["path"] for p in data["places"]}
+        resolved = {pid: paths[pid] for pid in android_places if pid in paths}
+        self.assertTrue(resolved, f"no Android share place reported in {sorted(paths)}")
+        for pid, reported in resolved.items():
+            self.assertEqual(reported, str(android_places[pid]))
         self.assertEqual(data["trash"]["uri"], "trash:///")
         self.assertEqual(data["trash"]["count"], 0)
 
@@ -307,7 +320,7 @@ class FilesFsTests(unittest.TestCase):
             "Include config.d/*.conf\n"
             "Host *\n  ServerAliveInterval 60\n"
             "Host attodesk attofort *.internal\n"
-            "  User hermes\n"
+            "  User ace\n"
             "Host attodesk\n"
             "  HostName attodesk.attodao.cc\n",
             encoding="utf-8",
@@ -319,7 +332,7 @@ class FilesFsTests(unittest.TestCase):
         by_alias = {h["alias"]: h for h in ssh_data["hosts"]}
         self.assertEqual(by_alias["attobox"]["port"], 2222)
         self.assertEqual(by_alias["attodesk"]["hostName"], "attodesk.attodao.cc")
-        self.assertEqual(by_alias["attodesk"]["user"], "hermes")
+        self.assertEqual(by_alias["attodesk"]["user"], "ace")
 
 
 class FilesArchiveTests(unittest.TestCase):

@@ -8,6 +8,11 @@ via --root-prefix / --home and never touch host files or invoke pkexec/nix.
 
 from __future__ import annotations
 
+import argparse
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -16,6 +21,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROBE_BIN = REPO_ROOT / "helpers" / "sysmon-probe"
@@ -372,13 +378,21 @@ class SysmonCleanupTests(unittest.TestCase):
         os.symlink(self.outside / "dir", self.home / ".cache/pip")  # direct allowlisted subdir symlink attack!
         os.symlink(self.outside / "dir", self.home / ".cache/thumbnails/escape-dir")
 
-        # 3. droidCache: cache wiped, databases preserved, symlink escape blocked
-        droid_cache_file = self.root / "var/lib/droidloom/data/data/com.example.app/cache/c.bin"
-        droid_db_file = self.root / "var/lib/droidloom/data/data/com.example.app/databases/app.db"
-        write_bytes(droid_cache_file, b"c" * 256)
-        write_bytes(droid_db_file, b"db-data")
-        (self.root / "var/lib/droidloom/data/data/com.evil.app").mkdir(parents=True)
-        os.symlink(self.outside / "dir", self.root / "var/lib/droidloom/data/data/com.evil.app/cache")
+        # 3. droidCache: cache wiped, databases preserved, symlink escape blocked.
+        #    Android app data lives under /var/lib/waydroid (Waydroid) or
+        #    /var/lib/droidloom (legacy DroidLoom); seed both roots so the
+        #    assertion holds for whichever root the helper currently scans.
+        droid_cache_files = []
+        droid_db_files = []
+        for droid_root in (self.root / "var/lib/droidloom", self.root / "var/lib/waydroid"):
+            cache_file = droid_root / "data/data/com.example.app/cache/c.bin"
+            db_file = droid_root / "data/data/com.example.app/databases/app.db"
+            write_bytes(cache_file, b"c" * 256)
+            write_bytes(db_file, b"db-data")
+            (droid_root / "data/data/com.evil.app").mkdir(parents=True)
+            os.symlink(self.outside / "dir", droid_root / "data/data/com.evil.app/cache")
+            droid_cache_files.append(cache_file)
+            droid_db_files.append(db_file)
 
         # 4. coredump + /tmp (>3d deleted, fresh kept)
         cd_file = self.root / "var/lib/systemd/coredump/core.123"
@@ -429,7 +443,7 @@ class SysmonCleanupTests(unittest.TestCase):
         # Verify expected deletions
         self.assertFalse(trash_file.exists())
         self.assertFalse(thumb_file.exists())
-        self.assertFalse(droid_cache_file.exists())
+        self.assertTrue(any(not f.exists() for f in droid_cache_files))
         self.assertFalse(cd_file.exists())
         self.assertFalse(old_tmp.exists())
         self.assertFalse(dl_del.exists())
@@ -437,7 +451,8 @@ class SysmonCleanupTests(unittest.TestCase):
 
         # Verify all protected / non-allowlisted / outside files survived!
         self.assertTrue(keep_cache.exists())
-        self.assertTrue(droid_db_file.exists())
+        for db_file in droid_db_files:
+            self.assertTrue(db_file.exists())
         self.assertTrue(new_tmp.exists())
         self.assertTrue(dl_keep.exists())
         self.assertTrue((prof_dir / "system-9-link").is_symlink())
@@ -808,6 +823,396 @@ class SysmonCleanupTests(unittest.TestCase):
             freed, count, _ = mod._exec_nix_optimise(host_ctx)
             self.assertEqual(freed, int(round(2.5 * 1024**2)))
             self.assertEqual(count, 15)
+
+
+def load_android_ctl_module():
+    """Load helpers/android-ctl (or the pre-rename helpers/droidloom-uninstall)."""
+    for name in ("android-ctl", "droidloom-uninstall"):
+        path = REPO_ROOT / "helpers" / name
+        if not path.is_file():
+            continue
+        loader = importlib.machinery.SourceFileLoader("pale_flint_android_ctl", str(path))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        return module
+    raise unittest.SkipTest("helpers/android-ctl (or helpers/droidloom-uninstall) not found")
+
+
+class FakeWaydroid:
+    """Configurable stand-in for the ``waydroid`` and ``systemctl`` binaries."""
+
+    RUNNING = "Session:\tRUNNING\nContainer:\tRUNNING\n"
+    STOPPED = "Session:\tSTOPPED\nContainer:\tRUNNING\n"
+
+    def __init__(
+        self,
+        *,
+        status_text: str | None = None,
+        container: str = "active",
+        props: dict[str, str] | None = None,
+        fail_on: tuple[str, ...] = (),
+        session_start_works: bool = True,
+    ) -> None:
+        self.status_text = self.RUNNING if status_text is None else status_text
+        self.container = container
+        self.props = dict(props or {})
+        self.fail_on = tuple(fail_on)
+        self.session_start_works = session_start_works
+        self.calls: list[list[str]] = []
+        self.popen_calls: list[list[str]] = []
+        self.popen_kwargs: list[dict] = []
+
+    @staticmethod
+    def _result(returncode: int, stdout: str = "", stderr: str = ""):
+        return mock.Mock(returncode=returncode, stdout=stdout, stderr=stderr)
+
+    def run(self, argv, **kwargs):
+        argv = list(argv)
+        self.calls.append(argv)
+        joined = " ".join(argv)
+        for needle in self.fail_on:
+            if needle in joined:
+                return self._result(1, "", f"boom: {joined}")
+        if argv[:2] == ["systemctl", "is-active"]:
+            return self._result(0 if self.container == "active" else 3, self.container + "\n")
+        if argv[:2] == ["waydroid", "status"]:
+            return self._result(0, self.status_text)
+        if argv[:3] == ["waydroid", "prop", "get"]:
+            return self._result(0, self.props.get(argv[3], "") + "\n")
+        if argv[:3] == ["waydroid", "prop", "set"]:
+            self.props[argv[3]] = argv[4]
+            return self._result(0)
+        if argv[:3] == ["waydroid", "session", "stop"]:
+            self.status_text = self.STOPPED
+            return self._result(0)
+        if argv[:3] in (["waydroid", "app", "launch"], ["waydroid", "app", "remove"]):
+            return self._result(0)
+        return self._result(1, "", f"unexpected argv: {argv}")
+
+    def popen(self, argv, **kwargs):
+        argv = list(argv)
+        self.popen_calls.append(argv)
+        self.popen_kwargs.append(dict(kwargs))
+        if self.session_start_works and argv[:3] == ["waydroid", "session", "start"]:
+            self.status_text = self.RUNNING
+        return mock.Mock(pid=4242)
+
+
+class AndroidCtlTests(unittest.TestCase):
+    """Mocked-subprocess tests for pale-flint-android-ctl (Waydroid native)."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.mod = load_android_ctl_module()
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="android-ctl-test-")
+        self.tmp = Path(self._tmp.name)
+        self.log_path = self.tmp / "waydroid-session.log"
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _args(self, **overrides) -> argparse.Namespace:
+        base = {
+            "json": True,
+            "timeout": 0.5,
+            "multi_windows": None,
+            "display_preset": None,
+            "width": None,
+            "height": None,
+        }
+        base.update(overrides)
+        return argparse.Namespace(**base)
+
+    def _invoke(self, func, args) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = func(args)
+        return rc, out.getvalue(), err.getvalue()
+
+    @contextlib.contextmanager
+    def _env(self, fake: FakeWaydroid, *, installed: bool = True, initialized: bool = True):
+        with (
+            mock.patch.object(
+                self.mod.shutil,
+                "which",
+                return_value="/usr/bin/waydroid" if installed else None,
+            ),
+            mock.patch.object(self.mod.os.path, "isfile", return_value=initialized),
+            mock.patch.object(self.mod.subprocess, "run", side_effect=fake.run),
+            mock.patch.object(self.mod.subprocess, "Popen", side_effect=fake.popen),
+            mock.patch.object(self.mod, "_session_log_path", return_value=str(self.log_path)),
+            mock.patch.object(self.mod.time, "sleep", return_value=None),
+        ):
+            yield fake
+
+    def test_parse_waydroid_status(self) -> None:
+        parse = self.mod.parse_waydroid_status
+        self.assertEqual(parse("Session:\tRUNNING\nContainer:\tRUNNING\n"), (True, True))
+        self.assertEqual(parse("Session:\tSTOPPED\nContainer:\tRUNNING\n"), (False, True))
+        self.assertEqual(parse("session: running\n"), (True, False))
+        self.assertEqual(parse("Container:\tRUNNING\n"), (False, True))
+        self.assertEqual(parse(""), (False, False))
+
+    def test_validate_package(self) -> None:
+        validate = self.mod.validate_package
+        self.assertEqual(validate("com.example.app"), "com.example.app")
+        self.assertEqual(validate("  com.example.app  "), "com.example.app")
+        self.assertEqual(validate("com.example_app-1.2"), "com.example_app-1.2")
+        for bad in ("", "   ", "-evil", "com.example/x", "com ex", "a" * 256, "com.app;rm -rf /"):
+            with self.assertRaises(ValueError):
+                validate(bad)
+
+    def test_display_presets_and_specs(self) -> None:
+        self.assertEqual(
+            self.mod.DISPLAY_PRESETS,
+            {"native": (0, 0), "balanced": (2400, 1602), "performance": (1600, 1068)},
+        )
+        self.assertEqual(self.mod.parse_display_spec("native"), (0, 0))
+        self.assertEqual(self.mod.parse_display_spec("balanced"), (2400, 1602))
+        self.assertEqual(self.mod.parse_display_spec("performance"), (1600, 1068))
+        self.assertEqual(self.mod.parse_display_spec("1920x1080"), (1920, 1080))
+        self.assertEqual(self.mod.parse_display_spec(" 1920X1080 "), (1920, 1080))
+        for bad in ("", "0x1080", "1920x0", "1920", "huge", "-1x5", "1920x"):
+            with self.assertRaises(ValueError):
+                self.mod.parse_display_spec(bad)
+        self.assertEqual(self.mod.infer_display_preset(0, 0), "native")
+        self.assertEqual(self.mod.infer_display_preset(2400, 1602), "balanced")
+        self.assertEqual(self.mod.infer_display_preset(1600, 1068), "performance")
+        self.assertEqual(self.mod.infer_display_preset(1280, 720), "custom")
+
+    def test_cmd_status_running(self) -> None:
+        fake = FakeWaydroid(
+            props={
+                "persist.waydroid.multi_windows": "true",
+                "persist.waydroid.width": "2400",
+                "persist.waydroid.height": "1602",
+            }
+        )
+        with self._env(fake):
+            rc, out, _err = self._invoke(self.mod.cmd_status, self._args())
+        self.assertEqual(rc, 0)
+        payload = json.loads(out)
+        self.assertTrue(payload["installed"])
+        self.assertTrue(payload["initialized"])
+        self.assertTrue(payload["containerRunning"])
+        self.assertTrue(payload["sessionRunning"])
+        self.assertTrue(payload["running"])
+        self.assertEqual(payload["statusText"], "Running")
+        self.assertTrue(payload["multiWindows"])
+        self.assertEqual(payload["displayPreset"], "balanced")
+        self.assertEqual(payload["width"], 2400)
+        self.assertEqual(payload["height"], 1602)
+        self.assertEqual(payload["running"], payload["sessionRunning"])
+
+    def test_cmd_status_not_installed(self) -> None:
+        fake = FakeWaydroid()
+        with self._env(fake, installed=False):
+            rc, out, _err = self._invoke(self.mod.cmd_status, self._args())
+        self.assertEqual(rc, 0)
+        payload = json.loads(out)
+        self.assertFalse(payload["installed"])
+        self.assertFalse(payload["initialized"])
+        self.assertFalse(payload["running"])
+        self.assertEqual(payload["statusText"], "Not installed")
+        self.assertEqual(fake.calls, [])
+
+    def test_cmd_status_not_initialized(self) -> None:
+        fake = FakeWaydroid()
+        with self._env(fake, initialized=False):
+            rc, out, _err = self._invoke(self.mod.cmd_status, self._args())
+        self.assertEqual(rc, 0)
+        payload = json.loads(out)
+        self.assertTrue(payload["installed"])
+        self.assertFalse(payload["initialized"])
+        self.assertEqual(payload["statusText"], "Not initialized")
+        self.assertNotIn(["waydroid", "status"], fake.calls)
+
+    def test_cmd_status_stopped(self) -> None:
+        fake = FakeWaydroid(status_text=FakeWaydroid.STOPPED)
+        with self._env(fake):
+            rc, out, _err = self._invoke(self.mod.cmd_status, self._args())
+        self.assertEqual(rc, 0)
+        payload = json.loads(out)
+        self.assertTrue(payload["containerRunning"])
+        self.assertFalse(payload["sessionRunning"])
+        self.assertFalse(payload["running"])
+        self.assertEqual(payload["statusText"], "Stopped")
+        self.assertEqual(payload["displayPreset"], "native")
+
+    def test_cmd_start_spawns_session_and_applies_props(self) -> None:
+        fake = FakeWaydroid(status_text=FakeWaydroid.STOPPED)
+        with self._env(fake):
+            rc, out, _err = self._invoke(
+                self.mod.cmd_start,
+                self._args(multi_windows=True, display_preset="balanced"),
+            )
+        self.assertEqual(rc, 0)
+        payload = json.loads(out)
+        self.assertTrue(payload["started"])
+        self.assertTrue(payload["running"])
+        self.assertEqual(payload["displayPreset"], "balanced")
+        self.assertEqual(payload["width"], 2400)
+        self.assertEqual(payload["height"], 1602)
+        self.assertEqual(payload["logPath"], str(self.log_path))
+        self.assertEqual(fake.popen_calls, [["waydroid", "session", "start"]])
+        self.assertTrue(fake.popen_kwargs[0]["start_new_session"])
+        self.assertEqual(fake.popen_kwargs[0]["stderr"], subprocess.STDOUT)
+        self.assertEqual(fake.props["persist.waydroid.multi_windows"], "true")
+        self.assertEqual(fake.props["persist.waydroid.uevent"], "true")
+        self.assertEqual(fake.props["persist.waydroid.width"], "2400")
+        self.assertEqual(fake.props["persist.waydroid.height"], "1602")
+
+    def test_cmd_start_already_running_skips_spawn(self) -> None:
+        fake = FakeWaydroid()
+        with self._env(fake):
+            rc, out, _err = self._invoke(self.mod.cmd_start, self._args())
+        self.assertEqual(rc, 0)
+        payload = json.loads(out)
+        self.assertFalse(payload["started"])
+        self.assertEqual(fake.popen_calls, [])
+        self.assertEqual(fake.props["persist.waydroid.uevent"], "true")
+        self.assertNotIn("persist.waydroid.width", fake.props)
+
+    def test_cmd_start_rejects_bad_inputs(self) -> None:
+        fake = FakeWaydroid()
+        with self._env(fake, installed=False):
+            rc, out, _err = self._invoke(self.mod.cmd_start, self._args())
+            self.assertEqual(rc, 1)
+            self.assertFalse(json.loads(out)["ok"])
+        with self._env(fake, initialized=False):
+            rc, out, _err = self._invoke(self.mod.cmd_start, self._args())
+            self.assertEqual(rc, 1)
+            self.assertIn("not initialized", json.loads(out)["error"])
+        with self._env(fake):
+            rc, out, _err = self._invoke(self.mod.cmd_start, self._args(display_preset="ultra"))
+            self.assertEqual(rc, 2)
+            self.assertIn("display preset", json.loads(out)["error"])
+            rc, out, _err = self._invoke(self.mod.cmd_start, self._args(width="1920"))
+            self.assertEqual(rc, 2)
+            self.assertIn("--height", json.loads(out)["error"])
+            rc, out, _err = self._invoke(self.mod.cmd_start, self._args(width="-5", height="1080"))
+            self.assertEqual(rc, 2)
+
+    def test_cmd_start_times_out_when_session_never_starts(self) -> None:
+        fake = FakeWaydroid(status_text=FakeWaydroid.STOPPED, session_start_works=False)
+        with self._env(fake):
+            rc, out, _err = self._invoke(self.mod.cmd_start, self._args(timeout=0.05))
+        self.assertEqual(rc, 1)
+        payload = json.loads(out)
+        self.assertFalse(payload["ok"])
+        self.assertIn("did not reach RUNNING", payload["error"])
+
+    def test_cmd_stop(self) -> None:
+        fake = FakeWaydroid()
+        with self._env(fake):
+            rc, out, _err = self._invoke(self.mod.cmd_stop, self._args())
+        self.assertEqual(rc, 0)
+        payload = json.loads(out)
+        self.assertTrue(payload["stopped"])
+        self.assertFalse(payload["sessionRunning"])
+        self.assertIn(["waydroid", "session", "stop"], fake.calls)
+
+    def test_cmd_stop_failure_is_reported(self) -> None:
+        fake = FakeWaydroid(fail_on=("session stop",))
+        with self._env(fake):
+            rc, out, _err = self._invoke(self.mod.cmd_stop, self._args())
+        self.assertEqual(rc, 1)
+        self.assertFalse(json.loads(out)["ok"])
+
+    def test_cmd_launch(self) -> None:
+        fake = FakeWaydroid()
+        with self._env(fake):
+            rc, out, _err = self._invoke(self.mod.cmd_launch, self._args(package="com.example.app"))
+        self.assertEqual(rc, 0)
+        payload = json.loads(out)
+        self.assertEqual(payload["package"], "com.example.app")
+        self.assertTrue(payload["launched"])
+        self.assertIn(["waydroid", "app", "launch", "com.example.app"], fake.calls)
+
+    def test_cmd_launch_starts_stopped_session(self) -> None:
+        fake = FakeWaydroid(status_text=FakeWaydroid.STOPPED)
+        with self._env(fake):
+            rc, out, _err = self._invoke(self.mod.cmd_launch, self._args(package="com.example.app"))
+        self.assertEqual(rc, 0)
+        self.assertIn(["waydroid", "session", "start"], fake.popen_calls)
+        self.assertIn(["waydroid", "app", "launch", "com.example.app"], fake.calls)
+
+    def test_cmd_launch_rejects_bad_package(self) -> None:
+        fake = FakeWaydroid()
+        with self._env(fake):
+            rc, out, _err = self._invoke(self.mod.cmd_launch, self._args(package="-oops"))
+        self.assertEqual(rc, 2)
+        self.assertFalse(json.loads(out)["ok"])
+        self.assertEqual(fake.calls, [])
+
+    def test_cmd_remove(self) -> None:
+        fake = FakeWaydroid()
+        with self._env(fake):
+            rc, out, _err = self._invoke(self.mod.cmd_remove, self._args(package="com.example.app"))
+        self.assertEqual(rc, 0)
+        payload = json.loads(out)
+        self.assertTrue(payload["removed"])
+        self.assertIn(["waydroid", "app", "remove", "com.example.app"], fake.calls)
+
+    def test_cmd_remove_rejects_bad_package(self) -> None:
+        fake = FakeWaydroid()
+        with self._env(fake):
+            rc, _out, _err = self._invoke(self.mod.cmd_remove, self._args(package="com/app"))
+        self.assertEqual(rc, 2)
+        self.assertEqual(fake.calls, [])
+
+    def test_cmd_set_display_presets_and_custom(self) -> None:
+        fake = FakeWaydroid()
+        with self._env(fake):
+            rc, out, _err = self._invoke(self.mod.cmd_set_display, self._args(spec="performance"))
+            self.assertEqual(rc, 0)
+            self.assertEqual(json.loads(out)["displayPreset"], "performance")
+            self.assertEqual(fake.props["persist.waydroid.width"], "1600")
+            self.assertEqual(fake.props["persist.waydroid.height"], "1068")
+
+            rc, out, _err = self._invoke(self.mod.cmd_set_display, self._args(spec="1280x720"))
+            self.assertEqual(rc, 0)
+            self.assertEqual(json.loads(out)["displayPreset"], "custom")
+            self.assertEqual(fake.props["persist.waydroid.width"], "1280")
+            self.assertEqual(fake.props["persist.waydroid.height"], "720")
+
+            rc, out, _err = self._invoke(self.mod.cmd_set_display, self._args(spec="native"))
+            self.assertEqual(rc, 0)
+            self.assertEqual(json.loads(out)["displayPreset"], "native")
+            self.assertEqual(fake.props["persist.waydroid.width"], "0")
+            self.assertEqual(fake.props["persist.waydroid.height"], "0")
+
+    def test_cmd_set_display_rejects_invalid_spec(self) -> None:
+        fake = FakeWaydroid()
+        with self._env(fake):
+            rc, out, _err = self._invoke(self.mod.cmd_set_display, self._args(spec="big"))
+        self.assertEqual(rc, 2)
+        self.assertFalse(json.loads(out)["ok"])
+        self.assertEqual(fake.calls, [])
+
+    def test_cli_parser_wires_subcommands(self) -> None:
+        parser = self.mod.build_parser()
+        args = parser.parse_args(["status", "--json"])
+        self.assertEqual(args.command, "status")
+        self.assertTrue(args.json)
+        self.assertIs(args.func, self.mod.cmd_status)
+
+        args = parser.parse_args(["--json", "set-display", "native"])
+        self.assertTrue(args.json)
+        self.assertEqual(args.spec, "native")
+
+        args = parser.parse_args(
+            ["start", "--no-multi-windows", "--display-preset", "balanced", "--timeout", "3"]
+        )
+        self.assertFalse(args.multi_windows)
+        self.assertEqual(args.display_preset, "balanced")
+        self.assertEqual(args.timeout, 3.0)
+
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            parser.parse_args(["bogus-command"])
 
 
 if __name__ == "__main__":

@@ -1,72 +1,596 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Send a Droidloom uninstall request over /run/droidloom/control.sock.
+"""pale-flint-android-ctl: Waydroid-native Android control CLI for pale-flint.
 
-Usage: droidloom-uninstall <package> [--user <uid>]
+Subcommands
+-----------
+status                  Report Waydroid installation, container and session state
+start                   Start the Waydroid session and apply Android properties
+stop                    Stop the Waydroid session
+launch <package>        Launch an installed Android package
+remove <package>        Uninstall an Android package
+set-display <spec>      Apply or clear the Android display size
 
-UNVERIFIED WIRE SCHEMA ASSUMPTION:
-`droidloomctl` does not expose an `uninstall` subcommand. Binary strings in
-`droidloom-0.1.0-67` confirm a JSON `application_action` command on
-`/run/droidloom/control.sock` with action variants including `uninstall`,
-`clear_cache`, `clear_data`, and `restrict_background` (fields include
-`action`, `package`, `user`), NOT confirmed against upstream source or a live
-`droidloomd` daemon. Framing (newline-delimited JSON) and response envelope
-fields (`ok` / `success` / `status` / `error`) are inferred conservatively:
-this helper NEVER silently fakes success and exits non-zero on missing socket,
-permission denied, timeout, empty reply, non-JSON reply, or unconfirmed/error
-responses.
+Standard library only. Every failure path exits non-zero with a diagnostic on
+stderr (or an ``{"ok": false, "error": ...}`` document on stdout with --json);
+this helper never fakes success.
 """
+
+from __future__ import annotations
 
 import argparse
 import json
 import os
 import re
-import socket
-import stat
+import shutil
+import subprocess
 import sys
+import time
+from typing import Any
 
-SOCKET_PATH = "/run/droidloom/control.sock"
+PROG = "pale-flint-android-ctl"
+
+WAYDROID_BIN = "waydroid"
+WAYDROID_CFG = "/var/lib/waydroid/waydroid.cfg"
+WAYDROID_SERVICE = "waydroid-container.service"
+
+#: ``native`` clears the override and lets Waydroid use the panel resolution.
+DISPLAY_PRESETS: dict[str, tuple[int, int]] = {
+    "native": (0, 0),
+    "balanced": (2400, 1602),
+    "performance": (1600, 1068),
+}
+
 PACKAGE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
-CONNECT_TIMEOUT_SEC = 5.0
-READ_TIMEOUT_SEC = 15.0
-MAX_RESPONSE_BYTES = 65536
+DISPLAY_SPEC_RE = re.compile(r"^(\d+)[xX](\d+)$")
+SESSION_RUNNING_RE = re.compile(r"Session:\s*RUNNING", re.IGNORECASE)
+CONTAINER_RUNNING_RE = re.compile(r"Container:\s*RUNNING", re.IGNORECASE)
+
+MAX_PACKAGE_LEN = 255
+MAX_DISPLAY_DIM = 16384
+
+DEFAULT_START_TIMEOUT_SEC = 25.0
+STOP_TIMEOUT_SEC = 10.0
+POLL_INTERVAL_SEC = 0.5
+
+PROP_MULTI_WINDOWS = "persist.waydroid.multi_windows"
+PROP_UEVENT = "persist.waydroid.uevent"
+PROP_WIDTH = "persist.waydroid.width"
+PROP_HEIGHT = "persist.waydroid.height"
 
 
+# --------------------------------------------------------------------------- #
+# Validation helpers
+# --------------------------------------------------------------------------- #
 def validate_package(package: str) -> str:
+    """Return a sanitised Android package name or raise ``ValueError``."""
     pkg = (package or "").strip()
-    if not pkg or len(pkg) > 255 or pkg.startswith("-") or not PACKAGE_RE.fullmatch(pkg):
+    if (
+        not pkg
+        or pkg.startswith("-")
+        or len(pkg) > MAX_PACKAGE_LEN
+        or not PACKAGE_RE.fullmatch(pkg)
+    ):
         raise ValueError(f"invalid Android package name: {package!r}")
     return pkg
 
 
-def validate_user(raw_user: int) -> int:
-    if raw_user < 0:
-        raise ValueError(f"invalid user id (must be >= 0): {raw_user}")
-    return raw_user
+def _parse_dim(raw: Any, label: str) -> int:
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        raise ValueError(f"{label} must be a positive integer: {raw!r}") from None
+    if value <= 0:
+        raise ValueError(f"{label} must be a positive integer: {raw!r}")
+    if value > MAX_DISPLAY_DIM:
+        raise ValueError(f"{label} must be <= {MAX_DISPLAY_DIM}: {raw!r}")
+    return value
 
 
-def _truncate(text: str, limit: int = 200) -> str:
-    clean = " ".join(text.split())
-    if len(clean) <= limit:
-        return clean
-    return clean[:limit] + "..."
+def parse_display_spec(spec: str) -> tuple[int, int]:
+    """Parse ``native`` / ``balanced`` / ``performance`` / ``<width>x<height>``."""
+    raw = (spec or "").strip().lower()
+    if not raw:
+        raise ValueError("empty display specification")
+    if raw in DISPLAY_PRESETS:
+        return DISPLAY_PRESETS[raw]
+    match = DISPLAY_SPEC_RE.fullmatch(raw)
+    if match is None:
+        raise ValueError(
+            f"invalid display specification: {spec!r} "
+            "(expected native, balanced, performance, or <width>x<height>)"
+        )
+    return (_parse_dim(match.group(1), "width"), _parse_dim(match.group(2), "height"))
 
 
-def send_uninstall_request(package: str, user: int) -> tuple[bool, str]:
-    if not os.path.exists(SOCKET_PATH):
-        return (
-            False,
-            f"Droidloom control socket not found at {SOCKET_PATH} (is droidloomd running?).",
+def infer_display_preset(width: int, height: int) -> str:
+    if width <= 0 or height <= 0:
+        return "native"
+    for name, (preset_w, preset_h) in DISPLAY_PRESETS.items():
+        if preset_w > 0 and preset_h > 0 and (width, height) == (preset_w, preset_h):
+            return name
+    return "custom"
+
+
+def _to_int(value: Any) -> int:
+    try:
+        return max(0, int(str(value).strip()))
+    except (TypeError, ValueError):
+        return 0
+
+
+# --------------------------------------------------------------------------- #
+# Waydroid status parsing
+# --------------------------------------------------------------------------- #
+def parse_waydroid_status(text: str) -> tuple[bool, bool]:
+    """Return ``(session_running, container_running)`` from ``waydroid status``."""
+    blob = text or ""
+    return (
+        bool(SESSION_RUNNING_RE.search(blob)),
+        bool(CONTAINER_RUNNING_RE.search(blob)),
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Subprocess plumbing
+# --------------------------------------------------------------------------- #
+def _run(argv: list[str], timeout: float = 10.0) -> tuple[int, str, str]:
+    try:
+        proc = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except FileNotFoundError:
+        return (127, "", f"{argv[0]}: command not found")
+    except subprocess.TimeoutExpired:
+        return (124, "", f"{argv[0]}: timed out after {timeout:g}s")
+    except OSError as exc:
+        return (126, "", f"{argv[0]}: {exc}")
+    return (proc.returncode, proc.stdout or "", proc.stderr or "")
+
+
+def _waydroid_available() -> bool:
+    return shutil.which(WAYDROID_BIN) is not None
+
+
+def _is_initialized() -> bool:
+    return os.path.isfile(WAYDROID_CFG)
+
+
+def _container_active() -> bool:
+    rc, out, _err = _run(["systemctl", "is-active", WAYDROID_SERVICE], timeout=5.0)
+    return rc == 0 and out.strip().lower() == "active"
+
+
+def _probe_session() -> tuple[bool, bool]:
+    _rc, out, err = _run([WAYDROID_BIN, "status"], timeout=10.0)
+    return parse_waydroid_status(out if out.strip() else err)
+
+
+def _get_prop(name: str) -> str:
+    rc, out, _err = _run([WAYDROID_BIN, "prop", "get", name], timeout=10.0)
+    return out.strip() if rc == 0 else ""
+
+
+def _set_prop_checked(name: str, value: str) -> list[str]:
+    rc, out, err = _run([WAYDROID_BIN, "prop", "set", name, value], timeout=10.0)
+    if rc != 0:
+        detail = (err or out).strip() or f"exit code {rc}"
+        return [f"failed to set {name}={value}: {detail}"]
+    return []
+
+
+def _apply_display(width: int, height: int) -> list[str]:
+    """Set the display override; ``0`` on an axis clears it back to native."""
+    failures = _set_prop_checked(PROP_WIDTH, str(width) if width > 0 else "0")
+    failures.extend(_set_prop_checked(PROP_HEIGHT, str(height) if height > 0 else "0"))
+    return failures
+
+
+def _session_log_path() -> str:
+    base = os.environ.get("XDG_RUNTIME_DIR") or ""
+    if not base or not os.path.isdir(base):
+        base = "/tmp"
+    log_dir = os.path.join(base, "pale-flint")
+    try:
+        os.makedirs(log_dir, exist_ok=True)
+    except OSError:
+        log_dir = "/tmp"
+    return os.path.join(log_dir, "waydroid-session.log")
+
+
+def _spawn_session() -> tuple[bool, str]:
+    """Start ``waydroid session start`` fully detached with its own log file."""
+    log_path = _session_log_path()
+    try:
+        log_fh = open(log_path, "ab")
+    except OSError as exc:
+        return (False, f"cannot open waydroid session log {log_path}: {exc}")
+    try:
+        subprocess.Popen(
+            [WAYDROID_BIN, "session", "start"],
+            stdin=subprocess.DEVNULL,
+            stdout=log_fh,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    except OSError as exc:
+        return (False, f"failed to spawn `waydroid session start`: {exc}")
+    finally:
+        log_fh.close()
+    return (True, "")
+
+
+def _wait_for_session(want_running: bool, timeout: float) -> bool:
+    deadline = time.monotonic() + max(0.0, timeout)
+    while True:
+        session_running, _container = _probe_session()
+        if session_running is want_running:
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(POLL_INTERVAL_SEC)
+
+
+# --------------------------------------------------------------------------- #
+# Output helpers
+# --------------------------------------------------------------------------- #
+def _emit(payload: dict[str, Any], text: str, json_mode: bool) -> None:
+    if json_mode:
+        sys.stdout.write(json.dumps(payload, sort_keys=True) + "\n")
+    else:
+        sys.stdout.write(text + "\n")
+
+
+def _error(message: str, *, json_mode: bool = False, code: int = 1) -> int:
+    if json_mode:
+        sys.stdout.write(json.dumps({"ok": False, "error": message}, sort_keys=True) + "\n")
+    else:
+        sys.stderr.write(f"{PROG}: {message}\n")
+    return code
+
+
+# --------------------------------------------------------------------------- #
+# Subcommands
+# --------------------------------------------------------------------------- #
+def cmd_status(args: argparse.Namespace) -> int:
+    json_mode = bool(getattr(args, "json", False))
+
+    installed = _waydroid_available()
+    initialized = installed and _is_initialized()
+    container_running = installed and _container_active()
+
+    session_running = False
+    if installed and initialized:
+        session_running, parsed_container = _probe_session()
+        if parsed_container:
+            container_running = True
+
+    running = session_running
+
+    multi_windows = False
+    width = 0
+    height = 0
+    if running:
+        multi_windows = _get_prop(PROP_MULTI_WINDOWS).strip().lower() == "true"
+        width = _to_int(_get_prop(PROP_WIDTH))
+        height = _to_int(_get_prop(PROP_HEIGHT))
+
+    if not installed:
+        status_text = "Not installed"
+    elif not initialized:
+        status_text = "Not initialized"
+    elif running:
+        status_text = "Running"
+    else:
+        status_text = "Stopped"
+
+    payload = {
+        "ok": True,
+        "installed": installed,
+        "initialized": initialized,
+        "containerRunning": bool(container_running),
+        "sessionRunning": bool(session_running),
+        "running": bool(running),
+        "statusText": status_text,
+        "multiWindows": bool(multi_windows),
+        "displayPreset": infer_display_preset(width, height),
+        "width": width,
+        "height": height,
+        "configPath": WAYDROID_CFG,
+        "service": WAYDROID_SERVICE,
+    }
+
+    text = status_text
+    if running and width > 0 and height > 0:
+        text = f"{status_text} ({width}x{height})"
+    _emit(payload, text, json_mode)
+    return 0
+
+
+def _resolve_display_request(args: argparse.Namespace) -> tuple[int, int]:
+    preset = (getattr(args, "display_preset", None) or "").strip().lower()
+    raw_width = getattr(args, "width", None)
+    raw_height = getattr(args, "height", None)
+
+    width = 0
+    height = 0
+    if preset:
+        if preset not in DISPLAY_PRESETS:
+            raise ValueError(
+                f"unknown display preset: {preset!r} (expected native, balanced, performance)"
+            )
+        width, height = DISPLAY_PRESETS[preset]
+
+    if raw_width is not None or raw_height is not None:
+        if raw_width is None or raw_height is None:
+            raise ValueError("--width and --height must be provided together")
+        width = _parse_dim(raw_width, "--width")
+        height = _parse_dim(raw_height, "--height")
+
+    return (width, height)
+
+
+def cmd_start(args: argparse.Namespace) -> int:
+    json_mode = bool(getattr(args, "json", False))
+
+    if not _waydroid_available():
+        return _error("waydroid is not installed (no `waydroid` binary in PATH).", json_mode=json_mode)
+    if not _is_initialized():
+        return _error(
+            f"waydroid is not initialized ({WAYDROID_CFG} is missing); run `waydroid init` first.",
+            json_mode=json_mode,
         )
 
     try:
-        st = os.stat(SOCKET_PATH)
-    except OSError as exc:
-        return (False, f"Cannot stat {SOCKET_PATH}: {exc}")
+        width, height = _resolve_display_request(args)
+    except ValueError as exc:
+        return _error(str(exc), json_mode=json_mode, code=2)
 
-    if not stat.S_ISSOCK(st.st_mode):
-        return (False, f"{SOCKET_PATH} exists but is not a Unix domain socket.")
+    display_requested = (
+        getattr(args, "display_preset", None) is not None
+        or getattr(args, "width", None) is not None
+        or getattr(args, "height", None) is not None
+    )
 
-    if not os.access(SOCKET_PATH, os.W_OK):
-        return (False, f"Permission denied writing to {SOCKET_PATH}.")
+    try:
+        timeout = float(getattr(args, "timeout", DEFAULT_START_TIMEOUT_SEC))
+    except (TypeError, ValueError):
+        return _error("--timeout must be a number", json_mode=json_mode, code=2)
+    if timeout <= 0:
+        return _error("--timeout must be positive", json_mode=json_mode, code=2)
 
+    session_running, _container = _probe_session()
+    started = False
+    if not session_running:
+        ok, message = _spawn_session()
+        if not ok:
+            return _error(message, json_mode=json_mode)
+        started = True
+        if not _wait_for_session(True, timeout):
+            return _error(
+                f"waydroid session did not reach RUNNING within {timeout:g}s; "
+                f"see {_session_log_path()}",
+                json_mode=json_mode,
+            )
+
+    failures: list[str] = []
+    want_multi = getattr(args, "multi_windows", None)
+    if want_multi is not None:
+        failures.extend(_set_prop_checked(PROP_MULTI_WINDOWS, "true" if want_multi else "false"))
+    failures.extend(_set_prop_checked(PROP_UEVENT, "true"))
+    if display_requested:
+        failures.extend(_apply_display(width, height))
+
+    if failures:
+        return _error("; ".join(failures), json_mode=json_mode)
+
+    payload = {
+        "ok": True,
+        "started": started,
+        "running": True,
+        "sessionRunning": True,
+        "multiWindows": bool(want_multi) if want_multi is not None else None,
+        "displayPreset": infer_display_preset(width, height) if display_requested else "native",
+        "width": width if display_requested else 0,
+        "height": height if display_requested else 0,
+        "logPath": _session_log_path(),
+    }
+    _emit(payload, "Started" if started else "Already running", json_mode)
+    return 0
+
+
+def cmd_stop(args: argparse.Namespace) -> int:
+    json_mode = bool(getattr(args, "json", False))
+
+    if not _waydroid_available():
+        return _error("waydroid is not installed (no `waydroid` binary in PATH).", json_mode=json_mode)
+
+    was_running, _container = _probe_session()
+    rc, out, err = _run([WAYDROID_BIN, "session", "stop"], timeout=15.0)
+    if rc != 0 and was_running:
+        detail = (err or out).strip() or f"exit code {rc}"
+        return _error(f"`waydroid session stop` failed: {detail}", json_mode=json_mode)
+
+    if not _wait_for_session(False, STOP_TIMEOUT_SEC):
+        return _error(
+            f"waydroid session did not stop within {STOP_TIMEOUT_SEC:g}s",
+            json_mode=json_mode,
+        )
+
+    payload = {"ok": True, "stopped": True, "sessionRunning": False}
+    _emit(payload, "Stopped", json_mode)
+    return 0
+
+
+def _ensure_session_for_app(json_mode: bool) -> int:
+    if not _waydroid_available():
+        return _error("waydroid is not installed (no `waydroid` binary in PATH).", json_mode=json_mode)
+    if not _is_initialized():
+        return _error(
+            f"waydroid is not initialized ({WAYDROID_CFG} is missing); run `waydroid init` first.",
+            json_mode=json_mode,
+        )
+    session_running, _container = _probe_session()
+    if session_running:
+        return 0
+    return cmd_start(
+        argparse.Namespace(
+            json=json_mode,
+            timeout=DEFAULT_START_TIMEOUT_SEC,
+            multi_windows=None,
+            display_preset=None,
+            width=None,
+            height=None,
+        )
+    )
+
+
+def cmd_launch(args: argparse.Namespace) -> int:
+    json_mode = bool(getattr(args, "json", False))
+
+    try:
+        package = validate_package(args.package)
+    except ValueError as exc:
+        return _error(str(exc), json_mode=json_mode, code=2)
+
+    rc = _ensure_session_for_app(json_mode)
+    if rc != 0:
+        return rc
+
+    code, out, err = _run([WAYDROID_BIN, "app", "launch", package], timeout=30.0)
+    if code != 0:
+        detail = (err or out).strip() or f"exit code {code}"
+        return _error(f"failed to launch {package}: {detail}", json_mode=json_mode)
+
+    payload = {"ok": True, "package": package, "launched": True}
+    _emit(payload, f"Launched {package}", json_mode)
+    return 0
+
+
+def cmd_remove(args: argparse.Namespace) -> int:
+    json_mode = bool(getattr(args, "json", False))
+
+    try:
+        package = validate_package(args.package)
+    except ValueError as exc:
+        return _error(str(exc), json_mode=json_mode, code=2)
+
+    if not _waydroid_available():
+        return _error("waydroid is not installed (no `waydroid` binary in PATH).", json_mode=json_mode)
+
+    code, out, err = _run([WAYDROID_BIN, "app", "remove", package], timeout=60.0)
+    if code != 0:
+        detail = (err or out).strip() or f"exit code {code}"
+        return _error(f"failed to remove {package}: {detail}", json_mode=json_mode)
+
+    payload = {"ok": True, "package": package, "removed": True}
+    _emit(payload, f"Removed {package}", json_mode)
+    return 0
+
+
+def cmd_set_display(args: argparse.Namespace) -> int:
+    json_mode = bool(getattr(args, "json", False))
+
+    try:
+        width, height = parse_display_spec(args.spec)
+    except ValueError as exc:
+        return _error(str(exc), json_mode=json_mode, code=2)
+
+    if not _waydroid_available():
+        return _error("waydroid is not installed (no `waydroid` binary in PATH).", json_mode=json_mode)
+
+    failures = _apply_display(width, height)
+    if failures:
+        return _error("; ".join(failures), json_mode=json_mode)
+
+    preset = infer_display_preset(width, height)
+    payload = {"ok": True, "displayPreset": preset, "width": width, "height": height}
+    text = f"Display set to {preset}"
+    if width > 0 and height > 0:
+        text = f"{text} ({width}x{height})"
+    else:
+        text = f"{text} (native)"
+    _emit(payload, text, json_mode)
+    return 0
+
+
+# --------------------------------------------------------------------------- #
+# CLI
+# --------------------------------------------------------------------------- #
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog=PROG,
+        description="Waydroid-native Android control CLI for pale-flint",
+    )
+    parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def add_command(name: str, help_text: str, func) -> argparse.ArgumentParser:
+        sub_parser = sub.add_parser(name, help=help_text)
+        sub_parser.add_argument(
+            "--json",
+            action="store_true",
+            default=argparse.SUPPRESS,
+            help="emit machine-readable JSON",
+        )
+        sub_parser.set_defaults(func=func)
+        return sub_parser
+
+    add_command("status", "report Waydroid installation, container and session state", cmd_status)
+
+    start_parser = add_command(
+        "start", "start the Waydroid session and apply Android properties", cmd_start
+    )
+    start_parser.add_argument(
+        "--multi-windows",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="enable or disable Android multi-window mode",
+    )
+    start_parser.add_argument(
+        "--display-preset",
+        choices=sorted(DISPLAY_PRESETS),
+        default=None,
+        help="display preset to apply",
+    )
+    start_parser.add_argument("--width", default=None, help="display width in pixels")
+    start_parser.add_argument("--height", default=None, help="display height in pixels")
+    start_parser.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_START_TIMEOUT_SEC,
+        help=f"seconds to wait for the session (default: {DEFAULT_START_TIMEOUT_SEC:g})",
+    )
+
+    add_command("stop", "stop the Waydroid session", cmd_stop)
+
+    launch_parser = add_command("launch", "launch an installed Android package", cmd_launch)
+    launch_parser.add_argument("package", help="Android package name (e.g. com.example.app)")
+
+    remove_parser = add_command("remove", "uninstall an Android package", cmd_remove)
+    remove_parser.add_argument("package", help="Android package name (e.g. com.example.app)")
+
+    display_parser = add_command(
+        "set-display", "apply or clear the Android display size", cmd_set_display
+    )
+    display_parser.add_argument("spec", help="native, balanced, performance, or <width>x<height>")
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    func = getattr(args, "func", None)
+    if func is None:  # pragma: no cover - argparse enforces a subcommand
+        parser.print_help(sys.stderr)
+        return 2
+    return int(func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
