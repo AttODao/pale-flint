@@ -231,7 +231,7 @@ Item {
                 profile: "tablet",
                 theme: { reducedMotion: true },
                 integrations: { recorder: { enabled: true } },
-                tablet: { droidloom: { enabled: true } }
+                tablet: { android: { enable: true } }
             });
             Profile.hardwareInputAttached = false;
             slider.from = 0.0;
@@ -354,7 +354,7 @@ Item {
                 "ipadosStrip_gameMode",
                 "ipadosStrip_extraDim",
                 "ipadosStrip_quickNote",
-                "ipadosStrip_droidloom",
+                "ipadosStrip_android",
                 "ipadosStrip_clipboard",
                 "ipadosStrip_refreshRate",
                 "ipadosStrip_chargeLimit",

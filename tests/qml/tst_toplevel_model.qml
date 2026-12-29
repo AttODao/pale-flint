@@ -376,7 +376,7 @@ TestCase {
                 address: "0x104",
                 title: "",
                 activated: false,
-                wayland: { appId: "com.nousresearch.hermes", title: "Hermes" },
+                wayland: { appId: "cc.attodao.ace", title: "Ace" },
                 workspace: { id: 4, name: "4" },
                 lastIpcObject: {}
             },
@@ -431,9 +431,9 @@ TestCase {
         verify(matchFloorp !== null);
         compare(matchFloorp.address, "0x103");
 
-        var matchHermes = AppLaunchModel.findMatchingToplevel("com.nousresearch.hermes", normalized);
-        verify(matchHermes !== null);
-        compare(matchHermes.address, "0x104");
+        var matchAce = AppLaunchModel.findMatchingToplevel("cc.attodao.ace", normalized);
+        verify(matchAce !== null);
+        compare(matchAce.address, "0x104");
 
         var matchYazi = AppLaunchModel.findMatchingToplevel("yazi", normalized);
         verify(matchYazi !== null);

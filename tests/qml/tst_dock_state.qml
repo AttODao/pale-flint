@@ -230,12 +230,12 @@ TestCase {
 
     function test_qt6VariantListLikeInputsAndFootclientAlias() {
         // Non-Array.isArray array-like objects mimic Qt 6.12 QVariantList passed across QML boundaries.
-        const variantPins = { length: 3, 0: "footclient", 1: "org.gnome.Nautilus", 2: "com.nousresearch.hermes" };
+        const variantPins = { length: 3, 0: "footclient", 1: "org.gnome.Nautilus", 2: "cc.attodao.ace" };
         const variantInstalled = {
             length: 3,
             0: { id: "footclient", name: "Foot Client", iconSource: "image://icon/foot", execString: "footclient", startupWMClass: "footclient" },
             1: { id: "org.gnome.Nautilus", name: "Files", iconSource: "image://icon/system-file-manager", execString: "nautilus", startupWMClass: "org.gnome.Nautilus" },
-            2: { id: "com.nousresearch.hermes", name: "Hermes", iconSource: "image://icon/hermes", execString: "hermes", startupWMClass: "hermes" }
+            2: { id: "cc.attodao.ace", name: "Ace", iconSource: "image://icon/ace", execString: "ace", startupWMClass: "ace" }
         };
         const variantToplevels = {
             length: 1,
@@ -265,8 +265,8 @@ TestCase {
         compare(items[1].iconSource, "image://icon/system-file-manager");
         compare(items[1].running, false);
         compare(items[1].workspaceId, -1);
-        compare(items[2].appId, "com.nousresearch.hermes");
-        compare(items[2].iconSource, "image://icon/hermes");
+        compare(items[2].appId, "cc.attodao.ace");
+        compare(items[2].iconSource, "image://icon/ace");
         compare(items[2].running, false);
 
         // computeHasCoveringWindow must also handle array-like QVariantList toplevels.

@@ -478,4 +478,58 @@ TestCase {
         svc.sync();
         compare(childNode.audio.muted, true);
     }
+
+    function test_waydroid_audio_stream_and_android_toplevel_muting() {
+        var streams = [
+            { id: 40, nodeName: "waydroid.playback.arc", appName: "waydroid-audio", pid: 4000, muted: false },
+            { id: 41, nodeName: "Floorp", appName: "Floorp", pid: 2100, muted: false }
+        ];
+        var toplevels = [
+            { address: "0x40", appId: "waydroid.moe.low.arc", className: "waydroid.moe.low.arc", title: "Arcaea", pid: 4000, workspaceId: 3, workspaceName: "3", focused: true },
+            { address: "0x41", appId: "floorp", className: "floorp", title: "Floorp", pid: 2100, workspaceId: 2, workspaceName: "2" }
+        ];
+
+        // Home screen visible -> the Waydroid audio stream and the native stream are both muted.
+        var hidden = Model.evaluateStreams(streams, {
+            isHomeVisible: true,
+            locked: false,
+            recentsActive: false,
+            dpmsOff: false,
+            activeWorkspaceId: 3,
+            toplevels: toplevels,
+            ppidMap: { "2100": 2000 },
+            androidAppIds: { "waydroid.moe.low.arc.desktop": true },
+            managedMutedIds: {}
+        });
+        compare(_findAction(hidden.actions, 40).mute, true);
+        compare(_findAction(hidden.actions, 41).mute, true);
+        verify(hidden.managedMutedIds["40"]);
+        verify(hidden.managedMutedIds["41"]);
+        compare(hidden.hasVisibleAndroid, false);
+
+        // The Waydroid app window visible on the active workspace -> its stream is unmuted
+        // while the hidden native app stream stays muted.
+        var visible = Model.evaluateStreams(
+            [
+                { id: 40, nodeName: "waydroid.playback.arc", appName: "waydroid-audio", pid: 4000, muted: true },
+                { id: 41, nodeName: "Floorp", appName: "Floorp", pid: 2100, muted: false }
+            ],
+            {
+                isHomeVisible: false,
+                locked: false,
+                recentsActive: false,
+                dpmsOff: false,
+                activeWorkspaceId: 3,
+                toplevels: toplevels,
+                ppidMap: { "2100": 2000 },
+                androidAppIds: { "waydroid.moe.low.arc.desktop": true },
+                managedMutedIds: { "40": true }
+            }
+        );
+        compare(_findAction(visible.actions, 40).mute, false);
+        compare(_findAction(visible.actions, 41).mute, true);
+        compare(visible.hasVisibleAndroid, true);
+        verify(!visible.managedMutedIds["40"]);
+        verify(visible.managedMutedIds["41"]);
+    }
 }

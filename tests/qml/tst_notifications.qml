@@ -27,8 +27,8 @@ TestCase {
             body: "Hello"
         }, 1000);
         store.pushNotification({
-            appName: "Hermes",
-            desktopEntry: "com.nousresearch.hermes",
+            appName: "Ace",
+            desktopEntry: "cc.attodao.ace",
             summary: "Second alert",
             body: "Build complete"
         }, 2000);
@@ -39,7 +39,7 @@ TestCase {
         compare(store.history[1].summary, "First mail");
         compare(store.unreadCount, 2);
         compare(store.badgeCountFor("thunderbird"), 1);
-        compare(store.badgeCountFor("com.nousresearch.hermes"), 1);
+        compare(store.badgeCountFor("cc.attodao.ace"), 1);
 
         store.markAllRead();
         compare(store.unreadCount, 0);

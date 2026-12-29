@@ -31,13 +31,13 @@ Item {
             Config.resetToDefaults();
         }
 
-        function test_android_provider_waydroid_default_and_droidloom_compat() {
+        function test_android_provider_waydroid_defaults_and_display_preset() {
             // Default disabled -> provider defaults to waydroid.
             compare(androidSvc.enabled, false);
             compare(androidSvc.provider, "waydroid");
             compare(androidSvc.unitName, "waydroid-container.service");
 
-            // Enabling generic tablet.android uses waydroid defaults.
+            // Enabling tablet.android uses Waydroid defaults.
             Config.loadConfigObject({
                 tablet: {
                     android: {
@@ -52,21 +52,20 @@ Item {
             verify(androidSvc.isAndroidNotification({ desktopEntry: "waydroid.com.example.chat" }));
             compare(androidSvc.resolveAndroidPackage({ id: "waydroid.com.example.chat", isAndroid: true }), "com.example.chat");
 
-            // Legacy tablet.droidloom.enabled = true keeps working cleanly.
+            // Waydroid display preset is surfaced by the service and follows config.
             Config.loadConfigObject({
                 tablet: {
-                    android: { enable: false },
-                    droidloom: {
-                        enabled: true,
-                        unitName: "droidloom.service"
+                    android: {
+                        enable: true,
+                        provider: "waydroid",
+                        displayPreset: "tablet"
                     }
                 }
             });
             compare(androidSvc.enabled, true);
-            compare(androidSvc.provider, "droidloom");
-            compare(androidSvc.unitName, "droidloom.service");
-            verify(androidSvc.isAndroidNotification({ desktopEntry: "droidloom-org.example.app" }));
-            compare(androidSvc.resolveAndroidPackage({ id: "droidloom-org.example.app", isAndroid: true }), "org.example.app");
+            compare(androidSvc.provider, "waydroid");
+            compare(androidSvc.unitName, "waydroid-container.service");
+            compare(androidSvc.displayPreset, "tablet");
         }
 
         function test_attos_jobs_inhibitor_fallback_mode() {
