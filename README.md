@@ -180,7 +180,7 @@ Run `pale-flint` inside Hyprland (for example via `exec-once = pale-flint` in `h
 | **OSK backends** | `auto`, `futaba`, `builtin`, `wvkbd`, `squeekboard` | `auto` selects `futaba` if loaded via `hyprctl plugins list -j`, otherwise built-in `TouchKeyboard` for shell inputs. |
 | **`futaba` integration** | Optional companion | Native `futaba:*` dispatchers, `futaba>>visible,<0|1>` socket2 sync, `inotify` `colors.conf`, `show_on_lock = false`. |
 | **`hyprgrass` touch gestures** | Optional plugin | Generated in both `.conf` and `.lua` when `tablet` profile is enabled. |
-| **Android apps & badges** | Optional (`waydroid` default / `droidloom`) | Set `tablet.android.enable = true`; legacy `tablet.droidloom.*` remains supported. |
+| **Android apps & badges** | Optional (Waydroid-native) | Set `tablet.android.enable = true`; `tablet.android.{multiWindows,displayPreset,displayWidth,displayHeight,autoStartOnLaunch,showAndroidBadge}` are applied through `pale-flint-android-ctl`. |
 | **Shutdown hold indicators** | Generic `systemd-inhibit` / `attos-jobs` | Falls back to `org.freedesktop.login1.Manager.ListInhibitors` when `integrations.attosJobs.enable = false`. |
 | **IME focus watcher** | `fcitx5`, `ibus`, or none | Skips D-Bus polling if `futaba` native `auto_show` is enabled; exits `0` cleanly when neither `fcitx5` nor `ibus` is present. |
 | **CalDAV calendar** | Optional | HTTPS required for non-loopback URLs; reads `passwordFile` at runtime outside `/nix/store`. |
@@ -210,14 +210,14 @@ shell/
 ├── core/              # Pure-JS models + Config, Profile, Theme, Strings (en/ja), FutabaSync, OskAutoPolicy, IpcRouter, ...
 ├── compositor/        # CompositorAdapter, HyprlandAdapter, HyprlandCompat, HyprlandLua, MockAdapter
 ├── components/        # ChamferSurface, RecessedWell, InlayBadge, TouchKeyboard, WifiDrawer, AuthScreenScaffold, ...
-├── services/          # OskAutoService, DroidloomService (Waydroid + Droidloom), AttosJobsService (attos-jobs + logind), ...
+├── services/          # OskAutoService, DroidloomService (Waydroid), AttosJobsService (attos-jobs + logind), ...
 └── surfaces/          # StatusBar, Dock, NavBar, SessionTouchKeyboard, CheatSheetOverlay, Launcher, SettingsWindow, LockScreen, GreeterView, ...
 bin/
 └── pale-flint-ctl     # CLI wrapper discovering live shell instance via `qs list -a -j`
 helpers/
 ├── caldav-fetch       # Runtime CalDAV fetcher (HTTPS enforced, reads passwordFile, XML/size caps)
 ├── clipboard-daemon   # Wayland clipboard history watcher (0700 perms, secret MIME filter, size caps)
-├── droidloom-uninstall # Unix socket uninstall helper for Droidloom apps
+├── android-ctl        # Waydroid control plane (session, display preset, package uninstall)
 ├── osk-focus-watch    # IME focus watcher (futaba auto_show skip, fcitx5 primary, IBus fallback, clean exit 0)
 └── ...                # bt-pair, charge-limit, notify-chime, power-toggle, recorder-run, screenshot-run, sensor-watch, sleep-watch
 nix/

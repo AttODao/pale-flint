@@ -545,28 +545,59 @@ in
         enable = lib.mkOption {
           type = lib.types.bool;
           default = false;
-          description = "Enable Android container app, notification, and service integration.";
+          description = "Enable Waydroid Android app, notification, and service integration.";
         };
 
         provider = lib.mkOption {
-          type = lib.types.enum [
-            "waydroid"
-            "droidloom"
-          ];
+          type = lib.types.enum [ "waydroid" ];
           default = "waydroid";
-          description = "Android container provider (\"waydroid\" or \"droidloom\").";
+          description = "Android container provider (Waydroid is the only supported provider).";
+        };
+
+        multiWindows = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Allow multiple Android app windows side by side through Waydroid multi-window mode.";
+        };
+
+        displayPreset = lib.mkOption {
+          type = lib.types.enum [
+            "native"
+            "balanced"
+            "performance"
+          ];
+          default = "native";
+          description = "Waydroid display preset (\"native\" matches the panel, \"balanced\" lowers resolution, \"performance\" uses the lowest resolution for maximum throughput).";
+        };
+
+        displayWidth = lib.mkOption {
+          type = lib.types.nullOr lib.types.ints.positive;
+          default = null;
+          description = "Explicit Waydroid display width in pixels (null derives the width from displayPreset).";
+        };
+
+        displayHeight = lib.mkOption {
+          type = lib.types.nullOr lib.types.ints.positive;
+          default = null;
+          description = "Explicit Waydroid display height in pixels (null derives the height from displayPreset).";
+        };
+
+        autoStartOnLaunch = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Automatically start the Waydroid session and container when an Android app is launched.";
         };
 
         desktopDir = lib.mkOption {
           type = lib.types.nullOr lib.types.str;
           default = null;
-          description = "Optional custom directory containing Android .desktop files.";
+          description = "Optional custom directory containing Waydroid-exported .desktop files.";
         };
 
         unitName = lib.mkOption {
           type = lib.types.nullOr lib.types.str;
           default = null;
-          description = "Optional systemd unit override (null selects waydroid-container.service or droidloom.service by provider).";
+          description = "Optional systemd unit override (null selects waydroid-container.service).";
         };
 
         showAndroidBadge = lib.mkOption {
@@ -578,42 +609,7 @@ in
         notificationAppPatterns = lib.mkOption {
           type = lib.types.nullOr (lib.types.listOf lib.types.str);
           default = null;
-          description = "Optional notification app name patterns treated as Android notifications (null uses provider defaults).";
-        };
-      };
-
-      droidloom = {
-        enabled = lib.mkOption {
-          type = lib.types.bool;
-          default = false;
-          description = "Backwards-compatible alias to enable Droidloom Android app, notification, and service integration (prefer tablet.android with provider = \"droidloom\").";
-        };
-
-        desktopDir = lib.mkOption {
-          type = lib.types.nullOr lib.types.str;
-          default = null;
-          description = "Optional custom directory containing Droidloom-generated .desktop files.";
-        };
-
-        unitName = lib.mkOption {
-          type = lib.types.str;
-          default = "droidloom.service";
-          description = "Systemd unit name managed by the Droidloom integration.";
-        };
-
-        showAndroidBadge = lib.mkOption {
-          type = lib.types.bool;
-          default = true;
-          description = "Show a subtle Android badge on Droidloom app icons in the launcher and home screen.";
-        };
-
-        notificationAppPatterns = lib.mkOption {
-          type = lib.types.listOf lib.types.str;
-          default = [
-            "droidloom"
-            "android"
-          ];
-          description = "Notification app name patterns treated as Droidloom Android notifications.";
+          description = "Optional notification app name patterns treated as Android notifications (null uses the Waydroid defaults).";
         };
       };
 

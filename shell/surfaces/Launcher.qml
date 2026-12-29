@@ -706,7 +706,7 @@ OverlayPanelWindow {
                             label: rowItem.isAppRow ? String(rowItem.modelData.name || "") : ""
                             iconSource: rowItem.isAppRow ? (rowItem.modelData.iconSource || "") : ""
                             isAndroid: rowItem.isAppRow
-                                && (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false)
+                                && (!Config.tablet || !Config.tablet.android || Config.tablet.android.showAndroidBadge !== false)
                                 && !!rowItem.modelData.isAndroid
                             iconSize: 32
                         }

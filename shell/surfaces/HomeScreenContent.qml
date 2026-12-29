@@ -88,7 +88,7 @@ Item {
     signal launchActionRequested(string appId, string action)
 
     readonly property bool isPortrait: Profile.isPortrait || (height > width && width > 0)
-    readonly property bool showAndroidBadge: !Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false
+    readonly property bool showAndroidBadge: !Config.tablet || !Config.tablet.android || Config.tablet.android.showAndroidBadge !== false
 
     readonly property var metrics: HomeLayoutModel.layoutMetrics(
         width > 0 ? width : (isPortrait ? 1068 : 1600),
@@ -99,7 +99,7 @@ Item {
     )
 
     readonly property var drawerTabMetrics: HomeDrawerModel.tabMetrics(Profile.isTablet)
-    readonly property bool droidloomEnabled: !!(Config.tablet && Config.tablet.droidloom && Config.tablet.droidloom.enabled === true)
+    readonly property bool droidloomEnabled: !!(Config.tablet && Config.tablet.android && Config.tablet.android.enable === true)
 
     readonly property var configuredWidgets: {
         const list = Config.tablet ? ListUtil.toArray(Config.tablet.homeWidgets) : [];
