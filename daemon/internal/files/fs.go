@@ -574,23 +574,37 @@ func (s *Service) rpcPlaces(_ context.Context, _ uint64, _ json.RawMessage) (any
 		places = append(places, map[string]any{"id": "workspace", "name": "Workspace", "path": wsPath, "exists": true})
 	}
 
-	var androidCandidates []string
-	for _, envKey := range []string{"PALE_FLINT_FILES_ANDROID_DIR", "PALE_FLINT_FILES_DROIDLOOM_DIR"} {
-		if envDL := os.Getenv(envKey); envDL != "" {
-			androidCandidates = append(androidCandidates, envDL)
-		}
+	// Android share: Waydroid exposes /sdcard at
+	// ~/.local/share/waydroid/data/media/0 (PALE_FLINT_FILES_ANDROID_DIR), while
+	// legacy DroidLoom installs used ~/DroidLoom (PALE_FLINT_FILES_DROIDLOOM_DIR).
+	type androidCandidate struct {
+		id   string
+		path string
+	}
+	var androidCandidates []androidCandidate
+	if envAndroid := os.Getenv("PALE_FLINT_FILES_ANDROID_DIR"); envAndroid != "" {
+		androidCandidates = append(androidCandidates, androidCandidate{"android", envAndroid})
+	}
+	if envDL := os.Getenv("PALE_FLINT_FILES_DROIDLOOM_DIR"); envDL != "" {
+		androidCandidates = append(androidCandidates, androidCandidate{"droidloom", envDL})
 	}
 	androidCandidates = append(androidCandidates,
-		filepath.Join(home, ".local", "share", "waydroid", "data", "media", "0"),
-		filepath.Join(home, "DroidLoom"),
-		"/var/lib/droidloom/shared",
+		androidCandidate{"android", filepath.Join(home, ".local", "share", "waydroid", "data", "media", "0")},
+		androidCandidate{"droidloom", filepath.Join(home, "DroidLoom")},
+		androidCandidate{"droidloom", "/var/lib/droidloom/shared"},
 	)
 	var droidloomPtr any
+	seenAndroidIDs := map[string]bool{}
 	for _, cand := range androidCandidates {
-		if isDir(cand) && unix.Access(cand, unix.R_OK) == nil {
-			droidloomPtr = cand
-			places = append(places, map[string]any{"id": "droidloom", "name": "Android", "path": cand, "exists": true})
-			break
+		if seenAndroidIDs[cand.id] {
+			continue
+		}
+		if isDir(cand.path) && unix.Access(cand.path, unix.R_OK) == nil {
+			seenAndroidIDs[cand.id] = true
+			if droidloomPtr == nil {
+				droidloomPtr = cand.path
+			}
+			places = append(places, map[string]any{"id": cand.id, "name": "Android", "path": cand.path, "exists": true})
 		}
 	}
 

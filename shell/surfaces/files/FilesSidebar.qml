@@ -50,7 +50,7 @@ Rectangle {
         if (id === "pictures") return "\uf03e";
         if (id === "videos") return "\uf03d";
         if (id === "workspace") return "\uf121";
-        if (id === "droidloom") return "\uf17b";
+        if (id === "droidloom" || id === "android") return "\uf17b";
         return "\uf07b";
     }
 

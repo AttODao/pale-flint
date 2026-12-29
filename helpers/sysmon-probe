@@ -1071,6 +1071,16 @@ def _scan_old_tmp_files(ctx: ProbeContext, now: float) -> tuple[int, int]:
     return total_bytes, count
 
 
+def _android_data_dirs(ctx: ProbeContext) -> list[str]:
+    """Android data directories for Waydroid (plus residual DroidLoom fallback)."""
+    candidates = [
+        ctx.home(".local", "share", "waydroid", "data", "data"),
+        ctx.rooted("/var/lib/waydroid/data/data"),
+        ctx.rooted("/var/lib/droidloom/data/data"),
+    ]
+    return [c for c in candidates if os.path.isdir(c)]
+
+
 def _nix_gc_preview_cmd(policy: str) -> str:
     if policy == "14d":
         return "nix-collect-garbage --delete-older-than 14d"

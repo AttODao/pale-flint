@@ -440,24 +440,33 @@ def cmd_places(args: argparse.Namespace) -> int:
         workspace_str = str(workspace_path)
         places.append({"id": "workspace", "name": "Workspace", "path": workspace_str, "exists": True})
 
-    android_candidates = []
-    for env_key in ("PALE_FLINT_FILES_ANDROID_DIR", "PALE_FLINT_FILES_DROIDLOOM_DIR"):
-        env_android = os.environ.get(env_key)
-        if env_android:
-            android_candidates.append(Path(env_android))
+    # Android share: Waydroid exposes /sdcard at ~/.local/share/waydroid/data/media/0
+    # (PALE_FLINT_FILES_ANDROID_DIR), while legacy DroidLoom installs used
+    # ~/DroidLoom (PALE_FLINT_FILES_DROIDLOOM_DIR). Report each with its own id.
+    android_candidates: list[tuple[str, Path]] = []
+    env_android = os.environ.get("PALE_FLINT_FILES_ANDROID_DIR")
+    if env_android:
+        android_candidates.append(("android", Path(env_android)))
+    env_droidloom = os.environ.get("PALE_FLINT_FILES_DROIDLOOM_DIR")
+    if env_droidloom:
+        android_candidates.append(("droidloom", Path(env_droidloom)))
     android_candidates.extend(
         [
-            home / ".local/share/waydroid/data/media/0",
-            home / "DroidLoom",
-            Path("/var/lib/droidloom/shared"),
+            ("android", home / ".local/share/waydroid/data/media/0"),
+            ("droidloom", home / "DroidLoom"),
+            ("droidloom", Path("/var/lib/droidloom/shared")),
         ]
     )
     droidloom_str: str | None = None
-    for cand in android_candidates:
+    seen_android_ids: set[str] = set()
+    for place_id, cand in android_candidates:
+        if place_id in seen_android_ids:
+            continue
         if cand.is_dir() and os.access(cand, os.R_OK):
-            droidloom_str = str(cand)
-            places.append({"id": "droidloom", "name": "Android", "path": droidloom_str, "exists": True})
-            break
+            seen_android_ids.add(place_id)
+            if droidloom_str is None:
+                droidloom_str = str(cand)
+            places.append({"id": place_id, "name": "Android", "path": str(cand), "exists": True})
 
     trash_count, trash_bytes = dir_size_and_count(trash_dir / "files")
     mounts_file = getattr(args, "mounts_file", None) or "/proc/mounts"
