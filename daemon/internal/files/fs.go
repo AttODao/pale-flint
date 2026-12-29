@@ -574,16 +574,22 @@ func (s *Service) rpcPlaces(_ context.Context, _ uint64, _ json.RawMessage) (any
 		places = append(places, map[string]any{"id": "workspace", "name": "Workspace", "path": wsPath, "exists": true})
 	}
 
-	var dlCandidates []string
-	if envDL := os.Getenv("PALE_FLINT_FILES_DROIDLOOM_DIR"); envDL != "" {
-		dlCandidates = append(dlCandidates, envDL)
+	var androidCandidates []string
+	for _, envKey := range []string{"PALE_FLINT_FILES_ANDROID_DIR", "PALE_FLINT_FILES_DROIDLOOM_DIR"} {
+		if envDL := os.Getenv(envKey); envDL != "" {
+			androidCandidates = append(androidCandidates, envDL)
+		}
 	}
-	dlCandidates = append(dlCandidates, filepath.Join(home, "DroidLoom"), "/var/lib/droidloom/shared")
+	androidCandidates = append(androidCandidates,
+		filepath.Join(home, ".local", "share", "waydroid", "data", "media", "0"),
+		filepath.Join(home, "DroidLoom"),
+		"/var/lib/droidloom/shared",
+	)
 	var droidloomPtr any
-	for _, cand := range dlCandidates {
+	for _, cand := range androidCandidates {
 		if isDir(cand) && unix.Access(cand, unix.R_OK) == nil {
 			droidloomPtr = cand
-			places = append(places, map[string]any{"id": "droidloom", "name": "DroidLoom", "path": cand, "exists": true})
+			places = append(places, map[string]any{"id": "droidloom", "name": "Android", "path": cand, "exists": true})
 			break
 		}
 	}

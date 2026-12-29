@@ -969,7 +969,15 @@ def cmd_storage(ctx: ProbeContext) -> dict[str, Any]:
 
     start = time.monotonic()
     nix_store_bytes, _ = _dir_size_bounded(ctx.rooted("/nix/store"), start + 0.6)
-    droidloom_bytes, _ = _dir_size_bounded(ctx.rooted("/var/lib/droidloom"), start + 1.0)
+    droidloom_bytes = 0
+    for droid_path, droid_deadline in (
+        (ctx.rooted("/var/lib/waydroid"), start + 0.8),
+        (ctx.home(".local", "share", "waydroid"), start + 1.0),
+        (ctx.rooted("/var/lib/droidloom"), start + 1.0),
+    ):
+        if os.path.isdir(droid_path):
+            droid_sz, _ = _dir_size_bounded(droid_path, droid_deadline)
+            droidloom_bytes += droid_sz
     cache_bytes, _ = _dir_size_bounded(ctx.home(".cache"), start + 1.3)
     journal_bytes, _ = _dir_size_bounded(ctx.rooted("/var/log/journal"), start + 1.5)
     home_total_bytes, _ = _dir_size_bounded(ctx.home_dir, start + 2.0)
@@ -996,6 +1004,8 @@ def cmd_storage(ctx: ProbeContext) -> dict[str, Any]:
 
     for extra_path, tag in (
         (ctx.rooted("/nix/store"), "nix"),
+        (ctx.rooted("/var/lib/waydroid"), "droidloom"),
+        (ctx.home(".local", "share", "waydroid"), "droidloom"),
         (ctx.rooted("/var/lib/droidloom"), "droidloom"),
         (ctx.rooted("/var/log/journal"), "logs"),
         (ctx.rooted("/var/lib/systemd/coredump"), "coredump"),
@@ -1262,13 +1272,14 @@ def cmd_cleanup_scan(ctx: ProbeContext, nix_policy: str) -> dict[str, Any]:
         }
     )
 
-    # 7. droidCache (/var/lib/droidloom/data/data/*/cache ONLY)
-    droid_root = ctx.rooted("/var/lib/droidloom")
-    droid_data = os.path.join(droid_root, "data", "data")
-    droid_avail = os.path.isdir(droid_root)
+    # 7. droidCache (Waydroid app caches: ~/.local/share/waydroid + /var/lib/waydroid)
+    droid_data_dirs = _android_data_dirs(ctx)
+    droid_avail = bool(droid_data_dirs)
     droid_bytes = 0
     droid_count = 0
-    if droid_avail and os.path.isdir(droid_data) and not os.path.islink(droid_data):
+    for droid_data in droid_data_dirs:
+        if os.path.islink(droid_data) or not os.path.isdir(droid_data):
+            continue
         data_real = os.path.realpath(droid_data)
         try:
             for pkg_entry in os.scandir(droid_data):
@@ -1297,7 +1308,7 @@ def cmd_cleanup_scan(ctx: ProbeContext, nix_policy: str) -> dict[str, Any]:
             "needsPolkit": True,
             "estimatedBytes": droid_bytes,
             "itemCount": droid_count,
-            "pathSummary": "/var/lib/droidloom/data/data/*/cache",
+            "pathSummary": "~/.local/share/waydroid/data/data/*/cache",
             "previewCmd": "pale-flint-sysmon-cleanup --items droidCache --execute",
             "previewFiles": [],
         }

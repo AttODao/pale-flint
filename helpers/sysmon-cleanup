@@ -84,6 +84,16 @@ def emit(event: dict[str, Any]) -> None:
     sys.stdout.flush()
 
 
+def _android_data_dirs(ctx: CleanupContext) -> list[str]:
+    """Android data directories for Waydroid (plus residual DroidLoom fallback)."""
+    candidates = [
+        ctx.home(".local", "share", "waydroid", "data", "data"),
+        ctx.rooted("/var/lib/waydroid/data/data"),
+        ctx.rooted("/var/lib/droidloom/data/data"),
+    ]
+    return [c for c in candidates if os.path.isdir(c)]
+
+
 def is_strictly_inside(base_real: str, target_path: str) -> bool:
     try:
         target_real = os.path.realpath(target_path)
@@ -452,14 +462,15 @@ def _describe_dry_run(ctx: CleanupContext, item_id: str, nix_policy: str, downlo
         commands = ["nix-store --optimise"]
         targets = [ctx.rooted("/nix/store")]
     elif item_id == "droidCache":
-        droid_data = ctx.rooted("/var/lib/droidloom/data/data")
-        if os.path.isdir(droid_data) and not os.path.islink(droid_data):
+        for droid_data in _android_data_dirs(ctx):
+            if os.path.islink(droid_data):
+                continue
             data_real = os.path.realpath(droid_data)
             for cdir in sorted(glob.glob(os.path.join(droid_data, "*", "cache"))):
                 if not os.path.islink(cdir) and os.path.isdir(cdir) and is_strictly_inside(data_real, cdir):
                     est_bytes += _dir_size_safe(data_real, cdir)
                     targets.append(cdir)
-        commands = ["clear /var/lib/droidloom/data/data/*/cache"]
+        commands = ["clear ~/.local/share/waydroid/data/data/*/cache"]
     elif item_id == "downloads":
         dl_dir = ctx.home("Downloads")
         if os.path.isdir(dl_dir) and not os.path.islink(dl_dir):
@@ -748,33 +759,36 @@ def _exec_nix_optimise(ctx: CleanupContext) -> tuple[int, int, str]:
 
 
 def _exec_droid_cache(ctx: CleanupContext) -> tuple[int, int, str]:
-    droid_data = ctx.rooted("/var/lib/droidloom/data/data")
-    if not os.path.isdir(droid_data) or os.path.islink(droid_data):
-        return 0, 0, "DroidLoom data directory absent"
-    data_real = os.path.realpath(droid_data)
+    data_dirs = _android_data_dirs(ctx)
+    if not data_dirs:
+        return 0, 0, "Waydroid data directory absent"
     freed_total = 0
     del_total = 0
     blocked_total = 0
-    try:
-        for pkg_entry in os.scandir(droid_data):
-            if pkg_entry.is_symlink() or not pkg_entry.is_dir(follow_symlinks=False):
-                continue
-            cache_dir = os.path.join(pkg_entry.path, "cache")
-            if not os.path.exists(cache_dir) and not os.path.islink(cache_dir):
-                continue
-            if os.path.islink(cache_dir):
-                blocked_total += 1
-                continue
-            if not is_strictly_inside(data_real, cache_dir):
-                blocked_total += 1
-                continue
-            f, d, b = safe_clear_dir_contents(droid_data, cache_dir)
-            freed_total += f
-            del_total += d
-            blocked_total += b
-    except OSError as exc:
-        raise RuntimeError(str(exc)) from exc
-    msg = f"Cleared {del_total} DroidLoom cache entries"
+    for droid_data in data_dirs:
+        if os.path.islink(droid_data) or not os.path.isdir(droid_data):
+            continue
+        data_real = os.path.realpath(droid_data)
+        try:
+            for pkg_entry in os.scandir(droid_data):
+                if pkg_entry.is_symlink() or not pkg_entry.is_dir(follow_symlinks=False):
+                    continue
+                cache_dir = os.path.join(pkg_entry.path, "cache")
+                if not os.path.exists(cache_dir) and not os.path.islink(cache_dir):
+                    continue
+                if os.path.islink(cache_dir):
+                    blocked_total += 1
+                    continue
+                if not is_strictly_inside(data_real, cache_dir):
+                    blocked_total += 1
+                    continue
+                f, d, b = safe_clear_dir_contents(droid_data, cache_dir)
+                freed_total += f
+                del_total += d
+                blocked_total += b
+        except OSError as exc:
+            raise RuntimeError(str(exc)) from exc
+    msg = f"Cleared {del_total} Android app cache entries"
     if blocked_total:
         msg += f" ({blocked_total} symlink escapes blocked)"
     return freed_total, del_total, msg

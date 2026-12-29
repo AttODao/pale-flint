@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Send a Droidloom uninstall request over /run/droidloom/control.sock.
+
+Usage: droidloom-uninstall <package> [--user <uid>]
+
+UNVERIFIED WIRE SCHEMA ASSUMPTION:
+`droidloomctl` does not expose an `uninstall` subcommand. Binary strings in
+`droidloom-0.1.0-67` confirm a JSON `application_action` command on
+`/run/droidloom/control.sock` with action variants including `uninstall`,
+`clear_cache`, `clear_data`, and `restrict_background` (fields include
+`action`, `package`, `user`), NOT confirmed against upstream source or a live
+`droidloomd` daemon. Framing (newline-delimited JSON) and response envelope
+fields (`ok` / `success` / `status` / `error`) are inferred conservatively:
+this helper NEVER silently fakes success and exits non-zero on missing socket,
+permission denied, timeout, empty reply, non-JSON reply, or unconfirmed/error
+responses.
+"""
+
+import argparse
+import json
+import os
+import re
+import socket
+import stat
+import sys
+
+SOCKET_PATH = "/run/droidloom/control.sock"
+PACKAGE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+CONNECT_TIMEOUT_SEC = 5.0
+READ_TIMEOUT_SEC = 15.0
+MAX_RESPONSE_BYTES = 65536
+
+
+def validate_package(package: str) -> str:
+    pkg = (package or "").strip()
+    if not pkg or len(pkg) > 255 or pkg.startswith("-") or not PACKAGE_RE.fullmatch(pkg):
+        raise ValueError(f"invalid Android package name: {package!r}")
+    return pkg
+
+
+def validate_user(raw_user: int) -> int:
+    if raw_user < 0:
+        raise ValueError(f"invalid user id (must be >= 0): {raw_user}")
+    return raw_user
+
+
+def _truncate(text: str, limit: int = 200) -> str:
+    clean = " ".join(text.split())
+    if len(clean) <= limit:
+        return clean
+    return clean[:limit] + "..."
+
+
+def send_uninstall_request(package: str, user: int) -> tuple[bool, str]:
+    if not os.path.exists(SOCKET_PATH):
+        return (
+            False,
+            f"Droidloom control socket not found at {SOCKET_PATH} (is droidloomd running?).",
+        )
+
+    try:
+        st = os.stat(SOCKET_PATH)
+    except OSError as exc:
+        return (False, f"Cannot stat {SOCKET_PATH}: {exc}")
+
+    if not stat.S_ISSOCK(st.st_mode):
+        return (False, f"{SOCKET_PATH} exists but is not a Unix domain socket.")
+
+    if not os.access(SOCKET_PATH, os.W_OK):
+        return (False, f"Permission denied writing to {SOCKET_PATH}.")
+

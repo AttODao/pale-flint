@@ -259,10 +259,11 @@ let
       ];
     }
     {
-      name = "pale-flint-droidloom-uninstall";
-      src = "helpers/droidloom-uninstall";
+      name = "pale-flint-android-ctl";
+      src = "helpers/android-ctl";
       interpreter = "${python3}/bin/python3";
       origShebang = "#!/usr/bin/env python3";
+      path = [ coreutils ] ++ lib.optional (systemd != null) systemd;
     }
     {
       name = "pale-flint-pick-wallpaper";

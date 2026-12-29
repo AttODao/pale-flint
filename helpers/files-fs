@@ -440,16 +440,23 @@ def cmd_places(args: argparse.Namespace) -> int:
         workspace_str = str(workspace_path)
         places.append({"id": "workspace", "name": "Workspace", "path": workspace_str, "exists": True})
 
-    droidloom_candidates = []
-    env_dl = os.environ.get("PALE_FLINT_FILES_DROIDLOOM_DIR")
-    if env_dl:
-        droidloom_candidates.append(Path(env_dl))
-    droidloom_candidates.extend([home / "DroidLoom", Path("/var/lib/droidloom/shared")])
+    android_candidates = []
+    for env_key in ("PALE_FLINT_FILES_ANDROID_DIR", "PALE_FLINT_FILES_DROIDLOOM_DIR"):
+        env_android = os.environ.get(env_key)
+        if env_android:
+            android_candidates.append(Path(env_android))
+    android_candidates.extend(
+        [
+            home / ".local/share/waydroid/data/media/0",
+            home / "DroidLoom",
+            Path("/var/lib/droidloom/shared"),
+        ]
+    )
     droidloom_str: str | None = None
-    for cand in droidloom_candidates:
+    for cand in android_candidates:
         if cand.is_dir() and os.access(cand, os.R_OK):
             droidloom_str = str(cand)
-            places.append({"id": "droidloom", "name": "DroidLoom", "path": droidloom_str, "exists": True})
+            places.append({"id": "droidloom", "name": "Android", "path": droidloom_str, "exists": True})
             break
 
     trash_count, trash_bytes = dir_size_and_count(trash_dir / "files")

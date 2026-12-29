@@ -64,7 +64,6 @@ func New(srv *server.Server) *Watcher {
 		watched: make(map[string]watchedUnit),
 		paths:   make(map[string]watchedUnit),
 	}
-	w.addWatched("user", "droidloom.service")
 	w.addWatched("system", "waydroid-container.service")
 	srv.RegisterMethod("systemd.watch", w.handleWatch)
 	srv.RegisterMethod("systemd.status", w.handleStatus)
