@@ -47,8 +47,11 @@ function isExcludedStream(nodeName, appName, binaryName, mediaRole) {
     for (var i = 0; i < candidates.length; i++) {
         var c = candidates[i];
         if (!c) continue;
-        // Never exclude Droidloom app playback streams.
+        // Never exclude Android playback streams.
         if (c === "droidloom-audio" || c.indexOf("droidloom.playback.") === 0) {
+            continue;
+        }
+        if (c.indexOf("waydroid") >= 0 || c.indexOf("android.hardware.audio") >= 0 || c.indexOf("audio_output") >= 0) {
             continue;
         }
         for (var j = 0; j < EXCLUDED_STREAM_NAMES.length; j++) {
@@ -65,11 +68,28 @@ function isExcludedStream(nodeName, appName, binaryName, mediaRole) {
     return false;
 }
 
-function isDroidloomStream(stream) {
+function isAndroidStream(stream) {
     if (!stream || typeof stream !== "object") return false;
-    var appLower = _normLower(stream.appName);
-    var nodeLower = _normLower(stream.nodeName);
-    return appLower === "droidloom-audio" || nodeLower.indexOf("droidloom.playback.") === 0;
+    var candidates = [
+        _normLower(stream.appName),
+        _normLower(stream.nodeName),
+        _normLower(stream.binaryName),
+        _normLower(stream.mediaName)
+    ];
+    for (var i = 0; i < candidates.length; i++) {
+        var c = candidates[i];
+        if (!c) continue;
+        // Legacy Droidloom playback streams are still treated as Android audio.
+        if (c === "droidloom-audio" || c.indexOf("droidloom.playback.") === 0) return true;
+        if (c.indexOf("waydroid") >= 0) return true;
+        if (c.indexOf("android.hardware.audio") >= 0) return true;
+        if (c.indexOf("audio_output") >= 0) return true;
+    }
+    return false;
+}
+
+function isDroidloomStream(stream) {
+    return isAndroidStream(stream);
 }
 
 function _extractMuted(obj, info) {
@@ -282,6 +302,12 @@ function _addAndroidId(setObj, raw) {
     if (s.indexOf("droidloom-") === 0 && s.length > 10) {
         setObj[s.slice(10)] = true;
     }
+    if (s.indexOf("waydroid.") === 0 && s.length > 9) {
+        setObj[s.slice(9)] = true;
+    }
+    if (s.indexOf("waydroid-") === 0 && s.length > 9) {
+        setObj[s.slice(9)] = true;
+    }
 }
 
 function normalizeAndroidAppIds(androidAppIds) {
@@ -329,6 +355,7 @@ function isAndroidToplevel(toplevel, droidloomWaylandPid, androidIdSet) {
         if (!c) continue;
         if (ids[c] === true) return true;
         if (c.indexOf("droidloom-") === 0 || c.indexOf("droidloom.") === 0) return true;
+        if (c.indexOf("waydroid.") === 0 || c.indexOf("waydroid-") === 0) return true;
     }
     return false;
 }

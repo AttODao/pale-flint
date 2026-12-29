@@ -134,16 +134,14 @@ QtObject {
                     provider: "waydroid",
                     showAndroidBadge: true,
                     desktopDir: "",
-                    unitName: "",
-                    notificationAppPatterns: []
-                },
-                droidloom: {
-                    enabled: false,
-                    showAndroidBadge: true,
-                    desktopDir: "",
-                    unitName: "droidloom.service",
+                    unitName: "waydroid-container.service",
+                    multiWindows: true,
+                    displayPreset: "native",
+                    displayWidth: 0,
+                    displayHeight: 0,
+                    autoStartOnLaunch: true,
                     notificationAppPatterns: [
-                        "droidloom",
+                        "waydroid",
                         "android"
                     ]
                 },

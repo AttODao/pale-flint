@@ -137,6 +137,19 @@ Grid {
                 }
             };
         },
+        android: function() {
+            return {
+                icon: "󰀲",
+                subtitle: grid.droidloomRunning ? "実行中" : "停止",
+                checked: grid.droidloomRunning,
+                hasExpand: true,
+                onToggle: function() {
+                    if (grid.droidloomService) grid.droidloomService.toggle();
+                    else grid.droidloomRequested();
+                },
+                onExpand: function() { grid.droidloomRequested(); }
+            };
+        },
         droidloom: function() {
             return {
                 icon: "󰀲",
