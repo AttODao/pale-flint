@@ -363,11 +363,6 @@ ShellRoot {
                 isPrimary: screenWin.isPrimaryScreen
                 hostname: root.hostname
                 outputName: screenWin.modelData ? screenWin.modelData.name : ""
-                onUserSelected: function(newUser) {
-                    if (newUser && greetdAuthService.username !== newUser) {
-                        greetdAuthService.beginSession(newUser);
-                    }
-                }
                 onSessionSelected: function(sess) {
                     root.selectedSession = sess;
                     greetdAuthService.selectedSession = sess;

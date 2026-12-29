@@ -2347,7 +2347,10 @@ ShellRoot {
                 "if [ -n \"${PALE_FLINT_LOCK_BIN:-}\" ]; then exec \"$PALE_FLINT_LOCK_BIN\"; " +
                 "elif command -v systemctl >/dev/null 2>&1 && systemctl --user cat pale-flint-lock.service >/dev/null 2>&1; then " +
                 "systemctl --user start pale-flint-lock.service || exit $?; " +
-                "while systemctl --user is-active --quiet pale-flint-lock.service; do sleep 0.2; done; " +
+                "lock_pid=$(systemctl --user show -p MainPID --value pale-flint-lock.service 2>/dev/null || true); " +
+                "if [ -n \"$lock_pid\" ] && [ \"$lock_pid\" -gt 1 ] 2>/dev/null && kill -0 \"$lock_pid\" 2>/dev/null; then " +
+                "tail --pid=\"$lock_pid\" -f /dev/null 2>/dev/null || true; fi; " +
+                "while systemctl --user is-active --quiet pale-flint-lock.service; do sleep 1; done; " +
                 "if systemctl --user is-failed --quiet pale-flint-lock.service; then exit 1; fi; " +
                 "elif command -v pale-flint-lock >/dev/null 2>&1; then exec pale-flint-lock; " +
                 "else exit 127; fi"
