@@ -319,7 +319,7 @@ Scope {
         // Evict stale PPID cache entries for disappeared streams.
         root._ppidCache = BackgroundAudioModel.prunePpidCache(root._ppidCache, streams);
 
-        let hasAndroidStream = false;
+        let hasDroidloomStream = false;
         for (let i = 0; i < streams.length; i++) {
             if (BackgroundAudioModel.isAndroidStream(streams[i])) {
                 hasDroidloomStream = true;

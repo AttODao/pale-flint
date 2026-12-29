@@ -26,7 +26,7 @@ Scope {
     property bool uninstallBusy: false
     property string lastUninstallError: ""
     property string statusText: "Stopped"
-    property string displayPreset: "native"
+    property string displayPreset: root.configuredDisplayPreset
     property int displayWidth: 0
     property int displayHeight: 0
     property string _statusBuf: ""
@@ -38,33 +38,38 @@ Scope {
     property var daemonClient: null
     readonly property bool _daemonConnected: !!(daemonClient && daemonClient.connected)
 
-    readonly property bool _androidCfgEnabled: !!(Config.tablet && Config.tablet.android && Config.tablet.android.enable === true)
+    readonly property var _androidCfg: (Config.mergedData && Config.tablet && Config.tablet.android && typeof Config.tablet.android === "object")
+        ? Config.tablet.android
+        : null
+    readonly property bool _androidCfgEnabled: !!(_androidCfg && _androidCfg.enable === true)
     readonly property string provider: "waydroid"
     readonly property bool enabled: _androidCfgEnabled
     readonly property bool shouldPoll: enabled && Profile.isTabletDevice && !_unitConfirmedAbsent && !suspended && !_daemonConnected
-    readonly property string unitName: (_androidCfgEnabled && Config.tablet.android.unitName)
-        ? String(Config.tablet.android.unitName)
+    readonly property string unitName: (_androidCfg && _androidCfg.enable === true && _androidCfg.unitName)
+        ? String(_androidCfg.unitName)
         : "waydroid-container.service"
-    readonly property string configuredDesktopDir: (_androidCfgEnabled && Config.tablet.android.desktopDir)
-        ? String(Config.tablet.android.desktopDir)
+    readonly property string configuredDesktopDir: (_androidCfg && _androidCfg.enable === true && _androidCfg.desktopDir)
+        ? String(_androidCfg.desktopDir)
         : ""
-    readonly property bool multiWindows: !!(_androidCfgEnabled && Config.tablet.android.multiWindows === true)
+    readonly property bool multiWindows: !!(_androidCfg && _androidCfg.enable === true && _androidCfg.multiWindows === true)
     readonly property string configuredDisplayPreset: {
-        if (_androidCfgEnabled) {
-            const p = String(Config.tablet.android.displayPreset || "").trim();
+        const cfg = root._androidCfg;
+        if (cfg && cfg.enable === true) {
+            const p = String(cfg.displayPreset || "").trim();
             if (p.length > 0) return p;
         }
         return "native";
     }
-    readonly property int configuredDisplayWidth: _androidCfgEnabled
-        ? Math.max(0, Math.round(Number(Config.tablet.android.displayWidth) || 0))
+    readonly property int configuredDisplayWidth: (_androidCfg && _androidCfg.enable === true)
+        ? Math.max(0, Math.round(Number(_androidCfg.displayWidth) || 0))
         : 0
-    readonly property int configuredDisplayHeight: _androidCfgEnabled
-        ? Math.max(0, Math.round(Number(Config.tablet.android.displayHeight) || 0))
+    readonly property int configuredDisplayHeight: (_androidCfg && _androidCfg.enable === true)
+        ? Math.max(0, Math.round(Number(_androidCfg.displayHeight) || 0))
         : 0
     readonly property var notificationAppPatterns: {
-        if (_androidCfgEnabled && Config.tablet.android && ListUtil.isListLike(Config.tablet.android.notificationAppPatterns)) {
-            const arr = ListUtil.toArray(Config.tablet.android.notificationAppPatterns);
+        const cfg = root._androidCfg;
+        if (cfg && cfg.enable === true && ListUtil.isListLike(cfg.notificationAppPatterns)) {
+            const arr = ListUtil.toArray(cfg.notificationAppPatterns);
             if (arr.length > 0) return arr;
         }
         return ["waydroid", "android"];

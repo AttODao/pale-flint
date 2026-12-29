@@ -8,3 +8,5 @@ result-*
 !docs/assets/*.png
 *.log
 *.qsb
+__pycache__/
+*.py[cod]

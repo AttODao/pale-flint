@@ -15,7 +15,7 @@ var DEFAULT_TABLET_TILES = [
     "chargeLimit",
     "extraDim",
     "quickNote",
-    "droidloom",
+    "android",
     "convergence",
     "navBarMode",
     "dnd",
