@@ -49,15 +49,49 @@ QtObject {
     property string _pendingResponse: ""
     property bool _hasPendingResponse: false
     property bool _sessionCreated: false
+    property string _activeSessionUser: ""
+    property string _recreateTargetUser: ""
+
+    property Timer _recreateSessionTimer: Timer {
+        id: recreateSessionTimer
+        interval: 0
+        repeat: false
+        onTriggered: root._createDeferredSession()
+    }
 
     signal sessionLaunched(string sessionName)
     signal authFailed(string reason)
 
     Component.onCompleted: {
         loadLastState();
-        if (!mockMode && Greetd.available && username.trim().length > 0) {
-            beginSession(username);
+        const trimmed = username.trim();
+        if (!mockMode && Greetd.available && trimmed.length > 0
+            && (!_sessionCreated || _activeSessionUser !== trimmed)) {
+            beginSession(trimmed);
         }
+    }
+
+    // Create the greetd session only once the connection is back to Inactive.
+    // Quickshell emits authFailure/state changes before it tears the connection
+    // down, so creating a session synchronously there races the teardown.
+    function _createDeferredSession() {
+        if (mockMode || !Greetd.available) return;
+        const user = String(root._recreateTargetUser || root.username || "").trim();
+        if (user.length === 0) {
+            root._recreateTargetUser = "";
+            return;
+        }
+        if (Greetd.state !== GreetdState.Inactive) {
+            recreateSessionTimer.interval = 25;
+            recreateSessionTimer.restart();
+            return;
+        }
+        recreateSessionTimer.stop();
+        recreateSessionTimer.interval = 0;
+        root._recreateTargetUser = "";
+        root._sessionCreated = true;
+        root._activeSessionUser = user;
+        Greetd.createSession(user);
     }
 
     function loadLastState() {
@@ -129,9 +163,12 @@ QtObject {
                 });
             }
         }
-        if (!_sessionCreated && !mockMode && Greetd.available && username.trim().length > 0) {
+        if (!_sessionCreated && _recreateTargetUser.length === 0 && !mockMode
+            && Greetd.available && username.trim().length > 0) {
+            const trimmed = username.trim();
             _sessionCreated = true;
-            Greetd.createSession(username);
+            _activeSessionUser = trimmed;
+            Greetd.createSession(trimmed);
         }
     }
 
@@ -152,18 +189,38 @@ QtObject {
         });
         if (username.trim().length === 0) {
             _sessionCreated = false;
+            _activeSessionUser = "";
+            _recreateTargetUser = "";
             return;
         }
+        const targetUser = username.trim();
         if (mockMode) {
             _sessionCreated = true;
+            _activeSessionUser = targetUser;
+            _recreateTargetUser = "";
             return;
         }
         if (!Greetd.available) return;
+        // Already authenticating for this user: never cancel + recreate, that
+        // triggers quickshell's cancel_session off-by-one and launches early.
+        if (_sessionCreated && _activeSessionUser === targetUser
+            && Greetd.state === GreetdState.Authenticating) {
+            syncAuthConfig();
+            return;
+        }
         if (Greetd.state !== GreetdState.Inactive) {
+            _sessionCreated = false;
+            _activeSessionUser = "";
+            _recreateTargetUser = targetUser;
             Greetd.cancelSession();
+            recreateSessionTimer.interval = 0;
+            recreateSessionTimer.restart();
+            return;
         }
         _sessionCreated = true;
-        Greetd.createSession(username);
+        _activeSessionUser = targetUser;
+        _recreateTargetUser = "";
+        Greetd.createSession(targetUser);
     }
 
     function appendChar(ch) {
@@ -241,7 +298,9 @@ QtObject {
             _pendingResponse = res.value;
             _hasPendingResponse = true;
             _sessionCreated = true;
-            Greetd.createSession(username);
+            _activeSessionUser = username.trim();
+            _recreateTargetUser = "";
+            Greetd.createSession(username.trim());
             return;
         }
 
@@ -283,12 +342,22 @@ QtObject {
             root._pendingResponse = "";
             root._hasPendingResponse = false;
             root._sessionCreated = false;
+            root._activeSessionUser = "";
+            root._recreateTargetUser = root.username.trim();
             const reason = message || "Incorrect PIN or password";
             root.authState = AuthState.onError(root.authState, reason);
             root.authFailed(reason);
-            // Re-create greetd session so next attempt works seamlessly.
-            Greetd.createSession(root.username);
-            root._sessionCreated = true;
+            // Re-create the greetd session once quickshell finishes deactivating
+            // the failed connection; a synchronous createSession() here races it.
+            recreateSessionTimer.interval = 0;
+            recreateSessionTimer.restart();
+        }
+
+        function onStateChanged() {
+            if (Greetd.state === GreetdState.Inactive
+                && root._recreateTargetUser.length > 0) {
+                root._createDeferredSession();
+            }
         }
 
         function onReadyToLaunch() {
@@ -306,6 +375,7 @@ QtObject {
             root._pendingResponse = "";
             root._hasPendingResponse = false;
             root._sessionCreated = false;
+            root._activeSessionUser = "";
             root.authState = AuthState.onError(root.authState, err || "greetd error");
             root.authFailed(root.authState.errorMessage);
         }

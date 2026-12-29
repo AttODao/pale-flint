@@ -36,6 +36,17 @@ stdenvNoCC.mkDerivation {
     conf_dir="$(mktemp -d "$runtime_dir/pale-flint-greeter.XXXXXX")"
     trap 'rm -rf "$conf_dir"' EXIT
 
+    # The greeter runs as the greetd user, which often has no writable HOME
+    # (e.g. /var/empty). Point the XDG dirs at our temp dir so helpers such as
+    # wireplumber stop failing on unwritable cache/state paths.
+    if [[ -z "''${HOME:-}" || ! -w "''${HOME:-}" ]]; then
+      mkdir -p "$conf_dir/cache" "$conf_dir/state" "$conf_dir/config" "$conf_dir/data"
+      export XDG_CACHE_HOME="''${XDG_CACHE_HOME:-$conf_dir/cache}"
+      export XDG_STATE_HOME="''${XDG_STATE_HOME:-$conf_dir/state}"
+      export XDG_CONFIG_HOME="''${XDG_CONFIG_HOME:-$conf_dir/config}"
+      export XDG_DATA_HOME="''${XDG_DATA_HOME:-$conf_dir/data}"
+    fi
+
     conf_format="''${PALE_FLINT_GREETER_CONFIG_FORMAT:-auto}"
     case "$conf_format" in
       auto)

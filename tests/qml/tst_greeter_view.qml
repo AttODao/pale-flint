@@ -490,5 +490,38 @@ Item {
         compare(mockAuth.beginSessionCount, 1);
         compare(mockAuth.lastBeginUser, "car");
     }
+
+    function test_config_reload_and_begin_session_for_same_user_keeps_session() {
+        // Regression: Config.reloaded() -> syncAuthConfig() creating the greetd
+        // session followed by GreetdAuth.Component.onCompleted -> beginSession()
+        // used to cancel + recreate the session back-to-back. Quickshell's
+        // cancel_session off-by-one then reported "Authentication complete",
+        // launched early and left the keypad red ("session is not ready").
+        realGreetdAuth.setInput("");
+        realGreetdAuth.beginSession("alice");
+        wait(20);
+        compare(realGreetdAuth.errorMessage, "");
+        compare(realGreetdAuth._activeSessionUser, "alice");
+
+        Config.loadConfigObject({
+            profile: "tablet",
+            greeter: {
+                keypadMode: "auto",
+                enablePinPad: true,
+                maxPinLength: 6,
+                autoSubmitPin: true
+            }
+        });
+        wait(20);
+        compare(realGreetdAuth.errorMessage, "");
+        compare(realGreetdAuth._activeSessionUser, "alice");
+
+        // Re-issuing beginSession for the same user must reuse the live session.
+        realGreetdAuth.beginSession("alice");
+        wait(20);
+        compare(realGreetdAuth.errorMessage, "");
+        compare(realGreetdAuth._activeSessionUser, "alice");
+        compare(realGreetdAuth.authState.authenticated, false);
+    }
     }
 }
