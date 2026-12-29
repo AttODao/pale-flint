@@ -78,7 +78,7 @@
     { "id": "nix-build-1", "title": "nix flake check", "state": "running", "holdShutdown": true }
   ],
   "notifications": [
-    { "id": 1, "appName": "Hermes", "summary": "Wave 1 check queued", "body": "Running qmltestrunner", "urgency": "normal" }
+    { "id": 1, "appName": "Ace", "summary": "Wave 1 check queued", "body": "Running qmltestrunner", "urgency": "normal" }
   ],
   "caldav": [
     { "date": "2026-12-18", "title": "pale-flint Wave 1", "allDay": false }

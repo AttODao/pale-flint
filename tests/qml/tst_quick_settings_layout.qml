@@ -184,11 +184,14 @@ Item {
             verify(QuickSettingsLayoutModel.DEFAULT_TABLET_TILES.indexOf("windowed") !== -1);
             verify(QuickSettingsLayoutModel.DEFAULT_TABLET_TILES.indexOf("caffeine") !== -1);
             verify(QuickSettingsLayoutModel.DEFAULT_TABLET_TILES.indexOf("recorder") !== -1);
+            verify(QuickSettingsLayoutModel.DEFAULT_TABLET_TILES.indexOf("android") !== -1);
             verify(QuickSettingsLayoutModel.DEFAULT_TABLET_TILES.indexOf("themeMode") === -1);
             verify(QuickSettingsLayoutModel.KNOWN_BUILTINS.indexOf("dnd") !== -1);
             verify(QuickSettingsLayoutModel.KNOWN_BUILTINS.indexOf("caffeine") !== -1);
             verify(QuickSettingsLayoutModel.KNOWN_BUILTINS.indexOf("powerProfile") !== -1);
+            verify(QuickSettingsLayoutModel.KNOWN_BUILTINS.indexOf("android") !== -1);
             verify(QuickSettingsLayoutModel.KNOWN_BUILTINS.indexOf("themeMode") === -1);
+            compare(QuickSettingsLayoutModel.tileLabel("android"), "Android");
         }
 
         function test_configured_order_hidden_and_legacy_theme_mode_ignored() {
@@ -512,7 +515,8 @@ Item {
             const ccSrc = String(xhr.responseText || "");
             verify(ccSrc.indexOf("sensorService: root.sensorService") !== -1);
             verify(ccSrc.indexOf("convergenceService: root.convergenceService") !== -1);
-            verify(ccSrc.indexOf("droidloomService: root.droidloomService") !== -1);
+            verify(ccSrc.indexOf("droidloomService: root.droidloomService") !== -1
+                   || ccSrc.indexOf("androidService: root.androidService") !== -1);
             verify(ccSrc.indexOf("gameModeService: root.gameModeService") !== -1);
             verify(ccSrc.indexOf("property var sysmonService: null") !== -1);
             verify(ccSrc.indexOf("property var attosJobsService: null") !== -1);

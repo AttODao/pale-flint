@@ -395,19 +395,17 @@ Item {
             const dlSvcSrc = _readRelativeFile("../../shell/services/DroidloomService.qml");
             verify(dlSvcSrc.indexOf("signal uninstallFinished(") >= 0);
             verify(dlSvcSrc.indexOf("function uninstallApp(") >= 0);
-            verify(dlSvcSrc.indexOf("pale-flint-droidloom-uninstall") >= 0);
+            verify(dlSvcSrc.indexOf("pale-flint-android-ctl") >= 0);
             verify(dlSvcSrc.indexOf("Only Android container apps can be uninstalled.") >= 0);
 
-            const helperSrc = _readRelativeFile("../../helpers/droidloom-uninstall");
-            verify(helperSrc.length > 0, "helpers/droidloom-uninstall must exist");
+            const helperSrc = _readRelativeFile("../../helpers/android-ctl");
+            verify(helperSrc.length > 0, "helpers/android-ctl must exist");
             verify(helperSrc.indexOf("^[A-Za-z0-9._-]+$") >= 0, "helper must validate package name strictly");
-            verify(helperSrc.indexOf("/run/droidloom/control.sock") >= 0, "helper must target /run/droidloom/control.sock");
-            verify(helperSrc.indexOf("application_action") >= 0);
-            verify(helperSrc.indexOf("\"uninstall\"") >= 0);
+            verify(helperSrc.indexOf("waydroid") >= 0, "helper must drive the Waydroid CLI");
 
             const pkgSrc = _readRelativeFile("../../nix/package.nix");
-            verify(pkgSrc.indexOf("pale-flint-droidloom-uninstall") >= 0);
-            verify(pkgSrc.indexOf("helpers/droidloom-uninstall") >= 0);
+            verify(pkgSrc.indexOf("pale-flint-android-ctl") >= 0);
+            verify(pkgSrc.indexOf("helpers/android-ctl") >= 0);
 
             const drawerJs = _readRelativeFile("../../shell/core/HomeDrawerModel.js");
             verify(drawerJs.indexOf("import Quickshell") < 0);

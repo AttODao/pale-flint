@@ -16,16 +16,16 @@ TestCase {
                     id: "heavy-42",
                     title: "nix build .#pale-flint",
                     kind: "heavy",
-                    owner: "hermes@attofort",
+                    owner: "ace@attofort",
                     elapsedSec: 125,
                     memBytes: 3650722201,
                     stoppable: true
                 },
                 {
                     id: "ssh-9",
-                    title: "hermes SSH session",
+                    title: "ace SSH session",
                     kind: "session",
-                    owner: "hermes@attofort",
+                    owner: "ace@attofort",
                     elapsedSec: 840
                 }
             ]

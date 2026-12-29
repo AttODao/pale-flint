@@ -92,7 +92,7 @@ TestCase {
             { address: "0xfloorp", className: "floorp", workspaceId: 2, workspaceName: "2" },
             { address: "0xfoot", className: "foot", workspaceId: 2, workspaceName: "2" },
             { address: "0xfiles", className: "org.gnome.Nautilus", workspaceId: 2, workspaceName: "2" },
-            { address: "0xhermes", className: "hermes", workspaceId: 3, workspaceName: "3" },
+            { address: "0xace", className: "ace", workspaceId: 3, workspaceName: "3" },
             { address: "0xonly-stash", className: "obsidian", workspaceId: -99, workspaceName: "special:pf-stash" }
         ];
 
@@ -133,10 +133,10 @@ TestCase {
         verify(filesStem !== null);
         compare(filesStem.address, "0xfiles");
 
-        // com.nousresearch.hermes matching running class "hermes".
-        var hermes = AppLaunchModel.findMatchingToplevel("com.nousresearch.hermes", toplevels);
-        verify(hermes !== null);
-        compare(hermes.address, "0xhermes");
+        // cc.attodao.ace matching running class "ace".
+        var ace = AppLaunchModel.findMatchingToplevel("cc.attodao.ace", toplevels);
+        verify(ace !== null);
+        compare(ace.address, "0xace");
 
         // Array-like Qt6 QVariantList-shaped toplevels.
         var variantList = {

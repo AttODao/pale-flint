@@ -55,7 +55,7 @@ Item {
                 profile: "tablet",
                 convergence: { autoSwitch: true },
                 integrations: { tailscale: { enabled: true, pollIntervalSec: 10 } },
-                tablet: { droidloom: { enabled: true } }
+                tablet: { android: { enable: true } }
             });
             Profile.hardwareInputAttached = false;
             adapter = CompositorAdapter.selectBackend("mock");
