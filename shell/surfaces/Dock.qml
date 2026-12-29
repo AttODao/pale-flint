@@ -1319,7 +1319,7 @@ Scope {
                                     label: dockSlot.modelData.label
                                     iconSource: root._resolveItemIconSource(dockSlot.modelData)
                                     iconSize: dockWindow.itemSize - 4
-                                    isAndroid: (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false) && !!dockSlot.modelData.isAndroid
+                                    isAndroid: (!Config.tablet || !Config.tablet.android || Config.tablet.android.showAndroidBadge !== false) && !!dockSlot.modelData.isAndroid
                                     badgeCount: root.notificationService
                                         ? root.notificationService.badgeCountFor(dockSlot.modelData.appId)
                                         : 0

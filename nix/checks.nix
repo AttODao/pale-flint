@@ -123,9 +123,15 @@ let
           columnsLandscape = 6;
           columnsPortrait = 4;
         };
-        droidloom = {
-          enabled = true;
-          unitName = "droidloom.service";
+        android = {
+          enable = true;
+          provider = "waydroid";
+          multiWindows = true;
+          displayPreset = "balanced";
+          displayWidth = 1280;
+          displayHeight = 800;
+          autoStartOnLaunch = true;
+          unitName = "waydroid-container.service";
           showAndroidBadge = true;
         };
         quickSwitch = {
@@ -672,7 +678,16 @@ in
           .tablet.muteHiddenApps == true and
           .tablet.homeGrid.columnsLandscape == 6 and
           .tablet.homeGrid.columnsPortrait == 4 and
-          .tablet.droidloom.showAndroidBadge == true and
+          .tablet.android.enable == true and
+          .tablet.android.provider == "waydroid" and
+          .tablet.android.multiWindows == true and
+          .tablet.android.displayPreset == "balanced" and
+          .tablet.android.displayWidth == 1280 and
+          .tablet.android.displayHeight == 800 and
+          .tablet.android.autoStartOnLaunch == true and
+          .tablet.android.unitName == "waydroid-container.service" and
+          .tablet.android.showAndroidBadge == true and
+          (.tablet | has("droidloom") | not) and
           .tablet.quickSwitch.enable == true and
           .tablet.quickSwitch.swipeThresholdPx == 48 and
           .tablet.gameMode.enable == true and
@@ -988,7 +1003,7 @@ in
           .bar.modules.right == ["mpris", "recording", "tailscale", "tray", "privacy", "notifications", "systemCluster", "power"] and
           .dock.pinnedApps == [] and
           .dock.hideMissingPinned == true and
-          .tablet.droidloom.enabled == false and
+          .tablet.android.enable == false and
           .integrations.attosJobs.enabled == false and
           .integrations.tailscale.enabled == false and
           .integrations.recorder.enabled == false and
@@ -3329,14 +3344,19 @@ in
           tablet.android = {
             enable = true;
             provider = "waydroid";
+            multiWindows = false;
+            displayPreset = "performance";
+            displayWidth = 1024;
+            displayHeight = 768;
+            autoStartOnLaunch = false;
           };
         };
       };
-      legacyDroidloomHm = evalHm system {
+      waydroidDefaultHm = evalHm system {
         programs.pale-flint = {
           enable = true;
           profile = "tablet";
-          tablet.droidloom.enabled = true;
+          tablet.android.enable = true;
         };
       };
     in
@@ -3357,7 +3377,7 @@ in
         futabaCustomConf = futabaCustomOskHm.config.xdg.configFile."pale-flint/hyprland.conf".text;
         futabaCustomLua = futabaCustomOskHm.config.xdg.configFile."pale-flint/hyprland.lua".text;
         waydroidCfg = waydroidHm.config.xdg.configFile."pale-flint/config.json".source;
-        legacyDlCfg = legacyDroidloomHm.config.xdg.configFile."pale-flint/config.json".source;
+        waydroidDefaultCfg = waydroidDefaultHm.config.xdg.configFile."pale-flint/config.json".source;
         passAsFile = [
           "futabaConf"
           "futabaLua"
@@ -3400,9 +3420,9 @@ in
         grep -q 'auto_show = false,' "$futabaCustomLuaPath"
         grep -q 'auto_hide_delay_ms = 400,' "$futabaCustomLuaPath"
 
-        # 3. Android provider generalization (waydroid default + legacy droidloom compat).
-        jq -e '.tablet.android.enable == true and .tablet.android.provider == "waydroid" and .tablet.android.unitName == "waydroid-container.service"' "$waydroidCfg" > /dev/null
-        jq -e '.tablet.droidloom.enabled == true and .tablet.android.enable == true and .tablet.android.provider == "droidloom" and .tablet.android.unitName == "droidloom.service"' "$legacyDlCfg" > /dev/null
+        # 3. Android integration is Waydroid-native (tablet.android.*, no legacy tablet.droidloom).
+        jq -e '.tablet.android.enable == true and .tablet.android.provider == "waydroid" and .tablet.android.unitName == "waydroid-container.service" and .tablet.android.multiWindows == false and .tablet.android.displayPreset == "performance" and .tablet.android.displayWidth == 1024 and .tablet.android.displayHeight == 768 and .tablet.android.autoStartOnLaunch == false and .tablet.android.showAndroidBadge == true and (.tablet | has("droidloom") | not)' "$waydroidCfg" > /dev/null
+        jq -e '.tablet.android.enable == true and .tablet.android.provider == "waydroid" and .tablet.android.multiWindows == true and .tablet.android.displayPreset == "native" and .tablet.android.displayWidth == null and .tablet.android.displayHeight == null and .tablet.android.autoStartOnLaunch == true and (.tablet | has("droidloom") | not)' "$waydroidDefaultCfg" > /dev/null
 
         # 4. Headless Hyprland smoke script & osk-focus-watch syntax/lint + README accuracy.
         test -x "${self}/tests/headless/hyprland-smoke.sh"

@@ -48,7 +48,7 @@ Scope {
     readonly property bool showNotifications: !Config.lockScreen || Config.lockScreen.showNotifications !== false
     readonly property bool hideNotificationContent: !Config.lockScreen || Config.lockScreen.hideNotificationContent !== false
     readonly property bool hasMediaCard: root.showMedia && !!(root.mprisService && root.mprisService.hasPlayer)
-    readonly property bool showAndroidBadge: !Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false
+    readonly property bool showAndroidBadge: !Config.tablet || !Config.tablet.android || Config.tablet.android.showAndroidBadge !== false
     readonly property var notificationSummary: (root.showNotifications
         && root.notificationService
         && ListUtil.isListLike(root.notificationService.history)

@@ -14,43 +14,21 @@ let
 
   normalizePalettePreset = palette: if palette == "monochrome-indigo" then "monochrome" else palette;
 
-  effectiveAndroidEnabled = cfg.tablet.android.enable || cfg.tablet.droidloom.enabled;
-  effectiveAndroidProvider =
-    if cfg.tablet.android.enable then
-      cfg.tablet.android.provider
-    else if cfg.tablet.droidloom.enabled then
-      "droidloom"
-    else
-      cfg.tablet.android.provider;
   effectiveAndroidUnitName =
-    if cfg.tablet.android.enable && cfg.tablet.android.unitName != null then
+    if cfg.tablet.android.unitName != null then
       cfg.tablet.android.unitName
-    else if effectiveAndroidProvider == "droidloom" then
-      cfg.tablet.droidloom.unitName
     else
       "waydroid-container.service";
   effectiveAndroidDesktopDir =
-    if cfg.tablet.android.desktopDir != null then
-      cfg.tablet.android.desktopDir
-    else if cfg.tablet.droidloom.desktopDir != null then
-      cfg.tablet.droidloom.desktopDir
-    else
-      "";
+    if cfg.tablet.android.desktopDir != null then cfg.tablet.android.desktopDir else "";
   effectiveAndroidPatterns =
     if cfg.tablet.android.notificationAppPatterns != null then
       cfg.tablet.android.notificationAppPatterns
-    else if effectiveAndroidProvider == "droidloom" then
-      cfg.tablet.droidloom.notificationAppPatterns
     else
       [
         "waydroid"
         "android"
       ];
-  effectiveAndroidBadge =
-    if cfg.tablet.android.enable then
-      cfg.tablet.android.showAndroidBadge
-    else
-      cfg.tablet.droidloom.showAndroidBadge;
 
   caldavSources = lib.concatLists (
     lib.mapAttrsToList (
@@ -225,22 +203,19 @@ let
         inherit (cfg.tablet.homeGrid) columnsLandscape columnsPortrait;
       };
       android = {
-        enable = effectiveAndroidEnabled;
-        provider = effectiveAndroidProvider;
+        inherit (cfg.tablet.android)
+          enable
+          provider
+          multiWindows
+          displayPreset
+          displayWidth
+          displayHeight
+          autoStartOnLaunch
+          showAndroidBadge
+          ;
         unitName = effectiveAndroidUnitName;
         desktopDir = effectiveAndroidDesktopDir;
-        showAndroidBadge = effectiveAndroidBadge;
         notificationAppPatterns = effectiveAndroidPatterns;
-      };
-      droidloom = {
-        inherit (cfg.tablet.droidloom)
-          enabled
-          unitName
-          showAndroidBadge
-          notificationAppPatterns
-          ;
-        desktopDir =
-          if cfg.tablet.droidloom.desktopDir == null then "" else cfg.tablet.droidloom.desktopDir;
       };
       quickSwitch = {
         inherit (cfg.tablet.quickSwitch)

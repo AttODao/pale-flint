@@ -488,7 +488,7 @@ OverlayPanelWindow {
                                 appId: String((cardRoot.notifData && (cardRoot.notifData.desktopEntry || cardRoot.notifData.appId || cardRoot.notifData.appName)) || "")
                                 label: String((cardRoot.notifData && cardRoot.notifData.appName) || "")
                                 iconSize: 36
-                                isAndroid: (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false) && cardRoot.isAndroidNotif
+                                isAndroid: (!Config.tablet || !Config.tablet.android || Config.tablet.android.showAndroidBadge !== false) && cardRoot.isAndroidNotif
                             }
 
                             Column {
@@ -640,7 +640,7 @@ OverlayPanelWindow {
                                         appId: String((groupDelegate.modelData.latest && (groupDelegate.modelData.latest.desktopEntry || groupDelegate.modelData.latest.appId || groupDelegate.modelData.latest.appName)) || "")
                                         label: String(groupDelegate.modelData.appName || "")
                                         iconSize: 36
-                                        isAndroid: (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false)
+                                        isAndroid: (!Config.tablet || !Config.tablet.android || Config.tablet.android.showAndroidBadge !== false)
                                             && root.isAndroidEntry(groupDelegate.modelData.latest)
                                     }
 

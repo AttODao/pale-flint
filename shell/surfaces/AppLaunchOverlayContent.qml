@@ -97,7 +97,7 @@ Item {
                 appId: root.appId
                 label: root.appName
                 iconSource: root.iconSource
-                isAndroid: (!Config.tablet || !Config.tablet.droidloom || Config.tablet.droidloom.showAndroidBadge !== false) && root.isAndroid
+                isAndroid: (!Config.tablet || !Config.tablet.android || Config.tablet.android.showAndroidBadge !== false) && root.isAndroid
                 iconSize: 40
             }
 
