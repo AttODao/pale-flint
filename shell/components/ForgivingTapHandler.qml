@@ -11,21 +11,26 @@ TapHandler {
     // Set true when placed inside a scrollable Flickable/ListView/GridView so
     // drags larger than dragThreshold yield cleanly to scrolling.
     property bool insideFlickable: false
+    // Set true when coexisting with a sibling or ancestor DragHandler so press
+    // events use a passive grab and yield cleanly to drag/swipe gestures.
+    property bool yieldToDrag: false
     // Set true for keypads/keyboards where touch-down should fire immediately.
     property bool triggerOnPress: false
     // Optional explicit drag threshold override (<=0 uses tablet-tuned default).
     property int customDragThreshold: 0
+
+    readonly property bool _passiveGrab: insideFlickable || yieldToDrag
 
     property bool _armed: false
     property bool _longFired: false
 
     signal activated(var eventPoint)
 
-    gesturePolicy: insideFlickable ? TapHandler.DragThreshold : TapHandler.ReleaseWithinBounds
+    gesturePolicy: _passiveGrab ? TapHandler.DragThreshold : TapHandler.ReleaseWithinBounds
     dragThreshold: customDragThreshold > 0
         ? customDragThreshold
-        : (insideFlickable ? (Profile.isTablet ? 20 : 10) : 10)
-    grabPermissions: insideFlickable
+        : (_passiveGrab ? (Profile.isTablet ? 20 : 10) : 10)
+    grabPermissions: _passiveGrab
         ? PointerHandler.ApprovesTakeOverByAnything
         : PointerHandler.TakeOverForbidden
 
@@ -45,13 +50,13 @@ TapHandler {
         // DragThreshold mode uses a passive grab (GrabPassive/UngrabPassive), so
         // commit via onTapped which respects our widened tablet dragThreshold
         // while yielding cleanly to Flickable scrolling.
-        if (insideFlickable && !triggerOnPress && enabled && !_longFired) {
+        if (_passiveGrab && !triggerOnPress && enabled && !_longFired) {
             handler.activated(eventPoint);
         }
     }
 
     onGrabChanged: function(transition, point) {
-        if (insideFlickable && !triggerOnPress) {
+        if (_passiveGrab && !triggerOnPress) {
             if (transition === PointerDevice.GrabPassive) {
                 _longFired = false;
             } else if (transition === PointerDevice.CancelGrabPassive) {

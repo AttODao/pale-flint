@@ -104,7 +104,9 @@ PanelWindow {
         }
 
         ForgivingTapHandler {
-        onActivated: {
+            yieldToDrag: true
+            customDragThreshold: 8
+            onActivated: {
                 if (root.tabletWindowService) {
                     root.tabletWindowService.unstashWindow("");
                 }

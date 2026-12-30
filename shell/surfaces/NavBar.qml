@@ -325,7 +325,9 @@ Scope {
 
                     ForgivingTapHandler {
                         id: pillTap
-acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
+                        yieldToDrag: true
+                        customDragThreshold: 6
+                        acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
 
                         onPressedChanged: {
                             if (pressed) {

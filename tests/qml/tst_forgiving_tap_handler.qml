@@ -13,6 +13,10 @@ Item {
     property int btnALongCount: 0
     property int instantCount: 0
     property int listBtnCount: 0
+    property int dragZoneTapCount: 0
+    property int dragZoneSwipeCount: 0
+    property int siblingTapCount: 0
+    property int siblingSwipeCount: 0
 
     Rectangle {
         id: btnA
@@ -81,6 +85,75 @@ Item {
         }
     }
 
+    Item {
+        id: dragHost
+        x: 20
+        y: 340
+        width: 200
+        height: 36
+
+        DragHandler {
+            id: hostDrag
+            target: null
+            dragThreshold: 4
+            grabPermissions: PointerHandler.CanTakeOverFromAnything
+            onActiveChanged: {
+                if (active) {
+                    root.dragZoneSwipeCount += 1;
+                }
+            }
+        }
+
+        Rectangle {
+            id: pillOverlay
+            x: 20
+            y: 8
+            width: 160
+            height: 28
+
+            ForgivingTapHandler {
+                id: pillOverlayTap
+                yieldToDrag: true
+                customDragThreshold: 6
+                onActivated: {
+                    if (!hostDrag.active) {
+                        root.dragZoneTapCount += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        id: siblingDragBox
+        x: 240
+        y: 340
+        width: 120
+        height: 40
+
+        ForgivingTapHandler {
+            id: siblingTap
+            yieldToDrag: true
+            customDragThreshold: 8
+            onActivated: {
+                if (!siblingDrag.active) {
+                    root.siblingTapCount += 1;
+                }
+            }
+        }
+
+        DragHandler {
+            id: siblingDrag
+            target: null
+            dragThreshold: 8
+            onActiveChanged: {
+                if (active) {
+                    root.siblingSwipeCount += 1;
+                }
+            }
+        }
+    }
+
     TestCase {
         name: "ForgivingTapHandlerTests"
         when: windowShown
@@ -93,6 +166,10 @@ Item {
             root.btnALongCount = 0;
             root.instantCount = 0;
             root.listBtnCount = 0;
+            root.dragZoneTapCount = 0;
+            root.dragZoneSwipeCount = 0;
+            root.siblingTapCount = 0;
+            root.siblingSwipeCount = 0;
             scroller.contentY = 0;
             wait(10);
         }
@@ -145,6 +222,38 @@ Item {
             mouseRelease(listBtn, 50, -76);
             compare(root.listBtnCount, 1);
             verify(scroller.contentY > 0, "Expected Flickable to scroll, contentY=" + scroller.contentY);
+        }
+
+        function test_yields_to_parent_drag_handler_while_preserving_tap() {
+            // Stationary tap on child overlay commits tap without triggering parent drag
+            mouseClick(pillOverlay, 80, 14);
+            compare(root.dragZoneTapCount, 1);
+            compare(root.dragZoneSwipeCount, 0);
+
+            // Upward swipe starting on child overlay yields cleanly to parent DragHandler (NavBar pattern)
+            mousePress(pillOverlay, 80, 14);
+            for (let dy = 6; dy <= 60; dy += 6) {
+                mouseMove(pillOverlay, 80, 14 - dy);
+            }
+            mouseRelease(pillOverlay, 80, -46);
+            compare(root.dragZoneSwipeCount, 1);
+            compare(root.dragZoneTapCount, 1);
+        }
+
+        function test_yields_to_sibling_drag_handler_while_preserving_tap() {
+            // Stationary tap triggers tap without triggering sibling DragHandler
+            mouseClick(siblingDragBox, 60, 20);
+            compare(root.siblingTapCount, 1);
+            compare(root.siblingSwipeCount, 0);
+
+            // Horizontal drag yields cleanly to sibling DragHandler (FreeformStashTab/MultitaskMenu pattern)
+            mousePress(siblingDragBox, 60, 20);
+            for (let dx = 6; dx <= 60; dx += 6) {
+                mouseMove(siblingDragBox, 60 - dx, 20);
+            }
+            mouseRelease(siblingDragBox, 0, 20);
+            compare(root.siblingSwipeCount, 1);
+            compare(root.siblingTapCount, 1);
         }
     }
 }

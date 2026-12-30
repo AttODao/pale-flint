@@ -323,7 +323,9 @@ Scope {
 
             ForgivingTapHandler {
                 id: pillTap
-onPressedChanged: {
+                yieldToDrag: true
+                customDragThreshold: 8
+                onPressedChanged: {
                     if (pressed) {
                         pillHitArea._openedByDrag = false;
                     }
