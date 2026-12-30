@@ -43,6 +43,7 @@ Scope {
     }
 
     property var managedMutedIds: ({})
+    property var _observedVisibleIds: ({})
     property var _managedNodesById: ({})
     property var _ppidCache: ({})
     property int _droidloomPid: 0
@@ -378,11 +379,13 @@ Scope {
             droidloomWaylandPid: root._droidloomPid,
             shellPid: Quickshell.processId,
             androidAppIds: root._collectAndroidAppIds(),
-            managedMutedIds: root.managedMutedIds
+            managedMutedIds: root.managedMutedIds,
+            observedVisibleIds: root._observedVisibleIds
         });
 
         // Preserve managed-muted tracking for any deferred streams until their PPID resolves.
         const nextManaged = Object.assign({}, res.managedMutedIds || {});
+        const nextObservedVisible = Object.assign({}, res.observedVisibleIds || {});
         if (pendingPids.length > 0 && root.managedMutedIds) {
             for (let sIdx = 0; sIdx < streams.length; sIdx++) {
                 const st = streams[sIdx];
@@ -393,8 +396,19 @@ Scope {
                 }
             }
         }
+        if (pendingPids.length > 0 && root._observedVisibleIds) {
+            for (let vIdx = 0; vIdx < streams.length; vIdx++) {
+                const vst = streams[vIdx];
+                if (!vst || BackgroundAudioModel.isAndroidStream(vst)) continue;
+                const vsk = String(vst.id);
+                if (deferMap[String(vst.pid)] && root._observedVisibleIds[vsk]) {
+                    nextObservedVisible[vsk] = true;
+                }
+            }
+        }
 
         root.managedMutedIds = nextManaged;
+        root._observedVisibleIds = nextObservedVisible;
         root._pruneManagedNodes(nextManaged, nodeMap);
         root._applyActions(res.actions, nodeMap);
     }
@@ -416,6 +430,7 @@ Scope {
             root._ppidCache = ({});
             root._droidloomPid = 0;
             root._droidloomChecked = false;
+            root._observedVisibleIds = ({});
         }
     }
 
@@ -434,6 +449,7 @@ Scope {
         syncDebounceTimer.stop();
         ppidProc.running = false;
         root._unmuteAllManaged();
+        root._observedVisibleIds = ({});
     }
 
     Connections {

@@ -90,6 +90,7 @@ TestCase {
         svc.recentsActive = false;
         svc.dpmsOff = false;
         svc.managedMutedIds = ({});
+        svc._observedVisibleIds = ({});
         svc._managedNodesById = ({});
         svc._ppidCache = ({});
         svc._droidloomPid = 0;
@@ -569,5 +570,162 @@ TestCase {
         compare(fullUiVisible.hasVisibleAndroid, true);
         verify(!fullUiVisible.managedMutedIds["42"]);
         verify(fullUiVisible.managedMutedIds["43"]);
+    }
+
+    function test_stale_premuted_waydroid_stream_is_unmuted_when_visible() {
+        var toplevels = [
+            { address: "0x40", appId: "waydroid.moe.low.arc", className: "waydroid.moe.low.arc", title: "Arcaea", pid: 4000, workspaceId: 3, workspaceName: "3", focused: true }
+        ];
+
+        // A fresh shell session (observedVisibleIds empty) finds the Waydroid stream
+        // already muted in PipeWire by a previous pale-flint instance.
+        var res = Model.evaluateStreams(
+            [{ id: 40, nodeName: "waydroid.playback.arc", appName: "waydroid-audio", pid: 4000, muted: true }],
+            {
+                isHomeVisible: false,
+                locked: false,
+                recentsActive: false,
+                dpmsOff: false,
+                activeWorkspaceId: 3,
+                toplevels: toplevels,
+                androidAppIds: { "waydroid.moe.low.arc.desktop": true },
+                managedMutedIds: {},
+                observedVisibleIds: {}
+            }
+        );
+
+        var act = _findAction(res.actions, 40);
+        verify(act !== null);
+        compare(act.mute, false);
+        verify(res.observedVisibleIds["40"]);
+        verify(!res.managedMutedIds["40"]);
+        compare(res.hasVisibleAndroid, true);
+    }
+
+    function test_manual_user_mute_while_visible_is_respected() {
+        var toplevels = [
+            { address: "0x40", appId: "waydroid.moe.low.arc", className: "waydroid.moe.low.arc", title: "Arcaea", pid: 4000, workspaceId: 3, workspaceName: "3", focused: true }
+        ];
+        var baseCtx = {
+            isHomeVisible: false,
+            locked: false,
+            recentsActive: false,
+            dpmsOff: false,
+            activeWorkspaceId: 3,
+            toplevels: toplevels,
+            androidAppIds: { "waydroid.moe.low.arc.desktop": true }
+        };
+
+        // Stream 40 was already observed visible during this shell session.
+        var userMuted = Model.evaluateStreams(
+            [{ id: 40, nodeName: "waydroid.playback.arc", appName: "waydroid-audio", pid: 4000, muted: true }],
+            Object.assign({}, baseCtx, {
+                managedMutedIds: {},
+                observedVisibleIds: { "40": true }
+            })
+        );
+        compare(userMuted.actions.length, 0);
+        verify(userMuted.observedVisibleIds["40"]);
+
+        // Hide the Android window: the explicit mute must not be touched, and the
+        // observed-visible marker survives while the stream is muted.
+        var hidden = Model.evaluateStreams(
+            [{ id: 40, nodeName: "waydroid.playback.arc", appName: "waydroid-audio", pid: 4000, muted: true }],
+            Object.assign({}, baseCtx, {
+                isHomeVisible: true,
+                managedMutedIds: userMuted.managedMutedIds,
+                observedVisibleIds: userMuted.observedVisibleIds
+            })
+        );
+        compare(hidden.actions.length, 0);
+        verify(hidden.observedVisibleIds["40"]);
+
+        // Show it again: still no unmute.
+        var shown = Model.evaluateStreams(
+            [{ id: 40, nodeName: "waydroid.playback.arc", appName: "waydroid-audio", pid: 4000, muted: true }],
+            Object.assign({}, baseCtx, {
+                managedMutedIds: hidden.managedMutedIds,
+                observedVisibleIds: hidden.observedVisibleIds
+            })
+        );
+        compare(shown.actions.length, 0);
+        verify(shown.observedVisibleIds["40"]);
+    }
+
+    function test_disappeared_stream_prunes_observed_visible_ids() {
+        var toplevels = [
+            { address: "0x40", appId: "waydroid.moe.low.arc", className: "waydroid.moe.low.arc", title: "Arcaea", pid: 4000, workspaceId: 3, workspaceName: "3", focused: true }
+        ];
+        var baseCtx = {
+            isHomeVisible: false,
+            locked: false,
+            recentsActive: false,
+            dpmsOff: false,
+            activeWorkspaceId: 3,
+            toplevels: toplevels,
+            androidAppIds: { "waydroid.moe.low.arc.desktop": true },
+            managedMutedIds: {}
+        };
+
+        var first = Model.evaluateStreams(
+            [{ id: 40, nodeName: "waydroid.playback.arc", appName: "waydroid-audio", pid: 4000, muted: false }],
+            Object.assign({}, baseCtx, { observedVisibleIds: {} })
+        );
+        verify(first.observedVisibleIds["40"]);
+
+        // Stream 40 disappears (app closed); only stream 41 remains.
+        var gone = Model.evaluateStreams(
+            [{ id: 41, nodeName: "waydroid.playback.other", appName: "waydroid-audio", pid: 4000, muted: false }],
+            Object.assign({}, baseCtx, { observedVisibleIds: first.observedVisibleIds })
+        );
+        verify(!gone.observedVisibleIds["40"]);
+        verify(gone.observedVisibleIds["41"]);
+
+        // PipeWire recycled node id 40 for a new stale-muted stream: it must be
+        // recovered exactly like a never-seen stream.
+        var recycled = Model.evaluateStreams(
+            [{ id: 40, nodeName: "waydroid.playback.arc", appName: "waydroid-audio", pid: 4000, muted: true }],
+            Object.assign({}, baseCtx, { observedVisibleIds: gone.observedVisibleIds })
+        );
+        var act = _findAction(recycled.actions, 40);
+        verify(act !== null);
+        compare(act.mute, false);
+        verify(recycled.observedVisibleIds["40"]);
+    }
+
+    function test_service_unmutes_stale_waydroid_stream_then_respects_manual_mute() {
+        CompositorAdapter.impl.loadFixtureObject({
+            monitors: [{ name: "DSI-1", width: 1600, height: 1068, transform: 0, focused: true, activeWorkspaceId: 3 }],
+            workspaces: [{ id: 3, name: "Android", active: true }],
+            toplevels: [
+                { address: "0x40", appId: "waydroid.moe.low.arc", className: "waydroid.moe.low.arc", title: "Arcaea", pid: 4000, workspaceId: 3, focused: true }
+            ]
+        });
+        svc.isHomeVisible = false;
+        svc.managedMutedIds = ({});
+        svc._observedVisibleIds = ({});
+        svc._managedNodesById = ({});
+
+        var androidNode = _makeLiveNode(40, "waydroid.playback.arc", "waydroid-audio", 4000, true, "waydroid-audio");
+        Pipewire.nodes.values = [androidNode];
+
+        // First sync while the Android window is visible recovers the stale mute.
+        svc.sync();
+        compare(androidNode.audio.muted, false);
+        verify(svc._observedVisibleIds["40"]);
+
+        // The user mutes the stream manually while the window stays visible.
+        androidNode.audio.muted = true;
+        svc.sync();
+        compare(androidNode.audio.muted, true);
+
+        // Hide -> show cycle must not unmute the user's explicit mute.
+        svc.isHomeVisible = true;
+        svc.sync();
+        compare(androidNode.audio.muted, true);
+        svc.isHomeVisible = false;
+        svc.sync();
+        compare(androidNode.audio.muted, true);
+        verify(svc._observedVisibleIds["40"]);
     }
 }

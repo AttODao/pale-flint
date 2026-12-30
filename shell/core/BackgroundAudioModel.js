@@ -400,6 +400,9 @@ function evaluateStreams(streams, context) {
     var prevManaged = (ctx.managedMutedIds && typeof ctx.managedMutedIds === "object")
         ? ctx.managedMutedIds
         : {};
+    var prevObservedVisible = (ctx.observedVisibleIds && typeof ctx.observedVisibleIds === "object")
+        ? ctx.observedVisibleIds
+        : {};
 
     var visiblePids = {};
     var hasVisibleAndroid = false;
@@ -428,6 +431,7 @@ function evaluateStreams(streams, context) {
 
     var actions = [];
     var nextManaged = {};
+    var nextObservedVisible = {};
 
     for (var j = 0; j < list.length; j++) {
         var stream = list[j];
@@ -437,8 +441,9 @@ function evaluateStreams(streams, context) {
         var idKey = String(id);
         var streamMuted = !!stream.muted;
 
+        var isAndroid = isDroidloomStream(stream);
         var shouldMute = false;
-        if (isDroidloomStream(stream)) {
+        if (isAndroid) {
             shouldMute = !hasVisibleAndroid;
         } else if (_toPositiveInt(stream.pid) > 0) {
             shouldMute = allAppsHidden || !isPidVisible(stream.pid, visiblePids, ppidMap, shellPid);
@@ -447,6 +452,7 @@ function evaluateStreams(streams, context) {
         }
 
         if (shouldMute) {
+            if (prevObservedVisible[idKey]) nextObservedVisible[idKey] = true;
             if (!streamMuted) {
                 actions.push({ id: id, mute: true });
                 nextManaged[idKey] = true;
@@ -454,7 +460,13 @@ function evaluateStreams(streams, context) {
                 nextManaged[idKey] = true;
             }
         } else {
+            nextObservedVisible[idKey] = true;
             if (prevManaged[idKey]) {
+                actions.push({ id: id, mute: false });
+            } else if (isAndroid && streamMuted && !prevObservedVisible[idKey]) {
+                // Recover an Android/Waydroid stream left muted in PipeWire before this
+                // shell instance started (e.g. a pale-flint restart or relogin). Once the
+                // stream has been observed visible, a later manual user mute is respected.
                 actions.push({ id: id, mute: false });
             }
         }
@@ -463,6 +475,7 @@ function evaluateStreams(streams, context) {
     return {
         actions: actions,
         managedMutedIds: nextManaged,
+        observedVisibleIds: nextObservedVisible,
         allAppsHidden: allAppsHidden,
         hasVisibleAndroid: hasVisibleAndroid,
         visiblePids: visiblePids
