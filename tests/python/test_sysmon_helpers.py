@@ -1182,8 +1182,8 @@ class AndroidCtlTests(unittest.TestCase):
             rc, out, _err = self._invoke(self.mod.cmd_set_display, self._args(spec="native"))
             self.assertEqual(rc, 0)
             self.assertEqual(json.loads(out)["displayPreset"], "native")
-            self.assertEqual(fake.props["persist.waydroid.width"], "0")
-            self.assertEqual(fake.props["persist.waydroid.height"], "0")
+            self.assertEqual(fake.props["persist.waydroid.width"], "")
+            self.assertEqual(fake.props["persist.waydroid.height"], "")
 
     def test_cmd_set_display_rejects_invalid_spec(self) -> None:
         fake = FakeWaydroid()

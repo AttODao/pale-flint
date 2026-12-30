@@ -185,8 +185,8 @@ def _set_prop_checked(name: str, value: str) -> list[str]:
 
 def _apply_display(width: int, height: int) -> list[str]:
     """Set the display override; ``0`` on an axis clears it back to native."""
-    failures = _set_prop_checked(PROP_WIDTH, str(width) if width > 0 else "0")
-    failures.extend(_set_prop_checked(PROP_HEIGHT, str(height) if height > 0 else "0"))
+    failures = _set_prop_checked(PROP_WIDTH, str(width) if width > 0 else "")
+    failures.extend(_set_prop_checked(PROP_HEIGHT, str(height) if height > 0 else ""))
     return failures
 
 
