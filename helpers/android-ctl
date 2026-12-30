@@ -202,6 +202,35 @@ def _session_log_path() -> str:
     return os.path.join(log_dir, "waydroid-session.log")
 
 
+def _resolve_session_env() -> dict[str, str]:
+    """Build environment for detached Waydroid session, auto-detecting WAYLAND_DISPLAY."""
+    env = dict(os.environ)
+    runtime_dir = env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    if os.path.isdir(runtime_dir):
+        env.setdefault("XDG_RUNTIME_DIR", runtime_dir)
+        bus_sock = os.path.join(runtime_dir, "bus")
+        if not env.get("DBUS_SESSION_BUS_ADDRESS") and os.path.exists(bus_sock):
+            env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={bus_sock}"
+        if not env.get("WAYLAND_DISPLAY"):
+            try:
+                candidates = sorted(
+                    entry
+                    for entry in os.listdir(runtime_dir)
+                    if entry.startswith("wayland-") and not entry.endswith(".lock")
+                )
+            except OSError:
+                candidates = []
+            for entry in candidates:
+                sock_path = os.path.join(runtime_dir, entry)
+                try:
+                    if os.path.exists(sock_path) and not os.path.isdir(sock_path):
+                        env["WAYLAND_DISPLAY"] = entry
+                        break
+                except OSError:
+                    continue
+    return env
+
+
 def _spawn_session() -> tuple[bool, str]:
     """Start ``waydroid session start`` fully detached with its own log file."""
     log_path = _session_log_path()
@@ -216,6 +245,7 @@ def _spawn_session() -> tuple[bool, str]:
             stdout=log_fh,
             stderr=subprocess.STDOUT,
             start_new_session=True,
+            env=_resolve_session_env(),
         )
     except OSError as exc:
         return (False, f"failed to spawn `waydroid session start`: {exc}")
