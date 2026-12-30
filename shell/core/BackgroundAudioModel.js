@@ -15,7 +15,8 @@ var EXCLUDED_STREAM_NAMES = [
     "droidloom volume",
     "xdg-desktop-portal",
     "pale-flint-notify",
-    "pw-play"
+    "pw-play",
+    "futaba"
 ];
 
 var EXCLUDED_STREAM_PREFIXES = [
@@ -354,6 +355,7 @@ function isAndroidToplevel(toplevel, droidloomWaylandPid, androidIdSet) {
         var c = candidates[i];
         if (!c) continue;
         if (ids[c] === true) return true;
+        if (c === "waydroid") return true;
         if (c.indexOf("droidloom-") === 0 || c.indexOf("droidloom.") === 0) return true;
         if (c.indexOf("waydroid.") === 0 || c.indexOf("waydroid-") === 0) return true;
     }

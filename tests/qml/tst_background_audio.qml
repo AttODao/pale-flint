@@ -126,6 +126,7 @@ TestCase {
             _makePwNode(34, "wireplumber", "wireplumber", 602, false, ""),
             _makePwNode(35, "libcanberra-event", "libcanberra", 603, false, ""),
             _makePwNode(36, "xdg-desktop-portal-gtk", "xdg-desktop-portal", 604, false, ""),
+            _makePwNode(37, "futaba", "futaba", 700, false, "futaba"),
             {
                 id: 99,
                 type: "PipeWire:Interface:Node",
@@ -140,6 +141,10 @@ TestCase {
         compare(streams[1].id, 20);
         compare(streams[1].pid, 2100);
         compare(Model.parsePwDump("not-json").length, 0);
+
+        // Hyprland futaba OSK key-click audio must never be muted as a hidden app.
+        verify(Model.isExcludedStream("futaba", "futaba", "futaba", ""));
+        verify(Model.isExcludedStream("", "futaba", "", ""));
     }
 
     function test_parse_ppid_table_and_cycle_safety() {
@@ -531,5 +536,38 @@ TestCase {
         compare(visible.hasVisibleAndroid, true);
         verify(!visible.managedMutedIds["40"]);
         verify(visible.managedMutedIds["41"]);
+
+        // Full-UI fallback: an exact "Waydroid" className/appId toplevel must still be
+        // recognized as Android even when androidAppIds is empty (no waydroid.<pkg> ids).
+        var fullUiToplevels = [
+            { address: "0x42", appId: "Waydroid", className: "Waydroid", title: "Waydroid", pid: 4001, workspaceId: 4, workspaceName: "4", focused: true },
+            { address: "0x43", appId: "floorp", className: "floorp", title: "Floorp", pid: 2100, workspaceId: 2, workspaceName: "2" }
+        ];
+        verify(Model.isAndroidToplevel(fullUiToplevels[0], 0, {}));
+        verify(Model.isAndroidToplevel({ appId: "waydroid", className: "waydroid" }, 0, {}));
+        verify(!Model.isAndroidToplevel(fullUiToplevels[1], 0, {}));
+
+        var fullUiVisible = Model.evaluateStreams(
+            [
+                { id: 42, nodeName: "Waydroid", appName: "Waydroid", pid: 4001, muted: true },
+                { id: 43, nodeName: "Floorp", appName: "Floorp", pid: 2100, muted: false }
+            ],
+            {
+                isHomeVisible: false,
+                locked: false,
+                recentsActive: false,
+                dpmsOff: false,
+                activeWorkspaceId: 4,
+                toplevels: fullUiToplevels,
+                ppidMap: { "2100": 2000 },
+                androidAppIds: {},
+                managedMutedIds: { "42": true }
+            }
+        );
+        compare(_findAction(fullUiVisible.actions, 42).mute, false);
+        compare(_findAction(fullUiVisible.actions, 43).mute, true);
+        compare(fullUiVisible.hasVisibleAndroid, true);
+        verify(!fullUiVisible.managedMutedIds["42"]);
+        verify(fullUiVisible.managedMutedIds["43"]);
     }
 }
