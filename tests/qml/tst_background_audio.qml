@@ -382,6 +382,25 @@ TestCase {
         compare(pruned["9999"], undefined);
     }
 
+    function test_extract_streams_skips_unready_nodes() {
+        var unready = _makeLiveNode(61, "Unready", "Unready", 2200, false, "unready");
+        unready.ready = false;
+        var ready = _makeLiveNode(62, "Ready", "Ready", 2300, false, "ready");
+        ready.ready = true;
+        var nodes = [
+            _makeLiveNode(60, "Floorp", "Floorp", 2100, false, "floorp"),
+            unready,
+            ready
+        ];
+
+        // Nodes whose ready flag is false (initial PipeWire sync incomplete) are skipped,
+        // while ready === true and ready === undefined are both included.
+        var extracted = Model.extractStreamsFromNodes(nodes);
+        compare(extracted.length, 2);
+        compare(extracted[0].id, 60);
+        compare(extracted[1].id, 62);
+    }
+
     function test_service_in_process_mute_lazy_ppid_and_disable_unmutes() {
         verify(svc.enabled);
         CompositorAdapter.focusWorkspace(2, true);
@@ -727,5 +746,49 @@ TestCase {
         svc.sync();
         compare(androidNode.audio.muted, true);
         verify(svc._observedVisibleIds["40"]);
+    }
+
+    function test_toggling_mute_hidden_apps_preserves_manual_waydroid_mute() {
+        CompositorAdapter.impl.loadFixtureObject({
+            monitors: [{ name: "DSI-1", width: 1600, height: 1068, transform: 0, focused: true, activeWorkspaceId: 3 }],
+            workspaces: [{ id: 3, name: "Android", active: true }],
+            toplevels: [
+                { address: "0x41", appId: "waydroid.moe.low.arc", className: "waydroid.moe.low.arc", title: "Arcaea", pid: 4000, workspaceId: 3, focused: true }
+            ]
+        });
+        svc.isHomeVisible = false;
+
+        var androidNode = _makeLiveNode(41, "waydroid.playback.arc", "waydroid-audio", 4000, true, "waydroid-audio");
+        Pipewire.nodes.values = [androidNode];
+
+        // First sync recovers the stale mute and records the stream as observed visible.
+        svc.sync();
+        compare(androidNode.audio.muted, false);
+        verify(svc._observedVisibleIds["41"]);
+
+        // The user mutes the stream manually while the Android window stays visible.
+        androidNode.audio.muted = true;
+        svc.sync();
+        compare(androidNode.audio.muted, true);
+
+        // Disabling muteHiddenApps (e.g. attaching/detaching a keyboard in the same
+        // shell session) must not wipe the observed-visible latch, so re-enabling it
+        // must not treat the user's explicit mute as a stale pre-mute.
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: { muteHiddenApps: false }
+        });
+        verify(!svc.enabled);
+        compare(androidNode.audio.muted, true);
+        verify(svc._observedVisibleIds["41"]);
+
+        Config.loadConfigObject({
+            profile: "tablet",
+            tablet: { muteHiddenApps: true }
+        });
+        verify(svc.enabled);
+        svc.sync();
+        compare(androidNode.audio.muted, true);
+        verify(svc._observedVisibleIds["41"]);
     }
 }

@@ -178,6 +178,7 @@ function extractStreamsFromNodes(nodes) {
         var node = list[i];
         if (!node || typeof node !== "object") continue;
         if (!node.isStream || !node.audio) continue;
+        if (node.ready === false) continue;
 
         var props = (node.properties && typeof node.properties === "object") ? node.properties : null;
         if (!props) continue;

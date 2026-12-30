@@ -396,16 +396,6 @@ Scope {
                 }
             }
         }
-        if (pendingPids.length > 0 && root._observedVisibleIds) {
-            for (let vIdx = 0; vIdx < streams.length; vIdx++) {
-                const vst = streams[vIdx];
-                if (!vst || BackgroundAudioModel.isAndroidStream(vst)) continue;
-                const vsk = String(vst.id);
-                if (deferMap[String(vst.pid)] && root._observedVisibleIds[vsk]) {
-                    nextObservedVisible[vsk] = true;
-                }
-            }
-        }
 
         root.managedMutedIds = nextManaged;
         root._observedVisibleIds = nextObservedVisible;
@@ -430,7 +420,6 @@ Scope {
             root._ppidCache = ({});
             root._droidloomPid = 0;
             root._droidloomChecked = false;
-            root._observedVisibleIds = ({});
         }
     }
 
