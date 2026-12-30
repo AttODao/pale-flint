@@ -229,13 +229,17 @@ Column {
                         id: keyTap
                         enabled: !root.busy && !keyCell.isEmpty
                         gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: {
-                            if (keyCell.isDel) {
-                                root.backspacePressed();
-                            } else if (keyCell.isGo) {
-                                root.submitPressed();
-                            } else {
-                                root.digitPressed(keyCell.modelData);
+                        grabPermissions: PointerHandler.TakeOverForbidden
+                        onGrabChanged: function(transition, point) {
+                            if (transition === PointerDevice.GrabExclusive
+                                    && enabled && !root.busy && !keyCell.isEmpty) {
+                                if (keyCell.isDel) {
+                                    root.backspacePressed();
+                                } else if (keyCell.isGo) {
+                                    root.submitPressed();
+                                } else {
+                                    root.digitPressed(keyCell.modelData);
+                                }
                             }
                         }
                     }

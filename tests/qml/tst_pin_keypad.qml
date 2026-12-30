@@ -241,5 +241,40 @@ Item {
             compare(submitSpy.count, 2);
             keypad.showSubmitButton = false;
         }
+
+        function test_slip_drag_commits_initial_pressed_key() {
+            Config.loadConfigObject({ profile: "tablet" });
+            wait(10);
+
+            const key5 = _findByObjectName(keypad, "pinKey_5");
+            const key6 = _findByObjectName(keypad, "pinKey_6");
+            const keyDel = _findByObjectName(keypad, "pinKey_del");
+            verify(key5 !== null);
+            verify(key6 !== null);
+            verify(keyDel !== null);
+
+            // Press on key 5, slide far across into key 6, slide back, then release -> must trigger "5" exactly once (never "6")
+            mousePress(key5, key5.width / 2, key5.height / 2);
+            mouseMove(key6, key6.width / 2, key6.height / 2);
+            mouseMove(key5, key5.width / 2, key5.height / 2);
+            mouseRelease(key6, key6.width / 2, key6.height / 2);
+            compare(digitSpy.count, 1);
+            compare(digitSpy.signalArguments[0][0], "5");
+
+            // Press on del, slide outside the keypad bounds, then release -> must trigger backspacePressed once
+            mousePress(keyDel, keyDel.width / 2, keyDel.height / 2);
+            mouseMove(keyDel, keyDel.width + 60, keyDel.height + 60);
+            mouseRelease(keyDel, keyDel.width + 60, keyDel.height + 60);
+            compare(backspaceSpy.count, 1);
+
+            // While busy is true, pressing and slipping must NOT commit
+            keypad.busy = true;
+            wait(10);
+            mousePress(key5, key5.width / 2, key5.height / 2);
+            mouseMove(key6, key6.width / 2, key6.height / 2);
+            mouseRelease(key6, key6.width / 2, key6.height / 2);
+            compare(digitSpy.count, 1);
+            keypad.busy = false;
+        }
     }
 }
