@@ -290,5 +290,59 @@ Item {
             CompositorAdapter.focusWorkspace(1);
             compare(CompositorAdapter.activeWorkspace.id, 2);
         }
+
+        function test_waydroidPackageLaunchesInsideRunningGenericContainer() {
+            Config.loadConfigObject({
+                profile: "tablet",
+                tablet: { displayMode: "fullscreen" },
+                shell: { launchAppsAsSystemdServices: "off" }
+            });
+            appRegistry.extraApps = [
+                {
+                    id: "waydroid.com.android.vending",
+                    name: "Google Play Store",
+                    execString: "waydroid app launch com.android.vending",
+                    icon: "",
+                    startupWMClass: "",
+                    categories: ["X-WayDroid-App"],
+                    isAndroid: true,
+                    androidPackage: "com.android.vending"
+                },
+                {
+                    id: "Waydroid",
+                    name: "Waydroid",
+                    execString: "waydroid",
+                    icon: "waydroid",
+                    startupWMClass: "",
+                    categories: ["X-WayDroid-App"],
+                    isAndroid: true,
+                    androidPackage: ""
+                }
+            ];
+            CompositorAdapter.impl.loadFixtureObject({
+                monitors: [{ name: "DSI-1", width: 1600, height: 1068, focused: true, activeWorkspaceId: 1 }],
+                workspaces: [{ id: 1, name: "1", active: true }],
+                toplevels: [
+                    { address: "0xwd1", className: "Waydroid", title: "Waydroid", workspaceId: 1, fullscreen: true, focused: false }
+                ]
+            });
+
+            const ok = appRegistry.launchApp("waydroid.com.android.vending");
+            verify(ok);
+            compare(resumedSpy.count, 1);
+            compare(resumedSpy.signalArguments[0][1], "0xwd1");
+            compare(_countCommands("focusToplevel"), 1);
+            compare(_countCommands("execApp"), 1);
+            compare(_lastCommand("execApp").args.command, "waydroid app launch com.android.vending");
+
+            // Generic Waydroid launcher itself resumes the container without re-running execApp.
+            CompositorAdapter.impl.commandLog = [];
+            resumedSpy.clear();
+            const okGeneric = appRegistry.launchApp("Waydroid");
+            verify(okGeneric);
+            compare(resumedSpy.count, 1);
+            compare(_countCommands("focusToplevel"), 1);
+            compare(_countCommands("execApp"), 0);
+        }
     }
 }

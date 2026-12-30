@@ -436,6 +436,54 @@ Scope {
         return ok;
     }
 
+    function _executeAppCommand(app, appId) {
+        const scopeMode = (Config.shell && Config.shell.launchAppsAsSystemdServices)
+            ? String(Config.shell.launchAppsAsSystemdServices)
+            : "auto";
+        const cmdArgv = _extractCommandArgv(app);
+        const canScope = scopeMode !== "off"
+            && cmdArgv.length > 0
+            && (hasUwsm || hasSystemdRun);
+
+        if (canScope) {
+            const scopedArgv = AppLaunchModel.buildScopedLaunchArgv(
+                scopeMode,
+                cmdArgv,
+                appId,
+                { hasUwsm: hasUwsm, hasSystemdRun: hasSystemdRun }
+            );
+            if (scopedArgv.length > 0) {
+                const fcArgs = AppLaunchModel.buildCleanFontconfigEnvArgs({
+                    saved: Quickshell.env("PALE_FLINT_FONTCONFIG_SAVED") || "",
+                    origUnset: Quickshell.env("PALE_FLINT_ORIG_FONTCONFIG_UNSET") || "",
+                    origFontconfig: Quickshell.env("PALE_FLINT_ORIG_FONTCONFIG_FILE") || "",
+                    currentFontconfig: Quickshell.env("FONTCONFIG_FILE") || ""
+                });
+                const detachedCmd = ["sh", "-c", "\"$@\" </dev/null >/dev/null 2>&1 &", "sh"].concat(fcArgs).concat(scopedArgv);
+                scopedLaunchProcComp.createObject(root, {
+                    command: detachedCmd,
+                    running: true
+                });
+                return;
+            }
+        }
+
+        const fallbackFcArgs = AppLaunchModel.buildCleanFontconfigEnvArgs({
+            saved: Quickshell.env("PALE_FLINT_FONTCONFIG_SAVED") || "",
+            origUnset: Quickshell.env("PALE_FLINT_ORIG_FONTCONFIG_UNSET") || "",
+            origFontconfig: Quickshell.env("PALE_FLINT_ORIG_FONTCONFIG_FILE") || "",
+            currentFontconfig: Quickshell.env("FONTCONFIG_FILE") || ""
+        });
+        if (app && app.entry && typeof app.entry.execute === "function" && fallbackFcArgs.length === 0) {
+            app.entry.execute();
+        } else if (app && app.execString) {
+            const cleaned = AppLaunchModel.cleanExecCommand(app.execString);
+            CompositorAdapter.execApp(cleaned || appId);
+        } else {
+            CompositorAdapter.execApp(appId);
+        }
+    }
+
     function launchApp(appOrId, options) {
         const app = (typeof appOrId === "string") ? byId(appOrId) : appOrId;
         const appId = app ? app.id : String(appOrId || "");
@@ -512,6 +560,11 @@ Scope {
                         _focusAndRaiseToplevel(existing, false);
                     }
                 }
+                const existingClass = String(existing.className || existing["class"] || existing.appId || "").trim().toLowerCase();
+                const isGenericWaydroidContainer = !!(app && app.isAndroid && app.androidPackage && existingClass === "waydroid");
+                if (isGenericWaydroidContainer) {
+                    _executeAppCommand(app, appId);
+                }
                 appResumed(appId, addr);
                 appLaunched(appId);
                 return true;
@@ -528,14 +581,6 @@ Scope {
             return true;
         }
 
-        const scopeMode = (Config.shell && Config.shell.launchAppsAsSystemdServices)
-            ? String(Config.shell.launchAppsAsSystemdServices)
-            : "auto";
-        const cmdArgv = _extractCommandArgv(app);
-        const canScope = scopeMode !== "off"
-            && cmdArgv.length > 0
-            && (hasUwsm || hasSystemdRun);
-
         const launchInfo = {
             id: appId,
             name: (app && app.name) ? String(app.name) : appId,
@@ -543,45 +588,7 @@ Scope {
             isAndroid: !!(app && app.isAndroid)
         };
 
-        if (canScope) {
-            const scopedArgv = AppLaunchModel.buildScopedLaunchArgv(
-                scopeMode,
-                cmdArgv,
-                appId,
-                { hasUwsm: hasUwsm, hasSystemdRun: hasSystemdRun }
-            );
-            if (scopedArgv.length > 0) {
-                const fcArgs = AppLaunchModel.buildCleanFontconfigEnvArgs({
-                    saved: Quickshell.env("PALE_FLINT_FONTCONFIG_SAVED") || "",
-                    origUnset: Quickshell.env("PALE_FLINT_ORIG_FONTCONFIG_UNSET") || "",
-                    origFontconfig: Quickshell.env("PALE_FLINT_ORIG_FONTCONFIG_FILE") || "",
-                    currentFontconfig: Quickshell.env("FONTCONFIG_FILE") || ""
-                });
-                const detachedCmd = ["sh", "-c", "\"$@\" </dev/null >/dev/null 2>&1 &", "sh"].concat(fcArgs).concat(scopedArgv);
-                scopedLaunchProcComp.createObject(root, {
-                    command: detachedCmd,
-                    running: true
-                });
-                appLaunchStarted(launchInfo);
-                appLaunched(appId);
-                return true;
-            }
-        }
-
-        const fallbackFcArgs = AppLaunchModel.buildCleanFontconfigEnvArgs({
-            saved: Quickshell.env("PALE_FLINT_FONTCONFIG_SAVED") || "",
-            origUnset: Quickshell.env("PALE_FLINT_ORIG_FONTCONFIG_UNSET") || "",
-            origFontconfig: Quickshell.env("PALE_FLINT_ORIG_FONTCONFIG_FILE") || "",
-            currentFontconfig: Quickshell.env("FONTCONFIG_FILE") || ""
-        });
-        if (app && app.entry && typeof app.entry.execute === "function" && fallbackFcArgs.length === 0) {
-            app.entry.execute();
-        } else if (app && app.execString) {
-            const cleaned = AppLaunchModel.cleanExecCommand(app.execString);
-            CompositorAdapter.execApp(cleaned || appId);
-        } else {
-            CompositorAdapter.execApp(appId);
-        }
+        _executeAppCommand(app, appId);
         appLaunchStarted(launchInfo);
         appLaunched(appId);
         return true;
