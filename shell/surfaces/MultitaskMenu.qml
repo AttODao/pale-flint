@@ -321,15 +321,14 @@ Scope {
                 }
             }
 
-            TapHandler {
+            ForgivingTapHandler {
                 id: pillTap
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onPressedChanged: {
+onPressedChanged: {
                     if (pressed) {
                         pillHitArea._openedByDrag = false;
                     }
                 }
-                onTapped: {
+                onActivated: {
                     if (!pillDownDrag.active && !pillHitArea._openedByDrag) {
                         root.toggle();
                     }
@@ -520,10 +519,9 @@ Scope {
                                 cursorShape: Qt.PointingHandCursor
                             }
 
-                            TapHandler {
+                            ForgivingTapHandler {
                                 id: tileTap
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: {
+                                onActivated: {
                                     root.selectedIndex = modeTile.index;
                                     root.executeAction(modeTile.modelData.id);
                                 }
@@ -643,10 +641,9 @@ Scope {
                                 cursorShape: Qt.PointingHandCursor
                             }
 
-                            TapHandler {
+                            ForgivingTapHandler {
                                 id: btnTap
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: {
+                                onActivated: {
                                     root.selectedIndex = actionSlot.actionIdx;
                                     root.executeAction(actionSlot.modelData.id);
                                 }

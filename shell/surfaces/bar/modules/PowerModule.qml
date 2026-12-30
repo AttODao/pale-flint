@@ -49,10 +49,9 @@ Item {
         cursorShape: Qt.PointingHandCursor
     }
 
-    TapHandler {
+    ForgivingTapHandler {
         acceptedButtons: Qt.LeftButton
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: if (root.bar) root.bar.controlCenterRequested()
+        onActivated: if (root.bar) root.bar.controlCenterRequested()
     }
 
     TapHandler {

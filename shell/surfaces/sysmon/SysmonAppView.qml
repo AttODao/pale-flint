@@ -177,10 +177,9 @@ Rectangle {
                     }
                 }
 
-                TapHandler {
+                ForgivingTapHandler {
                     id: backTap
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: root.drilldownShowingDetail = false
+                    onActivated: root.drilldownShowingDetail = false
                 }
             }
 
@@ -409,10 +408,9 @@ Rectangle {
                                 cursorShape: Qt.PointingHandCursor
                             }
 
-                            TapHandler {
+                            ForgivingTapHandler {
                                 id: navTap
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: root.selectTab(navItem.modelData.id)
+                                onActivated: root.selectTab(navItem.modelData.id)
                             }
                         }
                     }

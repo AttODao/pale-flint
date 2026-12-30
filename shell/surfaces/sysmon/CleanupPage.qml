@@ -547,19 +547,19 @@ Column {
                                 elide: Text.ElideRight
                             }
 
-                            TapHandler {
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: root.toggleDownloadFile(dlRow.fName)
+                            ForgivingTapHandler {
+                                insideFlickable: true
+                                onActivated: root.toggleDownloadFile(dlRow.fName)
                             }
                         }
                     }
                 }
             }
 
-            TapHandler {
+            ForgivingTapHandler {
+                insideFlickable: true
                 enabled: itemRow.avail && !root._running
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: root.toggleItem(itemRow.itemId, itemRow.avail)
+                onActivated: root.toggleItem(itemRow.itemId, itemRow.avail)
             }
         }
     }

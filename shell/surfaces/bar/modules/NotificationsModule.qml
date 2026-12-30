@@ -76,11 +76,10 @@ Item {
         cursorShape: Qt.PointingHandCursor
     }
 
-    TapHandler {
+    ForgivingTapHandler {
         id: bellTap
         acceptedButtons: Qt.LeftButton
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: if (root.bar) root.bar.notificationsRequested()
+        onActivated: if (root.bar) root.bar.notificationsRequested()
     }
 
     TapHandler {

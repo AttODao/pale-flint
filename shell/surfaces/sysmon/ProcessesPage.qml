@@ -162,9 +162,9 @@ Column {
                 font.pixelSize: Theme.px(root.ui.titlePx)
             }
 
-            TapHandler {
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: root.clearSearch()
+            ForgivingTapHandler {
+                insideFlickable: true
+                onActivated: root.clearSearch()
             }
         }
     }
@@ -544,10 +544,10 @@ Column {
                         }
                     }
 
-                    TapHandler {
+                    ForgivingTapHandler {
+                        insideFlickable: true
                         id: procTap
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: root.selectPid(procRow.modelData.pid)
+                        onActivated: root.selectPid(procRow.modelData.pid)
                     }
                 }
             }

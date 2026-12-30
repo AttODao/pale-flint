@@ -359,10 +359,10 @@ Rectangle {
                             elide: Text.ElideRight
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
                             id: tabSelectTap
                             dragThreshold: root.ui.tapDragThreshold
-                            onTapped: if (root.service) root.service.switchTab(tabChip.index)
+                            onActivated: if (root.service) root.service.switchTab(tabChip.index)
                         }
                     }
 
@@ -391,10 +391,10 @@ Rectangle {
                             font.weight: Font.DemiBold
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
                             id: tabCloseTap
                             dragThreshold: root.ui.tapDragThreshold
-                            onTapped: if (root.service) root.service.closeTab(tabChip.index)
+                            onActivated: if (root.service) root.service.closeTab(tabChip.index)
                         }
                     }
                 }
@@ -686,10 +686,10 @@ Rectangle {
                                 elide: Text.ElideRight
                             }
 
-                            TapHandler {
+                            ForgivingTapHandler {
                                 id: crumbTap
                                 dragThreshold: root.ui.tapDragThreshold
-                                onTapped: {
+                                onActivated: {
                                     if (!root.service || !crumbItem.modelData) return;
                                     if (crumbItem.modelData.isArchive) {
                                         root.service.enterArchive(crumbItem.modelData.uri, crumbItem.modelData.innerPath || "");
@@ -706,9 +706,9 @@ Rectangle {
                 Item {
                     width: Math.max(12, breadcrumbWell.width - 40)
                     height: parent.height
-                    TapHandler {
+                    ForgivingTapHandler {
                         dragThreshold: root.ui.tapDragThreshold
-                        onTapped: {
+                        onActivated: {
                             root.pathDraft = root._activeUri;
                             root.editingPath = true;
                         }
@@ -898,7 +898,7 @@ Rectangle {
             Rectangle {
                 anchors.fill: parent
                 color: Qt.rgba(0, 0, 0, 0.5)
-                TapHandler { onTapped: root.showDrawer = false }
+                ForgivingTapHandler { onActivated: root.showDrawer = false }
             }
 
             FilesSidebar {
@@ -929,7 +929,7 @@ Rectangle {
             Rectangle {
                 anchors.fill: parent
                 color: "transparent"
-                TapHandler { onTapped: root.showSortPopover = false }
+                ForgivingTapHandler { onActivated: root.showSortPopover = false }
             }
 
             ChamferSurface {

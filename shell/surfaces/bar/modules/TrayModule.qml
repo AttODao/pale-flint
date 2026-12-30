@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Services.SystemTray
 import "../../../core"
+import "../../../components"
 
 Row {
     id: root
@@ -35,10 +36,9 @@ Row {
                 visible: status === Image.Ready
             }
 
-            TapHandler {
+            ForgivingTapHandler {
                 acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: trayDelegate.modelData.activate()
+                onActivated: trayDelegate.modelData.activate()
             }
 
             TapHandler {

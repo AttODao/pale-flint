@@ -157,10 +157,9 @@ Column {
                 font.pixelSize: 16
             }
 
-            TapHandler {
+            ForgivingTapHandler {
                 id: muteIconTap
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: if (root.audioService) root.audioService.toggleMute()
+                onActivated: if (root.audioService) root.audioService.toggleMute()
             }
         }
 
@@ -275,10 +274,9 @@ Column {
                 borderColor: Theme.sparkAmber
             }
 
-            TapHandler {
+            ForgivingTapHandler {
                 id: mixerTap
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: root.mixerToggleRequested()
+                onActivated: root.mixerToggleRequested()
             }
         }
     }
@@ -357,10 +355,9 @@ Column {
                         font.weight: Font.Medium
                     }
 
-                    TapHandler {
+                    ForgivingTapHandler {
                         id: detailsTap
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: root.audioSubViewRequested()
+                        onActivated: root.audioSubViewRequested()
                     }
                 }
             }
@@ -531,10 +528,9 @@ Column {
                             }
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
                             id: sinkTap
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: if (root.audioService) root.audioService.setDefaultSink(sinkRow.modelData)
+                            onActivated: if (root.audioService) root.audioService.setDefaultSink(sinkRow.modelData)
                         }
                     }
                 }
@@ -620,10 +616,9 @@ Column {
                             font.pixelSize: 16
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
                             id: micMuteTap
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: if (root.audioService) root.audioService.toggleMicMute()
+                            onActivated: if (root.audioService) root.audioService.toggleMicMute()
                         }
                     }
 
@@ -725,10 +720,9 @@ Column {
                             }
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
                             id: sourceTap
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: {
+                            onActivated: {
                                 if (root.audioService && typeof root.audioService.setDefaultSource === "function") {
                                     root.audioService.setDefaultSource(sourceRow.modelData);
                                 }

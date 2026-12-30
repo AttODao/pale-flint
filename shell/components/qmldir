@@ -30,3 +30,4 @@ SparklineReadout 1.0 SparklineReadout.qml
 SegmentedMeter 1.0 SegmentedMeter.qml
 ChannelSlider 1.0 ChannelSlider.qml
 MediaMiniCluster 1.0 MediaMiniCluster.qml
+ForgivingTapHandler 1.0 ForgivingTapHandler.qml

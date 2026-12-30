@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import "../../../core"
+import "../../../components"
 
 // Distinct VPN/mesh Tailscale glyph indicator when connected (PF-12).
 Item {
@@ -45,8 +46,7 @@ Item {
         cursorShape: Qt.PointingHandCursor
     }
 
-    TapHandler {
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: if (root.bar) root.bar.tailscaleRequested()
+    ForgivingTapHandler {
+    onActivated: if (root.bar) root.bar.tailscaleRequested()
     }
 }

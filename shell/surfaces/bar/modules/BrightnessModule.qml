@@ -71,10 +71,9 @@ Item {
         cursorShape: Qt.PointingHandCursor
     }
 
-    TapHandler {
+    ForgivingTapHandler {
         id: brightTap
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: if (root.bar) root.bar.controlCenterRequested()
+        onActivated: if (root.bar) root.bar.controlCenterRequested()
     }
 
     WheelHandler {

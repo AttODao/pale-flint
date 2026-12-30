@@ -67,9 +67,8 @@ Item {
         cursorShape: Qt.PointingHandCursor
     }
 
-    TapHandler {
+    ForgivingTapHandler {
         id: oskTap
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: root._triggerOskToggle()
+        onActivated: root._triggerOskToggle()
     }
 }

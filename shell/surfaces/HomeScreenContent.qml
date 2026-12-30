@@ -955,10 +955,9 @@ Item {
                                             font.weight: Font.Bold
                                         }
 
-                                        TapHandler {
+                                        ForgivingTapHandler {
                                             id: homeCalAddTap
-                                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                                            onTapped: {
+                                            onActivated: {
                                                 if (root.clockCalendarService) {
                                                     root.clockCalendarService.openApp("calendar/month?new=1");
                                                 } else {

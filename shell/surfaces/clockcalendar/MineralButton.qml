@@ -98,11 +98,14 @@ Item {
         }
     }
 
-    MouseArea {
-        id: mouse
-        anchors.fill: parent
-        enabled: root.enabled
+    HoverHandler {
+        enabled: !Profile.isTablet
         cursorShape: root.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-        onClicked: root.clicked()
+    }
+
+    ForgivingTapHandler {
+        id: mouse
+        enabled: root.enabled
+        onActivated: root.clicked()
     }
 }

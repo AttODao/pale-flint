@@ -375,11 +375,10 @@ ChamferSurface {
                     cursorShape: Qt.PointingHandCursor
                 }
 
-                TapHandler {
+                ForgivingTapHandler {
                     id: pinModeTap
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    dragThreshold: Profile.isTablet ? 20 : 10
-                    onTapped: root.toggleMode()
+dragThreshold: Profile.isTablet ? 20 : 10
+                    onActivated: root.toggleMode()
                 }
             }
 
@@ -437,11 +436,10 @@ ChamferSurface {
                         cursorShape: Qt.PointingHandCursor
                     }
 
-                    TapHandler {
+                    ForgivingTapHandler {
                         id: cancelTap
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        dragThreshold: Profile.isTablet ? 20 : 10
-                        onTapped: root.cancel()
+dragThreshold: Profile.isTablet ? 20 : 10
+                        onActivated: root.cancel()
                     }
                 }
 
@@ -493,11 +491,10 @@ ChamferSurface {
                         cursorShape: Qt.PointingHandCursor
                     }
 
-                    TapHandler {
+                    ForgivingTapHandler {
                         id: confirmTap
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        dragThreshold: Profile.isTablet ? 20 : 10
-                        onTapped: root.submit()
+dragThreshold: Profile.isTablet ? 20 : 10
+                        onActivated: root.submit()
                     }
                 }
             }

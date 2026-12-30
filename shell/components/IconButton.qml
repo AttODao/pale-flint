@@ -16,6 +16,8 @@ Item {
     property string accessibleLabel: ""
     property color iconColorOverride: "transparent"
 
+    property bool insideFlickable: false
+
     signal clicked()
     signal pressAndHold()
 
@@ -168,11 +170,11 @@ Item {
         cursorShape: root.enabled ? Qt.PointingHandCursor : Qt.ForbiddenCursor
     }
 
-    TapHandler {
+    ForgivingTapHandler {
         id: tapHandler
         enabled: root.enabled
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: root.clicked()
+        insideFlickable: root.insideFlickable
+        onActivated: root.clicked()
         onLongPressed: root.pressAndHold()
     }
 }

@@ -279,10 +279,10 @@ Rectangle {
                         cursorShape: Qt.PointingHandCursor
                     }
 
-                    TapHandler {
+                    ForgivingTapHandler {
+                        insideFlickable: true
                         id: backTap
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: {
+                        onActivated: {
                             root.drilldownShowingDetail = false;
                             root.highlightItemId = "";
                             root.highlightCleared();
@@ -389,9 +389,9 @@ Rectangle {
                             cursorShape: Qt.PointingHandCursor
                         }
 
-                        TapHandler {
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: {
+                        ForgivingTapHandler {
+                            insideFlickable: true
+                            onActivated: {
                                 searchInput.text = "";
                                 root.searchQuery = "";
                             }
@@ -469,9 +469,9 @@ Rectangle {
                         cursorShape: Qt.PointingHandCursor
                     }
 
-                    TapHandler {
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: root.onlyOverridden = !root.onlyOverridden
+                    ForgivingTapHandler {
+                        insideFlickable: true
+                        onActivated: root.onlyOverridden = !root.onlyOverridden
                     }
                 }
 
@@ -553,11 +553,11 @@ Rectangle {
                         cursorShape: root.activeCategoryOverrideCount > 0 ? Qt.PointingHandCursor : Qt.ForbiddenCursor
                     }
 
-                    TapHandler {
+                    ForgivingTapHandler {
+                        insideFlickable: true
                         id: pageResetTap
                         enabled: root.activeCategoryOverrideCount > 0
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: root._requestPageReset()
+                        onActivated: root._requestPageReset()
                     }
                 }
 
@@ -605,9 +605,9 @@ Rectangle {
                         borderColor: pageResetCancelWrap.activeFocus ? Theme.focusRing : Theme.controlBorder
                     }
 
-                    TapHandler {
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: {
+                    ForgivingTapHandler {
+                        insideFlickable: true
+                        onActivated: {
                             root._confirmPageReset = false;
                             confirmPageResetTimer.stop();
                         }
@@ -690,9 +690,9 @@ Rectangle {
                                 cursorShape: Qt.PointingHandCursor
                             }
 
-                            TapHandler {
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: Config.setStateValue("shell.locale", locChoice.modelData.value)
+                            ForgivingTapHandler {
+                                insideFlickable: true
+                                onActivated: Config.setStateValue("shell.locale", locChoice.modelData.value)
                             }
                         }
                     }
@@ -940,10 +940,10 @@ Rectangle {
                                 cursorShape: Qt.PointingHandCursor
                             }
 
-                            TapHandler {
+                            ForgivingTapHandler {
+                                insideFlickable: true
                                 id: catTap
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: root._selectCategory(catItem.modelData.id, true)
+                                onActivated: root._selectCategory(catItem.modelData.id, true)
                             }
                         }
                     }
@@ -1138,10 +1138,10 @@ Rectangle {
                                     cursorShape: Qt.PointingHandCursor
                                 }
 
-                                TapHandler {
+                                ForgivingTapHandler {
+                                    insideFlickable: true
                                     id: resTap
-                                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                                    onTapped: root._jumpToResult(resultRow.modelData)
+                                    onActivated: root._jumpToResult(resultRow.modelData)
                                 }
                             }
                         }

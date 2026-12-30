@@ -312,10 +312,10 @@ Rectangle {
                     cursorShape: Qt.PointingHandCursor
                 }
 
-                TapHandler {
+                ForgivingTapHandler {
+                    insideFlickable: true
                     id: resetTap
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: root._resetOverrides()
+                    onActivated: root._resetOverrides()
                 }
             }
         }

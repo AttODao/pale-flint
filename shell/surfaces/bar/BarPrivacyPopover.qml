@@ -244,10 +244,9 @@ PanelWindow {
                             cursorShape: Qt.PointingHandCursor
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
                             id: muteMicTap
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: {
+                            onActivated: {
                                 if (privacyPopover.audioService) privacyPopover.audioService.toggleMicMute();
                             }
                         }
@@ -284,10 +283,9 @@ PanelWindow {
                             cursorShape: Qt.PointingHandCursor
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
                             id: stopRecTap
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: {
+                            onActivated: {
                                 privacyPopover.closeRequested();
                                 privacyPopover.recorderToggleRequested();
                             }

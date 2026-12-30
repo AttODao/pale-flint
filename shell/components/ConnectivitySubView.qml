@@ -123,10 +123,10 @@ Item {
                 cursorShape: Qt.PointingHandCursor
             }
 
-            TapHandler {
+            ForgivingTapHandler {
+                insideFlickable: true
                 id: backTap
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: root.backRequested()
+                onActivated: root.backRequested()
             }
         }
 
@@ -222,10 +222,10 @@ Item {
                 cursorShape: Qt.PointingHandCursor
             }
 
-            TapHandler {
+            ForgivingTapHandler {
+                insideFlickable: true
                 id: actionTap
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: {
+                onActivated: {
                     if (root.activeSubView === "wifi" && root.networkService) {
                         root.networkService.scan();
                     } else if (root.activeSubView === "bluetooth" && root.bluetoothService) {
@@ -378,10 +378,10 @@ Item {
             cursorShape: Qt.PointingHandCursor
         }
 
-        TapHandler {
+        ForgivingTapHandler {
+            insideFlickable: true
             id: footerTap
-            gesturePolicy: TapHandler.ReleaseWithinBounds
-            onTapped: {
+            onActivated: {
                 const page = QuickSettingsLayoutModel.settingsPageForSubView(root.activeSubView);
                 root.openSettingsPageRequested(page);
             }

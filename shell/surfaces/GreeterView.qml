@@ -195,8 +195,8 @@ AuthScreenScaffold {
                     font.weight: Font.DemiBold
                     font.letterSpacing: 0.8
 
-                    TapHandler {
-                        onTapped: root.openUsernameEditor()
+                    ForgivingTapHandler {
+                        onActivated: root.openUsernameEditor()
                     }
                 }
 
@@ -370,10 +370,9 @@ AuthScreenScaffold {
                             }
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
                             id: usernameConfirmTap
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: root._commitUsername()
+                            onActivated: root._commitUsername()
                         }
                     }
                 }

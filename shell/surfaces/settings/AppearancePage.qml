@@ -436,9 +436,9 @@ Column {
                                 }
                             }
 
-                            TapHandler {
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: root._applyWallpaperPath(galleryTile.tilePath)
+                            ForgivingTapHandler {
+                                insideFlickable: true
+                                onActivated: root._applyWallpaperPath(galleryTile.tilePath)
                             }
                         }
                     }

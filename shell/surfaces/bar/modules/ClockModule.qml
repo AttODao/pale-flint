@@ -119,10 +119,9 @@ Item {
                 cursorShape: Qt.PointingHandCursor
             }
 
-            TapHandler {
+            ForgivingTapHandler {
                 id: clockTap
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: {
+                onActivated: {
                     if (root.bar) root.bar.calendarRequested();
                 }
             }
@@ -145,9 +144,8 @@ Item {
                 font.pixelSize: Theme.px(12)
             }
 
-            TapHandler {
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: {
+            ForgivingTapHandler {
+            onActivated: {
                     if (root.clockCal) root.clockCal.openApp("clock/alarms");
                 }
             }
@@ -181,10 +179,9 @@ Item {
                 font.features: ({ "tnum": 1 })
             }
 
-            TapHandler {
+            ForgivingTapHandler {
                 id: timerTap
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: {
+                onActivated: {
                     if (root.clockCal) root.clockCal.openApp("clock/timers");
                 }
             }
@@ -226,10 +223,9 @@ Item {
                 font.features: ({ "tnum": 1 })
             }
 
-            TapHandler {
+            ForgivingTapHandler {
                 id: focusTap
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: {
+                onActivated: {
                     if (root.clockCal) root.clockCal.openApp("clock/timers");
                 }
             }
@@ -283,10 +279,9 @@ Item {
                 }
             }
 
-            TapHandler {
+            ForgivingTapHandler {
                 id: eventTap
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: {
+                onActivated: {
                     if (root.bar) root.bar.calendarRequested();
                 }
             }

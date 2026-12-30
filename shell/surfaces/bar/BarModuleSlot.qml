@@ -113,11 +113,10 @@ Item {
                 : Qt.ArrowCursor
         }
 
-        TapHandler {
+        ForgivingTapHandler {
             id: customTap
             enabled: !!(modSlot.customData && modSlot.customData.clickable)
-            gesturePolicy: TapHandler.ReleaseWithinBounds
-            onTapped: {
+            onActivated: {
                 if (modSlot.customBarModuleService) {
                     modSlot.customBarModuleService.triggerClick(modSlot.customName);
                 }

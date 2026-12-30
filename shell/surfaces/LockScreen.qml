@@ -803,10 +803,9 @@ Scope {
                         }
                     }
 
-                    TapHandler {
+                    ForgivingTapHandler {
                         id: cancelTap
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: root.returnToCover()
+                        onActivated: root.returnToCover()
                     }
                 }
 
@@ -860,7 +859,7 @@ Scope {
                     TapHandler {
                         id: lockCoverTapHandler
                         objectName: "lockCoverTapHandler"
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        gesturePolicy: TapHandler.DragThreshold
                         onTapped: root.revealAuth()
                     }
 
@@ -1476,10 +1475,9 @@ Scope {
                                     font.weight: Font.Bold
                                 }
 
-                                TapHandler {
+                                ForgivingTapHandler {
                                     id: primaryRingTap
-                                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                                    onTapped: {
+                                    onActivated: {
                                         root.userInteracted();
                                         if (!root.clockCalendarService) return;
                                         if (lockPreAuthRingingBanner.isAlarm && root.ringingAlarm) {
@@ -1517,10 +1515,9 @@ Scope {
                                     font.weight: Font.Bold
                                 }
 
-                                TapHandler {
+                                ForgivingTapHandler {
                                     id: dismissRingTap
-                                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                                    onTapped: {
+                                    onActivated: {
                                         root.userInteracted();
                                         if (!root.clockCalendarService) return;
                                         if (lockPreAuthRingingBanner.isAlarm && root.ringingAlarm) {

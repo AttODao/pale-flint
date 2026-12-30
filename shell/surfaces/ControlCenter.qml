@@ -430,9 +430,8 @@ OverlayPanelWindow {
                                             cursorShape: Qt.PointingHandCursor
                                         }
 
-                                        TapHandler {
-                                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                                            onTapped: root.activeTab = tabBtn.modelData.id
+                                        ForgivingTapHandler {
+                                        onActivated: root.activeTab = tabBtn.modelData.id
                                         }
                                     }
                                 }
@@ -810,10 +809,9 @@ OverlayPanelWindow {
                                 cursorShape: Qt.PointingHandCursor
                             }
 
-                            TapHandler {
+                            ForgivingTapHandler {
                                 id: openSysmonTap
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: {
+                                onActivated: {
                                     root.close();
                                     root.sysmonRequested();
                                 }
@@ -979,10 +977,9 @@ OverlayPanelWindow {
                                     font.weight: Font.DemiBold
                                 }
 
-                                TapHandler {
+                                ForgivingTapHandler {
                                     id: ccTimerTap
-                                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                                    onTapped: {
+                                    onActivated: {
                                         if (root.clockCalendarService) root.clockCalendarService.openApp("clock/timers");
                                         root.close();
                                     }
@@ -1011,10 +1008,9 @@ OverlayPanelWindow {
                                     font.weight: Font.DemiBold
                                 }
 
-                                TapHandler {
+                                ForgivingTapHandler {
                                     id: ccStandbyTap
-                                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                                    onTapped: {
+                                    onActivated: {
                                         if (root.clockCalendarService) root.clockCalendarService.openApp("clock/standby");
                                         root.close();
                                     }
@@ -1091,10 +1087,9 @@ OverlayPanelWindow {
                                 }
                             }
 
-                            TapHandler {
+                            ForgivingTapHandler {
                                 id: jobsTap
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: {
+                                onActivated: {
                                     root.close();
                                     root.attosJobsRequested();
                                 }

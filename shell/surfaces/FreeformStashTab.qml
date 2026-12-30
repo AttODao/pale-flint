@@ -103,9 +103,8 @@ PanelWindow {
             }
         }
 
-        TapHandler {
-            gesturePolicy: TapHandler.ReleaseWithinBounds
-            onTapped: {
+        ForgivingTapHandler {
+        onActivated: {
                 if (root.tabletWindowService) {
                     root.tabletWindowService.unstashWindow("");
                 }

@@ -136,10 +136,10 @@ Surface {
                     cursorShape: Qt.PointingHandCursor
                 }
 
-                TapHandler {
+                ForgivingTapHandler {
+                    insideFlickable: true
                     id: toggleTap
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: if (root.tailscaleService) root.tailscaleService.toggleUp()
+                    onActivated: if (root.tailscaleService) root.tailscaleService.toggleUp()
                 }
             }
 
@@ -226,10 +226,10 @@ Surface {
                         cursorShape: Qt.PointingHandCursor
                     }
 
-                    TapHandler {
+                    ForgivingTapHandler {
+                        insideFlickable: true
                         id: clearTap
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: if (root.tailscaleService) root.tailscaleService.clearExitNode()
+                        onActivated: if (root.tailscaleService) root.tailscaleService.clearExitNode()
                     }
                 }
             }
@@ -385,11 +385,11 @@ Surface {
                             cursorShape: Qt.PointingHandCursor
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
+                            insideFlickable: true
                             id: peerTap
                             enabled: peerRow.canBeExit || peerRow.isExitActive
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: {
+                            onActivated: {
                                 if (!root.tailscaleService) return;
                                 if (peerRow.isExitActive) {
                                     root.tailscaleService.clearExitNode();

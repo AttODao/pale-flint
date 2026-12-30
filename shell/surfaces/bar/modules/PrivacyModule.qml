@@ -94,9 +94,8 @@ Item {
         cursorShape: Qt.PointingHandCursor
     }
 
-    TapHandler {
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: {
+    ForgivingTapHandler {
+    onActivated: {
             if (root.bar) {
                 root.bar.privacyPopoverOpen = !root.bar.privacyPopoverOpen;
             }

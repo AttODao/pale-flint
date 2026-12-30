@@ -101,9 +101,9 @@ Column {
                         font.pixelSize: 16
                     }
 
-                    TapHandler {
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: if (root.audioSvc) root.audioSvc.toggleMute()
+                    ForgivingTapHandler {
+                        insideFlickable: true
+                        onActivated: if (root.audioSvc) root.audioSvc.toggleMute()
                     }
                 }
 
@@ -223,10 +223,10 @@ Column {
                             }
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
+                            insideFlickable: true
                             id: sinkTap
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: if (root.audioSvc) root.audioSvc.setDefaultSink(sinkRow.modelData)
+                            onActivated: if (root.audioSvc) root.audioSvc.setDefaultSink(sinkRow.modelData)
                         }
                     }
                 }
@@ -283,9 +283,9 @@ Column {
                         font.pixelSize: 16
                     }
 
-                    TapHandler {
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: if (root.audioSvc) root.audioSvc.toggleMicMute()
+                    ForgivingTapHandler {
+                        insideFlickable: true
+                        onActivated: if (root.audioSvc) root.audioSvc.toggleMicMute()
                     }
                 }
 
@@ -379,10 +379,10 @@ Column {
                             }
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
+                            insideFlickable: true
                             id: srcTap
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: if (root.audioSvc) root.audioSvc.setDefaultSource(srcRow.modelData)
+                            onActivated: if (root.audioSvc) root.audioSvc.setDefaultSource(srcRow.modelData)
                         }
                     }
                 }
@@ -452,9 +452,9 @@ Column {
                             font.pixelSize: 15
                         }
 
-                        TapHandler {
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: if (root.audioSvc) root.audioSvc.toggleStreamMute(streamRow.modelData.node)
+                        ForgivingTapHandler {
+                            insideFlickable: true
+                            onActivated: if (root.audioSvc) root.audioSvc.toggleStreamMute(streamRow.modelData.node)
                         }
                     }
 

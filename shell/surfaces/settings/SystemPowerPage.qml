@@ -483,10 +483,10 @@ Column {
                             borderColor: Theme.sparkDim
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
+                            insideFlickable: true
                             id: ovResetTap
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: Config.clearStateValue(ovRow.keyText)
+                            onActivated: Config.clearStateValue(ovRow.keyText)
                         }
                     }
                 }
@@ -531,11 +531,11 @@ Column {
                         : (root.overrideEntries.length > 0 ? Theme.sparkDim : Theme.hairlineOuter)
                 }
 
-                TapHandler {
+                ForgivingTapHandler {
+                    insideFlickable: true
                     id: resetAllTap
                     enabled: root.overrideEntries.length > 0
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: {
+                    onActivated: {
                         if (!root._confirmResetAll) {
                             root._confirmResetAll = true;
                         } else {
@@ -569,10 +569,10 @@ Column {
                     borderColor: Theme.hairlineOuter
                 }
 
-                TapHandler {
+                ForgivingTapHandler {
+                    insideFlickable: true
                     id: cancelTap
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: root._confirmResetAll = false
+                    onActivated: root._confirmResetAll = false
                 }
             }
         }
@@ -651,11 +651,11 @@ Column {
                     borderColor: Theme.hairlineOuter
                 }
 
-                TapHandler {
+                ForgivingTapHandler {
+                    insideFlickable: true
                     id: caldavSyncTap
                     enabled: root.canSyncCaldav
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: {
+                    onActivated: {
                         if (root.caldavSvc && typeof root.caldavSvc.refresh === "function") {
                             root.caldavSvc.refresh();
                         }

@@ -150,8 +150,7 @@ Item {
         cursorShape: Qt.PointingHandCursor
     }
 
-    TapHandler {
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: if (root.bar) root.bar.systemTabRequested()
+    ForgivingTapHandler {
+    onActivated: if (root.bar) root.bar.systemTabRequested()
     }
 }

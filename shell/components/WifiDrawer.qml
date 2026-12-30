@@ -226,10 +226,10 @@ Surface {
                         enabled: !Profile.isTablet
                     }
 
-                    TapHandler {
+                    ForgivingTapHandler {
+                        insideFlickable: true
                         id: scanTap
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: {
+                        onActivated: {
                             if (root.networkService) {
                                 root.networkService.scan();
                             }
@@ -367,10 +367,10 @@ Surface {
                                 font.pixelSize: 16
                             }
 
-                            TapHandler {
+                            ForgivingTapHandler {
+                                insideFlickable: true
                                 id: showPwTap
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: root.showPassword = !root.showPassword
+                                onActivated: root.showPassword = !root.showPassword
                             }
                         }
                     }
@@ -429,10 +429,10 @@ Surface {
                                 cursorShape: Qt.PointingHandCursor
                             }
 
-                            TapHandler {
+                            ForgivingTapHandler {
+                                insideFlickable: true
                                 id: cancelPwTap
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: root.clearPasswordPrompt()
+                                onActivated: root.clearPasswordPrompt()
                             }
                         }
 
@@ -494,11 +494,11 @@ Surface {
                                 cursorShape: connectBtn.canSubmit ? Qt.PointingHandCursor : Qt.ForbiddenCursor
                             }
 
-                            TapHandler {
+                            ForgivingTapHandler {
+                                insideFlickable: true
                                 id: connectTap
                                 enabled: connectBtn.canSubmit
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: root._submitPassword()
+                                onActivated: root._submitPassword()
                             }
                         }
                     }
@@ -657,10 +657,10 @@ Surface {
                                         enabled: !Profile.isTablet
                                     }
 
-                                    TapHandler {
+                                    ForgivingTapHandler {
+                                        insideFlickable: true
                                         id: rowTap
-                                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                                        onTapped: root._handleRowTap(netCard.modelData)
+                                        onActivated: root._handleRowTap(netCard.modelData)
                                     }
                                 }
 
@@ -709,10 +709,10 @@ Surface {
                                         font.weight: Font.Bold
                                     }
 
-                                    TapHandler {
+                                    ForgivingTapHandler {
+                                        insideFlickable: true
                                         id: forgetSavedTap
-                                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                                        onTapped: root._requestForget(netCard.ssid)
+                                        onActivated: root._requestForget(netCard.ssid)
                                     }
                                 }
                             }
@@ -769,10 +769,10 @@ Surface {
                                         font.weight: Font.Medium
                                     }
 
-                                    TapHandler {
+                                    ForgivingTapHandler {
+                                        insideFlickable: true
                                         id: discTap
-                                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                                        onTapped: {
+                                        onActivated: {
                                             if (root.networkService) {
                                                 root.networkService.disconnectWifi(netCard.ssid);
                                             }
@@ -817,10 +817,10 @@ Surface {
                                         font.weight: forgetActiveBtn.confirming ? Font.Bold : Font.Medium
                                     }
 
-                                    TapHandler {
+                                    ForgivingTapHandler {
+                                        insideFlickable: true
                                         id: forgetActiveTap
-                                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                                        onTapped: root._requestForget(netCard.ssid)
+                                        onActivated: root._requestForget(netCard.ssid)
                                     }
                                 }
                             }

@@ -198,9 +198,9 @@ PanelWindow {
             height: root.isPortrait ? root.primarySpanPx : parent.height
             color: Qt.rgba(Theme.flintWell.r, Theme.flintWell.g, Theme.flintWell.b, 0.42)
 
-            TapHandler {
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: root.cancelPairing()
+            ForgivingTapHandler {
+                insideFlickable: true
+                onActivated: root.cancelPairing()
             }
         }
 
@@ -409,10 +409,10 @@ PanelWindow {
                                         cursorShape: Qt.PointingHandCursor
                                     }
 
-                                    TapHandler {
+                                    ForgivingTapHandler {
+                                        insideFlickable: true
                                         id: winTap
-                                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                                        onTapped: {
+                                        onActivated: {
                                             root.selectedIndex = winRow.index;
                                             root.selectRunningWindow(winRow.winAddr);
                                         }
@@ -511,10 +511,10 @@ PanelWindow {
                                             cursorShape: Qt.PointingHandCursor
                                         }
 
-                                        TapHandler {
+                                        ForgivingTapHandler {
+                                            insideFlickable: true
                                             id: appTap
-                                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                                            onTapped: {
+                                            onActivated: {
                                                 root.selectedIndex = appTile.candidateIdx;
                                                 root.selectInstalledApp(appTile.modelData);
                                             }

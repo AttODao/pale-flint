@@ -430,11 +430,11 @@ Column {
                     borderColor: root.dockPinnedOverridden ? Theme.sparkDim : Theme.hairlineOuter
                 }
 
-                TapHandler {
+                ForgivingTapHandler {
+                    insideFlickable: true
                     id: dockPinnedResetTap
                     enabled: root.dockPinnedOverridden
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: Config.clearStateValue("dock.pinned")
+                    onActivated: Config.clearStateValue("dock.pinned")
                 }
             }
         }
@@ -722,10 +722,10 @@ Column {
                             }
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
+                            insideFlickable: true
                             id: hiddenTap
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: root._setTileVisible(hiddenTileWrap.modelData, true)
+                            onActivated: root._setTileVisible(hiddenTileWrap.modelData, true)
                         }
                     }
                 }

@@ -646,11 +646,10 @@ PanelWindow {
                     }
                 }
 
-                TapHandler {
+                ForgivingTapHandler {
                     id: peekMultitaskTap
                     objectName: "peekMultitaskTap"
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: root.multitaskRequested()
+                    onActivated: root.multitaskRequested()
                 }
             }
         }

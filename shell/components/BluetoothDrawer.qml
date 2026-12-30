@@ -161,10 +161,10 @@ Surface {
                         font.weight: Font.Medium
                     }
 
-                    TapHandler {
+                    ForgivingTapHandler {
+                        insideFlickable: true
                         id: scanTap
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: {
+                        onActivated: {
                             const next = !root.discovering;
                             if (root.bluetoothService) {
                                 if (next) root.bluetoothService.startDiscovery();
@@ -350,10 +350,10 @@ Surface {
                                 cursorShape: Qt.PointingHandCursor
                             }
 
-                            TapHandler {
+                            ForgivingTapHandler {
+                                insideFlickable: true
                                 id: devTap
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: root._handleDeviceTap(btCard.modelData)
+                                onActivated: root._handleDeviceTap(btCard.modelData)
                             }
                         }
 
@@ -403,10 +403,10 @@ Surface {
                                 font.weight: Font.Bold
                             }
 
-                            TapHandler {
+                            ForgivingTapHandler {
+                                insideFlickable: true
                                 id: forgetTap
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: root._requestForget(btCard.modelData, forgetBtn.devKey)
+                                onActivated: root._requestForget(btCard.modelData, forgetBtn.devKey)
                             }
                         }
                     }
@@ -502,10 +502,10 @@ Surface {
                     cursorShape: Qt.PointingHandCursor
                 }
 
-                TapHandler {
+                ForgivingTapHandler {
+                    insideFlickable: true
                     id: unnamedToggleTap
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: {
+                    onActivated: {
                         if (root.bluetoothService) {
                             root.bluetoothService.showUnnamedDevices = !root.bluetoothService.showUnnamedDevices;
                         }

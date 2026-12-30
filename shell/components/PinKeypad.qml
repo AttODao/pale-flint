@@ -225,21 +225,17 @@ Column {
                         cursorShape: root.busy ? Qt.ForbiddenCursor : Qt.PointingHandCursor
                     }
 
-                    TapHandler {
+                    ForgivingTapHandler {
                         id: keyTap
                         enabled: !root.busy && !keyCell.isEmpty
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        grabPermissions: PointerHandler.TakeOverForbidden
-                        onGrabChanged: function(transition, point) {
-                            if (transition === PointerDevice.GrabExclusive
-                                    && enabled && !root.busy && !keyCell.isEmpty) {
-                                if (keyCell.isDel) {
-                                    root.backspacePressed();
-                                } else if (keyCell.isGo) {
-                                    root.submitPressed();
-                                } else {
-                                    root.digitPressed(keyCell.modelData);
-                                }
+                        triggerOnPress: true
+                        onActivated: {
+                            if (keyCell.isDel) {
+                                root.backspacePressed();
+                            } else if (keyCell.isGo) {
+                                root.submitPressed();
+                            } else {
+                                root.digitPressed(keyCell.modelData);
                             }
                         }
                     }
@@ -371,11 +367,10 @@ Column {
                     }
                 }
 
-                TapHandler {
+                ForgivingTapHandler {
                     id: submitTap
                     enabled: !root.busy
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: root.submitPressed()
+                    onActivated: root.submitPressed()
                 }
 
                 HoverHandler {
@@ -456,10 +451,9 @@ Column {
             cursorShape: Qt.PointingHandCursor
         }
 
-        TapHandler {
+        ForgivingTapHandler {
             id: modeTap
-            gesturePolicy: TapHandler.ReleaseWithinBounds
-            onTapped: root.modeToggled()
+            onActivated: root.modeToggled()
         }
     }
 }

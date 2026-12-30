@@ -584,10 +584,9 @@ Item {
                 }
             }
 
-            TapHandler {
+            ForgivingTapHandler {
                 id: timerStripTap
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: {
+                onActivated: {
                     if (root.clockCalendarService) {
                         root.clockCalendarService.openApp("clock/timers");
                     }
@@ -669,10 +668,9 @@ Item {
                         font.weight: Font.DemiBold
                     }
 
-                    TapHandler {
+                    ForgivingTapHandler {
                         id: quickAddTap
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: root.submitQuickAdd()
+                        onActivated: root.submitQuickAdd()
                     }
                 }
             }
@@ -715,10 +713,9 @@ Item {
                 font.weight: Font.Bold
             }
 
-            TapHandler {
+            ForgivingTapHandler {
                 id: openAppTap
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: {
+                onActivated: {
                     const route = root.selectedDateKey.length > 0
                         ? ("calendar/month?date=" + root.selectedDateKey)
                         : "calendar/month";

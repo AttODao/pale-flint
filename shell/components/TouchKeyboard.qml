@@ -305,11 +305,11 @@ Item {
                                     enabled: !Profile.isTablet
                                 }
 
-                                TapHandler {
+                                ForgivingTapHandler {
                                     id: keyTap
                                     enabled: !root.busy
-                                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                                    onTapped: root.pressKey(keyCell.keySpec)
+                                    triggerOnPress: true
+                                    onActivated: root.pressKey(keyCell.keySpec)
                                 }
                             }
                         }

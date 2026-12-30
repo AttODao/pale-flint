@@ -193,10 +193,9 @@ Item {
                 cursorShape: Qt.PointingHandCursor
             }
 
-            TapHandler {
+            ForgivingTapHandler {
                 id: mainTap
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: root._triggerToggle()
+                onActivated: root._triggerToggle()
                 onLongPressed: root.longPressed()
             }
         }
@@ -270,10 +269,9 @@ Item {
                 cursorShape: Qt.PointingHandCursor
             }
 
-            TapHandler {
+            ForgivingTapHandler {
                 id: expandTap
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: root.expandClicked()
+                onActivated: root.expandClicked()
             }
         }
     }

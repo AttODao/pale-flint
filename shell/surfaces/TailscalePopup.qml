@@ -232,9 +232,8 @@ OverlayPanelWindow {
                         cursorShape: Qt.PointingHandCursor
                     }
 
-                    TapHandler {
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: {
+                    ForgivingTapHandler {
+                    onActivated: {
                             if (root.tailscaleService) root.tailscaleService.clearExitNode();
                         }
                     }

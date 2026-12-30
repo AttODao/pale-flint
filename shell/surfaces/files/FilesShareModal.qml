@@ -40,7 +40,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: Qt.rgba(0, 0, 0, 0.55)
-        TapHandler { onTapped: root.closeRequested() }
+        ForgivingTapHandler { onActivated: root.closeRequested() }
     }
 
     ChamferSurface {

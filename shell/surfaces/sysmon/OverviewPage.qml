@@ -635,10 +635,10 @@ Column {
                         cursorShape: Qt.PointingHandCursor
                     }
 
-                    TapHandler {
+                    ForgivingTapHandler {
+                        insideFlickable: true
                         id: topTap
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: root.selectProcessRequested(Number(topRow.modelData.pid) || 0)
+                        onActivated: root.selectProcessRequested(Number(topRow.modelData.pid) || 0)
                     }
                 }
             }

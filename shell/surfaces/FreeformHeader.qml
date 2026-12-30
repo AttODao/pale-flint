@@ -106,9 +106,8 @@ PanelWindow {
                     }
                 }
 
-                TapHandler {
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: CompositorAdapter.focusToplevel(root.winAddress)
+                ForgivingTapHandler {
+                onActivated: CompositorAdapter.focusToplevel(root.winAddress)
                 }
             }
 
@@ -159,10 +158,9 @@ PanelWindow {
                     font.features: ({ "tnum": 1 })
                 }
 
-                TapHandler {
+                ForgivingTapHandler {
                     id: ratioTap
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: {
+                    onActivated: {
                         if (root.tabletWindowService) {
                             root.tabletWindowService.cycleSplitRatio();
                         }

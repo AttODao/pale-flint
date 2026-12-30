@@ -91,10 +91,10 @@ ChamferSurface {
         cursorShape: root.enabledToggle ? Qt.PointingHandCursor : Qt.ForbiddenCursor
     }
 
-    TapHandler {
+    ForgivingTapHandler {
+        insideFlickable: true
         id: toggleTap
         enabled: root.enabledToggle
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: root.toggled(!root.checked)
+        onActivated: root.toggled(!root.checked)
     }
 }

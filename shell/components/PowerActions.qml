@@ -166,11 +166,10 @@ Row {
                 cursorShape: Qt.PointingHandCursor
             }
 
-            TapHandler {
+            ForgivingTapHandler {
                 id: btnTap
                 grabPermissions: PointerHandler.CanTakeOverFromAnything
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: root._triggerAction(btn.modelData.id)
+                onActivated: root._triggerAction(btn.modelData.id)
             }
         }
     }

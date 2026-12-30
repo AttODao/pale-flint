@@ -159,11 +159,10 @@ Item {
                     cursorShape: Qt.PointingHandCursor
                 }
 
-                TapHandler {
+                ForgivingTapHandler {
                     id: prevTap
                     enabled: root.canPrev
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: root._triggerPrev()
+                    onActivated: root._triggerPrev()
                 }
             }
 
@@ -200,10 +199,9 @@ Item {
                     cursorShape: Qt.PointingHandCursor
                 }
 
-                TapHandler {
+                ForgivingTapHandler {
                     id: playTap
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: root._triggerPlayPause()
+                    onActivated: root._triggerPlayPause()
                 }
             }
 
@@ -241,11 +239,10 @@ Item {
                     cursorShape: Qt.PointingHandCursor
                 }
 
-                TapHandler {
+                ForgivingTapHandler {
                     id: nextTap
                     enabled: root.canNext
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: root._triggerNext()
+                    onActivated: root._triggerNext()
                 }
             }
         }

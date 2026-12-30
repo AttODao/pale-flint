@@ -162,10 +162,11 @@ Rectangle {
                         }
                     }
 
-                    TapHandler {
+                    ForgivingTapHandler {
+                        insideFlickable: true
                         id: placeTap
                         dragThreshold: root.ui.tapDragThreshold
-                        onTapped: root.locationSelected(placeRow.itemPath)
+                        onActivated: root.locationSelected(placeRow.itemPath)
                     }
                 }
             }
@@ -273,10 +274,11 @@ Rectangle {
                     }
                 }
 
-                TapHandler {
+                ForgivingTapHandler {
+                    insideFlickable: true
                     id: ocTap
                     dragThreshold: root.ui.tapDragThreshold
-                    onTapped: {
+                    onActivated: {
                         const host = (root._ocAccount && root._ocAccount.serverUrl)
                             ? String(root._ocAccount.serverUrl).replace(/^https?:\/\//, "").replace(/\/+$/, "")
                             : "cloud.attodao.cc";
@@ -410,10 +412,11 @@ Rectangle {
                             }
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
+                            insideFlickable: true
                             id: bmTap
                             dragThreshold: root.ui.tapDragThreshold
-                            onTapped: root.locationSelected(bmRow.bmUri)
+                            onActivated: root.locationSelected(bmRow.bmUri)
                         }
                     }
 
@@ -535,10 +538,11 @@ Rectangle {
                             }
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
+                            insideFlickable: true
                             id: mntTap
                             dragThreshold: root.ui.tapDragThreshold
-                            onTapped: root.locationSelected(mntRow.mntPath)
+                            onActivated: root.locationSelected(mntRow.mntPath)
                         }
                     }
 
@@ -626,9 +630,10 @@ Rectangle {
             }
         }
 
-        TapHandler {
+        ForgivingTapHandler {
+            insideFlickable: true
             dragThreshold: root.ui.tapDragThreshold
-            onTapped: root.locationSelected("trash:///")
+            onActivated: root.locationSelected("trash:///")
         }
     }
 }

@@ -80,10 +80,9 @@ Item {
             }
         }
 
-        TapHandler {
+        ForgivingTapHandler {
             id: dismissTap
-            gesturePolicy: TapHandler.ReleaseWithinBounds
-            onTapped: root.dismiss()
+            onActivated: root.dismiss()
         }
 
         Row {

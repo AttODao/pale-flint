@@ -323,10 +323,9 @@ Scope {
                     height: 28
                     x: Math.max(0, Math.min(gestureZone.width - width, (gestureContainer.width - width) / 2 - gestureZone.x))
 
-                    TapHandler {
+                    ForgivingTapHandler {
                         id: pillTap
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
+acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
 
                         onPressedChanged: {
                             if (pressed) {
@@ -334,7 +333,7 @@ Scope {
                             }
                         }
 
-                        onTapped: {
+                        onActivated: {
                             if (gestureZone._dragActiveSincePress || bottomDrag.active) {
                                 gestureZone._dragActiveSincePress = false;
                                 return;

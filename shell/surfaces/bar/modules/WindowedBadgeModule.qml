@@ -74,9 +74,8 @@ Item {
         cursorShape: Qt.PointingHandCursor
     }
 
-    TapHandler {
+    ForgivingTapHandler {
         enabled: root.canToggle
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: root._toggleMode()
+        onActivated: root._toggleMode()
     }
 }

@@ -1095,10 +1095,9 @@ Scope {
                             cursorShape: Qt.PointingHandCursor
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
                             id: ctxTap
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: {
+                            onActivated: {
                                 root._contextSelectedIndex = ctxBtn.index;
                                 root._executeContextAction(ctxBtn.modelData.id);
                             }

@@ -157,11 +157,11 @@ Item {
         cursorShape: root.enabled ? Qt.PointingHandCursor : Qt.ForbiddenCursor
     }
 
-    TapHandler {
+    ForgivingTapHandler {
         id: tapHandler
         enabled: root.clickable && root.enabled
-        gesturePolicy: root.insideFlickable ? TapHandler.DragThreshold : TapHandler.ReleaseWithinBounds
-        dragThreshold: root.tapDragThreshold
-        onTapped: root.clicked()
+        insideFlickable: root.insideFlickable
+        customDragThreshold: root.tapDragThreshold
+        onActivated: root.clicked()
     }
 }

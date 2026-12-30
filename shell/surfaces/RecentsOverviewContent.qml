@@ -904,15 +904,15 @@ Item {
                                         cursorShape: Qt.PointingHandCursor
                                     }
 
-                                    TapHandler {
+                                    ForgivingTapHandler {
+                                        insideFlickable: true
                                         id: previewTap
-                                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                                        onPressedChanged: {
+onPressedChanged: {
                                             if (pressed) {
                                                 cardWrap._dragActiveSincePress = false;
                                             }
                                         }
-                                        onTapped: {
+                                        onActivated: {
                                             if (cardWrap._dragActiveSincePress || swipeCloseDrag.active || cardWrap.isClosing) {
                                                 cardWrap._dragActiveSincePress = false;
                                                 return;
@@ -1170,10 +1170,10 @@ Item {
                                 }
                             }
 
-                            TapHandler {
+                            ForgivingTapHandler {
+                                insideFlickable: true
                                 id: restoreTap
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
-                                onTapped: root._restoreParkedWindow(parkedChip.modelData)
+                                onActivated: root._restoreParkedWindow(parkedChip.modelData)
                             }
                         }
 

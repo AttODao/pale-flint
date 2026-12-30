@@ -70,8 +70,7 @@ Item {
         cursorShape: Qt.PointingHandCursor
     }
 
-    TapHandler {
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: if (root.bar) root.bar.attosJobsRequested()
+    ForgivingTapHandler {
+    onActivated: if (root.bar) root.bar.attosJobsRequested()
     }
 }

@@ -192,11 +192,10 @@ Item {
         cursorShape: Qt.PointingHandCursor
     }
 
-    TapHandler {
+    ForgivingTapHandler {
         id: clusterTap
         acceptedButtons: Qt.LeftButton
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: {
+        onActivated: {
             if (!root.bar) return;
             if (root.isTab) root.bar.quickSettingsRequested();
             else root.bar.controlCenterRequested();

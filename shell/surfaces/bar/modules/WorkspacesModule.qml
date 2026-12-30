@@ -101,9 +101,8 @@ RecessedWell {
                     cursorShape: Qt.PointingHandCursor
                 }
 
-                TapHandler {
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: CompositorAdapter.focusWorkspace(wsSlot.modelData.id)
+                ForgivingTapHandler {
+                onActivated: CompositorAdapter.focusWorkspace(wsSlot.modelData.id)
                 }
             }
         }

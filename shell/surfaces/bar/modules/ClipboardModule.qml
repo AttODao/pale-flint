@@ -55,9 +55,8 @@ Item {
         cursorShape: Qt.PointingHandCursor
     }
 
-    TapHandler {
+    ForgivingTapHandler {
         id: clipTap
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: if (root.bar) root.bar.clipboardRequested()
+        onActivated: if (root.bar) root.bar.clipboardRequested()
     }
 }

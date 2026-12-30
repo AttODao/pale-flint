@@ -775,10 +775,9 @@ Item {
             cursorShape: Qt.PointingHandCursor
         }
 
-        TapHandler {
+        ForgivingTapHandler {
             id: sqTap
-            gesturePolicy: TapHandler.ReleaseWithinBounds
-            onTapped: sqTile.tapped()
+            onActivated: sqTile.tapped()
             onLongPressed: sqTile.longPressed()
         }
     }
@@ -887,10 +886,9 @@ Item {
             cursorShape: Qt.PointingHandCursor
         }
 
-        TapHandler {
+        ForgivingTapHandler {
             id: stripTap
-            gesturePolicy: TapHandler.ReleaseWithinBounds
-            onTapped: stripBtn.tapped()
+            onActivated: stripBtn.tapped()
             onLongPressed: stripBtn.longPressed()
         }
     }
@@ -1359,10 +1357,9 @@ Item {
                             }
                         }
 
-                        TapHandler {
+                        ForgivingTapHandler {
                             id: volMuteTap
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: if (root.audioService) root.audioService.toggleMute()
+                            onActivated: if (root.audioService) root.audioService.toggleMute()
                         }
                     }
                 }
@@ -1437,10 +1434,9 @@ Item {
                         borderColor: Theme.sparkAmber
                     }
 
-                    TapHandler {
+                    ForgivingTapHandler {
                         id: mixerTap
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: root.mixerToggleRequested()
+                        onActivated: root.mixerToggleRequested()
                         onLongPressed: root.expandDrawerRequested("audio")
                     }
                 }
